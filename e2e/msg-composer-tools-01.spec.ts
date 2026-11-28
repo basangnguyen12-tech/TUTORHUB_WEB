@@ -157,12 +157,18 @@ const history = [
 interface Sent {
   attachments: number;
   directs: unknown[];
+  /** MSG-ACTIONS-ZALO-01: when set, sent messages join the history. */
+  echo?: Record<string, unknown>[];
   messages: Record<string, unknown>[];
   spaces: Record<string, unknown>[];
   starts: Record<string, unknown>[];
 }
 
-async function coreApi(page: Page, sent: Sent) {
+async function coreApi(
+  page: Page,
+  sent: Sent,
+  items: readonly Record<string, unknown>[] = history,
+) {
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.split("/api/v1/").pop() ?? "";
@@ -255,20 +261,20 @@ async function coreApi(page: Page, sent: Sent) {
       sent.messages.push(body);
       const embed = body.embed as
         { kind?: string; sticker_id?: string } | undefined;
-      return json(
-        message(10 + sent.messages.length, {
-          author: { user_id: teacherID, display_name: "Cô Mai" },
-          client_message_id: body.client_message_id,
-          ...(embed?.kind === "sticker"
-            ? { embed: stickerEmbed(embed.sticker_id ?? "") }
-            : {}),
-        }),
-        201,
-      );
+      const created = message(100 + items.length + sent.messages.length, {
+        author: { user_id: teacherID, display_name: "Cô Mai" },
+        client_message_id: body.client_message_id,
+        content: typeof body.content === "string" ? body.content : "",
+        ...(embed?.kind === "sticker"
+          ? { embed: stickerEmbed(embed.sticker_id ?? "") }
+          : {}),
+      });
+      sent.echo?.push(created);
+      return json(created, 201);
     }
     if (path.endsWith("/messages")) {
       return json({
-        items: [...history].reverse(),
+        items: [...items, ...(sent.echo ?? [])].reverse(),
         read_state: null,
         unread_count: 0,
         unread_count_capped: false,
@@ -279,6 +285,8 @@ async function coreApi(page: Page, sent: Sent) {
 }
 
 interface HarnessOptions {
+  /** MSG-ACTIONS-ZALO-01: a longer thread than the default fixture. */
+  history?: readonly Record<string, unknown>[];
   language?: "vi" | "en";
   /** MSG-STICKER-03: the classroom room chat panel instead of Messages. */
   surface?: "messages" | "room";
@@ -343,7 +351,7 @@ async function openComposer(
       },
     });
   });
-  await coreApi(page, sent);
+  await coreApi(page, sent, options.history);
   await page.route("**" + entry, async (route) => {
     const sources = await Promise.all(
       [
@@ -422,6 +430,21 @@ async function expectNoAxeViolations(
   label: string,
   include?: string,
 ) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => {
+          const timing = animation.effect?.getComputedTiming();
+          return (
+            timing !== undefined &&
+            typeof timing.endTime === "number" &&
+            Number.isFinite(timing.endTime)
+          );
+        })
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   let builder = new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     // Radix menus and dialogs hide the page behind them with aria-hidden
@@ -431,7 +454,10 @@ async function expectNoAxeViolations(
   const report = await builder.analyze();
   expect(
     report.violations.map(
-      (violation) => `${violation.id}: ${violation.nodes.length}`,
+      (violation) =>
+        `${violation.id}: ${violation.nodes.length} (${violation.nodes
+          .map((node) => node.target.join(" "))
+          .join(", ")})`,
     ),
     label,
   ).toEqual([]);
@@ -462,8 +488,9 @@ test("composer tools capture, share cards and stay accessible", async ({
   await openComposer(page, sent);
 
   // Toolbar in the ClassIn/Zoom order, with the cards rendered from embeds only.
+  // MSG-ACTIONS-ZALO-01: "Create poll" is the ninth tool.
   const tools = page.locator(".conversation-composer__tools > *");
-  await expect(tools).toHaveCount(8);
+  await expect(tools).toHaveCount(9);
   const formatToggle = page.getByRole("button", { name: "Định dạng văn bản" });
   await expect(formatToggle).toHaveAttribute("aria-pressed", "false");
   await formatToggle.click();
@@ -594,7 +621,12 @@ test("composer tools fit a 375 px phone without horizontal scroll", async ({
       document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
-  for (const name of ["Gửi danh thiếp", "Lớp học tạm thời", "Gửi tệp"]) {
+  for (const name of [
+    "Gửi danh thiếp",
+    "Lớp học tạm thời",
+    "Gửi tệp",
+    "Tạo bình chọn",
+  ]) {
     await expect(page.getByRole("button", { name })).toBeVisible();
   }
   await context.close();
@@ -916,6 +948,305 @@ for (const variant of [
     });
     await expect(composer).toHaveValue("Em chưa hiểu câu 2");
     await expect(composer).toBeFocused();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+// ---- MSG-ACTIONS-ZALO-01: Zalo × Telegram message actions -----------------
+
+const zaloHistory = [
+  ...Array.from({ length: 18 }, (_, index) =>
+    message(index + 1, {
+      author:
+        index % 3 === 0
+          ? { user_id: teacherID, display_name: "Cô Mai" }
+          : { user_id: studentID, display_name: "Trần Minh Anh" },
+      content: `Tin nhắn ôn tập số ${index + 1}`,
+    }),
+  ),
+  message(19, { content: "Pro giá sao Shop" }),
+  message(20, {
+    author: { user_id: teacherID, display_name: "Cô Mai" },
+    content: "@All Mọi người cần tài khoản gì nhắn mình nhé ❤️",
+  }),
+  message(21, { content: "Em nộp bài 3 rồi ạ" }),
+];
+
+const zaloCopy = {
+  vi: {
+    react: "Bày tỏ cảm xúc",
+    picker: "Chọn cảm xúc",
+    love: "Yêu thích",
+    more: "Thêm",
+    pin: "Ghim tin nhắn",
+    selectMany: "Chọn nhiều tin nhắn",
+    pinned: "Tin đã ghim",
+    morePinned: "+1 ghim",
+    board: "Bảng tin",
+    boardTabs: ["Tất cả", "Tin ghim", "Đánh dấu", "Bình chọn"],
+    selectionBar: "Thao tác với tin nhắn đã chọn",
+    cancel: "Hủy",
+    latest: "Về tin nhắn mới nhất",
+    createPoll: "Tạo bình chọn",
+    question: "Chủ đề bình chọn",
+    option: (index: number) => `Lựa chọn ${index}`,
+    pollQuestion: "Đi tham quan ở đâu?",
+    vote: "Bình chọn",
+    confirm: "Xác nhận",
+    changeVote: "Đổi bình chọn",
+    pollCard: (question: string) => `Bình chọn: ${question}`,
+  },
+  en: {
+    react: "React to message",
+    picker: "Choose a reaction",
+    love: "Love",
+    more: "More",
+    pin: "Pin message",
+    selectMany: "Select messages",
+    pinned: "Pinned messages",
+    morePinned: "+1 pinned",
+    board: "Board",
+    boardTabs: ["All", "Pinned", "Starred", "Polls"],
+    selectionBar: "Selected message actions",
+    cancel: "Cancel",
+    latest: "Jump to the latest message",
+    createPoll: "Create poll",
+    question: "Poll question",
+    option: (index: number) => `Option ${index}`,
+    pollQuestion: "Where should we go?",
+    vote: "Vote",
+    confirm: "Submit vote",
+    changeVote: "Change vote",
+    pollCard: (question: string) => `Poll: ${question}`,
+  },
+} as const;
+
+/**
+ * Evidence screenshots only when MSG_ACTIONS_EVIDENCE_DIR is set. A target
+ * is shot with some room around it, so floating pickers and badges that
+ * overflow the row stay in frame.
+ */
+async function actionsEvidence(page: Page, name: string, target?: Locator) {
+  const directory = process.env.MSG_ACTIONS_EVIDENCE_DIR?.trim();
+  if (!directory) return;
+  mkdirSync(directory, { recursive: true });
+  const file = path.resolve(directory, `${name}.png`);
+  const box = target ? await target.boundingBox() : null;
+  const viewport = page.viewportSize();
+  if (!box || !viewport) {
+    await page.screenshot({ animations: "disabled", path: file });
+    return;
+  }
+  const x = Math.max(0, box.x - 24);
+  const y = Math.max(0, box.y - 72);
+  await page.screenshot({
+    animations: "disabled",
+    clip: {
+      x,
+      y,
+      width: Math.min(viewport.width - x, box.width + 48),
+      height: Math.min(viewport.height - y, box.height + 104),
+    },
+    path: file,
+  });
+}
+
+const zaloVariants = [
+  {
+    name: "1440-light-vi",
+    width: 1440,
+    height: 900,
+    theme: "light",
+    language: "vi",
+  },
+  {
+    name: "1440-dark-vi",
+    width: 1440,
+    height: 900,
+    theme: "dark",
+    language: "vi",
+  },
+  {
+    name: "375-light-vi",
+    width: 375,
+    height: 812,
+    theme: "light",
+    language: "vi",
+  },
+  {
+    name: "375-dark-en",
+    width: 375,
+    height: 812,
+    theme: "dark",
+    language: "en",
+  },
+  {
+    name: "320-light-vi",
+    width: 320,
+    height: 720,
+    theme: "light",
+    language: "vi",
+  },
+] as const;
+
+for (const variant of zaloVariants) {
+  test(`Zalo message actions stay usable and accessible (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: variant.width, height: variant.height },
+      colorScheme: variant.theme,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent: Sent = { ...emptySent(), echo: [] };
+    const text = zaloCopy[variant.language];
+    await openComposer(page, sent, {
+      history: zaloHistory,
+      language: variant.language,
+      theme: variant.theme,
+    });
+    const row = (content: string) =>
+      page.locator("li.conversation-message", {
+        has: page.getByText(content, { exact: true }),
+      });
+
+    // 3.1 Reactions: round 👍 on the bubble edge, six Zalo reactions, badge.
+    const target = row("Pro giá sao Shop");
+    await target.scrollIntoViewIfNeeded();
+    await target.hover();
+    await target.getByRole("button", { name: text.react, exact: true }).click();
+    const picker = target.getByRole("group", { name: text.picker });
+    await expect(picker.getByRole("button")).toHaveCount(6);
+    await expect(picker.getByRole("button").first()).toHaveCSS(
+      "font-family",
+      /^"TutorHub Noto Emoji"/,
+    );
+    await actionsEvidence(page, `reaction-picker-${variant.name}`, target);
+    await expectNoAxeViolations(page, `reaction picker ${variant.name}`);
+    await picker.getByRole("button", { name: text.love, exact: true }).click();
+    const badge = target.locator(".conversation-reaction-summary");
+    await expect(badge).toHaveAttribute("data-reacted", "true");
+    await expect(badge).toContainText("1");
+    await page.mouse.move(1, 1);
+    await actionsEvidence(page, `reaction-badge-${variant.name}`, target);
+
+    // 3.2 Zalo "…" menu.
+    await target.hover();
+    await target.getByRole("button", { name: text.more, exact: true }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveCount(6);
+    await actionsEvidence(page, `more-menu-${variant.name}`);
+    await expectNoAxeViolations(page, `more menu ${variant.name}`);
+    await menu.getByRole("menuitem", { name: text.pin }).click();
+    await expect(menu).toBeHidden();
+
+    // 3.3 Pinned strip, then a second pin for "+1 pinned ▾".
+    const second = row("@All Mọi người cần tài khoản gì nhắn mình nhé ❤️");
+    await second.hover();
+    await second.getByRole("button", { name: text.more, exact: true }).click();
+    await page.getByRole("menuitem", { name: text.pin }).click();
+    const banner = page.getByRole("region", { name: text.pinned });
+    await expect(banner).toBeVisible();
+    await expect(
+      banner.getByRole("button", { name: text.morePinned }),
+    ).toBeVisible();
+    await banner.getByRole("button", { name: text.morePinned }).click();
+    await actionsEvidence(page, `pinned-banner-${variant.name}`, banner);
+    await banner.getByRole("button", { name: text.morePinned }).click();
+
+    // Board drawer with four tabs.
+    await page.getByRole("button", { name: text.board, exact: true }).click();
+    const board = page.getByRole("dialog", { name: text.board });
+    await expect(board).toBeVisible();
+    await expect(board.getByRole("tab")).toHaveText([...text.boardTabs]);
+    // Measure once the drawer has finished sliding in.
+    await board.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    await expectInsideViewport(page, board);
+    await actionsEvidence(page, `board-${variant.name}`);
+    await expectNoAxeViolations(page, `board ${variant.name}`);
+    await page.keyboard.press("Escape");
+    await expect(board).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: text.board, exact: true }),
+    ).toBeFocused();
+
+    // 3.6 Multi-select bar above the composer.
+    await target.hover();
+    await target.getByRole("button", { name: text.more, exact: true }).click();
+    await page.getByRole("menuitem", { name: text.selectMany }).click();
+    const bar = page.getByRole("group", { name: text.selectionBar });
+    await expect(bar).toBeVisible();
+    await row("Em nộp bài 3 rồi ạ").click();
+    await expect(bar.locator(".conversation-select-bar__badge")).toHaveText(
+      "2",
+    );
+    await noHorizontalScroll(page);
+    await actionsEvidence(page, `select-bar-${variant.name}`);
+    await expectNoAxeViolations(page, `select bar ${variant.name}`);
+    await bar.getByRole("button", { name: text.cancel, exact: true }).click();
+    await expect(bar).toBeHidden();
+
+    // 3.7 Telegram ↓ once scrolled up.
+    const scroller = page.locator(".conversation-messages__scroller");
+    await scroller.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    const latest = page.getByRole("button", { name: text.latest });
+    await expect(latest).toBeVisible();
+    await actionsEvidence(page, `scroll-latest-${variant.name}`);
+    await expectNoAxeViolations(page, `scroll latest ${variant.name}`);
+    await latest.click();
+    await expect(latest).toBeHidden();
+
+    // 3.8 Create poll, then vote on its card.
+    await page
+      .locator(".conversation-composer__tools")
+      .getByRole("button", { name: text.createPoll })
+      .click();
+    const dialog = page.getByRole("dialog", { name: text.createPoll });
+    await expect(dialog).toBeVisible();
+    await dialog
+      .getByRole("textbox", { name: text.question })
+      .fill(text.pollQuestion);
+    await dialog.getByRole("textbox", { name: text.option(1) }).fill("Đà Lạt");
+    await dialog
+      .getByRole("textbox", { name: text.option(2) })
+      .fill("Vũng Tàu");
+    await expectInsideViewport(page, dialog);
+    await actionsEvidence(page, `poll-dialog-${variant.name}`, dialog);
+    await expectNoAxeViolations(page, `poll dialog ${variant.name}`);
+    await dialog.getByRole("button", { name: text.createPoll }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => sent.messages.length).toBe(1);
+    expect(sent.messages[0]).toMatchObject({
+      content: `::: poll multiple\n${text.pollQuestion}\n- Đà Lạt\n- Vũng Tàu\n:::`,
+    });
+    const card = page.getByRole("group", {
+      name: text.pollCard(text.pollQuestion),
+    });
+    await card.scrollIntoViewIfNeeded();
+    await card.getByRole("button", { name: text.vote, exact: true }).click();
+    await card.getByRole("checkbox", { name: "Đà Lạt" }).check();
+    await card.getByRole("button", { name: text.confirm }).click();
+    await expect(
+      card.getByRole("button", { name: text.changeVote }),
+    ).toBeVisible();
+    await expect(card.locator(".chat-poll-option__count").first()).toHaveText(
+      "1",
+    );
+    await noHorizontalScroll(page);
+    await actionsEvidence(page, `poll-card-${variant.name}`, card);
+    await expectNoAxeViolations(page, `poll card ${variant.name}`);
+    await actionsEvidence(page, `thread-${variant.name}`);
+
     expect(errors).toEqual([]);
     await context.close();
   });

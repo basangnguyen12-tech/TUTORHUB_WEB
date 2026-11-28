@@ -89,6 +89,7 @@ import {
 import { parseQuotedMessage } from "../components/ConversationQuote";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
+import { useChatHiddenMessages } from "../features/chat-actions/chatThreadActionsStore";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
 import "./ConversationsPage.css";
 
@@ -140,10 +141,13 @@ function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
 
 function cachedNewestMessage(
   data: InfiniteData<MessagePage> | undefined,
+  hidden: ReadonlySet<string> = new Set(),
 ): Message | undefined {
   return data?.pages[0]?.items.reduce<Message | undefined>(
     (newest, item) =>
-      !newest || item.sequence > newest.sequence ? item : newest,
+      !hidden.has(item.id) && (!newest || item.sequence > newest.sequence)
+        ? item
+        : newest,
     undefined,
   );
 }
@@ -166,6 +170,12 @@ export function ConversationsPage() {
     actorID || undefined,
   );
   const classroomPreferences = useClassroomPreferences(
+    tenantID,
+    actorID || undefined,
+  );
+  // MSG-ACTIONS-ZALO-01: "Delete for me" also drops a message from the
+  // list preview of this viewer.
+  const hiddenMessagesOf = useChatHiddenMessages(
     tenantID,
     actorID || undefined,
   );
@@ -394,6 +404,7 @@ export function ConversationsPage() {
       queryClient.getQueryData<InfiniteData<MessagePage>>(
         conversationQueryKeys.messages(tenantID, item.id),
       ),
+      hiddenMessagesOf(item.id),
     );
     if (!newest) {
       return null;
@@ -401,7 +412,9 @@ export function ConversationsPage() {
     const text =
       newest.state === "deleted"
         ? t("conversations.messageDeleted")
-        : chatMarkupToPlainText(parseQuotedMessage(newest.content).body)
+        : chatMarkupToPlainText(parseQuotedMessage(newest.content).body, {
+            pollPrefix: t("chatActions.pollPrefix"),
+          })
             .replace(/\s+/g, " ")
             .trim() ||
           // MSG-COMPOSER-TOOLS-01: cards read as cards, not attachments.

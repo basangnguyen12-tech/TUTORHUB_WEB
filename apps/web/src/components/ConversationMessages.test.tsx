@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultCoverTheme } from "../app/classroomPreferences";
 import { conversationQueryKeys } from "../app/conversations";
 import { I18nProvider } from "../app/i18n";
+import { resetChatThreadMemoryForTests } from "../features/chat-actions/chatThreadActionsStore";
 import {
   ConversationAvatar,
   ConversationMessages,
@@ -104,6 +105,29 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+/** MSG-ACTIONS-ZALO-01: opens a message's "…" menu with the keyboard. */
+async function openMessageMenu(item: HTMLElement) {
+  const trigger = within(item).getByRole("button", { name: "More" });
+  act(() => trigger.focus());
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  return screen.findByRole("menu");
+}
+
+/**
+ * Picks an item. The action runs once the menu has closed (Radix restores
+ * focus on a zero-delay timer), so flush that timer before returning.
+ */
+async function chooseMenuItem(item: HTMLElement, name: string) {
+  const menu = await openMessageMenu(item);
+  fireEvent.click(within(menu).getByRole("menuitem", { name }));
+  await waitFor(() =>
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+  );
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+  });
+}
+
 function renderMessages(
   fetchMock: ReturnType<typeof vi.fn>,
   options: { conversation?: Conversation } = {},
@@ -145,6 +169,7 @@ describe("ConversationMessages", () => {
     cleanup();
     vi.unstubAllGlobals();
     localStorage.clear();
+    resetChatThreadMemoryForTests();
   });
 
   it("orders newest-first pages chronologically, loads older history, and marks the visible newest message read", async () => {
@@ -931,8 +956,9 @@ describe("ConversationMessages", () => {
     const updated = screen
       .getByText("Final answer", { selector: "p" })
       .closest("li") as HTMLElement;
-    fireEvent.click(within(updated).getByRole("button", { name: "Unsend" }));
-    const confirm = screen.getByRole("group", {
+    // MSG-ACTIONS-ZALO-01: Unsend lives in the Zalo "…" menu.
+    await chooseMenuItem(updated, "Unsend");
+    const confirm = await screen.findByRole("group", {
       name: "Unsend this message for everyone?",
     });
     fireEvent.click(within(confirm).getByRole("button", { name: "Unsend" }));
@@ -959,13 +985,21 @@ describe("ConversationMessages", () => {
       "li",
     ) as HTMLElement;
     expect(within(item).getByRole("button", { name: "Reply" })).toBeVisible();
-    expect(within(item).getByRole("button", { name: "Copy" })).toBeVisible();
     expect(
       within(item).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
+    // MSG-ACTIONS-ZALO-01: Copy and Unsend moved into the "…" menu.
+    let menu = await openMessageMenu(item);
     expect(
-      within(item).queryByRole("button", { name: "Unsend" }),
+      within(menu).getByRole("menuitem", { name: "Copy message" }),
+    ).toBeInTheDocument();
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Unsend" }),
     ).not.toBeInTheDocument();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Delete for me" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: "Escape" });
     cleanup();
 
     renderMessages(fetchMock, {
@@ -977,10 +1011,14 @@ describe("ConversationMessages", () => {
     item = (await screen.findByText("Student note")).closest(
       "li",
     ) as HTMLElement;
-    expect(within(item).getByRole("button", { name: "Unsend" })).toBeVisible();
     expect(
       within(item).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
+    menu = await openMessageMenu(item);
+    expect(
+      within(menu).getByRole("menuitem", { name: "Unsend" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: "Escape" });
   });
 
   it("inserts a picked emoji at the composer caret", async () => {
@@ -1996,5 +2034,632 @@ describe("ConversationMessages stickers and blue mentions (MSG-STICKER-03, MSG-M
       screen.queryByTestId("conversation-composer-mirror"),
     ).not.toBeInTheDocument();
     expect(composer).not.toHaveAttribute("spellcheck");
+  });
+});
+
+// ---- MSG-ACTIONS-ZALO-01: Zalo × Telegram message actions -----------------
+
+const threadStateKey = `tutorhub:chat-thread-state:v1:${tenantID}:${teacherID}:${conversationID}`;
+
+function storedThreadState() {
+  return JSON.parse(localStorage.getItem(threadStateKey) ?? "{}") as {
+    hidden?: string[];
+    pinned?: string[];
+    pollVotes?: Record<string, number[]>;
+    reactions?: Record<string, string>;
+    starred?: string[];
+  };
+}
+
+/** A small Core API: list, send, unsend and read, with every request kept. */
+function threadFetch(
+  initial: readonly Message[],
+  options: { requests?: Request[]; unreadCount?: number } = {},
+) {
+  let current = [...initial];
+  return vi.fn().mockImplementation(async (request: Request) => {
+    options.requests?.push(request.clone());
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/api/v1/auth/csrf")) {
+      return jsonResponse({ csrf_token: "zalo-csrf" });
+    }
+    if (url.pathname.endsWith("/read")) {
+      const newest = current[current.length - 1];
+      return jsonResponse({
+        last_read_message_id: newest?.id,
+        last_read_sequence: newest?.sequence ?? 0,
+        updated_at: "2026-08-03T09:09:00Z",
+      });
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/messages")) {
+      const body = (await request.clone().json()) as {
+        client_message_id: string;
+        content: string;
+      };
+      const sent = {
+        ...message(current.length + 1, body.content, { own: true }),
+        client_message_id: body.client_message_id,
+      };
+      current = [...current, sent];
+      return jsonResponse(sent, 201);
+    }
+    if (request.method === "DELETE") {
+      const id = url.pathname.split("/").pop();
+      const target = current.find((item) => item.id === id);
+      if (!target) return jsonResponse({ code: "not_found" }, 404);
+      const deleted: Message = {
+        id: target.id,
+        conversation_id: target.conversation_id,
+        client_message_id: target.client_message_id,
+        sequence: target.sequence,
+        author: target.author,
+        created_at: target.created_at,
+        updated_at: "2026-08-03T09:09:00Z",
+        deleted_at: "2026-08-03T09:09:00Z",
+        state: "deleted",
+        version: target.version + 1,
+      };
+      current = current.map((item) => (item.id === id ? deleted : item));
+      return jsonResponse(deleted);
+    }
+    return jsonResponse(
+      page([...current].reverse(), { unreadCount: options.unreadCount ?? 0 }),
+    );
+  });
+}
+
+async function rowOf(text: string) {
+  return (await screen.findByText(text, { exact: true })).closest(
+    "li",
+  ) as HTMLElement;
+}
+
+describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetChatThreadMemoryForTests();
+  });
+
+  function stubClipboard() {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    return writeText;
+  }
+
+  it("reacts with the six Zalo reactions and toggles the viewer's own one", async () => {
+    const note = message(1, "Pro giá sao Shop");
+    renderMessages(threadFetch([note]));
+    const item = await rowOf("Pro giá sao Shop");
+    const trigger = within(item).getByRole("button", {
+      name: "React to message",
+    });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+    const picker = within(item).getByRole("group", {
+      name: "Choose a reaction",
+    });
+    const options = within(picker).getAllByRole("button");
+    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual([
+      "Like",
+      "Love",
+      "Haha",
+      "Wow",
+      "Sad",
+      "Angry",
+    ]);
+    expect(options.map((option) => option.textContent)).toEqual([
+      "👍",
+      "❤️",
+      "🤣",
+      "😮",
+      "😭",
+      "😡",
+    ]);
+    await waitFor(() => expect(options[0]).toHaveFocus());
+    fireEvent.keyDown(options[0] as HTMLElement, { key: "ArrowRight" });
+    expect(options[1]).toHaveFocus();
+
+    fireEvent.click(within(picker).getByRole("button", { name: "Love" }));
+    expect(
+      within(item).queryByRole("group", { name: "Choose a reaction" }),
+    ).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    const badge = within(item).getByRole("button", {
+      name: "1 reactions ❤️. Press to remove your reaction",
+    });
+    expect(badge).toHaveAttribute("data-reacted", "true");
+    expect(badge).toHaveTextContent("❤️1");
+    expect(screen.getByText("Reacted with Love.")).toBeInTheDocument();
+    expect(storedThreadState().reactions).toEqual({ [note.id]: "love" });
+
+    // Choosing the same reaction again removes it.
+    fireEvent.click(trigger);
+    expect(within(item).getByRole("button", { name: "Love" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(within(item).getByRole("button", { name: "Love" }));
+    expect(
+      within(item).queryByRole("button", { name: /reactions/ }),
+    ).not.toBeInTheDocument();
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
+
+    // The badge toggles the viewer's reaction off in one press.
+    fireEvent.click(trigger);
+    fireEvent.click(within(item).getByRole("button", { name: "Haha" }));
+    fireEvent.click(
+      within(item).getByRole("button", {
+        name: "1 reactions 🤣. Press to remove your reaction",
+      }),
+    );
+    expect(
+      within(item).queryByRole("button", { name: /reactions/ }),
+    ).not.toBeInTheDocument();
+
+    // Escape closes the picker and returns focus to the round button.
+    fireEvent.click(trigger);
+    const reopened = within(item).getByRole("group", {
+      name: "Choose a reaction",
+    });
+    fireEvent.keyDown(reopened, { key: "Escape" });
+    expect(reopened).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("opens the … menu in Zalo order, copies clean text and shows details", async () => {
+    const writeText = stubClipboard();
+    renderMessages(
+      threadFetch([
+        message(1, "**Bài 3** đã xong", { edited: true, own: true }),
+      ]),
+    );
+    const item = (await screen.findByText("Bài 3")).closest(
+      "li",
+    ) as HTMLElement;
+    // Quick round buttons: Reply, Edit, More (Copy and Unsend moved).
+    const quick = within(item).getByRole("group", {
+      name: "Actions for the message from TutorHub Teacher",
+    });
+    expect(
+      within(quick)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Reply", "Edit", "More"]);
+
+    let menu = await openMessageMenu(item);
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((entry) => entry.textContent),
+    ).toEqual([
+      "Copy message",
+      "Pin message",
+      "Star message",
+      "Select messages",
+      "View details",
+      "Unsend",
+      "Delete for me",
+    ]);
+    expect(within(menu).getByRole("separator")).toBeInTheDocument();
+    for (const name of ["Unsend", "Delete for me"]) {
+      expect(within(menu).getByRole("menuitem", { name })).toHaveClass(
+        "th-menu-item--danger",
+      );
+    }
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Copy message" }),
+    );
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("Bài 3 đã xong"),
+    );
+
+    menu = await openMessageMenu(item);
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "View details" }),
+    );
+    const details = await screen.findByRole("dialog", {
+      name: "Message details",
+    });
+    expect(details).toHaveTextContent("SenderTutorHub Teacher");
+    expect(details).toHaveTextContent("ContentText");
+    expect(details).toHaveTextContent("Edited");
+    expect(details).toHaveTextContent("Your reactionNone");
+    fireEvent.click(
+      within(details).getAllByRole("button", { name: "Close" })[0]!,
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Message details" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(within(item).getByRole("button", { name: "More" })).toHaveFocus(),
+    );
+  });
+
+  it("pins messages under the header, jumps to them and lists them on the Board", async () => {
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const question = message(1, "Thầy ơi bài 3");
+    const answer = message(2, "Đã nộp bài", { own: true });
+    renderMessages(threadFetch([question, answer]));
+    const first = await rowOf("Thầy ơi bài 3");
+    const second = await rowOf("Đã nộp bài");
+
+    await chooseMenuItem(first, "Pin message");
+    const banner = await screen.findByRole("region", {
+      name: "Pinned messages",
+    });
+    expect(banner).toHaveTextContent("MessageTutorHub Student: Thầy ơi bài 3");
+    expect(first).toHaveAttribute("data-pinned", "true");
+    expect(
+      within(banner).queryByRole("button", { name: /pinned$/ }),
+    ).toBeNull();
+
+    await chooseMenuItem(second, "Pin message");
+    expect(banner).toHaveTextContent("TutorHub Teacher: Đã nộp bài");
+    const more = within(banner).getByRole("button", { name: "+1 pinned" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(storedThreadState().pinned).toEqual([answer.id, question.id]);
+
+    // The older pin (unfolded list) jumps to its message and flashes it.
+    fireEvent.click(
+      within(banner).getByRole("button", {
+        name: /TutorHub Student: Thầy ơi bài 3/,
+      }),
+    );
+    await waitFor(() =>
+      expect(first).toHaveAttribute("data-highlighted", "true"),
+    );
+    expect(scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ block: "center" }),
+    );
+    expect(first).toHaveFocus();
+
+    // Board: All | Pinned | Starred | Polls.
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    const board = await screen.findByRole("dialog", { name: "Board" });
+    expect(
+      within(board)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["All", "Pinned", "Starred", "Polls"]);
+    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Pinned" }));
+    const pinnedPanel = within(board).getByRole("tabpanel", { name: "Pinned" });
+    expect(
+      within(pinnedPanel)
+        .getAllByRole("article")
+        .map((card) => card.getAttribute("aria-label")),
+    ).toEqual([
+      "TutorHub Teacher: Đã nộp bài",
+      "TutorHub Student: Thầy ơi bài 3",
+    ]);
+    expect(board).toHaveTextContent(
+      "Pins, stars, reactions and votes are kept on this device only for now.",
+    );
+    fireEvent.click(
+      within(pinnedPanel).getAllByRole("button", { name: "Unpin" })[0]!,
+    );
+    expect(within(pinnedPanel).getAllByRole("article")).toHaveLength(1);
+    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Polls" }));
+    expect(
+      within(board).getByRole("tabpanel", { name: "Polls" }),
+    ).toHaveTextContent("No polls yet.");
+    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Pinned" }));
+    fireEvent.click(
+      within(board).getByRole("button", { name: "View original message" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Board" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(storedThreadState().pinned).toEqual([question.id]);
+  });
+
+  it("stars a message with a star mark and an entry on the Starred tab", async () => {
+    const note = message(1, "Ghi nhớ công thức");
+    renderMessages(threadFetch([note]));
+    const item = await rowOf("Ghi nhớ công thức");
+    await chooseMenuItem(item, "Star message");
+    expect(item.querySelector(".conversation-message__star")).toHaveTextContent(
+      "Starred",
+    );
+    expect(storedThreadState().starred).toEqual([note.id]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    const board = await screen.findByRole("dialog", { name: "Board" });
+    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Starred" }));
+    const panel = within(board).getByRole("tabpanel", { name: "Starred" });
+    expect(within(panel).getByRole("article")).toHaveTextContent(
+      "Ghi nhớ công thức",
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: "Unstar" }));
+    expect(panel).toHaveTextContent("No starred messages yet.");
+    expect(item.querySelector(".conversation-message__star")).toBeNull();
+  });
+
+  it("deletes a message for me only, keeps the server untouched and offers Undo", async () => {
+    const requests: Request[] = [];
+    const hidden = message(2, "Tin cần ẩn");
+    renderMessages(threadFetch([message(1, "Tin cũ"), hidden], { requests }));
+    const item = await rowOf("Tin cần ẩn");
+
+    await chooseMenuItem(item, "Delete for me");
+    await waitFor(() =>
+      expect(screen.queryByText("Tin cần ẩn")).not.toBeInTheDocument(),
+    );
+    const undo = screen.getByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toHaveFocus());
+    expect(
+      screen.getAllByText("Deleted for you: 1 message(s).").length,
+    ).toBeGreaterThan(0);
+    expect(requests.some((request) => request.method === "DELETE")).toBe(false);
+    expect(storedThreadState().hidden).toEqual([hidden.id]);
+
+    // Hidden messages stay out of in-thread search too.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Search in conversation" }),
+    );
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search loaded messages" }),
+      { target: { value: "Tin" } },
+    );
+    expect(screen.getByText("1 matching messages")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close message search" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Tin cần ẩn")).toBeInTheDocument();
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
+  });
+
+  it("selects several messages, copies them as [Name - HH:mm] blocks and unsends only when allowed", async () => {
+    const writeText = stubClipboard();
+    const requests: Request[] = [];
+    const first = message(1, "Câu 1");
+    const second = message(2, "Câu 2", { own: true });
+    const third = message(3, "Câu 3", { own: true });
+    renderMessages(threadFetch([first, second, third], { requests }));
+    const secondRow = await rowOf("Câu 2");
+    const thirdRow = await rowOf("Câu 3");
+    const firstRow = await rowOf("Câu 1");
+
+    await chooseMenuItem(secondRow, "Select messages");
+    const bar = await screen.findByRole("group", {
+      name: "Selected message actions",
+    });
+    expect(bar).toHaveTextContent("1Selected");
+    const secondBox = within(secondRow).getByRole("checkbox", {
+      name: "Select TutorHub Teacher's message: Câu 2",
+    });
+    expect(secondBox).toBeChecked();
+    await waitFor(() => expect(secondBox).toHaveFocus());
+    // Quick actions and reactions step aside while selecting.
+    expect(
+      within(secondRow).queryByRole("button", { name: "More" }),
+    ).toBeNull();
+
+    fireEvent.click(thirdRow);
+    expect(bar).toHaveTextContent("2Selected");
+    expect(within(bar).getByRole("button", { name: "Unsend" })).toBeEnabled();
+    fireEvent.click(within(firstRow).getByRole("checkbox"));
+    expect(bar).toHaveTextContent("3Selected");
+    // A student's message cannot be unsent by this teacher.
+    expect(within(bar).getByRole("button", { name: "Unsend" })).toBeDisabled();
+
+    const time = (value: string) =>
+      new Intl.DateTimeFormat("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC",
+      }).format(new Date(value));
+    fireEvent.click(within(bar).getByRole("button", { name: "Copy" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        [
+          `[TutorHub Student - ${time(first.created_at)}]\nCâu 1`,
+          `[TutorHub Teacher - ${time(second.created_at)}]\nCâu 2`,
+          `[TutorHub Teacher - ${time(third.created_at)}]\nCâu 3`,
+        ].join("\n\n"),
+      ),
+    );
+
+    fireEvent.click(within(firstRow).getByRole("checkbox"));
+    fireEvent.click(within(bar).getByRole("button", { name: "Unsend" }));
+    expect(bar).toHaveTextContent("Unsend 2 message(s) for everyone?");
+    fireEvent.click(within(bar).getByRole("button", { name: "Unsend" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "Selected message actions" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      requests
+        .filter((request) => request.method === "DELETE")
+        .map((request) => new URL(request.url).pathname.split("/").pop()),
+    ).toEqual([second.id, third.id]);
+    expect(
+      await screen.findAllByText("This message was deleted."),
+    ).toHaveLength(2);
+
+    // Escape leaves selection mode.
+    await chooseMenuItem(await rowOf("Câu 1"), "Select messages");
+    const box = await screen.findByRole("checkbox", {
+      name: "Select TutorHub Student's message: Câu 1",
+    });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(
+      screen.queryByRole("group", { name: "Selected message actions" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps reaction badges visible but inert while selecting messages", async () => {
+    renderMessages(threadFetch([message(1, "Có ai nộp chưa?")]));
+    const item = await rowOf("Có ai nộp chưa?");
+    fireEvent.click(
+      within(item).getByRole("button", { name: "React to message" }),
+    );
+    fireEvent.click(within(item).getByRole("button", { name: "Wow" }));
+    await chooseMenuItem(item, "Select messages");
+    await screen.findByRole("group", { name: "Selected message actions" });
+    expect(
+      within(item).queryByRole("button", { name: /reactions/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(item).queryByRole("button", { name: "React to message" }),
+    ).not.toBeInTheDocument();
+    expect(
+      item.querySelector(".conversation-reaction-summary"),
+    ).toHaveTextContent("1 reactions 😮");
+  });
+
+  it("shows a Telegram-style jump-to-latest button once scrolled up", async () => {
+    renderMessages(
+      threadFetch([message(1, "Đầu"), message(2, "Cuối")], { unreadCount: 3 }),
+    );
+    await screen.findByText("Cuối");
+    const scroller = document.querySelector(
+      ".conversation-messages__scroller",
+    ) as HTMLElement;
+    Object.defineProperty(scroller, "scrollHeight", {
+      configurable: true,
+      value: 2000,
+    });
+    Object.defineProperty(scroller, "clientHeight", {
+      configurable: true,
+      value: 500,
+    });
+    expect(
+      screen.queryByRole("button", { name: /^Jump to the latest message/ }),
+    ).not.toBeInTheDocument();
+
+    scroller.scrollTop = 1420; // 80 px from the end: still "at the bottom".
+    fireEvent.scroll(scroller);
+    expect(
+      screen.queryByRole("button", { name: /^Jump to the latest message/ }),
+    ).not.toBeInTheDocument();
+
+    scroller.scrollTop = 600;
+    fireEvent.scroll(scroller);
+    const jump = screen.getByRole("button", {
+      name: "Jump to the latest message, 3 unread",
+    });
+    expect(jump).toHaveTextContent("3");
+    fireEvent.click(jump);
+    expect(jump).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: "New message" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("creates a poll from the composer, pins it and votes on its card", async () => {
+    const requests: Request[] = [];
+    renderMessages(threadFetch([message(1, "Chào cả lớp")], { requests }));
+    await screen.findByText("Chào cả lớp");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create poll" }));
+    const dialog = await screen.findByRole("dialog", { name: "Create poll" });
+    const create = within(dialog).getByRole("button", { name: "Create poll" });
+    expect(create).toBeDisabled();
+    const question = within(dialog).getByRole("textbox", {
+      name: "Poll question",
+    });
+    expect(question).toHaveAttribute("maxlength", "200");
+    expect(within(dialog).getByText("0/200")).toBeInTheDocument();
+    fireEvent.change(question, { target: { value: "Đi tham quan ở đâu?" } });
+    expect(within(dialog).getByText("19/200")).toBeInTheDocument();
+
+    const option1 = within(dialog).getByRole("textbox", { name: "Option 1" });
+    const option2 = within(dialog).getByRole("textbox", { name: "Option 2" });
+    fireEvent.change(option1, { target: { value: "Đà Lạt" } });
+    fireEvent.change(option2, { target: { value: "da lat" } });
+    expect(create).toBeDisabled();
+    expect(
+      within(dialog).getByText(
+        "Enter at least 2 different options without duplicates.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.change(option2, { target: { value: "Vũng Tàu" } });
+    expect(create).toBeEnabled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add option" }));
+    const option3 = within(dialog).getByRole("textbox", { name: "Option 3" });
+    await waitFor(() => expect(option3).toHaveFocus());
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Remove option 3" }),
+    );
+    expect(
+      within(dialog).queryByRole("textbox", { name: "Option 3" }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      within(dialog).getByRole("switch", { name: "Allow multiple answers" }),
+    ).toBeChecked();
+    const pin = within(dialog).getByRole("switch", {
+      name: "Pin to the top of the chat",
+    });
+    expect(pin).not.toBeChecked();
+    fireEvent.click(pin);
+    fireEvent.click(create);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Create poll" }),
+      ).not.toBeInTheDocument(),
+    );
+    const posts = requests.filter(
+      (request) =>
+        request.method === "POST" && request.url.endsWith("/messages"),
+    );
+    expect(posts).toHaveLength(1);
+    await expect(posts[0]?.json()).resolves.toEqual({
+      client_message_id: expect.any(String),
+      content:
+        "::: poll multiple\nĐi tham quan ở đâu?\n- Đà Lạt\n- Vũng Tàu\n:::",
+    });
+
+    const card = await screen.findByRole("group", {
+      name: "Poll: Đi tham quan ở đâu?",
+    });
+    expect(card).toHaveTextContent("Allow multiple answers");
+    expect(within(card).getByRole("button", { name: "0 voted" })).toBeVisible();
+    const banner = screen.getByRole("region", { name: "Pinned messages" });
+    expect(banner).toHaveTextContent(
+      "PollTutorHub Teacher: [Poll] Đi tham quan ở đâu?",
+    );
+    // A poll is never edited in place.
+    const pollRow = card.closest("li") as HTMLElement;
+    expect(
+      within(pollRow).queryByRole("button", { name: "Edit" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Vote" }));
+    const choice = within(card).getByRole("checkbox", { name: "Đà Lạt" });
+    await waitFor(() => expect(choice).toHaveFocus());
+    fireEvent.click(choice);
+    fireEvent.click(within(card).getByRole("button", { name: "Submit vote" }));
+    expect(
+      within(card).getByRole("button", { name: "Change vote" }),
+    ).toBeVisible();
+    expect(within(card).getByRole("button", { name: "1 voted" })).toBeVisible();
+    const sentID = card.closest("li")?.getAttribute("data-message-id") ?? "";
+    expect(storedThreadState()).toMatchObject({
+      pinned: [sentID],
+      pollVotes: { [sentID]: [0] },
+    });
+    expect(screen.getByText("Vote saved.")).toBeInTheDocument();
   });
 });

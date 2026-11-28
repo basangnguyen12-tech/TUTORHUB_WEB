@@ -22,6 +22,10 @@ import { conversationQueryKeys } from "../app/conversations";
 import { I18nProvider } from "../app/i18n";
 import { SessionProvider } from "../app/session";
 import { tenantCapabilityQueryKeys } from "../app/tenantCapabilities";
+import {
+  chatThreadStateKey,
+  resetChatThreadMemoryForTests,
+} from "../features/chat-actions/chatThreadActionsStore";
 import { availableTenantCapabilities } from "../test/tenantCapabilities";
 import { ConversationsPage } from "./ConversationsPage";
 
@@ -202,6 +206,7 @@ describe("ConversationsPage", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     localStorage.clear();
+    resetChatThreadMemoryForTests();
   });
 
   it("renders class history as read-only and focuses the selected heading", async () => {
@@ -1283,5 +1288,84 @@ describe("ConversationsPage", () => {
     expect(
       screen.getByText("Bạn: Sticker không còn khả dụng"),
     ).toBeInTheDocument();
+  });
+  it("previews polls as [Bình chọn] and skips messages deleted for me (MSG-ACTIONS-ZALO-01)", async () => {
+    const text = (id: string, sequence: number, content: string) =>
+      ({
+        id,
+        conversation_id: directID,
+        sequence,
+        client_message_id: id,
+        author: { user_id: studentID, display_name: "TutorHub Student" },
+        content,
+        attachments: [],
+        state: "active",
+        version: 1,
+        created_at: `2026-08-03T12:0${sequence}:00Z`,
+        updated_at: `2026-08-03T12:0${sequence}:00Z`,
+      }) as Message;
+    const older = text(
+      "10000000-0000-4000-8000-000000000051",
+      1,
+      "Hẹn mai nhé",
+    );
+    const hidden = text(
+      "10000000-0000-4000-8000-000000000052",
+      2,
+      "Tin đã xóa ở phía tôi",
+    );
+    const poll = {
+      ...text(
+        "10000000-0000-4000-8000-000000000053",
+        3,
+        "::: poll multiple\nĐi tham quan ở đâu?\n- Đà Lạt\n- Vũng Tàu\n:::",
+      ),
+      conversation_id: activeClassConversationID,
+    } as Message;
+    localStorage.setItem(
+      chatThreadStateKey(tenantID, teacherID, directID),
+      JSON.stringify({ hidden: [hidden.id] }),
+    );
+    const seed = (
+      queryClient: QueryClient,
+      conversationID: string,
+      items: Message[],
+    ) =>
+      queryClient.setQueryData(
+        conversationQueryKeys.messages(tenantID, conversationID),
+        {
+          pageParams: [undefined],
+          pages: [
+            {
+              items,
+              read_state: null,
+              unread_count: 0,
+              unread_count_capped: false,
+            } satisfies MessagePage,
+          ],
+        },
+      );
+    renderPage(
+      "/app/messages",
+      vi
+        .fn()
+        .mockImplementation(() =>
+          Promise.resolve(
+            listResponse([directConversation, activeClassConversation]),
+          ),
+        ),
+      availableTenantCapabilities(tenantID),
+      (queryClient) => {
+        seed(queryClient, directID, [hidden, older]);
+        seed(queryClient, activeClassConversationID, [poll]);
+      },
+    );
+
+    expect(await screen.findByText("Hẹn mai nhé")).toBeInTheDocument();
+    expect(screen.queryByText(/Tin đã xóa ở phía tôi/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("TutorHub Student: [Bình chọn] Đi tham quan ở đâu?"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/::: poll/)).not.toBeInTheDocument();
   });
 });

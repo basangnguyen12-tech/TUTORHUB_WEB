@@ -8,7 +8,8 @@
 .conversations-page,
 .conversations-dialog,
 .conversation-mention-menu,
-.conversation-filter-menu {
+.conversation-filter-menu,
+.conversation-message-menu {
   --msg-surface: #ffffff;
   --msg-line: #eceff3;
   --msg-control: #7c8592;
@@ -64,13 +65,15 @@
     .conversations-page,
     .conversations-dialog,
     .conversation-mention-menu,
-    .conversation-filter-menu
+    .conversation-filter-menu,
+    .conversation-message-menu
   ),
 :is(
   .conversations-page,
   .conversations-dialog,
   .conversation-mention-menu,
-  .conversation-filter-menu
+  .conversation-filter-menu,
+  .conversation-message-menu
 )[data-theme="dark"] {
   --msg-surface: var(--color-surface);
   --msg-line: #2a3340;
@@ -1533,23 +1536,22 @@
   font-size: 12px;
 }
 
-/* Hover/focus toolbar (Reply, Copy, Edit, Unsend) */
+/* MSG-ACTIONS-ZALO-01 (Zalo ref 9bfdf9c3): separate small round buttons
+   beside the bubble on hover/focus — Reply, Edit, "…" (menu). */
 .conversation-message__actions {
   display: flex;
   flex: 0 0 auto;
-  align-self: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--msg-line);
-  border-radius: 999px;
-  background: var(--msg-surface);
-  box-shadow: var(--msg-shadow);
+  align-self: flex-end;
+  gap: 4px;
+  margin-bottom: 2px;
+  padding: 0;
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms ease;
 }
 
-.conversation-message:is(:hover, :focus-within) .conversation-message__actions {
+.conversation-message:is(:hover, :focus-within) .conversation-message__actions,
+.conversation-message__actions:has([aria-expanded="true"]) {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1559,9 +1561,10 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--msg-line);
   border-radius: 999px;
-  background: transparent;
+  background: var(--msg-surface);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.1);
   color: var(--msg-muted);
   cursor: pointer;
   place-items: center;
@@ -1955,6 +1958,13 @@
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* MSG-ACTIONS-ZALO-01: nine tools wrap on 320-375 px phones instead of
+   pushing the page sideways. */
+.conversation-composer__tools {
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .conversation-composer__end {

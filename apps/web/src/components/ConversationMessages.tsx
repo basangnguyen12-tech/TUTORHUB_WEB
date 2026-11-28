@@ -22,12 +22,13 @@ import {
 } from "@tutorhub/ui";
 import {
   AtSign,
+  BarChart3,
   CalendarClock,
   Check,
   ChevronRight,
   ChevronUp,
+  ClipboardList,
   Contact,
-  Copy,
   Lock,
   MessageCircle,
   Pencil,
@@ -38,7 +39,7 @@ import {
   RotateCcw,
   Search,
   SendHorizontal,
-  Trash2,
+  Star,
   UserPlus,
   Users,
   Video,
@@ -88,6 +89,37 @@ import {
   chatMarkupHasFormatting,
   chatMarkupToPlainText,
 } from "../features/chat-format/chatMarkup";
+import {
+  ChatBoardPanel,
+  type ChatBoardEntry,
+} from "../features/chat-actions/ChatBoardPanel";
+import { ChatMessageDetailsDialog } from "../features/chat-actions/ChatMessageDetailsDialog";
+import { ChatMessageMoreMenu } from "../features/chat-actions/ChatMessageMoreMenu";
+import { ChatMultiSelectBar } from "../features/chat-actions/ChatMultiSelectBar";
+import {
+  ChatPinnedBanner,
+  type ChatPinnedEntry,
+} from "../features/chat-actions/ChatPinnedBanner";
+import { ChatPollCard } from "../features/chat-actions/ChatPollCard";
+import { ChatPollDialog } from "../features/chat-actions/ChatPollDialog";
+import {
+  ChatReactionBadge,
+  ChatReactionBar,
+} from "../features/chat-actions/ChatReactionBar";
+import { ChatScrollLatestButton } from "../features/chat-actions/ChatScrollLatestButton";
+import {
+  chatPollCopyText,
+  parseChatPoll,
+  serializeChatPoll,
+  tallyChatPoll,
+  type ChatPoll,
+} from "../features/chat-actions/chatPoll";
+import {
+  chatReactionLabelKeys,
+  summarizeChatReactions,
+  type ChatReactionKey,
+} from "../features/chat-actions/chatReactions";
+import { useChatThreadActions } from "../features/chat-actions/chatThreadActionsStore";
 import { ChatExpressionPicker } from "../features/media/ChatExpressionPicker";
 import {
   CHAT_FILE_ACCEPT,
@@ -167,6 +199,8 @@ interface MessageRow {
   grouped: boolean;
   message: Message;
   parsed: ParsedQuotedMessage | null;
+  /** MSG-ACTIONS-ZALO-01: the poll an active message carries, if any. */
+  poll: ChatPoll | null;
 }
 
 function cx(...values: (string | false | null | undefined)[]) {
@@ -278,6 +312,10 @@ export function ConversationMessages({
   const stickerSend = useSendConversationMessage(tenantID, conversationID);
   const editMessage = useEditConversationMessage(tenantID, conversationID);
   const deleteMessage = useDeleteConversationMessage(tenantID, conversationID);
+  // MSG-ACTIONS-ZALO-01: polls use their own mutation so the typed draft and
+  // its send state are never touched by a poll.
+  const pollSend = useSendConversationMessage(tenantID, conversationID);
+  const thread = useChatThreadActions(tenantID, actorID, conversationID);
   const uploadAttachment = useUploadConversationAttachment(
     tenantID,
     conversationID,
@@ -363,6 +401,16 @@ export function ConversationMessages({
       (left, right) => left.sequence - right.sequence,
     );
   }, [messages.data?.pages]);
+  // MSG-ACTIONS-ZALO-01: "Delete for me" hides a message from this viewer's
+  // thread, search, Board and list preview only.
+  const hiddenIDs = useMemo(
+    () => new Set(thread.state.hidden),
+    [thread.state.hidden],
+  );
+  const visibleItems = useMemo(
+    () => items.filter((item) => !hiddenIDs.has(item.id)),
+    [hiddenIDs, items],
+  );
 
   const newestPage = messages.data?.pages[0];
   const newestMessage = newestPage?.items.reduce<Message | undefined>(
@@ -408,9 +456,10 @@ export function ConversationMessages({
     [locale, timeZone],
   );
   const rows = useMemo(
-    () => buildMessageRows(items, { language, locale, t, timeZone }),
-    [items, language, locale, t, timeZone],
+    () => buildMessageRows(visibleItems, { language, locale, t, timeZone }),
+    [visibleItems, language, locale, t, timeZone],
   );
+  const pollPrefix = t("chatActions.pollPrefix");
 
   const foldedSearch = foldSearchText(searchQuery);
   const searching = searchOpen && foldedSearch.length > 0;
@@ -426,7 +475,8 @@ export function ConversationMessages({
       const haystack = foldSearchText(
         [
           row.message.author.display_name,
-          chatMarkupToPlainText(row.message.content),
+          chatMarkupToPlainText(row.message.content, { pollPrefix }),
+          ...(row.poll?.options ?? []),
           ...(row.message.attachments ?? []).map(
             (attachment) => attachment.display_name,
           ),
@@ -438,7 +488,7 @@ export function ConversationMessages({
       }
     }
     return matches;
-  }, [foldedSearch, rows, searching]);
+  }, [foldedSearch, pollPrefix, rows, searching]);
 
   const newestID = items[items.length - 1]?.id;
   useLayoutEffect(() => {
@@ -912,7 +962,7 @@ export function ConversationMessages({
 
   const startReply = (message: ActiveMessage) => {
     const excerpt =
-      quoteExcerpt(chatMarkupToPlainText(message.content)) ||
+      quoteExcerpt(chatMarkupToPlainText(message.content, { pollPrefix })) ||
       message.attachments?.map((item) => item.display_name).join(", ") ||
       cardPreviewText(message.embed, t, language) ||
       t("conversations.attachmentPreview");
@@ -1018,6 +1068,7 @@ export function ConversationMessages({
           }),
         onSuccess: () => {
           setConfirmDeleteID(null);
+          thread.forget([message.id]);
           if (replyTarget?.messageID === message.id) {
             setReplyTarget(null);
           }
@@ -1035,6 +1086,443 @@ export function ConversationMessages({
     setSearchQuery("");
     focusLater(searchToggle.current);
   };
+
+  /* ---------- MSG-ACTIONS-ZALO-01: Zalo × Telegram message actions ---------- */
+  const pinnedSet = useMemo(
+    () => new Set(thread.state.pinned),
+    [thread.state.pinned],
+  );
+  const starredSet = useMemo(
+    () => new Set(thread.state.starred),
+    [thread.state.starred],
+  );
+  const activeRows = useMemo(() => {
+    const byID = new Map<string, { message: ActiveMessage; row: MessageRow }>();
+    for (const row of rows) {
+      if (row.message.state === "active") {
+        byID.set(row.message.id, { message: row.message, row });
+      }
+    }
+    return byID;
+  }, [rows]);
+  const [threadNotice, setThreadNotice] = useState<{
+    text: string;
+    undoIDs: string[];
+  } | null>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const focusUndo = useRef(false);
+  const [highlightedID, setHighlightedID] = useState<string | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIDs, setSelectedIDs] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [bulkRecallConfirm, setBulkRecallConfirm] = useState(false);
+  const [bulkRecallPending, setBulkRecallPending] = useState(false);
+  const [detailsID, setDetailsID] = useState<string | null>(null);
+  const detailsReturn = useRef<HTMLElement | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false);
+  const boardButton = useRef<HTMLButtonElement>(null);
+  const [pollDialogOpen, setPollDialogOpen] = useState(false);
+  const pollReturn = useRef<HTMLElement | null>(null);
+  const pollAttempt = useRef<{
+    clientMessageID: string;
+    content: string;
+  } | null>(null);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+
+  useEffect(() => {
+    if (threadNotice && focusUndo.current) {
+      focusUndo.current = false;
+      undoButton.current?.focus();
+    }
+  }, [threadNotice]);
+
+  useEffect(() => {
+    if (!highlightedID) return undefined;
+    const timer = window.setTimeout(() => setHighlightedID(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [highlightedID]);
+
+  const prefersReducedMotion = () =>
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const messageExcerpt = (message: ActiveMessage, row?: MessageRow) => {
+    const body = row?.parsed?.body ?? parseQuotedMessage(message.content).body;
+    return (
+      chatMarkupToPlainText(body, { pollPrefix }).replace(/\s+/g, " ").trim() ||
+      cardPreviewText(message.embed, t, language) ||
+      message.attachments?.map((item) => item.display_name).join(", ") ||
+      t("conversations.attachmentPreview")
+    );
+  };
+
+  const messageCopyText = (message: ActiveMessage, row: MessageRow) => {
+    if (row.poll) return chatPollCopyText(row.poll, pollPrefix);
+    const body = row.parsed?.body ?? "";
+    if (body.trim()) return chatMarkupToPlainText(body, { pollPrefix });
+    return (
+      cardPreviewText(message.embed, t, language) ||
+      message.attachments?.map((item) => item.display_name).join(", ") ||
+      ""
+    );
+  };
+
+  const contentKinds = (message: ActiveMessage, row: MessageRow) => {
+    const kinds: string[] = [];
+    if (row.parsed?.quote) kinds.push(t("chatActions.typeQuote"));
+    if (row.poll) {
+      kinds.push(t("chatActions.typePoll"));
+    } else if (message.embed?.kind === "contact_card") {
+      kinds.push(t("chatActions.typeContact"));
+    } else if (message.embed?.kind === "instant_class") {
+      kinds.push(t("chatActions.typeInstantClass"));
+    } else if (message.embed?.kind === "sticker") {
+      kinds.push(t("chatActions.typeSticker"));
+    } else if (row.parsed?.body.trim()) {
+      kinds.push(t("chatActions.typeText"));
+    }
+    if (message.attachments?.length) {
+      kinds.push(
+        t("chatActions.typeAttachments", {
+          count: message.attachments.length,
+        }),
+      );
+    }
+    return kinds.length > 0 ? kinds : [t("chatActions.typeText")];
+  };
+
+  const react = (messageID: string, key: ChatReactionKey) => {
+    const removing = thread.state.reactions[messageID] === key;
+    thread.react(messageID, key);
+    setActionFeedback(
+      removing
+        ? t("chatActions.reactionRemoved")
+        : t("chatActions.reacted", { reaction: t(chatReactionLabelKeys[key]) }),
+    );
+  };
+
+  const togglePin = (messageID: string) => {
+    const pinning = !pinnedSet.has(messageID);
+    thread.togglePinned(messageID);
+    setActionFeedback(
+      t(pinning ? "chatActions.pinned" : "chatActions.unpinned"),
+    );
+  };
+
+  const toggleStar = (messageID: string) => {
+    const starring = !starredSet.has(messageID);
+    thread.toggleStarred(messageID);
+    setActionFeedback(
+      t(starring ? "chatActions.starred" : "chatActions.unstarred"),
+    );
+  };
+
+  const vote = (messageID: string, options: number[]) => {
+    thread.vote(messageID, options);
+    setActionFeedback(
+      t(
+        options.length > 0
+          ? "chatActions.pollVoted"
+          : "chatActions.pollVoteWithdrawn",
+      ),
+    );
+  };
+
+  const renderPoll = (message: ActiveMessage, poll: ChatPoll) => {
+    const mine = thread.state.pollVotes[message.id];
+    return (
+      <ChatPollCard
+        onVote={(options) => vote(message.id, options)}
+        poll={poll}
+        tally={tallyChatPoll(poll, mine ? { [actorID]: mine } : {}, actorID)}
+      />
+    );
+  };
+
+  /** "Delete for me": hide now, offer Undo, keep focus on that Undo. */
+  const hideForMe = (ids: string[]) => {
+    if (ids.length === 0) return;
+    thread.hide(ids);
+    if (replyTarget && ids.includes(replyTarget.messageID)) {
+      setReplyTarget(null);
+    }
+    if (editingID && ids.includes(editingID)) setEditingID(null);
+    if (confirmDeleteID && ids.includes(confirmDeleteID)) {
+      setConfirmDeleteID(null);
+    }
+    const text = t("chatActions.hiddenNotice", { count: ids.length });
+    focusUndo.current = true;
+    setThreadNotice({ text, undoIDs: ids });
+    setActionFeedback(text);
+  };
+
+  const undoHide = (ids: string[]) => {
+    thread.unhide(ids);
+    setThreadNotice(null);
+    setActionFeedback(t("chatActions.undone"));
+    focusLater(
+      (richMode ? richField.current : composer.current) ?? scroller.current,
+    );
+  };
+
+  /** Scrolls a loaded message into view and flashes it for ~1.8 s. */
+  const jumpToMessage = (messageID: string) => {
+    if (matchingIDs && !matchingIDs.has(messageID)) {
+      setSearchOpen(false);
+      setSearchQuery("");
+    }
+    window.requestAnimationFrame(() => {
+      const element = activeRows.has(messageID)
+        ? scroller.current?.querySelector<HTMLLIElement>(
+            `li[data-message-id="${messageID}"]`,
+          )
+        : null;
+      if (!element) {
+        setActionError(t("chatActions.jumpUnavailable"));
+        return;
+      }
+      setActionError(null);
+      stickToBottom.current = false;
+      element.scrollIntoView?.({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "center",
+      });
+      element.focus({ preventScroll: true });
+      setHighlightedID(messageID);
+    });
+  };
+
+  const scrollToLatest = () => {
+    const element = scroller.current;
+    stickToBottom.current = true;
+    setAwayFromLatest(false);
+    if (element) {
+      if (typeof element.scrollTo === "function") {
+        element.scrollTo({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          top: element.scrollHeight,
+        });
+      } else {
+        element.scrollTop = element.scrollHeight;
+      }
+    }
+    focusLater(
+      (richMode ? richField.current : composer.current) ?? scroller.current,
+    );
+  };
+
+  const focusSelectBox = (messageID: string) =>
+    window.requestAnimationFrame(() =>
+      scroller.current
+        ?.querySelector<HTMLInputElement>(
+          `input[data-message-select="${messageID}"]`,
+        )
+        ?.focus(),
+    );
+
+  const startSelect = (messageID: string) => {
+    setEditingID(null);
+    setConfirmDeleteID(null);
+    setBulkRecallConfirm(false);
+    setSelectMode(true);
+    setSelectedIDs(new Set([messageID]));
+    setActionFeedback(t("chatActions.selectedAnnounce", { count: 1 }));
+    focusSelectBox(messageID);
+  };
+
+  const toggleSelected = (messageID: string) => {
+    setBulkRecallConfirm(false);
+    const next = new Set(selectedIDs);
+    if (next.has(messageID)) next.delete(messageID);
+    else next.add(messageID);
+    setSelectedIDs(next);
+    setActionFeedback(t("chatActions.selectedAnnounce", { count: next.size }));
+  };
+
+  const exitSelect = (focusTarget?: HTMLElement | null) => {
+    setSelectMode(false);
+    setSelectedIDs(new Set());
+    setBulkRecallConfirm(false);
+    focusLater(
+      focusTarget ??
+        (richMode ? richField.current : composer.current) ??
+        scroller.current,
+    );
+  };
+
+  const selectedRows = rows.filter(
+    (row) => row.message.state === "active" && selectedIDs.has(row.message.id),
+  );
+  const canRecallRow = (row: MessageRow) =>
+    row.message.state === "active" &&
+    ((row.message.author.user_id === actorID && canPostMessages) ||
+      canModerate);
+  const canRecallSelection =
+    selectedRows.length > 0 && selectedRows.every(canRecallRow);
+
+  const copySelected = async () => {
+    const text = selectedRows
+      .flatMap((row) =>
+        row.message.state === "active"
+          ? [
+              `[${row.message.author.display_name} - ${timeFormatter.format(
+                new Date(row.message.created_at),
+              )}]\n${messageCopyText(row.message, row)}`,
+            ]
+          : [],
+      )
+      .join("\n\n");
+    setActionError(null);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(text);
+      setActionFeedback(
+        t("chatActions.bulkCopied", { count: selectedRows.length }),
+      );
+    } catch {
+      setActionError(t("conversations.copyError"));
+    }
+  };
+
+  const starSelected = () => {
+    const ids = selectedRows.map((row) => row.message.id);
+    thread.star(ids);
+    exitSelect();
+    setActionFeedback(t("chatActions.bulkStarred", { count: ids.length }));
+  };
+
+  const hideSelected = () => {
+    const ids = selectedRows.map((row) => row.message.id);
+    setSelectMode(false);
+    setSelectedIDs(new Set());
+    setBulkRecallConfirm(false);
+    hideForMe(ids);
+  };
+
+  const recallSelected = async () => {
+    const targets = selectedRows.filter(canRecallRow);
+    setBulkRecallPending(true);
+    setActionError(null);
+    const done: string[] = [];
+    const failed: string[] = [];
+    for (const row of targets) {
+      try {
+        await deleteMessage.mutateAsync({
+          expectedVersion: row.message.version,
+          messageID: row.message.id,
+        });
+        done.push(row.message.id);
+      } catch {
+        failed.push(row.message.id);
+      }
+    }
+    thread.forget(done);
+    setBulkRecallPending(false);
+    setBulkRecallConfirm(false);
+    if (replyTarget && done.includes(replyTarget.messageID)) {
+      setReplyTarget(null);
+    }
+    if (failed.length > 0) {
+      setSelectedIDs(new Set(failed));
+      setActionError(
+        t("chatActions.bulkRecallError", { count: failed.length }),
+      );
+      return;
+    }
+    exitSelect();
+    setActionFeedback(t("chatActions.bulkRecalled", { count: done.length }));
+  };
+
+  const openBoard = () => {
+    if (selectMode) {
+      setSelectMode(false);
+      setSelectedIDs(new Set());
+    }
+    setBoardOpen(true);
+  };
+
+  const openDetails = (messageID: string) => {
+    detailsReturn.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setDetailsID(messageID);
+  };
+
+  const openPollDialog = () => {
+    pollReturn.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setPollDialogOpen(true);
+  };
+
+  const createPoll = async (poll: ChatPoll, options: { pin: boolean }) => {
+    const content = serializeChatPoll(poll);
+    if (pollAttempt.current?.content !== content) {
+      pollAttempt.current = { clientMessageID: crypto.randomUUID(), content };
+    }
+    stickToBottom.current = true;
+    const sent = await pollSend.mutateAsync({
+      client_message_id: pollAttempt.current.clientMessageID,
+      content,
+    });
+    pollAttempt.current = null;
+    if (options.pin) thread.setPinned(sent.id, true);
+    setPollDialogOpen(false);
+    setActionFeedback(t("chatActions.pollCreated"));
+  };
+
+  const pinnedEntries: ChatPinnedEntry[] = thread.state.pinned.flatMap((id) => {
+    const found = activeRows.get(id);
+    return found
+      ? [
+          {
+            authorName: found.message.author.display_name,
+            excerpt: messageExcerpt(found.message, found.row),
+            kind: found.row.poll ? ("poll" as const) : ("message" as const),
+            messageID: id,
+          },
+        ]
+      : [];
+  });
+
+  const loadedIDs = new Set(items.map((item) => item.id));
+  const unresolvedMarks = [
+    ...thread.state.pinned,
+    ...thread.state.starred,
+  ].some((id) => !loadedIDs.has(id));
+
+  const boardDateFormatter = new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone,
+    year: "numeric",
+  });
+  const boardEntries: ChatBoardEntry[] = boardOpen
+    ? [...activeRows.values()].flatMap(({ message, row }) => {
+        const pinned = pinnedSet.has(message.id);
+        const starred = starredSet.has(message.id);
+        if (!pinned && !starred && !row.poll) return [];
+        return [
+          {
+            authorName: message.author.display_name,
+            createdAt: message.created_at,
+            excerpt: messageExcerpt(message, row),
+            messageID: message.id,
+            pinned,
+            poll: row.poll ? renderPoll(message, row.poll) : null,
+            sequence: message.sequence,
+            starred,
+          },
+        ];
+      })
+    : [];
+
+  const detailsRow = detailsID ? activeRows.get(detailsID) : undefined;
 
   const concealed = shouldConcealTenantScopedData(messages.error);
   const forbidden =
@@ -1065,6 +1553,19 @@ export function ConversationMessages({
         <Search />
       </IconButton>
       <IconButton
+        aria-expanded={boardOpen}
+        aria-haspopup="dialog"
+        className="conversation-thread-tools__button"
+        disabled={initialError}
+        label={t("chatActions.openBoard")}
+        onClick={openBoard}
+        ref={boardButton}
+        size="sm"
+        variant="quiet"
+      >
+        <ClipboardList />
+      </IconButton>
+      <IconButton
         className="conversation-thread-tools__button"
         label={t("conversations.messagesRefresh")}
         loading={messages.isRefetching && !messages.isFetchingNextPage}
@@ -1086,6 +1587,14 @@ export function ConversationMessages({
       onDragLeave={onDragLeave}
       onDragOver={onDragOver}
       onDrop={onDrop}
+      onKeyDown={(event) => {
+        // MSG-ACTIONS-ZALO-01: Escape leaves "Select messages" unless a
+        // field, menu or dialog already used it.
+        if (event.key === "Escape" && selectMode && !event.defaultPrevented) {
+          event.preventDefault();
+          exitSelect();
+        }
+      }}
     >
       <h3
         className="visually-hidden"
@@ -1097,6 +1606,15 @@ export function ConversationMessages({
         createPortal(tools, toolbarTarget)
       ) : (
         <div className="conversation-messages__toolbar">{tools}</div>
+      )}
+
+      {!initialError && pinnedEntries.length > 0 && (
+        <ChatPinnedBanner
+          entries={pinnedEntries}
+          onJump={jumpToMessage}
+          onOpenBoard={openBoard}
+          onUnpin={togglePin}
+        />
       )}
 
       {searchOpen && !initialError && (
@@ -1148,296 +1666,387 @@ export function ConversationMessages({
         </div>
       )}
 
-      <div
-        className="conversation-messages__scroller scroll-autohide"
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          stickToBottom.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <
-            96;
-        }}
-        ref={scroller}
-      >
-        {!initialError && unreadCount > 0 && (
-          <div className="conversation-messages__unread">
-            <StatusBadge tone="warning">
-              {t("conversations.unreadBadge", {
-                count: unreadCountCapped ? "100+" : unreadCount,
-              })}
-            </StatusBadge>
-          </div>
-        )}
+      <div className="conversation-messages__viewport">
+        <div
+          className="conversation-messages__scroller scroll-autohide"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            const distance =
+              element.scrollHeight - element.scrollTop - element.clientHeight;
+            stickToBottom.current = distance < 96;
+            // MSG-ACTIONS-ZALO-01: Telegram-style ↓ once 120 px above the end.
+            setAwayFromLatest(distance >= 120);
+          }}
+          ref={scroller}
+        >
+          {!initialError && unreadCount > 0 && (
+            <div className="conversation-messages__unread">
+              <StatusBadge tone="warning">
+                {t("conversations.unreadBadge", {
+                  count: unreadCountCapped ? "100+" : unreadCount,
+                })}
+              </StatusBadge>
+            </div>
+          )}
 
-        {messages.isPending && (
-          <SkeletonGroup label={t("conversations.messagesLoading")}>
-            <Skeleton height={56} width="60%" />
-            <Skeleton height={56} width="45%" />
-            <Skeleton height={56} width="70%" />
-          </SkeletonGroup>
-        )}
+          {messages.isPending && (
+            <SkeletonGroup label={t("conversations.messagesLoading")}>
+              <Skeleton height={56} width="60%" />
+              <Skeleton height={56} width="45%" />
+              <Skeleton height={56} width="70%" />
+            </SkeletonGroup>
+          )}
 
-        {initialError &&
-          (() => {
-            const State = forbidden
-              ? ForbiddenState
-              : concealed
-                ? EmptyState
-                : ErrorState;
-            return (
-              <State
-                actions={
-                  concealed && !forbidden ? undefined : (
-                    <Button
-                      leadingIcon={<RefreshCw />}
-                      onClick={() => void messages.refetch()}
-                      variant="secondary"
-                    >
-                      {t("state.retry")}
-                    </Button>
-                  )
-                }
-                description={
-                  forbidden
-                    ? t("conversations.messagesForbiddenDescription")
-                    : concealed
-                      ? t("conversations.messagesUnavailableDescription")
-                      : t("conversations.messagesErrorDescription")
-                }
-                title={
-                  forbidden
-                    ? t("conversations.messagesForbiddenTitle")
-                    : concealed
-                      ? t("conversations.messagesUnavailableTitle")
-                      : t("conversations.messagesErrorTitle")
-                }
-              />
-            );
-          })()}
-
-        {refreshError && (
-          <div className="conversations-page__inline-error" role="alert">
-            <span>{t("conversations.messagesRefreshError")}</span>
-            <Button
-              onClick={() => void messages.refetch()}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          </div>
-        )}
-
-        {!initialError && messages.hasNextPage && (
-          <div className="conversation-messages__history-action">
-            <Button
-              leadingIcon={<ChevronUp />}
-              loading={messages.isFetchingNextPage}
-              loadingLabel={t("conversations.messagesLoadingOlder")}
-              onClick={() => void loadOlderMessages()}
-              size="sm"
-              variant="secondary"
-            >
-              {messages.isFetchNextPageError
-                ? t("state.retry")
-                : t("conversations.messagesLoadOlder")}
-            </Button>
-          </div>
-        )}
-
-        {!initialError && messages.isFetchNextPageError && (
-          <div className="conversations-page__inline-error" role="alert">
-            <span>{t("conversations.messagesOlderError")}</span>
-          </div>
-        )}
-
-        {messages.isSuccess && items.length === 0 && (
-          <ConversationWelcome
-            conversation={conversation}
-            coverTheme={
-              conversation?.class_id
-                ? coverThemeFor(
-                    classroomPreferences.preferences,
-                    conversation.class_id,
-                  )
-                : undefined
-            }
-          />
-        )}
-
-        {!initialError && items.length > 0 && (
-          <ol
-            aria-label={t("conversations.messagesHistoryLabel")}
-            className="conversation-message-list"
-          >
-            {rows.map((row, index) => {
-              const { message } = row;
-              const own = message.author.user_id === actorID;
-              const active = message.state === "active" ? message : null;
-              const parsed = row.parsed;
-              const body = parsed?.body ?? "";
-              const canReply = Boolean(active) && canPostMessages;
-              const canCopy = Boolean(active && body.trim());
-              const canEdit =
-                Boolean(active) && own && canPostMessages && body.length > 0;
-              const canDelete =
-                Boolean(active) && ((own && canPostMessages) || canModerate);
-              const editing = active !== null && editingID === message.id;
-              const confirming =
-                active !== null && confirmDeleteID === message.id;
-              const created = new Date(message.created_at);
+          {initialError &&
+            (() => {
+              const State = forbidden
+                ? ForbiddenState
+                : concealed
+                  ? EmptyState
+                  : ErrorState;
               return (
-                <li
-                  className={cx(
-                    "conversation-message",
-                    own && "conversation-message--own",
-                    row.grouped && "conversation-message--grouped",
-                    row.continued && "conversation-message--continued",
-                    !active && "conversation-message--deleted",
-                  )}
-                  hidden={
-                    matchingIDs ? !matchingIDs.has(message.id) : undefined
+                <State
+                  actions={
+                    concealed && !forbidden ? undefined : (
+                      <Button
+                        leadingIcon={<RefreshCw />}
+                        onClick={() => void messages.refetch()}
+                        variant="secondary"
+                      >
+                        {t("state.retry")}
+                      </Button>
+                    )
                   }
-                  key={message.id}
-                  ref={index === 0 ? oldestMessage : undefined}
-                  tabIndex={index === 0 ? -1 : undefined}
-                >
-                  {row.dayLabel && (
-                    <div
-                      className="conversation-day-divider"
-                      role="presentation"
-                    >
-                      <span>{row.dayLabel}</span>
-                    </div>
-                  )}
-                  <div className="conversation-message__row">
-                    {!own && (
-                      <PersonAvatar className="conversation-message__avatar" />
+                  description={
+                    forbidden
+                      ? t("conversations.messagesForbiddenDescription")
+                      : concealed
+                        ? t("conversations.messagesUnavailableDescription")
+                        : t("conversations.messagesErrorDescription")
+                  }
+                  title={
+                    forbidden
+                      ? t("conversations.messagesForbiddenTitle")
+                      : concealed
+                        ? t("conversations.messagesUnavailableTitle")
+                        : t("conversations.messagesErrorTitle")
+                  }
+                />
+              );
+            })()}
+
+          {refreshError && (
+            <div className="conversations-page__inline-error" role="alert">
+              <span>{t("conversations.messagesRefreshError")}</span>
+              <Button
+                onClick={() => void messages.refetch()}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            </div>
+          )}
+
+          {!initialError && messages.hasNextPage && (
+            <div className="conversation-messages__history-action">
+              <Button
+                leadingIcon={<ChevronUp />}
+                loading={messages.isFetchingNextPage}
+                loadingLabel={t("conversations.messagesLoadingOlder")}
+                onClick={() => void loadOlderMessages()}
+                size="sm"
+                variant="secondary"
+              >
+                {messages.isFetchNextPageError
+                  ? t("state.retry")
+                  : t("conversations.messagesLoadOlder")}
+              </Button>
+            </div>
+          )}
+
+          {!initialError && messages.isFetchNextPageError && (
+            <div className="conversations-page__inline-error" role="alert">
+              <span>{t("conversations.messagesOlderError")}</span>
+            </div>
+          )}
+
+          {messages.isSuccess && items.length === 0 && (
+            <ConversationWelcome
+              conversation={conversation}
+              coverTheme={
+                conversation?.class_id
+                  ? coverThemeFor(
+                      classroomPreferences.preferences,
+                      conversation.class_id,
+                    )
+                  : undefined
+              }
+            />
+          )}
+
+          {!initialError && items.length > 0 && (
+            <ol
+              aria-label={t("conversations.messagesHistoryLabel")}
+              className="conversation-message-list"
+              data-select-mode={selectMode ? "true" : undefined}
+            >
+              {rows.map((row, index) => {
+                const { message } = row;
+                const own = message.author.user_id === actorID;
+                const active = message.state === "active" ? message : null;
+                const parsed = row.parsed;
+                const body = parsed?.body ?? "";
+                const poll = row.poll;
+                const canReply = Boolean(active) && canPostMessages;
+                const copyText = active ? messageCopyText(active, row) : "";
+                // A poll is a card: like embeds it is never edited in place.
+                const canEdit =
+                  Boolean(active) &&
+                  own &&
+                  canPostMessages &&
+                  body.length > 0 &&
+                  !poll;
+                const canDelete =
+                  Boolean(active) && ((own && canPostMessages) || canModerate);
+                const editing = active !== null && editingID === message.id;
+                const confirming =
+                  active !== null && confirmDeleteID === message.id;
+                const created = new Date(message.created_at);
+                const pinned = active !== null && pinnedSet.has(message.id);
+                const starred = active !== null && starredSet.has(message.id);
+                const reaction = active
+                  ? (thread.state.reactions[message.id] ?? null)
+                  : null;
+                const reactions = summarizeChatReactions(
+                  reaction ? [{ key: reaction, userID: actorID }] : [],
+                  actorID,
+                );
+                const selectable = selectMode && active !== null;
+                const selected = selectable && selectedIDs.has(message.id);
+                return (
+                  <li
+                    className={cx(
+                      "conversation-message",
+                      own && "conversation-message--own",
+                      row.grouped && "conversation-message--grouped",
+                      row.continued && "conversation-message--continued",
+                      !active && "conversation-message--deleted",
                     )}
-                    <div className="conversation-message__stack">
-                      <div
-                        className={cx(
-                          "conversation-message__meta",
-                          row.grouped && "visually-hidden",
-                        )}
-                      >
-                        <strong>{message.author.display_name}</strong>
-                        <time
-                          dateTime={message.created_at}
-                          title={formatter.format(created)}
-                        >
-                          {timeFormatter.format(created)}
-                        </time>
-                      </div>
-                      <div
-                        className={cx(
-                          "conversation-message__bubble",
-                          active?.embed?.kind === "sticker" &&
-                            "conversation-message__bubble--sticker",
-                        )}
-                      >
-                        {!active ? (
-                          <p className="conversation-message__deleted">
-                            {t("conversations.messageDeleted")}
-                          </p>
-                        ) : editing && parsed ? (
-                          <MessageEditor
-                            error={
-                              rowError?.messageID === message.id
-                                ? rowError.text
-                                : null
+                    data-highlighted={
+                      highlightedID === message.id ? "true" : undefined
+                    }
+                    data-message-id={message.id}
+                    data-pinned={pinned ? "true" : undefined}
+                    data-selected={selected ? "true" : undefined}
+                    hidden={
+                      matchingIDs ? !matchingIDs.has(message.id) : undefined
+                    }
+                    key={message.id}
+                    onClick={
+                      selectable
+                        ? (event) => {
+                            if (
+                              event.target instanceof Element &&
+                              event.target.closest(
+                                ".conversation-message__select",
+                              )
+                            ) {
+                              return;
                             }
-                            initialValue={parsed.body}
-                            onCancel={finishEdit}
-                            onSave={(value) => saveEdit(active, parsed, value)}
-                            pending={editMessage.isPending}
-                          />
-                        ) : (
-                          <>
-                            {parsed?.quote && (
-                              <blockquote className="conversation-message__quote">
-                                <span className="visually-hidden">
-                                  {t("conversations.quotePrefix")}:{" "}
-                                </span>
-                                {parsed.quote.author && (
-                                  <strong>{parsed.quote.author}</strong>
+                            toggleSelected(message.id);
+                          }
+                        : undefined
+                    }
+                    ref={index === 0 ? oldestMessage : undefined}
+                    tabIndex={-1}
+                  >
+                    {row.dayLabel && (
+                      <div
+                        className="conversation-day-divider"
+                        role="presentation"
+                      >
+                        <span>{row.dayLabel}</span>
+                      </div>
+                    )}
+                    <div className="conversation-message__row">
+                      {selectable && active && (
+                        <input
+                          aria-label={t("chatActions.selectMessage", {
+                            excerpt: messageExcerpt(active, row),
+                            name: message.author.display_name,
+                          })}
+                          checked={selected}
+                          className="conversation-message__select"
+                          data-message-select={message.id}
+                          onChange={() => toggleSelected(message.id)}
+                          type="checkbox"
+                        />
+                      )}
+                      {!own && (
+                        <PersonAvatar className="conversation-message__avatar" />
+                      )}
+                      <div className="conversation-message__stack">
+                        <div
+                          className={cx(
+                            "conversation-message__meta",
+                            row.grouped && "visually-hidden",
+                          )}
+                        >
+                          <strong>{message.author.display_name}</strong>
+                          <time
+                            dateTime={message.created_at}
+                            title={formatter.format(created)}
+                          >
+                            {timeFormatter.format(created)}
+                          </time>
+                        </div>
+                        <div
+                          className="conversation-message__bubble-wrap"
+                          data-reactions={
+                            reactions.total > 0 ? "true" : undefined
+                          }
+                        >
+                          <div
+                            className={cx(
+                              "conversation-message__bubble",
+                              active?.embed?.kind === "sticker" &&
+                                "conversation-message__bubble--sticker",
+                              poll && "conversation-message__bubble--poll",
+                            )}
+                          >
+                            {!active ? (
+                              <p className="conversation-message__deleted">
+                                {t("conversations.messageDeleted")}
+                              </p>
+                            ) : editing && parsed ? (
+                              <MessageEditor
+                                error={
+                                  rowError?.messageID === message.id
+                                    ? rowError.text
+                                    : null
+                                }
+                                initialValue={parsed.body}
+                                onCancel={finishEdit}
+                                onSave={(value) =>
+                                  saveEdit(active, parsed, value)
+                                }
+                                pending={editMessage.isPending}
+                              />
+                            ) : (
+                              <>
+                                {parsed?.quote && (
+                                  <blockquote className="conversation-message__quote">
+                                    <span className="visually-hidden">
+                                      {t("conversations.quotePrefix")}:{" "}
+                                    </span>
+                                    {parsed.quote.author && (
+                                      <strong>{parsed.quote.author}</strong>
+                                    )}
+                                    <span>{parsed.quote.text}</span>
+                                  </blockquote>
                                 )}
-                                <span>{parsed.quote.text}</span>
-                              </blockquote>
+                                {active.embed && (
+                                  <MessageEmbedCard
+                                    actorID={actorID}
+                                    avatar={() => <PersonAvatar />}
+                                    embed={active.embed}
+                                    messageID={active.id}
+                                    tenantID={tenantID}
+                                  />
+                                )}
+                                {poll
+                                  ? renderPoll(active, poll)
+                                  : (body ||
+                                      (!active.attachments?.length &&
+                                        !active.embed)) && (
+                                      <ChatFormattedText
+                                        className="conversation-message__content"
+                                        mentionClassName="conversation-mention"
+                                        mentions={mentionNames}
+                                        text={body}
+                                      />
+                                    )}
+                                {active.attachments &&
+                                  active.attachments.length > 0 && (
+                                    <MessageAttachments
+                                      attachments={active.attachments}
+                                      tenantID={tenantID}
+                                    />
+                                  )}
+                                {(starred || active.edited_at) && (
+                                  <span className="conversation-message__footer">
+                                    {starred && (
+                                      <span
+                                        className="conversation-message__star"
+                                        title={t("chatActions.starredLabel")}
+                                      >
+                                        <Star aria-hidden="true" />
+                                        <span className="visually-hidden">
+                                          {t("chatActions.starredLabel")}
+                                        </span>
+                                      </span>
+                                    )}
+                                    {active.edited_at && (
+                                      <span className="conversation-message__edited">
+                                        {t("conversations.messageEdited")}
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
+                              </>
                             )}
-                            {active.embed && (
-                              <MessageEmbedCard
-                                actorID={actorID}
-                                avatar={() => <PersonAvatar />}
-                                embed={active.embed}
-                                messageID={active.id}
-                                tenantID={tenantID}
+                          </div>
+                          {active &&
+                            (!editing && !selectMode ? (
+                              <ChatReactionBar
+                                align={own ? "end" : "start"}
+                                onReact={(key) => react(active.id, key)}
+                                summary={reactions}
                               />
-                            )}
-                            {(body ||
-                              (!active.attachments?.length &&
-                                !active.embed)) && (
-                              <ChatFormattedText
-                                className="conversation-message__content"
-                                mentionClassName="conversation-mention"
-                                mentions={mentionNames}
-                                text={body}
-                              />
-                            )}
-                            {active.attachments &&
-                              active.attachments.length > 0 && (
-                                <MessageAttachments
-                                  attachments={active.attachments}
-                                  tenantID={tenantID}
-                                />
-                              )}
-                            {active.edited_at && (
-                              <span className="conversation-message__edited">
-                                {t("conversations.messageEdited")}
-                              </span>
-                            )}
-                          </>
+                            ) : (
+                              <ChatReactionBadge summary={reactions} />
+                            ))}
+                        </div>
+                        {active &&
+                          !editing &&
+                          rowError?.messageID === message.id && (
+                            <p
+                              className="conversation-message__error"
+                              role="alert"
+                            >
+                              {rowError.text}
+                            </p>
+                          )}
+                        {active && confirming && (
+                          <div
+                            aria-label={t("conversations.recallConfirm")}
+                            className="conversation-message__confirm"
+                            role="group"
+                          >
+                            <span>{t("conversations.recallConfirm")}</span>
+                            <Button
+                              autoFocus
+                              loading={deleteMessage.isPending}
+                              loadingLabel={t("conversations.recalling")}
+                              onClick={() => confirmDelete(active)}
+                              size="sm"
+                              variant="danger"
+                            >
+                              {t("conversations.recall")}
+                            </Button>
+                            <Button
+                              disabled={deleteMessage.isPending}
+                              onClick={cancelDelete}
+                              size="sm"
+                              variant="secondary"
+                            >
+                              {t("conversations.editCancel")}
+                            </Button>
+                          </div>
                         )}
                       </div>
-                      {active &&
-                        !editing &&
-                        rowError?.messageID === message.id && (
-                          <p
-                            className="conversation-message__error"
-                            role="alert"
-                          >
-                            {rowError.text}
-                          </p>
-                        )}
-                      {active && confirming && (
-                        <div
-                          aria-label={t("conversations.recallConfirm")}
-                          className="conversation-message__confirm"
-                          role="group"
-                        >
-                          <span>{t("conversations.recallConfirm")}</span>
-                          <Button
-                            autoFocus
-                            loading={deleteMessage.isPending}
-                            loadingLabel={t("conversations.recalling")}
-                            onClick={() => confirmDelete(active)}
-                            size="sm"
-                            variant="danger"
-                          >
-                            {t("conversations.recall")}
-                          </Button>
-                          <Button
-                            disabled={deleteMessage.isPending}
-                            onClick={cancelDelete}
-                            size="sm"
-                            variant="secondary"
-                          >
-                            {t("conversations.editCancel")}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                    {active &&
-                      (canReply || canCopy || canEdit || canDelete) && (
+                      {active && !selectMode && (
                         <div
                           aria-label={t("conversations.messageActions", {
                             name: message.author.display_name,
@@ -1453,16 +2062,6 @@ export function ConversationMessages({
                               <Reply />
                             </MessageActionButton>
                           )}
-                          {canCopy && (
-                            <MessageActionButton
-                              label={t("conversations.copy")}
-                              onClick={() =>
-                                void copyMessage(chatMarkupToPlainText(body))
-                              }
-                            >
-                              <Copy />
-                            </MessageActionButton>
-                          )}
                           {canEdit && (
                             <MessageActionButton
                               disabled={editing}
@@ -1472,40 +2071,56 @@ export function ConversationMessages({
                               <Pencil />
                             </MessageActionButton>
                           )}
-                          {canDelete && (
-                            <MessageActionButton
-                              danger
-                              disabled={confirming}
-                              label={t("conversations.recall")}
-                              onClick={(trigger) => askDelete(active, trigger)}
-                            >
-                              <Trash2 />
-                            </MessageActionButton>
-                          )}
+                          <ChatMessageMoreMenu
+                            actions={{
+                              onCopy: copyText
+                                ? () => void copyMessage(copyText)
+                                : undefined,
+                              onDetails: () => openDetails(message.id),
+                              onHide: () => hideForMe([message.id]),
+                              onRecall:
+                                canDelete && !confirming
+                                  ? (trigger) => askDelete(active, trigger)
+                                  : undefined,
+                              onSelectMany: () => startSelect(message.id),
+                              onTogglePin: () => togglePin(message.id),
+                              onToggleStar: () => toggleStar(message.id),
+                            }}
+                            pinned={pinned}
+                            starred={starred}
+                          />
                         </div>
                       )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
 
-        {!initialError && markRead.isError && (
-          <div className="conversations-page__inline-error" role="alert">
-            <span>{t("conversations.markReadError")}</span>
-            <Button
-              onClick={() => {
-                markRead.reset();
-                lastReadAttempt.current = null;
-                markNewestRead();
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          </div>
+          {!initialError && markRead.isError && (
+            <div className="conversations-page__inline-error" role="alert">
+              <span>{t("conversations.markReadError")}</span>
+              <Button
+                onClick={() => {
+                  markRead.reset();
+                  lastReadAttempt.current = null;
+                  markNewestRead();
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            </div>
+          )}
+        </div>
+        {awayFromLatest && !initialError && items.length > 0 && (
+          <ChatScrollLatestButton
+            onClick={scrollToLatest}
+            unreadCapped={unreadCountCapped}
+            unreadCount={unreadCount}
+          />
         )}
       </div>
 
@@ -1516,6 +2131,48 @@ export function ConversationMessages({
         <p className="conversations-page__form-error" role="alert">
           {actionError}
         </p>
+      )}
+      {threadNotice && (
+        <div className="conversation-thread-notice">
+          <span>{threadNotice.text}</span>
+          <button
+            className="conversation-composer__notice-action"
+            onClick={() => undoHide(threadNotice.undoIDs)}
+            ref={undoButton}
+            type="button"
+          >
+            {t("chatActions.undo")}
+          </button>
+          <button
+            aria-label={t("chatActions.dismiss")}
+            className="conversation-composer__chip-close"
+            onClick={() => {
+              setThreadNotice(null);
+              focusLater(
+                (richMode ? richField.current : composer.current) ??
+                  scroller.current,
+              );
+            }}
+            type="button"
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {selectMode && !initialError && (
+        <ChatMultiSelectBar
+          canRecall={canRecallSelection}
+          confirmingRecall={bulkRecallConfirm}
+          count={selectedRows.length}
+          onCancel={() => exitSelect()}
+          onCancelRecall={() => setBulkRecallConfirm(false)}
+          onConfirmRecall={() => void recallSelected()}
+          onCopy={() => void copySelected()}
+          onHide={hideSelected}
+          onRecall={() => setBulkRecallConfirm(true)}
+          onStar={starSelected}
+          recallPending={bulkRecallPending}
+        />
       )}
 
       {canPostMessages && !messages.isPending && !initialError && (
@@ -1927,6 +2584,16 @@ export function ConversationMessages({
                   <Presentation aria-hidden="true" />
                 </button>
               )}
+              <button
+                aria-label={t("chatActions.pollCreate")}
+                className="conversation-composer__tool"
+                data-tooltip={t("chatActions.pollCreate")}
+                disabled={sendMessage.isPending}
+                onClick={openPollDialog}
+                type="button"
+              >
+                <BarChart3 aria-hidden="true" />
+              </button>
             </div>
             <div className="conversation-composer__end">
               <span
@@ -1991,6 +2658,69 @@ export function ConversationMessages({
         <InstantClassDialog
           onClose={() => setCardDialog(null)}
           onCreate={createInstantClass}
+        />
+      )}
+      {pollDialogOpen && (
+        <ChatPollDialog
+          describeError={(error) =>
+            error instanceof Error
+              ? messageMutationError(error, t)
+              : t("conversations.messageSendError")
+          }
+          onClose={() => setPollDialogOpen(false)}
+          onCreate={createPoll}
+          returnFocus={() => {
+            const target = pollReturn.current;
+            pollReturn.current = null;
+            (target?.isConnected ? target : composer.current)?.focus();
+          }}
+        />
+      )}
+      {detailsRow && (
+        <ChatMessageDetailsDialog
+          authorName={detailsRow.message.author.display_name}
+          contentKinds={contentKinds(detailsRow.message, detailsRow.row)}
+          createdAt={detailsRow.message.created_at}
+          editedAt={detailsRow.message.edited_at}
+          formatter={formatter}
+          onClose={() => setDetailsID(null)}
+          pinned={pinnedSet.has(detailsRow.message.id)}
+          reaction={thread.state.reactions[detailsRow.message.id] ?? null}
+          returnFocus={() => {
+            const target = detailsReturn.current;
+            detailsReturn.current = null;
+            if (target?.isConnected) target.focus();
+          }}
+          starred={starredSet.has(detailsRow.message.id)}
+        />
+      )}
+      {!initialError && (
+        <ChatBoardPanel
+          avatar={() => <PersonAvatar size="sm" />}
+          entries={boardEntries}
+          formatTime={(value) => {
+            const date = new Date(value);
+            return t("chatActions.boardTime", {
+              date: boardDateFormatter.format(date),
+              time: timeFormatter.format(date),
+            });
+          }}
+          loadingOlder={messages.isFetchingNextPage}
+          onCreatePoll={canPostMessages ? openPollDialog : undefined}
+          onLoadOlder={
+            messages.hasNextPage
+              ? () => void messages.fetchNextPage()
+              : undefined
+          }
+          onOpenChange={setBoardOpen}
+          onUnpin={togglePin}
+          onUnstar={toggleStar}
+          onViewOriginal={jumpToMessage}
+          open={boardOpen}
+          pinnedOrder={thread.state.pinned}
+          returnFocus={() => boardButton.current?.focus()}
+          starredOrder={thread.state.starred}
+          unresolved={unresolvedMarks}
         />
       )}
     </section>
@@ -2381,6 +3111,7 @@ function buildMessageRows(
       message,
       parsed:
         message.state === "active" ? parseQuotedMessage(message.content) : null,
+      poll: message.state === "active" ? parseChatPoll(message.content) : null,
     });
     previous = { key, message, time };
   }

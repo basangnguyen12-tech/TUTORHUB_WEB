@@ -23,9 +23,11 @@ import { createTutorHubQueryClient } from "./queryClient";
 import {
   CHAT_EMOJI_RECENT_STORAGE_PREFIX,
   CHAT_STICKER_RECENT_STORAGE_PREFIX,
+  CHAT_THREAD_STATE_STORAGE_PREFIX,
   CLASSROOM_PREFERENCES_STORAGE_PREFIX,
   clearChatEmojiRecentStorage,
   clearChatStickerRecentStorage,
+  clearChatThreadStateStorage,
   clearClassroomPreferencesStorage,
   clearCodeDraftStorage,
   clearConversationPreferencesStorage,
@@ -459,6 +461,45 @@ describe("remote session provider", () => {
       },
     } as unknown as Storage;
     expect(() => clearConversationPreferencesStorage(blocked)).not.toThrow();
+  });
+
+  it("removes every chat thread state key on sign-out (MSG-ACTIONS-ZALO-01)", async () => {
+    const queryClient = new QueryClient();
+    expect(CHAT_THREAD_STATE_STORAGE_PREFIX).toBe(
+      "tutorhub:chat-thread-state:",
+    );
+    localStorage.setItem(
+      `${CHAT_THREAD_STATE_STORAGE_PREFIX}v1:tenant-a:user-a:conversation-1`,
+      JSON.stringify({
+        pinned: ["message-1"],
+        reactions: { "message-1": "love" },
+      }),
+    );
+    localStorage.setItem(
+      `${CHAT_THREAD_STATE_STORAGE_PREFIX}v1:tenant-b:user-b:conversation-9`,
+      JSON.stringify({
+        hidden: ["message-7"],
+        pollVotes: { "message-8": [0] },
+      }),
+    );
+    localStorage.setItem("tutorhub:unrelated-preference", "keep");
+
+    await clearPrivateSessionCache(queryClient);
+
+    expect(
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith(CHAT_THREAD_STATE_STORAGE_PREFIX),
+      ),
+    ).toEqual([]);
+    expect(localStorage.getItem("tutorhub:unrelated-preference")).toBe("keep");
+    localStorage.clear();
+
+    const blocked = {
+      get length(): number {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    } as unknown as Storage;
+    expect(() => clearChatThreadStateStorage(blocked)).not.toThrow();
   });
 
   it("wipes every classroom Code draft on sign-out (ROOM-TOOLS-CODE-01)", async () => {

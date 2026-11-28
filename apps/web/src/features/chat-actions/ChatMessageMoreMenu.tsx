@@ -1,0 +1,146 @@
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@tutorhub/ui";
+import {
+  Copy,
+  Info,
+  ListChecks,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Star,
+  StarOff,
+  Trash2,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { useI18n } from "../../app/i18n";
+import { useMenuAfterClose } from "./useMenuAfterClose";
+import "./chatActions.css";
+
+export interface ChatMessageMenuActions {
+  onCopy?: () => void;
+  onDetails: () => void;
+  /** Recall for everyone; receives the menu trigger for focus return. */
+  onRecall?: (trigger: HTMLButtonElement) => void;
+  onHide: () => void;
+  onSelectMany: () => void;
+  onTogglePin: () => void;
+  onToggleStar: () => void;
+}
+
+/**
+ * MSG-ACTIONS-ZALO-01 (Zalo ref 9bfdf9c3): the "…" menu of a message, in Zalo
+ * order — Copy, Pin, Star, Select messages, Details, a rule, then Unsend and
+ * Delete for me in red.
+ */
+export function ChatMessageMoreMenu({
+  actions,
+  pinned,
+  starred,
+}: {
+  actions: ChatMessageMenuActions;
+  pinned: boolean;
+  starred: boolean;
+}) {
+  const { t } = useI18n();
+  // State, not a ref: the Unsend action hands the trigger to the inline
+  // confirm so focus can come back to it.
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const after = useMenuAfterClose();
+  const item = (
+    label: string,
+    icon: ReactNode,
+    run: () => boolean,
+    tone: "default" | "danger" = "default",
+  ) => (
+    <MenuItem
+      className="conversation-message-menu__item"
+      onSelect={() => after.schedule(run)}
+      tone={tone}
+    >
+      <span aria-hidden="true" className="conversation-message-menu__icon">
+        {icon}
+      </span>
+      <span>{label}</span>
+    </MenuItem>
+  );
+
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          aria-label={t("chatActions.more")}
+          className="conversation-message__action"
+          data-tooltip={t("chatActions.more")}
+          ref={setTrigger}
+          type="button"
+        >
+          <span aria-hidden="true">
+            <MoreHorizontal />
+          </span>
+        </button>
+      </MenuTrigger>
+      <MenuContent
+        align="end"
+        className="conversation-message-menu"
+        collisionPadding={8}
+        onCloseAutoFocus={after.onCloseAutoFocus}
+      >
+        {actions.onCopy &&
+          item(t("chatActions.copy"), <Copy />, () => {
+            actions.onCopy?.();
+            return false;
+          })}
+        {item(
+          t(pinned ? "chatActions.unpin" : "chatActions.pin"),
+          pinned ? <PinOff /> : <Pin />,
+          () => {
+            actions.onTogglePin();
+            return false;
+          },
+        )}
+        {item(
+          t(starred ? "chatActions.unstar" : "chatActions.star"),
+          starred ? <StarOff /> : <Star />,
+          () => {
+            actions.onToggleStar();
+            return false;
+          },
+        )}
+        {item(t("chatActions.selectMany"), <ListChecks />, () => {
+          actions.onSelectMany();
+          return true;
+        })}
+        {item(t("chatActions.details"), <Info />, () => {
+          window.setTimeout(actions.onDetails, 0);
+          return false;
+        })}
+        <MenuSeparator className="conversation-message-menu__separator" />
+        {actions.onRecall &&
+          item(
+            t("conversations.recall"),
+            <RotateCcw />,
+            () => {
+              if (trigger) actions.onRecall?.(trigger);
+              return true;
+            },
+            "danger",
+          )}
+        {item(
+          t("chatActions.deleteForMe"),
+          <Trash2 />,
+          () => {
+            actions.onHide();
+            return true;
+          },
+          "danger",
+        )}
+      </MenuContent>
+    </Menu>
+  );
+}

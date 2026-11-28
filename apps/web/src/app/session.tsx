@@ -238,6 +238,30 @@ export function clearConversationPreferencesStorage(
 }
 
 /**
+ * MSG-ACTIONS-ZALO-01: the viewer's reactions, pinned / starred / "deleted for
+ * me" message IDs and poll votes live in localStorage under
+ * `tutorhub:chat-thread-state:v1:<tenant>:<user>:<conversation>` (IDs only, no
+ * message content). Sign-out wipes them all.
+ */
+export const CHAT_THREAD_STATE_STORAGE_PREFIX = "tutorhub:chat-thread-state:";
+
+export function clearChatThreadStateStorage(
+  storage: Storage | null = defaultChatEmojiStorage(),
+) {
+  if (!storage) return;
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(CHAT_THREAD_STATE_STORAGE_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // Storage may be blocked; keys stay scoped per (tenant, user) anyway.
+  }
+}
+
+/**
  * ROOM-TOOLS-FILES-01B (ADR-0045 §3): in-memory private data owned by lazily
  * loaded tools (the classroom Documents tool keeps PDF bytes in RAM only).
  * A tool registers a wipe callback here, so sign-out releases that memory
@@ -274,6 +298,7 @@ export async function clearPrivateSessionCache(queryClient: QueryClient) {
   clearCodeDraftStorage();
   clearClassroomPreferencesStorage();
   clearConversationPreferencesStorage();
+  clearChatThreadStateStorage();
   // ADR-0041: personal backgrounds (IndexedDB) and the effect preference are
   // device-local and scoped per (tenant, user); none of it outlives sign-out.
   await Promise.all([

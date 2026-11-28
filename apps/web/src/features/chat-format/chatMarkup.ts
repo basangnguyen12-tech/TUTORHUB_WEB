@@ -23,6 +23,12 @@
  * elements from the parsed document.
  */
 
+import {
+  chatPollSummary,
+  mayBeChatPoll,
+  parseChatPoll,
+} from "../chat-actions/chatPoll";
+
 export const CHAT_TEXT_COLORS = [
   "red",
   "orange",
@@ -455,7 +461,22 @@ export function chatDocumentToPlainText(document: ChatDocument): string {
     .join("\n");
 }
 
-export function chatMarkupToPlainText(source: string): string {
+export interface ChatPlainTextOptions {
+  /**
+   * MSG-ACTIONS-ZALO-01: localized label a poll block reads as, e.g.
+   * "[Bình chọn]" — the text becomes "[Bình chọn] <question>".
+   */
+  pollPrefix?: string;
+}
+
+export function chatMarkupToPlainText(
+  source: string,
+  options: ChatPlainTextOptions = {},
+): string {
+  if (mayBeChatPoll(source)) {
+    const poll = parseChatPoll(source);
+    if (poll) return chatPollSummary(poll, options.pollPrefix ?? "[Poll]");
+  }
   if (!mayContainChatMarkup(source)) return source;
   return chatDocumentToPlainText(parseChatMarkup(source));
 }
