@@ -496,6 +496,18 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 		conversationMessageReactionsPattern,
 		conversationResponseHeaders(http.HandlerFunc(conversations.messageReactions)),
 	)
+	// MSG-SYNC-03 (ADR-0048 v2 §4): polls and shared pins.
+	for pattern, handler := range map[string]http.HandlerFunc{
+		conversationPollVotePattern:    conversations.pollVote,
+		conversationPollOptionsPattern: conversations.pollOptions,
+		conversationPollClosePattern:   conversations.pollClose,
+		conversationPollVotersPattern:  conversations.pollVoters,
+		conversationPollsPattern:       conversations.polls,
+		conversationMessagePinPattern:  conversations.messagePin,
+		conversationPinsPattern:        conversations.pins,
+	} {
+		mux.Handle(pattern, conversationResponseHeaders(handler))
+	}
 	mux.Handle(
 		conversationRoomSettingsPattern,
 		conversationResponseHeaders(http.HandlerFunc(conversations.roomSettings)),

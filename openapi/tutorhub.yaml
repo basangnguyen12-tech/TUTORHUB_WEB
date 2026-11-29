@@ -4586,6 +4586,308 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/poll/vote:
+    put:
+      operationId: voteConversationPoll
+      summary: Replace the viewer's choices on an open poll
+      description: MSG-SYNC-03 (ADR-0048 v2 §4, D7). option_indexes replaces the viewer's vote (an empty array retracts it); indexes must name existing options, be unique, and hold at most one item when allow_multiple is false. Allowed while viewer_access.can_react_messages is true, including in a room whose host turned participant chat off; archived classes and closed rooms return 409 conversation_read_only. A closed or expired poll returns 409 poll_closed, a message without a poll 409 message_not_a_poll, a recalled or moderated message 409 message_deleted. More than 60 vote requests per actor per minute return 429 with Retry-After. A change advances activity_seq and the message change_seq without changing updated_at, the message version or unread counts. The response is the poll as the viewer now sees it, so counts hidden by hide_results_until_voted are revealed right after voting.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationMessagePathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollVoteRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/PollEmbedResponse"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "429":
+          description: The actor poll vote rate limit was reached
+          headers:
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/poll/options:
+    post:
+      operationId: addConversationPollOption
+      summary: Add one option to an open poll
+      description: MSG-SYNC-03 (D8). Requires posting authority (viewer_access.can_post_messages) and either allow_member_options on the poll, the poll creator, or a conversation moderator (403 poll_options_locked otherwise). Labels are compared after accent and case folding ("Đà Lạt" equals "da lat"); a label added by another member returns 409 poll_option_duplicate, while the same actor repeating the same label is an idempotent replay (200). An eleventh option returns 409 poll_option_limit_reached; a closed or expired poll 409 poll_closed.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationMessagePathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddPollOptionRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/PollEmbedResponse"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/poll/close:
+    post:
+      operationId: closeConversationPoll
+      summary: Close a poll for good
+      description: MSG-SYNC-03 (D3). The poll creator or a conversation moderator closes the poll (403 poll_close_forbidden otherwise); a closed poll never reopens. Closing a poll that is already closed or past its deadline is idempotent and changes nothing. Allowed under the same gate as voting (D7).
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationMessagePathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClosePollRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/PollEmbedResponse"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/poll/voters:
+    get:
+      operationId: listConversationPollVoters
+      summary: Who voted on a poll
+      description: MSG-SYNC-03 "N người bình chọn" sheet (D2). Returns 403 poll_voters_hidden when voter_visibility is anonymous, when it is moderators and the viewer is not a conversation teacher or moderator, or while hide_results_until_voted hides the results from the viewer (not voted, not the creator, poll still open). The first page (no cursor) carries viewer when the viewer voted for the filtered option, so clients pin "You" first; items lists the other current voters by vote time descending. Former members are listed with active_member false and without user_id or display_name. A message outside the conversation, or a recalled or moderated message, returns 404 message_not_found; a message without a poll 409 message_not_a_poll.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationMessagePathID"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+        - name: option_index
+          in: query
+          required: false
+          description: Only voters who chose this option.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 9
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: One page of voters
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollVotersPage"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/polls:
+    get:
+      operationId: listConversationPolls
+      summary: Polls of a conversation for the shared board
+      description: MSG-SYNC-03 board tab "Bình chọn". Polls of active messages, newest first, including closed and expired polls; recalled or moderated poll messages are excluded. Each poll is projected for the viewer exactly as on the message.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 1024
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: One page of polls
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPollsPage"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/pin:
+    put:
+      operationId: setConversationMessagePin
+      summary: Pin or unpin an active message for everyone
+      description: MSG-SYNC-03 (D5). Requires viewer_access.can_pin_messages (both members of a direct conversation; teachers, class owners, teaching assistants, organization admins and room moderators in class and room conversations), otherwise 403 pin_forbidden. Idempotent; pinning an eleventh message returns 409 conversation_pin_limit_reached (unpin one first). A recalled or moderated message returns 409 message_deleted; recalling or moderating a pinned message unpins it automatically. A change advances activity_seq and the message change_seq.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationMessagePathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetMessagePinRequest"
+      responses:
+        "200":
+          description: The message's pin state after the request
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePinResult"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/pins:
+    get:
+      operationId: listConversationPins
+      summary: Pinned messages of a conversation
+      description: MSG-SYNC-03 pin banner and board tab "Tin ghim". At most 10 pinned active messages, most recently pinned first, with author, kind and excerpt so clients can render them even when the message is not loaded in the thread (jump with getConversationMessageContext).
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      responses:
+        "200":
+          description: Pinned messages
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPinsPage"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/conversations/{conversation_id}/room-settings:
     patch:
       operationId: updateRoomConversationSettings
@@ -11715,7 +12017,47 @@ components:
       schema:
         type: string
         format: uuid
+    # MSG-SYNC-03 shared conversation parameters.
+    ConversationPathID:
+      name: conversation_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConversationMessagePathID:
+      name: message_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConversationCSRFToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema:
+        type: string
+    ConversationExpectedTenantID:
+      name: X-TutorHub-Expected-Tenant-ID
+      in: header
+      required: true
+      description: Client cache-scope assertion; authorization still comes only from the server-side active session.
+      schema:
+        type: string
+        format: uuid
   responses:
+    PollEmbedResponse:
+      description: MSG-SYNC-03. The poll as the viewer sees it after the request
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PollEmbed"
     BadRequestResponse:
       description: The request or its single-use authentication transaction is invalid
       content:
@@ -14510,7 +14852,13 @@ components:
           description: MSG-SYNC-01 (ADR-0048 v2 §2, D1/D5/D12). True when the viewer may remove other members' messages (deletion_kind moderated) and recall their own messages without the 24-hour window. Always false in direct conversations; in class conversations the class owner, co-teachers, teaching assistants and organization admins of a non-archived class; in room conversations exactly can_moderate_chat. Always sent by servers implementing MSG-SYNC-01.
         can_react_messages:
           type: boolean
-          description: MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02.
+          description: MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02. It also gates poll votes and poll closing (MSG-SYNC-03, D7).
+        can_pin_messages:
+          type: boolean
+          description: MSG-SYNC-03 (ADR-0048 v2 §4, D5). True when the viewer may pin and unpin messages for everyone (and use pin_on_create). Both members of a direct conversation that can post; in class conversations only can_moderate_messages viewers; in room conversations only moderators who can post. Always sent by servers implementing MSG-SYNC-03.
+        can_create_polls:
+          type: boolean
+          description: MSG-SYNC-03 (D3/D4). True when the viewer may send a poll embed. Every member that can post in a class or room conversation (it follows the room posting switch); always false in direct conversations. Always sent by servers implementing MSG-SYNC-03.
     Conversation:
       type: object
       additionalProperties: false
@@ -14567,7 +14915,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged) and is the after_seq starting point of GET /changes.
+          description: MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged), on every effective reaction change (MSG-SYNC-02) and on every poll vote, poll option, poll close, pin and unpin (MSG-SYNC-03), and is the after_seq starting point of GET /changes.
         last_message:
           $ref: "#/components/schemas/ConversationLastMessage"
         created_at:
@@ -14650,8 +14998,8 @@ components:
       description: MSG-SYNC-01. recalled is an author unsend; moderated is a removal by a conversation moderator.
     MessageContentKind:
       type: string
-      enum: [text, attachment, sticker, contact_card, instant_class]
-      description: MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text.
+      enum: [text, attachment, sticker, contact_card, instant_class, poll]
+      description: MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text. poll (MSG-SYNC-03) uses the poll question as the excerpt.
     MessageReplyReference:
       type: object
       additionalProperties: false
@@ -14902,6 +15250,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/MessageReactionsSummary"
           description: MSG-SYNC-02 Zalo tap-accumulating reactions projected for the reader. Omitted when no member has a reaction on the message (total 0); tombstones never carry reactions.
+        poll:
+          allOf:
+            - $ref: "#/components/schemas/PollEmbed"
+          description: MSG-SYNC-03 server poll projected for the reader. Present only on an active poll message, whose content is empty and which carries no embed; poll messages cannot be edited (409 message_not_editable). Tombstones never carry a poll.
+        pinned:
+          allOf:
+            - $ref: "#/components/schemas/MessagePinInfo"
+          description: MSG-SYNC-03. Present while the active message is pinned for everyone in the conversation.
         change_seq:
           type: integer
           format: int64
@@ -15160,12 +15516,14 @@ components:
         - $ref: "#/components/schemas/ContactCardEmbedInput"
         - $ref: "#/components/schemas/InstantClassEmbedInput"
         - $ref: "#/components/schemas/StickerEmbedInput"
+        - $ref: "#/components/schemas/PollEmbedInput"
       discriminator:
         propertyName: kind
         mapping:
           contact_card: "#/components/schemas/ContactCardEmbedInput"
           instant_class: "#/components/schemas/InstantClassEmbedInput"
           sticker: "#/components/schemas/StickerEmbedInput"
+          poll: "#/components/schemas/PollEmbedInput"
     StickerEmbedInput:
       type: object
       additionalProperties: false
@@ -15325,6 +15683,368 @@ components:
         media_space_id:
           type: string
           format: uuid
+    PollEmbedInput:
+      type: object
+      additionalProperties: false
+      required: [kind, question, options]
+      description: MSG-SYNC-03 (ADR-0048 v2 §4, D2–D8). A server poll; allowed only in class and room conversations for members with viewer_access.can_create_polls (a direct conversation returns 403 poll_forbidden). Text is normalized to NFC and trimmed; options must differ after accent and case folding (409 poll_option_duplicate). Every setting is immutable after creation. pin_on_create pins the poll atomically with the send and requires viewer_access.can_pin_messages (403 pin_forbidden) and a free pin slot (409 conversation_pin_limit_reached). The idempotent replay fingerprint covers every field, defaults applied.
+      properties:
+        kind:
+          type: string
+          const: poll
+        question:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: One line; no control characters.
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+            description: One line; no control characters.
+        allow_multiple:
+          type: boolean
+          default: true
+        voter_visibility:
+          allOf:
+            - $ref: "#/components/schemas/PollVoterVisibility"
+          default: public
+        hide_results_until_voted:
+          type: boolean
+          default: false
+        allow_member_options:
+          type: boolean
+          default: false
+        closes_at:
+          type: string
+          format: date-time
+          description: Deadline between 5 minutes and 30 days after the server send time (400 conversation_invalid otherwise). The poll closes at read time once it passes, without any worker.
+        pin_on_create:
+          type: boolean
+          default: false
+    PollVoterVisibility:
+      type: string
+      enum: [public, moderators, anonymous]
+      description: MSG-SYNC-03 (D2). public (default, Zalo) lets every member see who voted; anonymous ("Ẩn người bình chọn") lets nobody, not even teachers; moderators lets only conversation teachers and moderators.
+    PollState:
+      type: string
+      enum: [open, closed]
+    PollCloseReason:
+      type: string
+      enum: [manual, message_recalled, deadline]
+      description: manual (creator or moderator), message_recalled (the poll message was recalled or moderated), deadline (closes_at passed).
+    PollOption:
+      type: object
+      additionalProperties: false
+      required: [index, label, added_by_member]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          maximum: 9
+        label:
+          type: string
+          minLength: 1
+          maxLength: 120
+        added_by_member:
+          type: boolean
+          description: True for an option added after the poll was created.
+    PollViewerState:
+      type: object
+      additionalProperties: false
+      required:
+        [can_vote, can_add_option, can_close, can_view_voters, has_voted]
+      properties:
+        can_vote:
+          type: boolean
+        can_add_option:
+          type: boolean
+        can_close:
+          type: boolean
+        can_view_voters:
+          type: boolean
+          description: Whether listConversationPollVoters would answer for this viewer.
+        has_voted:
+          type: boolean
+    PollTally:
+      type: object
+      additionalProperties: false
+      required: [visible, voters, mine]
+      properties:
+        visible:
+          type: boolean
+          description: False while hide_results_until_voted hides the results from this viewer (not voted, not the creator, not a moderator, poll open); counts is then omitted.
+        counts:
+          type: array
+          maxItems: 10
+          description: Votes per option, indexed like options. Present only when visible.
+          items:
+            type: integer
+            minimum: 0
+        voters:
+          type: integer
+          minimum: 0
+          description: Members with a current (non-empty) vote.
+        mine:
+          type: array
+          maxItems: 10
+          description: The viewer's choices in ascending order; empty when the viewer has not voted.
+          items:
+            type: integer
+            minimum: 0
+            maximum: 9
+    PollEmbed:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          kind,
+          available,
+          question,
+          options,
+          allow_multiple,
+          voter_visibility,
+          hide_results_until_voted,
+          allow_member_options,
+          state,
+          viewer,
+          tally,
+        ]
+      description: MSG-SYNC-03 reader-specific poll projection, resolved at read time with the server clock. Voter identities are never part of it; anonymous polls never expose them anywhere.
+      properties:
+        kind:
+          type: string
+          const: poll
+        available:
+          type: boolean
+          const: true
+        question:
+          type: string
+          minLength: 1
+          maxLength: 200
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/PollOption"
+        allow_multiple:
+          type: boolean
+        voter_visibility:
+          $ref: "#/components/schemas/PollVoterVisibility"
+        hide_results_until_voted:
+          type: boolean
+        allow_member_options:
+          type: boolean
+        closes_at:
+          type: string
+          format: date-time
+        remaining_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds until closes_at measured by the server clock; present only while the poll is open and has a deadline.
+        state:
+          $ref: "#/components/schemas/PollState"
+        close_reason:
+          $ref: "#/components/schemas/PollCloseReason"
+        viewer:
+          $ref: "#/components/schemas/PollViewerState"
+        tally:
+          $ref: "#/components/schemas/PollTally"
+    PollVoteRequest:
+      type: object
+      additionalProperties: false
+      required: [option_indexes]
+      properties:
+        option_indexes:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: The viewer's full new choice; an empty array retracts the vote.
+          items:
+            type: integer
+            minimum: 0
+            maximum: 9
+    AddPollOptionRequest:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 120
+    ClosePollRequest:
+      type: object
+      additionalProperties: false
+      description: An empty object.
+    PollVoter:
+      type: object
+      additionalProperties: false
+      required: [active_member, option_indexes, voted_at]
+      description: One voter. user_id and display_name are present only while both the membership and the user are active; a former member is listed anonymously with active_member false.
+      properties:
+        active_member:
+          type: boolean
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        option_indexes:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: integer
+            minimum: 0
+            maximum: 9
+        voted_at:
+          type: string
+          format: date-time
+    PollVotersPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        viewer:
+          $ref: "#/components/schemas/PollVoter"
+        items:
+          type: array
+          maxItems: 100
+          description: Other voters by vote time descending, then user ID. The viewer is never part of items.
+          items:
+            $ref: "#/components/schemas/PollVoter"
+        next_cursor:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    ConversationPollItem:
+      type: object
+      additionalProperties: false
+      required: [message_id, sequence, author, created_at, poll]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        author:
+          $ref: "#/components/schemas/MessageAuthor"
+        created_at:
+          type: string
+          format: date-time
+        poll:
+          $ref: "#/components/schemas/PollEmbed"
+    ConversationPollsPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/ConversationPollItem"
+        next_cursor:
+          type: string
+          minLength: 1
+          maxLength: 1024
+    MessagePinInfo:
+      type: object
+      additionalProperties: false
+      required: [pinned_at]
+      properties:
+        pinned_at:
+          type: string
+          format: date-time
+        pinned_by:
+          allOf:
+            - $ref: "#/components/schemas/MessageAuthor"
+          description: Present only while the member who pinned is still active (ADR-0040).
+    SetMessagePinRequest:
+      type: object
+      additionalProperties: false
+      required: [pinned]
+      properties:
+        pinned:
+          type: boolean
+    MessagePinResult:
+      type: object
+      additionalProperties: false
+      required: [message_id]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        pinned:
+          allOf:
+            - $ref: "#/components/schemas/MessagePinInfo"
+          description: Present while the message is pinned.
+    PinnedMessageItem:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          message_id,
+          sequence,
+          author,
+          kind,
+          excerpt,
+          attachment_count,
+          created_at,
+          pinned_at,
+        ]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        author:
+          $ref: "#/components/schemas/MessageAuthor"
+        kind:
+          $ref: "#/components/schemas/MessageContentKind"
+        excerpt:
+          type: string
+          minLength: 0
+          maxLength: 240
+          description: First 240 characters of the message's chat markup (the question for a poll); clients strip markup before display.
+        attachment_count:
+          type: integer
+          minimum: 0
+          maximum: 4
+        created_at:
+          type: string
+          format: date-time
+        pinned_at:
+          type: string
+          format: date-time
+        pinned_by:
+          allOf:
+            - $ref: "#/components/schemas/MessageAuthor"
+          description: Present only while the member who pinned is still active (ADR-0040).
+    ConversationPinsPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/PinnedMessageItem"
     MessageEmbed:
       description: MSG-COMPOSER-TOOLS-01. The server resolves the card for each reader at read time; clients render actionable cards only from this field, never from message text. Card messages cannot be edited (409 message_not_editable) and tombstones never expose an embed.
       oneOf:

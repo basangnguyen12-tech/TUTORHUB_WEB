@@ -447,6 +447,9 @@ func TestConversationMessageHandlersRequireCSRFAndMapConflictsAndRateLimit(t *te
 }
 
 type fakeConversationService struct {
+	// MSG-SYNC-03.
+	polls fakePollService
+
 	cardDirectSourceMessageID uuid.UUID
 
 	page                      conversation.Page
@@ -1256,7 +1259,8 @@ func TestConversationCardHandlersParseEmbedsAndContactCardDirects(t *testing.T) 
 	calls := service.messageCalls
 	for name, body := range map[string]string{
 		"missing kind":       `{"user_id":"` + cardUserID.String() + `"}`,
-		"unknown kind":       `{"kind":"poll","user_id":"` + cardUserID.String() + `"}`,
+		"unknown kind":       `{"kind":"survey","user_id":"` + cardUserID.String() + `"}`,
+		"poll with user":     `{"kind":"poll","user_id":"` + cardUserID.String() + `"}`,
 		"contact with space": `{"kind":"contact_card","user_id":"` + cardUserID.String() + `","media_space_id":"` + spaceID.String() + `"}`,
 		"class with user":    `{"kind":"instant_class","user_id":"` + cardUserID.String() + `","media_space_id":"` + spaceID.String() + `"}`,
 		"bad user id":        `{"kind":"contact_card","user_id":"nope"}`,

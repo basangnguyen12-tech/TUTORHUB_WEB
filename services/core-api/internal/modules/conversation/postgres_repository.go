@@ -1299,6 +1299,8 @@ func (repository *PostgresRepository) project(
 					TenantID: access.TenantID, State: policy.ResourceStateActive,
 				},
 			}).Allowed
+		// MSG-SYNC-03: both peers pin (D5); no polls in direct chats (D4).
+		item.ViewerAccess.CanPinMessages = item.ViewerAccess.CanPostMessages
 	case KindClass:
 		if !row.ClassID.Valid || !row.ClassTitle.Valid || !row.ClassStatus.Valid ||
 			!row.ClassOwnerID.Valid {
@@ -1337,6 +1339,10 @@ func (repository *PostgresRepository) project(
 		// MSG-SYNC-01: class moderators, enforced again in DeleteMessage.
 		item.ViewerAccess.CanModerateMessages = item.ViewerAccess.CanPostMessages &&
 			classStatus != "archived" && classRolesModerateMessages(access, classRoles)
+		// MSG-SYNC-03: every poster creates polls (D3); moderators pin (D5).
+		item.ViewerAccess.CanCreatePolls = item.ViewerAccess.CanPostMessages
+		item.ViewerAccess.CanPinMessages = item.ViewerAccess.CanModerateMessages
+		item.messageModeratorRole = classRolesModerateMessages(access, classRoles)
 	case KindRoom:
 		if !row.MediaSpaceID.Valid || !row.MediaSpaceStatus.Valid ||
 			!row.MediaSourceKind.Valid || !row.MediaTitle.Valid {

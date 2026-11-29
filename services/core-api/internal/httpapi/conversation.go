@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -33,6 +34,15 @@ const (
 	// MSG-SYNC-02 (ADR-0048 v2 §3): Zalo reactions and the "who reacted" sheet.
 	conversationMessageReactionsPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions"
 	maximumReactionBodySize             = 1024
+	// MSG-SYNC-03 (ADR-0048 v2 §4): polls and shared pins.
+	conversationPollVotePattern    = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/vote"
+	conversationPollOptionsPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/options"
+	conversationPollClosePattern   = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/close"
+	conversationPollVotersPattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/voters"
+	conversationPollsPattern       = "/api/v1/conversations/{conversation_id}/polls"
+	conversationMessagePinPattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}/pin"
+	conversationPinsPattern        = "/api/v1/conversations/{conversation_id}/pins"
+	maximumPollActionBodySize      = 2 * 1024
 	// MSG-STICKER-01 (ADR-0047): GET /api/v1/conversations/sticker-packs is
 	// served through conversationResourcePattern (a literal first segment).
 	conversationStickerPacksSegment = "sticker-packs"
@@ -80,6 +90,64 @@ type messageEmbedRequest struct {
 	UserID       *string `json:"user_id"`
 	MediaSpaceID *string `json:"media_space_id"`
 	StickerID    *string `json:"sticker_id"`
+	// MSG-SYNC-03 poll fields (kind "poll" only).
+	Question              *string  `json:"question"`
+	Options               []string `json:"options"`
+	AllowMultiple         *bool    `json:"allow_multiple"`
+	VoterVisibility       *string  `json:"voter_visibility"`
+	HideResultsUntilVoted *bool    `json:"hide_results_until_voted"`
+	AllowMemberOptions    *bool    `json:"allow_member_options"`
+	ClosesAt              *string  `json:"closes_at"`
+	PinOnCreate           *bool    `json:"pin_on_create"`
+}
+
+func (request *messageEmbedRequest) hasPollFields() bool {
+	return request.Question != nil || request.Options != nil || request.AllowMultiple != nil ||
+		request.VoterVisibility != nil || request.HideResultsUntilVoted != nil ||
+		request.AllowMemberOptions != nil || request.ClosesAt != nil || request.PinOnCreate != nil
+}
+
+// parsePollEmbed applies the MSG-SYNC-03 defaults: allow_multiple true,
+// voter_visibility public (D2), hide_results_until_voted, allow_member_options
+// (D8) and pin_on_create false.
+func parsePollEmbed(request *messageEmbedRequest) (*conversation.MessageEmbedInput, bool) {
+	if request.UserID != nil || request.MediaSpaceID != nil || request.StickerID != nil ||
+		request.Question == nil || request.Options == nil ||
+		len(request.Options) > conversation.MaximumPollOptions {
+		return nil, false
+	}
+	poll := conversation.PollEmbedInput{
+		Question:        *request.Question,
+		Options:         append([]string(nil), request.Options...),
+		AllowMultiple:   true,
+		VoterVisibility: conversation.PollVoterVisibilityPublic,
+	}
+	if request.AllowMultiple != nil {
+		poll.AllowMultiple = *request.AllowMultiple
+	}
+	if request.VoterVisibility != nil {
+		poll.VoterVisibility = conversation.PollVoterVisibility(*request.VoterVisibility)
+		if !conversation.ValidPollVoterVisibility(poll.VoterVisibility) {
+			return nil, false
+		}
+	}
+	if request.HideResultsUntilVoted != nil {
+		poll.HideResultsUntilVoted = *request.HideResultsUntilVoted
+	}
+	if request.AllowMemberOptions != nil {
+		poll.AllowMemberOptions = *request.AllowMemberOptions
+	}
+	if request.PinOnCreate != nil {
+		poll.PinOnCreate = *request.PinOnCreate
+	}
+	if request.ClosesAt != nil {
+		closesAt, err := time.Parse(time.RFC3339Nano, *request.ClosesAt)
+		if err != nil {
+			return nil, false
+		}
+		poll.ClosesAt = &closesAt
+	}
+	return &conversation.MessageEmbedInput{Kind: conversation.EmbedKindPoll, Poll: &poll}, true
 }
 
 // parseMessageEmbed accepts exactly the identifier of the card kind.
@@ -88,6 +156,12 @@ func parseMessageEmbed(request *messageEmbedRequest) (*conversation.MessageEmbed
 		return nil, true
 	}
 	if request.Kind == nil {
+		return nil, false
+	}
+	if conversation.EmbedKind(*request.Kind) == conversation.EmbedKindPoll {
+		return parsePollEmbed(request)
+	}
+	if request.hasPollFields() {
 		return nil, false
 	}
 	switch conversation.EmbedKind(*request.Kind) {
@@ -812,6 +886,261 @@ func (handlers conversationHandlers) messageReactions(w http.ResponseWriter, r *
 	writeJSON(handlers.logger, w, http.StatusOK, page)
 }
 
+type pollVoteRequest struct {
+	OptionIndexes []int `json:"option_indexes"`
+}
+
+type addPollOptionRequest struct {
+	Label *string `json:"label"`
+}
+
+type closePollRequest struct{}
+
+type messagePinRequest struct {
+	Pinned *bool `json:"pinned"`
+}
+
+// messageActionTarget authenticates (CSRF for mutations) and resolves the
+// conversation and message of a poll or pin request.
+func (handlers conversationHandlers) messageActionTarget(
+	w http.ResponseWriter,
+	r *http.Request,
+	mutation bool,
+) (conversation.AccessContext, uuid.UUID, uuid.UUID, bool) {
+	if !handlers.available(w, r) {
+		return conversation.AccessContext{}, uuid.Nil, uuid.Nil, false
+	}
+	var principal identity.Principal
+	var ok bool
+	if mutation {
+		principal, ok = handlers.csrfPrincipal(w, r)
+	} else {
+		principal, ok = handlers.auth.authenticatedPrincipal(w, r)
+	}
+	if !ok {
+		return conversation.AccessContext{}, uuid.Nil, uuid.Nil, false
+	}
+	access, ok := handlers.access(w, r, principal)
+	if !ok {
+		return conversation.AccessContext{}, uuid.Nil, uuid.Nil, false
+	}
+	conversationID, ok := parseResourceUUID(r.PathValue("conversation_id"))
+	if !ok {
+		handlers.writeProblem(w, r, conversation.ErrNotFound)
+		return conversation.AccessContext{}, uuid.Nil, uuid.Nil, false
+	}
+	messageID := uuid.Nil
+	if raw := r.PathValue("message_id"); raw != "" {
+		messageID, ok = parseResourceUUID(raw)
+		if !ok {
+			handlers.writeProblem(w, r, conversation.ErrMessageNotFound)
+			return conversation.AccessContext{}, uuid.Nil, uuid.Nil, false
+		}
+	}
+	return access, conversationID, messageID, true
+}
+
+func requireConversationMethod(w http.ResponseWriter, r *http.Request, allowed, description string, methods ...string) bool {
+	for _, method := range methods {
+		if r.Method == method {
+			return true
+		}
+	}
+	w.Header().Set("Allow", allowed)
+	writeProblem(w, r, http.StatusMethodNotAllowed, "Method not allowed", description)
+	return false
+}
+
+// pollVote serves PUT /messages/{id}/poll/vote (MSG-SYNC-03). Choices are
+// never logged.
+func (handlers conversationHandlers) pollVote(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, http.MethodPut, "Poll votes support PUT requests.", http.MethodPut) {
+		return
+	}
+	access, conversationID, messageID, ok := handlers.messageActionTarget(w, r, true)
+	if !ok {
+		return
+	}
+	var request pollVoteRequest
+	if err := decodeJSONRequest(w, r, &request, maximumPollActionBodySize); err != nil ||
+		request.OptionIndexes == nil {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	poll, err := handlers.service.VotePoll(
+		r.Context(), access, conversationID, messageID,
+		conversation.PollVoteInput{OptionIndexes: request.OptionIndexes},
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, poll)
+}
+
+// pollOptions serves POST /messages/{id}/poll/options. Labels are never
+// logged.
+func (handlers conversationHandlers) pollOptions(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, http.MethodPost, "Poll options support POST requests.", http.MethodPost) {
+		return
+	}
+	access, conversationID, messageID, ok := handlers.messageActionTarget(w, r, true)
+	if !ok {
+		return
+	}
+	var request addPollOptionRequest
+	if err := decodeJSONRequest(w, r, &request, maximumPollActionBodySize); err != nil ||
+		request.Label == nil {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	poll, err := handlers.service.AddPollOption(
+		r.Context(), access, conversationID, messageID,
+		conversation.AddPollOptionInput{Label: *request.Label},
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, poll)
+}
+
+// pollClose serves POST /messages/{id}/poll/close with an empty object.
+func (handlers conversationHandlers) pollClose(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, http.MethodPost, "Poll close supports POST requests.", http.MethodPost) {
+		return
+	}
+	access, conversationID, messageID, ok := handlers.messageActionTarget(w, r, true)
+	if !ok {
+		return
+	}
+	var request closePollRequest
+	if err := decodeJSONRequest(w, r, &request, maximumPollActionBodySize); err != nil {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	poll, err := handlers.service.ClosePoll(r.Context(), access, conversationID, messageID)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, poll)
+}
+
+// pollVoters serves GET /messages/{id}/poll/voters.
+func (handlers conversationHandlers) pollVoters(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, "GET, HEAD", "Poll voters support GET and HEAD requests.", http.MethodGet, http.MethodHead) {
+		return
+	}
+	access, conversationID, messageID, ok := handlers.messageActionTarget(w, r, false)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	input := conversation.ListPollVotersInput{Cursor: strings.TrimSpace(query.Get("cursor"))}
+	if raw := strings.TrimSpace(query.Get("option_index")); raw != "" {
+		index, err := strconv.Atoi(raw)
+		if err != nil {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		input.OptionIndex = &index
+	}
+	limit, err := parsePositiveLimit(query.Get("limit"))
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	input.Limit = limit
+	page, err := handlers.service.ListPollVoters(r.Context(), access, conversationID, messageID, input)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, page)
+}
+
+// polls serves GET /conversations/{id}/polls for the shared board.
+func (handlers conversationHandlers) polls(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, "GET, HEAD", "Conversation polls support GET and HEAD requests.", http.MethodGet, http.MethodHead) {
+		return
+	}
+	access, conversationID, _, ok := handlers.messageActionTarget(w, r, false)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	limit, err := parsePositiveLimit(query.Get("limit"))
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	page, err := handlers.service.ListPolls(r.Context(), access, conversationID, conversation.ListPollsInput{
+		Limit: limit, Cursor: strings.TrimSpace(query.Get("cursor")),
+	})
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, page)
+}
+
+// messagePin serves PUT /messages/{id}/pin {pinned}.
+func (handlers conversationHandlers) messagePin(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, http.MethodPut, "Message pins support PUT requests.", http.MethodPut) {
+		return
+	}
+	access, conversationID, messageID, ok := handlers.messageActionTarget(w, r, true)
+	if !ok {
+		return
+	}
+	var request messagePinRequest
+	if err := decodeJSONRequest(w, r, &request, maximumPollActionBodySize); err != nil ||
+		request.Pinned == nil {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	result, err := handlers.service.SetMessagePin(
+		r.Context(), access, conversationID, messageID,
+		conversation.PinMessageInput{Pinned: *request.Pinned},
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, result)
+}
+
+// pins serves GET /conversations/{id}/pins.
+func (handlers conversationHandlers) pins(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(w, r, "GET, HEAD", "Conversation pins support GET and HEAD requests.", http.MethodGet, http.MethodHead) {
+		return
+	}
+	access, conversationID, _, ok := handlers.messageActionTarget(w, r, false)
+	if !ok {
+		return
+	}
+	pins, err := handlers.service.ListPins(r.Context(), access, conversationID)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, pins)
+}
+
+// parsePositiveLimit returns 0 (service default) for an absent limit.
+func parsePositiveLimit(raw string) (int, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, nil
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit < 1 {
+		return 0, conversation.ErrInvalidInput
+	}
+	return limit, nil
+}
+
 func parseMessageReactionListInput(r *http.Request) (conversation.ListReactionsInput, error) {
 	query := r.URL.Query()
 	input := conversation.ListReactionsInput{Cursor: strings.TrimSpace(query.Get("cursor"))}
@@ -1002,6 +1331,36 @@ func (handlers conversationHandlers) writeProblem(w http.ResponseWriter, r *http
 	case errors.Is(err, conversation.ErrReactionIdempotencyConflict):
 		status, code = http.StatusConflict, "reaction_idempotency_conflict"
 		title, detail = "Reaction retry conflict", "Use a new client mutation identifier for a different reaction change."
+	case errors.Is(err, conversation.ErrPollForbidden):
+		status, code = http.StatusForbidden, "poll_forbidden"
+		title, detail = "Polls unavailable", "Polls can be created only in class and room conversations by members who can post."
+	case errors.Is(err, conversation.ErrMessageNotAPoll):
+		status, code = http.StatusConflict, "message_not_a_poll"
+		title, detail = "Message is not a poll", "Poll actions apply only to poll messages."
+	case errors.Is(err, conversation.ErrPollClosed):
+		status, code = http.StatusConflict, "poll_closed"
+		title, detail = "Poll closed", "The poll was closed or reached its deadline and no longer accepts votes or options."
+	case errors.Is(err, conversation.ErrPollOptionDuplicate):
+		status, code = http.StatusConflict, "poll_option_duplicate"
+		title, detail = "Option already exists", "Options must differ even when accents and letter case are ignored."
+	case errors.Is(err, conversation.ErrPollOptionLimitReached):
+		status, code = http.StatusConflict, "poll_option_limit_reached"
+		title, detail = "Option limit reached", "A poll can have at most 10 options."
+	case errors.Is(err, conversation.ErrPollOptionsLocked):
+		status, code = http.StatusForbidden, "poll_options_locked"
+		title, detail = "Options locked", "Only the poll creator and teachers can add options to this poll."
+	case errors.Is(err, conversation.ErrPollCloseForbidden):
+		status, code = http.StatusForbidden, "poll_close_forbidden"
+		title, detail = "Poll close not allowed", "Only the poll creator and teachers can close this poll."
+	case errors.Is(err, conversation.ErrPollVotersHidden):
+		status, code = http.StatusForbidden, "poll_voters_hidden"
+		title, detail = "Voters hidden", "This poll does not show who voted to you."
+	case errors.Is(err, conversation.ErrPinForbidden):
+		status, code = http.StatusForbidden, "pin_forbidden"
+		title, detail = "Pinning not allowed", "Only teachers and moderators can pin messages in this conversation."
+	case errors.Is(err, conversation.ErrPinLimitReached):
+		status, code = http.StatusConflict, "conversation_pin_limit_reached"
+		title, detail = "Pin limit reached", "A conversation can have at most 10 pinned messages; unpin one first."
 	case errors.Is(err, conversation.ErrAttachmentUnsupported):
 		status, code = http.StatusUnsupportedMediaType, "conversation_attachment_unsupported"
 		title, detail = "Attachment type not allowed", "Send PNG, JPEG, WebP or GIF images, or PDF, Office, text, CSV, Markdown or ZIP lesson files."

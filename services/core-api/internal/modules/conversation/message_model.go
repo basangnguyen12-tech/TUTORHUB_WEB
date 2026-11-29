@@ -115,6 +115,11 @@ type Message struct {
 	// Reactions is the reader's projection of an active message's reactions
 	// (MSG-SYNC-02); nil when no member has a reaction and on tombstones.
 	Reactions *MessageReactionsSummary `json:"reactions,omitempty"`
+	// Poll is the reader's projection of an active poll message
+	// (MSG-SYNC-03); tombstones never expose it.
+	Poll *PollEmbed `json:"poll,omitempty"`
+	// Pinned is set while an active message is pinned (MSG-SYNC-03).
+	Pinned *MessagePinInfo `json:"pinned,omitempty"`
 	// DeletionKind is set only on tombstones.
 	DeletionKind *DeletionKind `json:"deletion_kind,omitempty"`
 	// ChangeSeq is the activity_seq of the message's latest shared change.
@@ -143,6 +148,8 @@ type MessageEmbedInput struct {
 	UserID       uuid.UUID
 	MediaSpaceID uuid.UUID
 	StickerID    string
+	// Poll is set only for EmbedKindPoll (MSG-SYNC-03).
+	Poll *PollEmbedInput
 }
 
 // MessageEmbed is resolved for each reader at read time. A contact card

@@ -269,6 +269,31 @@ export type MessageReactionMutationRequest =
 export type MessageReactorItem = components["schemas"]["MessageReactorItem"];
 export type MessageReactionListPage =
   components["schemas"]["MessageReactionListPage"];
+/** MSG-SYNC-03 (ADR-0048 v2 §4): server polls and shared pins. */
+export type PollEmbedInput = components["schemas"]["PollEmbedInput"];
+export type PollVoterVisibility = components["schemas"]["PollVoterVisibility"];
+export type PollState = components["schemas"]["PollState"];
+export type PollCloseReason = components["schemas"]["PollCloseReason"];
+export type PollOption = components["schemas"]["PollOption"];
+export type PollViewerState = components["schemas"]["PollViewerState"];
+export type PollTally = components["schemas"]["PollTally"];
+export type PollEmbed = components["schemas"]["PollEmbed"];
+export type PollVoteRequest = components["schemas"]["PollVoteRequest"];
+export type AddPollOptionRequest =
+  components["schemas"]["AddPollOptionRequest"];
+export type PollVoter = components["schemas"]["PollVoter"];
+export type PollVotersPage = components["schemas"]["PollVotersPage"];
+export type ConversationPollItem =
+  components["schemas"]["ConversationPollItem"];
+export type ConversationPollsPage =
+  components["schemas"]["ConversationPollsPage"];
+export type MessagePinInfo = components["schemas"]["MessagePinInfo"];
+export type SetMessagePinRequest =
+  components["schemas"]["SetMessagePinRequest"];
+export type MessagePinResult = components["schemas"]["MessagePinResult"];
+export type PinnedMessageItem = components["schemas"]["PinnedMessageItem"];
+export type ConversationPinsPage =
+  components["schemas"]["ConversationPinsPage"];
 export type SendMessageRequest = components["schemas"]["SendMessageRequest"];
 export type EditMessageRequest = components["schemas"]["EditMessageRequest"];
 export type DeleteMessageRequest =
@@ -825,6 +850,17 @@ export interface ListConversationMessageReactionsInput {
   cursor?: string;
   limit?: number;
   reaction_key?: MessageReactionKey;
+}
+/** MSG-SYNC-03: one page of the poll voters sheet (limit 1..100). */
+export interface ListConversationPollVotersInput {
+  cursor?: string;
+  limit?: number;
+  option_index?: number;
+}
+/** MSG-SYNC-03: one page of the board polls tab (limit 1..50). */
+export interface ListConversationPollsInput {
+  cursor?: string;
+  limit?: number;
 }
 export interface ListCalendarItemsInput {
   from: string;
@@ -3181,6 +3217,212 @@ export async function listConversationMessageReactions(
 
   return requireData<MessageReactionListPage>(
     data as MessageReactionListPage | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-SYNC-03: replaces the viewer's choices on an open poll (`[]`
+ * retracts). Returns the poll as the viewer now sees it, so counts hidden
+ * until voting are revealed by the response.
+ */
+export async function voteConversationPoll(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: PollVoteRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<PollEmbed> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/vote",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<PollEmbed>(data as PollEmbed | undefined, error, response);
+}
+
+/** MSG-SYNC-03: adds one option; the same label again is a replay. */
+export async function addConversationPollOption(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: AddPollOptionRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<PollEmbed> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/options",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<PollEmbed>(data as PollEmbed | undefined, error, response);
+}
+
+/** MSG-SYNC-03: closes a poll for good (idempotent). */
+export async function closeConversationPoll(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<PollEmbed> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/close",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: {},
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<PollEmbed>(data as PollEmbed | undefined, error, response);
+}
+
+/** MSG-SYNC-03: who voted; the first page carries `viewer`. */
+export async function listConversationPollVoters(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: ListConversationPollVotersInput = {},
+  options: APIRequestOptions = {},
+): Promise<PollVotersPage> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/voters",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        query: input,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<PollVotersPage>(
+    data as PollVotersPage | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-03: the conversation's polls for the shared board. */
+export async function listConversationPolls(
+  tenantID: string,
+  conversationID: string,
+  input: ListConversationPollsInput = {},
+  options: APIRequestOptions = {},
+): Promise<ConversationPollsPage> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/polls",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        query: input,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ConversationPollsPage>(
+    data as ConversationPollsPage | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-03: pins or unpins a message for everyone (idempotent). */
+export async function setConversationMessagePin(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: SetMessagePinRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<MessagePinResult> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/pin",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<MessagePinResult>(
+    data as MessagePinResult | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-03: at most 10 pinned messages, most recently pinned first. */
+export async function listConversationPins(
+  tenantID: string,
+  conversationID: string,
+  options: APIRequestOptions = {},
+): Promise<ConversationPinsPage> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/pins",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ConversationPinsPage>(
+    data as ConversationPinsPage | undefined,
     error,
     response,
   );

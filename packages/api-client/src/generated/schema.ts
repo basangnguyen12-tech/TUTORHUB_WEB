@@ -2170,6 +2170,106 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/pin": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Pin or unpin an active message for everyone
+     * @description MSG-SYNC-03 (D5). Requires viewer_access.can_pin_messages (both members of a direct conversation; teachers, class owners, teaching assistants, organization admins and room moderators in class and room conversations), otherwise 403 pin_forbidden. Idempotent; pinning an eleventh message returns 409 conversation_pin_limit_reached (unpin one first). A recalled or moderated message returns 409 message_deleted; recalling or moderating a pinned message unpins it automatically. A change advances activity_seq and the message change_seq.
+     */
+    readonly put: operations["setConversationMessagePin"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/close": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Close a poll for good
+     * @description MSG-SYNC-03 (D3). The poll creator or a conversation moderator closes the poll (403 poll_close_forbidden otherwise); a closed poll never reopens. Closing a poll that is already closed or past its deadline is idempotent and changes nothing. Allowed under the same gate as voting (D7).
+     */
+    readonly post: operations["closeConversationPoll"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/options": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Add one option to an open poll
+     * @description MSG-SYNC-03 (D8). Requires posting authority (viewer_access.can_post_messages) and either allow_member_options on the poll, the poll creator, or a conversation moderator (403 poll_options_locked otherwise). Labels are compared after accent and case folding ("Đà Lạt" equals "da lat"); a label added by another member returns 409 poll_option_duplicate, while the same actor repeating the same label is an idempotent replay (200). An eleventh option returns 409 poll_option_limit_reached; a closed or expired poll 409 poll_closed.
+     */
+    readonly post: operations["addConversationPollOption"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/vote": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Replace the viewer's choices on an open poll
+     * @description MSG-SYNC-03 (ADR-0048 v2 §4, D7). option_indexes replaces the viewer's vote (an empty array retracts it); indexes must name existing options, be unique, and hold at most one item when allow_multiple is false. Allowed while viewer_access.can_react_messages is true, including in a room whose host turned participant chat off; archived classes and closed rooms return 409 conversation_read_only. A closed or expired poll returns 409 poll_closed, a message without a poll 409 message_not_a_poll, a recalled or moderated message 409 message_deleted. More than 60 vote requests per actor per minute return 429 with Retry-After. A change advances activity_seq and the message change_seq without changing updated_at, the message version or unread counts. The response is the poll as the viewer now sees it, so counts hidden by hide_results_until_voted are revealed right after voting.
+     */
+    readonly put: operations["voteConversationPoll"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/voters": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Who voted on a poll
+     * @description MSG-SYNC-03 "N người bình chọn" sheet (D2). Returns 403 poll_voters_hidden when voter_visibility is anonymous, when it is moderators and the viewer is not a conversation teacher or moderator, or while hide_results_until_voted hides the results from the viewer (not voted, not the creator, poll still open). The first page (no cursor) carries viewer when the viewer voted for the filtered option, so clients pin "You" first; items lists the other current voters by vote time descending. Former members are listed with active_member false and without user_id or display_name. A message outside the conversation, or a recalled or moderated message, returns 404 message_not_found; a message without a poll 409 message_not_a_poll.
+     */
+    readonly get: operations["listConversationPollVoters"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions": {
     readonly parameters: {
       readonly query?: never;
@@ -2188,6 +2288,46 @@ export type paths = {
      * @description MSG-SYNC-02 (ADR-0048 v2 §3, D7/D9/D10) idempotent delta. add adds taps of one key (the viewer's total across all keys is clamped at 99 and applied_taps reports what was added); clear removes every reaction of the viewer on the message. Allowed while viewer_access.can_react_messages is true, including in a room whose host turned participant chat off; archived classes and closed rooms return 409 conversation_read_only. A replay with the same client_mutation_id and the same payload returns the current summary with 200; the same client_mutation_id with another payload, message or conversation returns 409 reaction_idempotency_conflict. A recalled or moderated message returns 409 message_deleted; a message outside the conversation returns 404 message_not_found. More than 120 mutations per actor per minute return 429 with Retry-After. A change advances activity_seq and the message change_seq so GET /changes delivers it, without changing updated_at, the message version or unread counts.
      */
     readonly post: operations["mutateConversationMessageReactions"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/pins": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Pinned messages of a conversation
+     * @description MSG-SYNC-03 pin banner and board tab "Tin ghim". At most 10 pinned active messages, most recently pinned first, with author, kind and excerpt so clients can render them even when the message is not loaded in the thread (jump with getConversationMessageContext).
+     */
+    readonly get: operations["listConversationPins"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/polls": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Polls of a conversation for the shared board
+     * @description MSG-SYNC-03 board tab "Bình chọn". Polls of active messages, newest first, including closed and expired polls; recalled or moderated poll messages are excluded. Each poll is projected for the viewer exactly as on the message.
+     */
+    readonly get: operations["listConversationPolls"];
+    readonly put?: never;
+    readonly post?: never;
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -4613,6 +4753,10 @@ export type components = {
       readonly embed?: components["schemas"]["MessageEmbed"];
       /** Format: uuid */
       readonly id: string;
+      /** @description MSG-SYNC-03. Present while the active message is pinned for everyone in the conversation. */
+      readonly pinned?: components["schemas"]["MessagePinInfo"];
+      /** @description MSG-SYNC-03 server poll projected for the reader. Present only on an active poll message, whose content is empty and which carries no embed; poll messages cannot be edited (409 message_not_editable). Tombstones never carry a poll. */
+      readonly poll?: components["schemas"]["PollEmbed"];
       /** @description MSG-SYNC-02 Zalo tap-accumulating reactions projected for the reader. Omitted when no member has a reaction on the message (total 0); tombstones never carry reactions. */
       readonly reactions?: components["schemas"]["MessageReactionsSummary"];
       readonly reply_to?: components["schemas"]["MessageReplyReference"];
@@ -4644,6 +4788,9 @@ export type components = {
       readonly operation: "add";
       readonly reaction_key: components["schemas"]["MessageReactionKey"];
       readonly taps: number;
+    };
+    readonly AddPollOptionRequest: {
+      readonly label: string;
     };
     readonly APIStatusResponse: {
       readonly environment: string;
@@ -5634,6 +5781,8 @@ export type components = {
        */
       readonly operation: "clear";
     };
+    /** @description An empty object. */
+    readonly ClosePollRequest: Record<string, never>;
     /** @description Plain file name; names made only of dots are rejected. */
     readonly CodeFileName: string;
     /** @enum {string} */
@@ -5912,7 +6061,7 @@ export type components = {
     readonly Conversation: {
       /**
        * Format: int64
-       * @description MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged) and is the after_seq starting point of GET /changes.
+       * @description MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged), on every effective reaction change (MSG-SYNC-02) and on every poll vote, poll option, poll close, pin and unpin (MSG-SYNC-03), and is the after_seq starting point of GET /changes.
        */
       readonly activity_seq?: number;
       /** Format: uuid */
@@ -5990,13 +6139,34 @@ export type components = {
       /** Format: uuid */
       readonly user_id: string;
     };
+    readonly ConversationPinsPage: {
+      readonly items: readonly components["schemas"]["PinnedMessageItem"][];
+    };
+    readonly ConversationPollItem: {
+      readonly author: components["schemas"]["MessageAuthor"];
+      /** Format: date-time */
+      readonly created_at: string;
+      /** Format: uuid */
+      readonly message_id: string;
+      readonly poll: components["schemas"]["PollEmbed"];
+      /** Format: int64 */
+      readonly sequence: number;
+    };
+    readonly ConversationPollsPage: {
+      readonly items: readonly components["schemas"]["ConversationPollItem"][];
+      readonly next_cursor?: string;
+    };
     readonly ConversationViewerAccess: {
+      /** @description MSG-SYNC-03 (D3/D4). True when the viewer may send a poll embed. Every member that can post in a class or room conversation (it follows the room posting switch); always false in direct conversations. Always sent by servers implementing MSG-SYNC-03. */
+      readonly can_create_polls?: boolean;
       /** @description ADR-0042. True only on an open room conversation for the class teacher/owner/organization admin, the StudyMeeting owner, or a live host/co-host. Always sent by servers implementing ROOM-CHAT-01. */
       readonly can_moderate_chat?: boolean;
       /** @description MSG-SYNC-01 (ADR-0048 v2 §2, D1/D5/D12). True when the viewer may remove other members' messages (deletion_kind moderated) and recall their own messages without the 24-hour window. Always false in direct conversations; in class conversations the class owner, co-teachers, teaching assistants and organization admins of a non-archived class; in room conversations exactly can_moderate_chat. Always sent by servers implementing MSG-SYNC-01. */
       readonly can_moderate_messages?: boolean;
+      /** @description MSG-SYNC-03 (ADR-0048 v2 §4, D5). True when the viewer may pin and unpin messages for everyone (and use pin_on_create). Both members of a direct conversation that can post; in class conversations only can_moderate_messages viewers; in room conversations only moderators who can post. Always sent by servers implementing MSG-SYNC-03. */
+      readonly can_pin_messages?: boolean;
       readonly can_post_messages: boolean;
-      /** @description MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02. */
+      /** @description MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02. It also gates poll votes and poll closing (MSG-SYNC-03, D7). */
       readonly can_react_messages?: boolean;
       /** @description ADR-0042 (MSG-COMPOSER-TOOLS-01 amendment). True when the viewer can post in the conversation (direct, class or room) and an attachment data plane is configured. */
       readonly can_upload_attachments?: boolean;
@@ -7219,11 +7389,16 @@ export type components = {
       readonly user_id: string;
     };
     /**
-     * @description MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text.
+     * @description MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text. poll (MSG-SYNC-03) uses the poll question as the excerpt.
      * @enum {string}
      */
     readonly MessageContentKind:
-      "text" | "attachment" | "sticker" | "contact_card" | "instant_class";
+      | "text"
+      | "attachment"
+      | "sticker"
+      | "contact_card"
+      | "instant_class"
+      | "poll";
     /** @description MSG-SYNC-01 bounded window around one message for deep-history jumps (pinned items, reply quotes, search hits). Items are newest-first like MessagePage. */
     readonly MessageContextWindow: {
       /** @description Opaque listConversationMessages cursor for messages older than this window; absent when the window reaches the first message. */
@@ -7249,7 +7424,8 @@ export type components = {
     readonly MessageEmbedInput:
       | components["schemas"]["ContactCardEmbedInput"]
       | components["schemas"]["InstantClassEmbedInput"]
-      | components["schemas"]["StickerEmbedInput"];
+      | components["schemas"]["StickerEmbedInput"]
+      | components["schemas"]["PollEmbedInput"];
     readonly MessagePage: {
       /**
        * Format: int64
@@ -7264,6 +7440,18 @@ export type components = {
       readonly unread_count: number;
       /** @description True when more unread messages exist than the bounded unread_count value states. */
       readonly unread_count_capped: boolean;
+    };
+    readonly MessagePinInfo: {
+      /** Format: date-time */
+      readonly pinned_at: string;
+      /** @description Present only while the member who pinned is still active (ADR-0040). */
+      readonly pinned_by?: components["schemas"]["MessageAuthor"];
+    };
+    readonly MessagePinResult: {
+      /** Format: uuid */
+      readonly message_id: string;
+      /** @description Present while the message is pinned. */
+      readonly pinned?: components["schemas"]["MessagePinInfo"];
     };
     /** @description Taps per reaction key across members; only keys with at least one tap are present. */
     readonly MessageReactionCounts: {
@@ -7774,6 +7962,129 @@ export type components = {
       readonly verified_at: string;
     };
     readonly PhoneVerifyRequest: components["schemas"]["EmailCodeLoginVerifyRequest"];
+    readonly PinnedMessageItem: {
+      readonly attachment_count: number;
+      readonly author: components["schemas"]["MessageAuthor"];
+      /** Format: date-time */
+      readonly created_at: string;
+      /** @description First 240 characters of the message's chat markup (the question for a poll); clients strip markup before display. */
+      readonly excerpt: string;
+      readonly kind: components["schemas"]["MessageContentKind"];
+      /** Format: uuid */
+      readonly message_id: string;
+      /** Format: date-time */
+      readonly pinned_at: string;
+      /** @description Present only while the member who pinned is still active (ADR-0040). */
+      readonly pinned_by?: components["schemas"]["MessageAuthor"];
+      /** Format: int64 */
+      readonly sequence: number;
+    };
+    /**
+     * @description manual (creator or moderator), message_recalled (the poll message was recalled or moderated), deadline (closes_at passed).
+     * @enum {string}
+     */
+    readonly PollCloseReason: "manual" | "message_recalled" | "deadline";
+    /** @description MSG-SYNC-03 reader-specific poll projection, resolved at read time with the server clock. Voter identities are never part of it; anonymous polls never expose them anywhere. */
+    readonly PollEmbed: {
+      readonly allow_member_options: boolean;
+      readonly allow_multiple: boolean;
+      /** @constant */
+      readonly available: true;
+      readonly close_reason?: components["schemas"]["PollCloseReason"];
+      /** Format: date-time */
+      readonly closes_at?: string;
+      readonly hide_results_until_voted: boolean;
+      /** @constant */
+      readonly kind: "poll";
+      readonly options: readonly components["schemas"]["PollOption"][];
+      readonly question: string;
+      /**
+       * Format: int64
+       * @description Seconds until closes_at measured by the server clock; present only while the poll is open and has a deadline.
+       */
+      readonly remaining_seconds?: number;
+      readonly state: components["schemas"]["PollState"];
+      readonly tally: components["schemas"]["PollTally"];
+      readonly viewer: components["schemas"]["PollViewerState"];
+      readonly voter_visibility: components["schemas"]["PollVoterVisibility"];
+    };
+    /** @description MSG-SYNC-03 (ADR-0048 v2 §4, D2–D8). A server poll; allowed only in class and room conversations for members with viewer_access.can_create_polls (a direct conversation returns 403 poll_forbidden). Text is normalized to NFC and trimmed; options must differ after accent and case folding (409 poll_option_duplicate). Every setting is immutable after creation. pin_on_create pins the poll atomically with the send and requires viewer_access.can_pin_messages (403 pin_forbidden) and a free pin slot (409 conversation_pin_limit_reached). The idempotent replay fingerprint covers every field, defaults applied. */
+    readonly PollEmbedInput: {
+      /** @default false */
+      readonly allow_member_options: boolean;
+      /** @default true */
+      readonly allow_multiple: boolean;
+      /**
+       * Format: date-time
+       * @description Deadline between 5 minutes and 30 days after the server send time (400 conversation_invalid otherwise). The poll closes at read time once it passes, without any worker.
+       */
+      readonly closes_at?: string;
+      /** @default false */
+      readonly hide_results_until_voted: boolean;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "poll";
+      readonly options: readonly string[];
+      /** @default false */
+      readonly pin_on_create: boolean;
+      /** @description One line; no control characters. */
+      readonly question: string;
+      /** @default public */
+      readonly voter_visibility: components["schemas"]["PollVoterVisibility"];
+    };
+    readonly PollOption: {
+      /** @description True for an option added after the poll was created. */
+      readonly added_by_member: boolean;
+      readonly index: number;
+      readonly label: string;
+    };
+    /** @enum {string} */
+    readonly PollState: "open" | "closed";
+    readonly PollTally: {
+      /** @description Votes per option, indexed like options. Present only when visible. */
+      readonly counts?: readonly number[];
+      /** @description The viewer's choices in ascending order; empty when the viewer has not voted. */
+      readonly mine: readonly number[];
+      /** @description False while hide_results_until_voted hides the results from this viewer (not voted, not the creator, not a moderator, poll open); counts is then omitted. */
+      readonly visible: boolean;
+      /** @description Members with a current (non-empty) vote. */
+      readonly voters: number;
+    };
+    readonly PollViewerState: {
+      readonly can_add_option: boolean;
+      readonly can_close: boolean;
+      /** @description Whether listConversationPollVoters would answer for this viewer. */
+      readonly can_view_voters: boolean;
+      readonly can_vote: boolean;
+      readonly has_voted: boolean;
+    };
+    /** @description One voter. user_id and display_name are present only while both the membership and the user are active; a former member is listed anonymously with active_member false. */
+    readonly PollVoter: {
+      readonly active_member: boolean;
+      readonly display_name?: string;
+      readonly option_indexes: readonly number[];
+      /** Format: uuid */
+      readonly user_id?: string;
+      /** Format: date-time */
+      readonly voted_at: string;
+    };
+    readonly PollVoteRequest: {
+      /** @description The viewer's full new choice; an empty array retracts the vote. */
+      readonly option_indexes: readonly number[];
+    };
+    readonly PollVotersPage: {
+      /** @description Other voters by vote time descending, then user ID. The viewer is never part of items. */
+      readonly items: readonly components["schemas"]["PollVoter"][];
+      readonly next_cursor?: string;
+      readonly viewer?: components["schemas"]["PollVoter"];
+    };
+    /**
+     * @description MSG-SYNC-03 (D2). public (default, Zalo) lets every member see who voted; anonymous ("Ẩn người bình chọn") lets nobody, not even teachers; moderators lets only conversation teachers and moderators.
+     * @enum {string}
+     */
+    readonly PollVoterVisibility: "public" | "moderators" | "anonymous";
     readonly PresentPdfDocumentRequest: {
       /** Format: uuid */
       readonly file_id: string;
@@ -8218,6 +8529,9 @@ export type components = {
      * @enum {string}
      */
     readonly SessionSelfRSVPState: "accepted" | "tentative" | "declined";
+    readonly SetMessagePinRequest: {
+      readonly pinned: boolean;
+    };
     readonly ShareCodeScratchpadRequest: {
       readonly shared: boolean;
     };
@@ -9041,6 +9355,16 @@ export type components = {
         readonly "application/json": components["schemas"]["PdfPresentation"];
       };
     };
+    /** @description MSG-SYNC-03. The poll as the viewer sees it after the request */
+    readonly PollEmbedResponse: {
+      headers: {
+        readonly "Cache-Control"?: "no-store";
+        readonly [name: string]: unknown;
+      };
+      content: {
+        readonly "application/json": components["schemas"]["PollEmbed"];
+      };
+    };
     /** @description Request failed with a structured problem response */
     readonly ProblemResponse: {
       headers: {
@@ -9098,6 +9422,11 @@ export type components = {
     readonly CodeSnippetID: string;
     /** @description Opaque canonical code workspace identifier; never a provider document name. */
     readonly CodeWorkspaceID: string;
+    readonly ConversationCSRFToken: string;
+    /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+    readonly ConversationExpectedTenantID: string;
+    readonly ConversationMessagePathID: string;
+    readonly ConversationPathID: string;
     /** @description Double-submit CSRF token bound to the active authenticated session. */
     readonly CSRFToken: string;
     /** @description Active workspace assertion used to prevent confused-deputy mutations and reads. */
@@ -13662,6 +13991,184 @@ export interface operations {
       readonly default: components["responses"]["ProblemResponse"];
     };
   };
+  readonly setConversationMessagePin: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+        readonly message_id: components["parameters"]["ConversationMessagePathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["SetMessagePinRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description The message's pin state after the request */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["MessagePinResult"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly closeConversationPoll: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+        readonly message_id: components["parameters"]["ConversationMessagePathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["ClosePollRequest"];
+      };
+    };
+    readonly responses: {
+      readonly 200: components["responses"]["PollEmbedResponse"];
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly addConversationPollOption: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+        readonly message_id: components["parameters"]["ConversationMessagePathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["AddPollOptionRequest"];
+      };
+    };
+    readonly responses: {
+      readonly 200: components["responses"]["PollEmbedResponse"];
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly voteConversationPoll: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+        readonly message_id: components["parameters"]["ConversationMessagePathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["PollVoteRequest"];
+      };
+    };
+    readonly responses: {
+      readonly 200: components["responses"]["PollEmbedResponse"];
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      /** @description The actor poll vote rate limit was reached */
+      readonly 429: {
+        headers: {
+          readonly "Retry-After": number;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listConversationPollVoters: {
+    readonly parameters: {
+      readonly query?: {
+        readonly cursor?: string;
+        readonly limit?: number;
+        /** @description Only voters who chose this option. */
+        readonly option_index?: number;
+      };
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+        readonly message_id: components["parameters"]["ConversationMessagePathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description One page of voters */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["PollVotersPage"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
   readonly listConversationMessageReactions: {
     readonly parameters: {
       readonly query?: {
@@ -13744,6 +14251,72 @@ export interface operations {
           readonly "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listConversationPins: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Pinned messages */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ConversationPinsPage"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listConversationPolls: {
+    readonly parameters: {
+      readonly query?: {
+        readonly cursor?: string;
+        readonly limit?: number;
+      };
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description One page of polls */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ConversationPollsPage"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
       readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };

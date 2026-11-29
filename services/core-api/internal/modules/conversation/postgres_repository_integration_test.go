@@ -122,6 +122,29 @@ SELECT
 		},
 		// MSG-SYNC-02: the reaction idempotency ledger is insert-only.
 		{relation: "tutorhub.message_reaction_mutations"},
+		{
+			// MSG-SYNC-03: poll lifecycle only; question and settings stay
+			// immutable after INSERT.
+			relation: "tutorhub.message_polls",
+			updateColumns: []string{
+				"state", "closed_at", "closed_by_user_id", "close_reason", "updated_at",
+			},
+		},
+		// MSG-SYNC-03: poll options are insert-only.
+		{relation: "tutorhub.message_poll_options"},
+		{
+			// MSG-SYNC-03: vote replacement and retraction ('{}'), no DELETE.
+			relation:      "tutorhub.message_poll_votes",
+			updateColumns: []string{"option_indexes", "updated_at"},
+		},
+		{
+			// MSG-SYNC-03: pin, unpin and re-pin, no DELETE.
+			relation: "tutorhub.message_pins",
+			updateColumns: []string{
+				"state", "pinned_by_user_id", "pinned_at", "unpinned_by_user_id",
+				"unpin_reason", "updated_at",
+			},
+		},
 	} {
 		var selected, inserted, updated, deleted, truncated, referenced, triggered bool
 		var columnSelected, columnInserted, columnUpdated bool
@@ -156,6 +179,7 @@ SELECT
 		"message_receipts", "tenant_message_usage",
 		"room_conversation_settings", "message_attachments", "message_embeds",
 		"message_reactions", "message_reaction_mutations",
+		"message_polls", "message_poll_options", "message_poll_votes", "message_pins",
 	}
 	var publicTableGrants, publicColumnGrants int
 	if err := migrationPool.QueryRow(ctx, `
@@ -277,7 +301,11 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_attachments,
     tutorhub.message_embeds,
     tutorhub.message_reactions,
-    tutorhub.message_reaction_mutations
+    tutorhub.message_reaction_mutations,
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
 FROM tutorhub_conversation_runtime_ci;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -290,7 +318,11 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_attachments,
     tutorhub.message_embeds,
     tutorhub.message_reactions,
-    tutorhub.message_reaction_mutations
+    tutorhub.message_reaction_mutations,
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -303,7 +335,11 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_attachments,
     tutorhub.message_embeds,
     tutorhub.message_reactions,
-    tutorhub.message_reaction_mutations
+    tutorhub.message_reaction_mutations,
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
 TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -335,6 +371,20 @@ TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)
 ON TABLE tutorhub.message_reactions
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (state, closed_at, closed_by_user_id, close_reason, updated_at)
+ON TABLE tutorhub.message_polls
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (option_indexes, updated_at)
+ON TABLE tutorhub.message_poll_votes
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (
+    state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at
+)
+ON TABLE tutorhub.message_pins
 TO tutorhub_conversation_runtime_ci;
 `); err != nil {
 		t.Fatalf("provision isolated CI conversation ACL role: %v", err)

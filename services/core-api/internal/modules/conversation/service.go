@@ -12,6 +12,8 @@ import (
 type Service struct {
 	repository Repository
 	storage    AttachmentStorage
+	// pollVotes bounds vote changes per actor (MSG-SYNC-03).
+	pollVotes *actorRateLimiter
 }
 
 // ServiceOption configures optional conversation capabilities.
@@ -29,7 +31,10 @@ func NewService(repository Repository, options ...ServiceOption) (*Service, erro
 	if repository == nil {
 		return nil, fmt.Errorf("conversation repository is required")
 	}
-	service := &Service{repository: repository}
+	service := &Service{
+		repository: repository,
+		pollVotes:  newActorRateLimiter(pollVoteRateLimit, pollVoteRateWindow, actorPollVoteRateQuota),
+	}
 	for _, option := range options {
 		if option != nil {
 			option(service)

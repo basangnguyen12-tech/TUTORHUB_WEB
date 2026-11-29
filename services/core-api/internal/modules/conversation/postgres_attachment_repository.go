@@ -156,6 +156,13 @@ WHERE conversation.tenant_id = $1
 		if !item.ParticipantChatEnabled && !item.ViewerAccess.CanModerateChat {
 			item.ViewerAccess.CanPostMessages = false
 		}
+		// MSG-SYNC-03: polls follow the posting switch (D3); only moderators
+		// who can post pin (D5); moderators keep reading poll voters after
+		// the room closes.
+		item.ViewerAccess.CanCreatePolls = item.ViewerAccess.CanPostMessages
+		item.ViewerAccess.CanPinMessages = item.ViewerAccess.CanPostMessages &&
+			item.ViewerAccess.CanModerateMessages
+		item.messageModeratorRole = item.roomSourceModerator || state.liveModerator
 	}
 	return nil
 }

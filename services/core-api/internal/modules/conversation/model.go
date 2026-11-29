@@ -77,6 +77,13 @@ type ViewerAccess struct {
 	// (direct members active, class not archived, room open and the viewer
 	// live) but stays true while a room host has paused participant chat.
 	CanReactMessages bool `json:"can_react_messages"`
+	// CanPinMessages (MSG-SYNC-03, D5): both members of a direct
+	// conversation that can post; only moderators that can post in class and
+	// room conversations.
+	CanPinMessages bool `json:"can_pin_messages"`
+	// CanCreatePolls (MSG-SYNC-03, D3/D4): every member that can post in a
+	// class or room conversation; never in direct conversations.
+	CanCreatePolls bool `json:"can_create_polls"`
 }
 
 type Conversation struct {
@@ -105,6 +112,10 @@ type Conversation struct {
 	// roomSourceModerator records durable source moderation authority found
 	// while projecting a room row; it is never serialized.
 	roomSourceModerator bool
+	// messageModeratorRole (MSG-SYNC-03) is the reading authority of class
+	// teachers and room moderators regardless of the archive/open state; it
+	// lets them see moderators-only poll voters. Never serialized.
+	messageModeratorRole bool
 }
 
 type ListInput struct {
@@ -139,6 +150,14 @@ type ServiceAPI interface {
 	MarkRead(context.Context, AccessContext, uuid.UUID, uuid.UUID) (MessageReadState, error)
 	ApplyReactionMutation(context.Context, AccessContext, uuid.UUID, uuid.UUID, ReactionMutationInput) (MessageReactionsSummary, error)
 	ListMessageReactions(context.Context, AccessContext, uuid.UUID, uuid.UUID, ListReactionsInput) (MessageReactionListPage, error)
+	// MSG-SYNC-03 polls and shared pins.
+	VotePoll(context.Context, AccessContext, uuid.UUID, uuid.UUID, PollVoteInput) (PollEmbed, error)
+	AddPollOption(context.Context, AccessContext, uuid.UUID, uuid.UUID, AddPollOptionInput) (PollEmbed, error)
+	ClosePoll(context.Context, AccessContext, uuid.UUID, uuid.UUID) (PollEmbed, error)
+	ListPollVoters(context.Context, AccessContext, uuid.UUID, uuid.UUID, ListPollVotersInput) (PollVotersPage, error)
+	ListPolls(context.Context, AccessContext, uuid.UUID, ListPollsInput) (ConversationPollsPage, error)
+	SetMessagePin(context.Context, AccessContext, uuid.UUID, uuid.UUID, PinMessageInput) (MessagePinResult, error)
+	ListPins(context.Context, AccessContext, uuid.UUID) (ConversationPins, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
 	UploadAttachment(context.Context, AccessContext, uuid.UUID, UploadAttachmentInput) (AttachmentUploadResult, error)
 	ReadAttachmentContent(context.Context, AccessContext, uuid.UUID, uuid.UUID) (AttachmentContent, error)

@@ -133,12 +133,16 @@ func loadMessageReplies(
           AND attachment.message_id = target.id
           AND attachment.state = 'attached'
     ) END,
-    CASE WHEN target.state = 'active' THEN embed.kind END
+    CASE WHEN target.state = 'active' THEN embed.kind END,
+    CASE WHEN target.state = 'active' THEN left(poll.question, $4) END
 FROM tutorhub.messages AS target
 JOIN tutorhub.users AS author ON author.id = target.author_user_id
 LEFT JOIN tutorhub.message_embeds AS embed
   ON embed.tenant_id = target.tenant_id
  AND embed.message_id = target.id
+LEFT JOIN tutorhub.message_polls AS poll
+  ON poll.tenant_id = target.tenant_id
+ AND poll.message_id = target.id
 WHERE target.tenant_id = $1
   AND target.conversation_id = $2
   AND target.id = ANY($3::uuid[])`,
@@ -152,15 +156,16 @@ WHERE target.tenant_id = $1
 	for rows.Next() {
 		var targetID uuid.UUID
 		var state MessageState
-		var deletionKind, displayName, excerpt, embedKind sql.NullString
+		var deletionKind, displayName, excerpt, embedKind, question sql.NullString
 		var authorID uuid.NullUUID
 		var attachments sql.NullInt32
 		if err := rows.Scan(
 			&targetID, &state, &deletionKind, &authorID, &displayName,
-			&excerpt, &attachments, &embedKind,
+			&excerpt, &attachments, &embedKind, &question,
 		); err != nil {
 			return safeMessageStoreError("scan message reply target", err)
 		}
+		excerpt = pollExcerpt(excerpt, embedKind, question)
 		reference := &MessageReplyReference{MessageID: targetID}
 		switch {
 		case state == MessageStateActive:
@@ -367,7 +372,8 @@ func applyLastMessages(
           AND attachment.state = 'attached'
     ) END,
     CASE WHEN latest.state = 'active' THEN embed.kind END,
-    latest.created_at
+    latest.created_at,
+    CASE WHEN latest.state = 'active' THEN left(poll.question, $3) END
 FROM unnest($2::uuid[]) AS target(conversation_id)
 JOIN LATERAL (
     SELECT
@@ -389,7 +395,10 @@ JOIN LATERAL (
 JOIN tutorhub.users AS author ON author.id = latest.author_user_id
 LEFT JOIN tutorhub.message_embeds AS embed
   ON embed.tenant_id = latest.tenant_id
- AND embed.message_id = latest.id`,
+ AND embed.message_id = latest.id
+LEFT JOIN tutorhub.message_polls AS poll
+  ON poll.tenant_id = latest.tenant_id
+ AND poll.message_id = latest.id`,
 		tenantID, ids, maximumMessageExcerptRunes,
 	)
 	if err != nil {
@@ -400,15 +409,16 @@ LEFT JOIN tutorhub.message_embeds AS embed
 	for rows.Next() {
 		var conversationID uuid.UUID
 		var item ConversationLastMessage
-		var deletionKind, excerpt, embedKind sql.NullString
+		var deletionKind, excerpt, embedKind, question sql.NullString
 		var attachments sql.NullInt32
 		if err := rows.Scan(
 			&conversationID, &item.MessageID, &item.Sequence, &item.Author.UserID,
 			&item.Author.DisplayName, &item.State, &deletionKind, &excerpt,
-			&attachments, &embedKind, &item.CreatedAt,
+			&attachments, &embedKind, &item.CreatedAt, &question,
 		); err != nil {
 			return safeMessageStoreError("scan conversation last message", err)
 		}
+		excerpt = pollExcerpt(excerpt, embedKind, question)
 		if item.State == MessageStateActive {
 			text := excerpt.String
 			kind := messageContentKind(embedKind, text, int(attachments.Int32))
@@ -433,9 +443,9 @@ LEFT JOIN tutorhub.message_embeds AS embed
 	return nil
 }
 
-// loadMessagePageExtras projects attachments, cards, replies and reactions
-// for items.
-func loadMessagePageExtras(
+// loadMessagePageExtras projects attachments, cards, polls, pins, replies
+// and reactions for items.
+func (repository *PostgresRepository) loadMessagePageExtras(
 	ctx context.Context,
 	transaction pgx.Tx,
 	access AccessContext,
@@ -448,6 +458,13 @@ func loadMessagePageExtras(
 	if err := loadMessageEmbeds(
 		ctx, transaction, access.TenantID, conversationID, access.ActorID, items,
 	); err != nil {
+		return err
+	}
+	// MSG-SYNC-03: reader-specific polls and shared pins.
+	if err := repository.loadMessagePolls(ctx, transaction, access, conversationID, items); err != nil {
+		return err
+	}
+	if err := loadMessagePins(ctx, transaction, access.TenantID, conversationID, items); err != nil {
 		return err
 	}
 	if err := loadMessageReplies(ctx, transaction, access.TenantID, conversationID, items); err != nil {
@@ -536,7 +553,7 @@ LIMIT $5`,
 		page.ActivitySeq = items[len(items)-1].ChangeSeq
 	}
 	if len(items) > 0 {
-		if err := loadMessagePageExtras(
+		if err := repository.loadMessagePageExtras(
 			queryContext, transaction, access, conversationID, items,
 		); err != nil {
 			return ChangesPage{}, err
@@ -638,7 +655,7 @@ LIMIT $4`,
 		items = append(items, newer[index])
 	}
 	items = append(items, older...)
-	if err := loadMessagePageExtras(
+	if err := repository.loadMessagePageExtras(
 		queryContext, transaction, access, conversationID, items,
 	); err != nil {
 		return messageContextResult{}, err

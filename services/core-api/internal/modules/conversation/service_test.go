@@ -273,6 +273,8 @@ func TestMessageServiceListCursorScopeAndMonotonicReadInput(t *testing.T) {
 }
 
 type fakeRepository struct {
+	// MSG-SYNC-03.
+	polls fakePollRepository
 	// MSG-SYNC-02.
 	reactionSummary       MessageReactionsSummary
 	reactionError         error

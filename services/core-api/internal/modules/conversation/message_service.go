@@ -109,6 +109,14 @@ func (service *Service) SendMessage(
 			return MessageMutationResult{}, ErrInvalidInput
 		}
 		embed := *input.Embed
+		if embed.Kind == EmbedKindPoll {
+			// MSG-SYNC-03: canonical poll before the request fingerprint.
+			poll, err := normalizePollInput(*embed.Poll)
+			if err != nil {
+				return MessageMutationResult{}, err
+			}
+			embed.Poll = &poll
+		}
 		input.Embed = &embed
 	case len(attachmentIDs) > 0:
 		content, err = normalizeOptionalMessageContent(input.Content)
@@ -125,6 +133,13 @@ func (service *Service) SendMessage(
 
 // validMessageEmbedInput requires exactly the identifier of the card kind.
 func validMessageEmbedInput(embed MessageEmbedInput) bool {
+	if embed.Kind == EmbedKindPoll {
+		return embed.Poll != nil && embed.UserID == uuid.Nil &&
+			embed.MediaSpaceID == uuid.Nil && embed.StickerID == ""
+	}
+	if embed.Poll != nil {
+		return false
+	}
 	switch embed.Kind {
 	case EmbedKindContactCard:
 		return embed.UserID != uuid.Nil && embed.MediaSpaceID == uuid.Nil && embed.StickerID == ""
@@ -157,6 +172,10 @@ func sendRequestFingerprint(input SendMessageInput) [32]byte {
 func sendRequestPayload(input SendMessageInput) []byte {
 	if input.Embed == nil {
 		return messageRequestPayload(input.Content, input.AttachmentIDs)
+	}
+	if input.Embed.Kind == EmbedKindPoll && input.Embed.Poll != nil {
+		// MSG-SYNC-03: \x00embed:poll\x00 + every setting and option.
+		return pollRequestPayload(*input.Embed.Poll)
 	}
 	if input.Embed.Kind == EmbedKindSticker {
 		// \x00embed:sticker\x00 + uint16 length + ID bytes (ADR-0047 §4).

@@ -25,6 +25,14 @@ type Repository interface {
 	// MSG-SYNC-02 reactions.
 	ApplyReactionMutation(context.Context, AccessContext, uuid.UUID, uuid.UUID, ReactionMutationInput) (MessageReactionsSummary, error)
 	ListMessageReactions(context.Context, AccessContext, uuid.UUID, uuid.UUID, ListReactionsInput, *reactionCursor) (reactionListResult, error)
+	// MSG-SYNC-03 polls and shared pins.
+	VotePoll(context.Context, AccessContext, uuid.UUID, uuid.UUID, PollVoteInput) (PollEmbed, error)
+	AddPollOption(context.Context, AccessContext, uuid.UUID, uuid.UUID, AddPollOptionInput) (PollEmbed, error)
+	ClosePoll(context.Context, AccessContext, uuid.UUID, uuid.UUID) (PollEmbed, error)
+	ListPollVoters(context.Context, AccessContext, uuid.UUID, uuid.UUID, ListPollVotersInput, *pollVoterCursor) (pollVoterListResult, error)
+	ListPolls(context.Context, AccessContext, uuid.UUID, ListPollsInput, pollListCursor) (pollListResult, error)
+	SetMessagePin(context.Context, AccessContext, uuid.UUID, uuid.UUID, PinMessageInput) (MessagePinResult, error)
+	ListPins(context.Context, AccessContext, uuid.UUID) (ConversationPins, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
 	FindAttachmentReplay(context.Context, AccessContext, uuid.UUID, uuid.UUID, []byte) (MessageAttachment, bool, error)
 	CreateAttachment(context.Context, AccessContext, uuid.UUID, attachmentRecord) (MessageAttachment, bool, []string, error)

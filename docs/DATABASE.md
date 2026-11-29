@@ -171,9 +171,13 @@ ngoài UI thread ở các client native về sau.
 | `room_conversation_settings`       | Trạng thái công tắc `participant_chat_enabled` cho room conversation; bảo toàn cột `UPDATE` của `conversations`          |
 | `messages`                         | Message plain-text tenant/conversation-scoped, server sequence, idempotency fingerprint và tombstone lifecycle           |
 | `message_attachments`              | Metadata/bytes dev giới hạn của ảnh và tệp đính kèm hội thoại (`direct`/`class`/`room`); xóa thành `NULL`                |
-| `message_embeds`                   | Thẻ tin nhắn có cấu trúc insert-only (`contact_card`, `instant_class`, `sticker`) xác thực khi gửi, chiếu theo người đọc |
+| `message_embeds`                   | Thẻ insert-only (`contact_card`, `instant_class`, `sticker`, `poll`) xác thực khi gửi, chiếu theo người đọc              |
 | `message_reactions`                | Cảm xúc cộng dồn kiểu Zalo theo (tin, thành viên, khóa); `tap_count 0..99`, gỡ = đặt `0`, không `DELETE`                 |
 | `message_reaction_mutations`       | Sổ cái idempotency insert-only của delta cảm xúc (`add`/`clear`) + nguồn rate limit; dọn bằng hàm bảo trì                |
+| `message_polls`                    | Vòng đời bình chọn kiểu Zalo (`open`/`closed`, hạn chót, hiển thị người bầu); câu hỏi/thiết lập bất biến                 |
+| `message_poll_options`             | Phương án bình chọn insert-only `0..9`, `label_key` đã gập dấu/hoa chống trùng                                           |
+| `message_poll_votes`               | Phiếu bầu một hàng mỗi (bình chọn, thành viên); `option_indexes {}` = rút phiếu, không `DELETE`                          |
+| `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                                  |
 | `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                          |
 | `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof         |
 | `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                         |
@@ -1216,7 +1220,11 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_attachments,
     tutorhub.message_embeds,
     tutorhub.message_reactions,
-    tutorhub.message_reaction_mutations
+    tutorhub.message_reaction_mutations,
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
 FROM tutorhub_runtime;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -1229,7 +1237,11 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_attachments,
     tutorhub.message_embeds,
     tutorhub.message_reactions,
-    tutorhub.message_reaction_mutations
+    tutorhub.message_reaction_mutations,
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -1242,7 +1254,11 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_attachments,
     tutorhub.message_embeds,
     tutorhub.message_reactions,
-    tutorhub.message_reaction_mutations
+    tutorhub.message_reaction_mutations,
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
 TO tutorhub_runtime;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -1274,6 +1290,20 @@ TO tutorhub_runtime;
 
 GRANT UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)
 ON TABLE tutorhub.message_reactions
+TO tutorhub_runtime;
+
+GRANT UPDATE (state, closed_at, closed_by_user_id, close_reason, updated_at)
+ON TABLE tutorhub.message_polls
+TO tutorhub_runtime;
+
+GRANT UPDATE (option_indexes, updated_at)
+ON TABLE tutorhub.message_poll_votes
+TO tutorhub_runtime;
+
+GRANT UPDATE (
+    state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at
+)
+ON TABLE tutorhub.message_pins
 TO tutorhub_runtime;
 
 COMMIT;
@@ -1838,6 +1868,92 @@ TO tutorhub_reaction_maintenance;
 
 Rollback `000062.down` khóa hai bảng, chặn hạ cấp bằng `restrict_violation` nếu tồn tại hàng
 `message_reactions.tap_count > 0`, rồi xóa hàm, index và hai bảng theo thứ tự ngược.
+
+## MSG-SYNC-03 — Zalo polls and shared pins (000063)
+
+Migration `000063_message_polls_and_pins` (ADR-0048 v2 §4, D2–D8) mở rộng `message_embeds_kind_valid` bằng nhánh
+`kind = 'poll' AND target_user_id IS NULL AND media_space_id IS NULL AND sticker_id IS NULL` (bảng vẫn insert-only,
+`SELECT, INSERT`) và thêm bốn bảng:
+
+- `tutorhub.message_polls` — PK `(tenant_id, message_id)`; FK `message_polls_embed_fk` →
+  `message_embeds (tenant_id, message_id) ON DELETE CASCADE`, `message_polls_message_fk` →
+  `messages (tenant_id, conversation_id, id) ON DELETE CASCADE`, người tạo/người khóa → `memberships`.
+  `question` 1..200 ký tự một dòng đã trim; `voter_visibility IN ('public', 'moderators', 'anonymous')` (mặc định API
+  `public` theo D2, công tắc "Ẩn người bình chọn" = `anonymous`, bất biến); `closes_at` `NULL` hoặc
+  `[created_at + 5 phút, created_at + 30 ngày]`; `state = 'open'` (mọi cột khóa `NULL`) hoặc `state = 'closed'` với
+  `closed_at`, `closed_by_user_id` và `close_reason IN ('manual', 'message_recalled')`. Hết hạn được **tính lúc đọc**
+  (`closes_at <= clock_timestamp()`, chiếu `close_reason: "deadline"`), không có worker và không ghi DB. Index
+  `message_polls_conversation_idx (tenant_id, conversation_id, created_at DESC)` phục vụ tab Bảng tin "Bình chọn".
+- `tutorhub.message_poll_options` — **insert-only**, PK `(tenant_id, message_id, option_index)`, `option_index BETWEEN 0 AND 9`,
+  `label` 1..120 ký tự không CR/LF đã trim, `label_key` (Core API gập NFD → bỏ dấu, `đ → d`, chữ thường, gộp khoảng
+  trắng) unique theo `(tenant_id, message_id, label_key)`. Thêm phương án khóa hàng cha `message_polls ... FOR UPDATE` rồi
+  mới tính chỉ số kế tiếp; trùng → `409 poll_option_duplicate`, quá 10 → `409 poll_option_limit_reached`.
+- `tutorhub.message_poll_votes` — PK `(tenant_id, message_id, voter_user_id)`, `option_indexes smallint[]` gồm `0..10` phần tử
+  thuộc `0..9` (không `NULL`), `first_voted_at <= updated_at`. Rút phiếu = `'{}'` (runtime không cần `DELETE`).
+  `voter_user_id` được lưu cả với bình chọn `anonymous` (một người một phiếu, đổi phiếu) nhưng **không bao giờ** được chiếu.
+  Index `message_poll_votes_list_idx (tenant_id, message_id, updated_at DESC, voter_user_id) WHERE cardinality(option_indexes) > 0`
+  phục vụ sheet "N người bình chọn".
+- `tutorhub.message_pins` — PK `(tenant_id, conversation_id, message_id)`; `state = 'pinned'` (không người bỏ ghim) hoặc
+  `state = 'unpinned'` với `unpinned_by_user_id` + `unpin_reason IN ('manual', 'message_recalled')`;
+  `created_at <= pinned_at <= updated_at`. Index `message_pins_active_idx (tenant_id, conversation_id, pinned_at DESC)
+WHERE state = 'pinned'`. Trần **10** tin đang ghim/hội thoại kiểm tra dưới khóa `conversations ... FOR UPDATE`
+  (`409 conversation_pin_limit_reached`).
+
+Quyền (Core API): `can_create_polls` = có quyền đăng tin trong `class`/`room`, luôn `false` trong `direct` (D3/D4,
+`403 poll_forbidden`); `can_pin_messages` = cả hai bên `direct`, chỉ moderator trong `class`/`room` (D5, `403 pin_forbidden`).
+Bầu và khóa đi qua cổng `authorizeMessageReact` (D7: được khi giáo viên tạm khóa chat phòng); thêm phương án và ghim đi qua
+`authorizeMessageWrite`. `pin_on_create` ghim nguyên tử trong cùng transaction gửi tin. Thu hồi/gỡ kiểm duyệt
+(`DeleteMessage`) trong cùng transaction đặt ghim `unpinned/message_recalled` (trả suất trần 10) và khóa bình chọn đang mở
+với `close_reason = 'message_recalled'`. Mọi thay đổi bầu/phương án/khóa/ghim tăng `conversations.activity_seq` và gán
+`messages.change_seq`; **không** đổi `conversations.updated_at`, `messages.version` hay `unread_count`. Không ghi
+`audit_events`/`outbox_events` (P4-08) và không log `question`, `label`, `option_indexes`. Rate limit bầu `<= 60`
+yêu cầu/60 giây/actor là cửa sổ trượt trong tiến trình Core API (theo từng instance; không có sổ cái phiếu).
+
+Sau khi chạy forward `000063` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền runtime (thay
+`tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm bốn bảng này):
+
+```sql
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON TABLE
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
+FROM tutorhub_runtime;
+
+GRANT SELECT, INSERT ON TABLE
+    tutorhub.message_polls,
+    tutorhub.message_poll_options,
+    tutorhub.message_poll_votes,
+    tutorhub.message_pins
+TO tutorhub_runtime;
+
+GRANT UPDATE (state, closed_at, closed_by_user_id, close_reason, updated_at)
+ON TABLE tutorhub.message_polls
+TO tutorhub_runtime;
+
+GRANT UPDATE (option_indexes, updated_at)
+ON TABLE tutorhub.message_poll_votes
+TO tutorhub_runtime;
+
+GRANT UPDATE (
+    state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at
+)
+ON TABLE tutorhub.message_pins
+TO tutorhub_runtime;
+
+COMMIT;
+```
+
+`message_poll_options` có **0** cột `UPDATE`; cả bốn bảng không có `DELETE`, `TRUNCATE`, `REFERENCES` hay `TRIGGER` cho
+runtime; quyền trên `message_embeds` giữ nguyên `SELECT, INSERT`. `SELECT ... FOR UPDATE` chỉ chạy trên `message_polls`
+(có cột cập nhật được), không bao giờ trên `message_poll_options`/`message_embeds`. Thứ tự khóa: nguồn P4-08 →
+`conversations` → `messages` → `message_polls` → `message_poll_votes`/`message_pins`.
+
+Rollback `000063.down` khóa năm bảng, chặn hạ cấp bằng `restrict_violation` nếu còn `message_embeds.kind = 'poll'` hoặc
+`message_pins.state = 'pinned'`, rồi xóa index/bảng theo thứ tự ngược (`message_pins`, `message_poll_votes`,
+`message_poll_options`, `message_polls`) và khôi phục ràng buộc ba loại thẻ của `000060`.
 
 ## Quy tắc thay đổi schema
 

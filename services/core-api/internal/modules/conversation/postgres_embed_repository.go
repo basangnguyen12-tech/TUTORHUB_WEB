@@ -76,6 +76,11 @@ func (repository *PostgresRepository) prepareMessageEmbed(
 			return ErrEmbedUnavailable
 		}
 		return nil
+	case EmbedKindPoll:
+		if embed.Poll == nil {
+			return ErrInvalidInput
+		}
+		return repository.preparePollEmbed(ctx, transaction, access, conversationID, *embed.Poll, now)
 	default:
 		return ErrInvalidInput
 	}
@@ -172,6 +177,9 @@ func insertMessageEmbed(
 		mediaSpaceID = embed.MediaSpaceID
 	case EmbedKindSticker:
 		stickerID = embed.StickerID
+	case EmbedKindPoll:
+		// MSG-SYNC-03: every reference column stays NULL; the poll itself
+		// is inserted into message_polls right after this row.
 	default:
 		return ErrInvalidInput
 	}
@@ -322,7 +330,7 @@ func projectStickerEmbed(catalog *stickers.Catalog, stickerID string) *MessageEm
 
 // withMessageExtras projects attachments and the viewer's card for one
 // message.
-func withMessageExtras(
+func (repository *PostgresRepository) withMessageExtras(
 	ctx context.Context,
 	transaction pgx.Tx,
 	access AccessContext,
@@ -330,7 +338,7 @@ func withMessageExtras(
 	item Message,
 ) (Message, error) {
 	items := []Message{item}
-	if err := loadMessagePageExtras(ctx, transaction, access, conversationID, items); err != nil {
+	if err := repository.loadMessagePageExtras(ctx, transaction, access, conversationID, items); err != nil {
 		return Message{}, err
 	}
 	return items[0], nil

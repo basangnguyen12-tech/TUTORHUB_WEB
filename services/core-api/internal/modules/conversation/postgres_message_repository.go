@@ -74,7 +74,7 @@ LIMIT $4`,
 	if hasMore {
 		items = items[:input.Limit]
 	}
-	if err := loadMessagePageExtras(
+	if err := repository.loadMessagePageExtras(
 		queryContext, transaction, access, conversationID, items,
 	); err != nil {
 		return messageRepositoryPage{}, err
@@ -131,7 +131,7 @@ func (repository *PostgresRepository) SendMessage(
 			subtle.ConstantTimeCompare(existing.fingerprint, fingerprint[:]) != 1 {
 			return MessageMutationResult{}, ErrIdempotencyConflict
 		}
-		replayed, err := withMessageExtras(
+		replayed, err := repository.withMessageExtras(
 			queryContext, transaction, access, conversationID, existing.message,
 		)
 		if err != nil {
@@ -173,7 +173,7 @@ func (repository *PostgresRepository) SendMessage(
 			subtle.ConstantTimeCompare(existing.fingerprint, fingerprint[:]) != 1 {
 			return MessageMutationResult{}, ErrIdempotencyConflict
 		}
-		replayed, err := withMessageExtras(
+		replayed, err := repository.withMessageExtras(
 			queryContext, transaction, access, conversationID, existing.message,
 		)
 		if err != nil {
@@ -299,8 +299,24 @@ RETURNING
 		); err != nil {
 			return MessageMutationResult{}, err
 		}
+		// MSG-SYNC-03: the poll, its options and pin_on_create commit
+		// atomically with the message under the same change watermark.
+		if input.Embed.Kind == EmbedKindPoll {
+			if err := insertMessagePoll(
+				queryContext, transaction, access, conversationID, item.ID, *input.Embed.Poll, now,
+			); err != nil {
+				return MessageMutationResult{}, err
+			}
+			if input.Embed.Poll.PinOnCreate {
+				if err := pinMessage(
+					queryContext, transaction, access, conversationID, item.ID, now,
+				); err != nil {
+					return MessageMutationResult{}, err
+				}
+			}
+		}
 	}
-	item, err = withMessageExtras(
+	item, err = repository.withMessageExtras(
 		queryContext, transaction, access, conversationID, item,
 	)
 	if err != nil {
@@ -363,7 +379,7 @@ func (repository *PostgresRepository) EditMessage(
 		return Message{}, ErrVersionConflict
 	}
 	if item.Content != nil && *item.Content == input.Content {
-		item, err = withMessageExtras(
+		item, err = repository.withMessageExtras(
 			queryContext, transaction, access, conversationID, item,
 		)
 		if err != nil {
@@ -419,7 +435,7 @@ RETURNING
 	if err != nil {
 		return Message{}, safeMessageStoreError("update message content", err)
 	}
-	item, err = withMessageExtras(
+	item, err = repository.withMessageExtras(
 		queryContext, transaction, access, conversationID, item,
 	)
 	if err != nil {
@@ -561,6 +577,19 @@ RETURNING
 		queryContext, transaction, access.TenantID, conversationID, messageID,
 	)
 	if err != nil {
+		return Message{}, nil, err
+	}
+	// MSG-SYNC-03: a recalled or moderated message frees its pin slot and
+	// closes its poll in the same transaction (reason message_recalled).
+	if err := unpinMessage(
+		queryContext, transaction, access, conversationID, messageID,
+		unpinReasonMessageRecalled, now,
+	); err != nil {
+		return Message{}, nil, err
+	}
+	if err := closeRecalledPoll(
+		queryContext, transaction, access, conversationID, messageID, now,
+	); err != nil {
 		return Message{}, nil, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {

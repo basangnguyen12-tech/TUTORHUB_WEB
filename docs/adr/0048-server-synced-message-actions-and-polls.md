@@ -77,8 +77,8 @@ Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, an
 
 ### 4. Slice 3 (`MSG-SYNC-03`, migration `000063`): Atomic Shared Board — Polls & Pins
 
-- **Dedicated Poll & Pin Tables**:
-  - `tutorhub.message_embeds` adds `'poll'` to `message_embeds_kind_valid` (keeping `message_embeds` insert-only).
+- **Dedicated Poll & Pin Tables & Projection**:
+  - `tutorhub.message_embeds` adds `'poll'` to `message_embeds_kind_valid` (keeping `message_embeds` insert-only as the immutable card marker). On read, polls project onto `ActiveMessage.poll?: PollEmbed` (separate from the static `MessageEmbed` union) and pins project onto `ActiveMessage.pinned?: MessagePinInfo`.
   - `tutorhub.message_polls` (`UPDATE (state, closed_at, closed_by_user_id, close_reason, updated_at)`), `tutorhub.message_poll_options` (insert-only, `0..9`, accent/case-folded unique `label_key`), `tutorhub.message_poll_votes` (`UPDATE (option_indexes, updated_at)`), and `tutorhub.message_pins` (`UPDATE (state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at)`, capped at `10` active pins per conversation).
 - **Zalo-Parity Poll Features (`D2–D8`)**:
   - Scope: Enabled in `class` and `room` conversations for all members (`D3`); disabled in `1-1` `direct` conversations (`D4`).
