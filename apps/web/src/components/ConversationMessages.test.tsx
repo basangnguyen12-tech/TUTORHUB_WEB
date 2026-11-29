@@ -18,6 +18,8 @@ import type {
   Message,
   MessageDeletionKind,
   MessagePage,
+  MessageReactionListPage,
+  MessageReactionsSummary,
   MessageReplyReference,
 } from "@tutorhub/api-client";
 import { MemoryRouter } from "react-router";
@@ -161,7 +163,7 @@ async function chooseMenuItem(item: HTMLElement, name: string) {
 
 function renderMessages(
   fetchMock: ReturnType<typeof vi.fn>,
-  options: { conversation?: Conversation } = {},
+  options: { canPostMessages?: boolean; conversation?: Conversation } = {},
 ) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -176,7 +178,7 @@ function renderMessages(
         <MemoryRouter>
           <ConversationMessages
             actorID={teacherID}
-            canPostMessages
+            canPostMessages={options.canPostMessages ?? true}
             conversation={options.conversation}
             conversationID={conversationID}
             formatter={
@@ -2544,10 +2546,7 @@ function storedThreadState() {
     hidden?: string[];
     pinned?: string[];
     pollVotes?: Record<string, number[]>;
-    reactions?: Record<
-      string,
-      { counts: Record<string, number>; last: string }
-    >;
+    reactions?: unknown;
     starred?: string[];
   };
 }
@@ -2560,6 +2559,15 @@ function threadFetch(
     deleteProblem?: (
       id: string | undefined,
     ) => (Record<string, unknown> & { status: number }) | null;
+    /** MSG-SYNC-02: a problem body to fail one reaction POST with. */
+    reactionProblem?: (
+      body: Record<string, unknown>,
+    ) => (Record<string, unknown> & { status: number }) | null;
+    /** MSG-SYNC-02: the "who reacted" pages, per request URL. */
+    reactors?: (
+      url: URL,
+    ) =>
+      MessageReactionListPage | (Record<string, unknown> & { status: number });
     requests?: Request[];
     unreadCount?: number;
   } = {},
@@ -2570,6 +2578,68 @@ function threadFetch(
     const url = new URL(request.url);
     if (url.pathname.endsWith("/api/v1/auth/csrf")) {
       return jsonResponse({ csrf_token: "zalo-csrf" });
+    }
+    // MSG-SYNC-02: a Core API that accumulates the viewer's taps (99 cap),
+    // keeps other members' taps and projects them on the listed messages.
+    const reactionPath = /\/messages\/([^/]+)\/reactions$/.exec(url.pathname);
+    if (reactionPath && request.method === "GET") {
+      const result = options.reactors?.(url) ?? { items: [] };
+      return "status" in result && typeof result.status === "number"
+        ? jsonResponse(result, result.status)
+        : jsonResponse(result);
+    }
+    if (reactionPath && request.method === "POST") {
+      const body = (await request.clone().json()) as Record<string, unknown>;
+      const problem = options.reactionProblem?.(body);
+      if (problem) return jsonResponse(problem, problem.status);
+      const id = reactionPath[1];
+      const target = current.find((item) => item.id === id);
+      if (!target || target.state !== "active") {
+        return jsonResponse({ code: "message_deleted", status: 409 }, 409);
+      }
+      const base = target.reactions;
+      const mine: Record<string, number> = { ...(base?.mine.counts ?? {}) };
+      const others: Record<string, number> = {};
+      for (const [key, count] of Object.entries(base?.counts ?? {})) {
+        const left = (count ?? 0) - (mine[key] ?? 0);
+        if (left > 0) others[key] = left;
+      }
+      let last = base?.mine.last as string | undefined;
+      let applied: number | undefined;
+      if (body.operation === "add") {
+        const used = Object.values(mine).reduce((sum, count) => sum + count, 0);
+        applied = Math.min(Number(body.taps), 99 - used);
+        if (applied > 0) {
+          const key = String(body.reaction_key);
+          mine[key] = (mine[key] ?? 0) + applied;
+          last = key;
+        }
+      } else {
+        for (const key of Object.keys(mine)) delete mine[key];
+        last = undefined;
+      }
+      const counts: Record<string, number> = { ...others };
+      for (const [key, count] of Object.entries(mine)) {
+        counts[key] = (counts[key] ?? 0) + count;
+      }
+      const total = Object.values(counts).reduce(
+        (sum, count) => sum + count,
+        0,
+      );
+      const summary = {
+        counts,
+        mine: last ? { counts: mine, last } : { counts: mine },
+        total,
+      } as MessageReactionsSummary;
+      current = current.map((item) => {
+        if (item.id !== id || item.state !== "active") return item;
+        const { reactions: _previous, ...rest } = item;
+        void _previous;
+        return total > 0 ? { ...rest, reactions: summary } : rest;
+      });
+      return jsonResponse(
+        applied === undefined ? summary : { ...summary, applied_taps: applied },
+      );
     }
     if (url.pathname.endsWith("/read")) {
       const newest = current[current.length - 1];
@@ -2621,6 +2691,33 @@ function threadFetch(
   });
 }
 
+/** MSG-SYNC-02: the reaction deltas the thread posted, in order. */
+async function reactionBodies(requests: readonly Request[]) {
+  return Promise.all(
+    requests
+      .filter(
+        (request) =>
+          request.method === "POST" &&
+          new URL(request.url).pathname.endsWith("/reactions"),
+      )
+      .map(
+        (request) => request.clone().json() as Promise<Record<string, unknown>>,
+      ),
+  );
+}
+
+/** An active message that already carries server-projected reactions. */
+function reactedMessage(
+  sequence: number,
+  content: string,
+  reactions: MessageReactionsSummary,
+): Message {
+  const base = message(sequence, content);
+  if (base.state !== "active")
+    throw new Error("reactions need an active message");
+  return { ...base, reactions };
+}
+
 async function rowOf(text: string) {
   return (await screen.findByText(text, { exact: true })).closest(
     "li",
@@ -2646,9 +2743,10 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     return writeText;
   }
 
-  it("reacts like Zalo: quick taps add up, the bar picks another and ✕ takes them back", async () => {
+  it("reacts like Zalo: taps show at once, batch into one delta per key and ✕ clears on the server", async () => {
     const note = message(1, "Pro giá sao Shop");
-    renderMessages(threadFetch([note]));
+    const requests: Request[] = [];
+    renderMessages(threadFetch([note], { requests }));
     const item = await rowOf("Pro giá sao Shop");
     const trigger = within(item).getByRole("button", {
       name: "React with Like",
@@ -2658,7 +2756,8 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       "Hover, press and hold, or press Arrow Up to pick another reaction.",
     );
 
-    // MSG-REACT-ZALO-02: a click sends Zalo's quick 👍; every click adds one.
+    // MSG-REACT-ZALO-02: a click sends Zalo's quick 👍; every click adds one
+    // and shows at once (MSG-SYNC-02: before the server answers).
     fireEvent.click(trigger);
     fireEvent.click(trigger);
     expect(
@@ -2670,9 +2769,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(badge).toHaveTextContent("👍2");
     expect(trigger).toHaveTextContent("👍");
     expect(screen.getByText("Reacted with Like.")).toBeInTheDocument();
-    expect(storedThreadState().reactions).toEqual({
-      [note.id]: { counts: { like: 2 }, last: "like" },
-    });
+    expect(await reactionBodies(requests)).toEqual([]);
 
     // Arrow Up opens the six-reaction bar on the quick reaction.
     fireEvent.keyDown(trigger, { key: "ArrowUp" });
@@ -2713,9 +2810,30 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       name: "4 reactions 👍❤️. See who reacted",
     });
     expect(badge).toHaveTextContent("👍❤️4");
-    expect(storedThreadState().reactions).toEqual({
-      [note.id]: { counts: { like: 2, love: 2 }, last: "love" },
+
+    // One idempotent delta per key, sent one at a time after 300 ms.
+    await waitFor(async () =>
+      expect(await reactionBodies(requests)).toHaveLength(2),
+    );
+    const [likes, loves] = await reactionBodies(requests);
+    expect(likes).toMatchObject({
+      operation: "add",
+      reaction_key: "like",
+      taps: 2,
     });
+    expect(loves).toMatchObject({
+      operation: "add",
+      reaction_key: "love",
+      taps: 2,
+    });
+    expect(likes?.client_mutation_id).not.toBe(loves?.client_mutation_id);
+    await waitFor(() =>
+      expect(
+        within(item).getByRole("button", {
+          name: "4 reactions 👍❤️. See who reacted",
+        }),
+      ).toBeInTheDocument(),
+    );
 
     // Escape closes the bar and returns focus to the round button.
     fireEvent.keyDown(trigger, { key: "ArrowUp" });
@@ -2737,11 +2855,48 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(trigger).toHaveAccessibleName("React with Like");
     expect(trigger).toHaveFocus();
     expect(screen.getByText("Reaction removed.")).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(await reactionBodies(requests)).toHaveLength(3),
+    );
+    expect((await reactionBodies(requests))[2]).toEqual({
+      client_mutation_id: expect.any(String),
+      operation: "clear",
+    });
+    // Reactions are server-synced: nothing is kept on the device.
     expect(localStorage.getItem(threadStateKey)).toBeNull();
   });
 
-  it("opens Zalo's who-reacted sheet from the badge, by emoji tab", async () => {
-    renderMessages(threadFetch([message(1, "Ai đi học thêm?")]));
+  it("opens Zalo's who-reacted sheet from the badge, pins You and pages other members", async () => {
+    const note = reactedMessage(1, "Ai đi học thêm?", {
+      counts: { like: 1, love: 1 },
+      mine: { counts: {} },
+      total: 2,
+    });
+    const listed: URL[] = [];
+    const requests: Request[] = [];
+    renderMessages(
+      threadFetch([note], {
+        requests,
+        reactors: (url) => {
+          listed.push(url);
+          const love = {
+            active_member: true,
+            counts: { love: 1 },
+            display_name: "TutorHub Student",
+            total: 1,
+            user_id: studentID,
+          };
+          return url.searchParams.get("reaction_key") === "love"
+            ? { items: [love] }
+            : {
+                items: [
+                  love,
+                  { active_member: false, counts: { like: 1 }, total: 1 },
+                ],
+              };
+        },
+      }),
+    );
     const item = await rowOf("Ai đi học thêm?");
     const trigger = within(item).getByRole("button", {
       name: "React with Like",
@@ -2752,16 +2907,16 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     fireEvent.click(trigger);
 
     const badge = within(item).getByRole("button", {
-      name: "3 reactions ❤️👍. See who reacted",
+      name: "5 reactions ❤️👍. See who reacted",
     });
     expect(badge).toHaveAttribute("aria-haspopup", "dialog");
     fireEvent.click(badge);
     let dialog = await screen.findByRole("dialog", { name: "Reactions" });
     const tabs = within(dialog).getAllByRole("tab");
     expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
-      "All, 3 reactions",
-      "Love 2",
-      "Like 1",
+      "All, 5 reactions",
+      "Love 3",
+      "Like 2",
     ]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     const panel = within(dialog).getByRole("tabpanel");
@@ -2769,8 +2924,16 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(
       within(panel).getByRole("img", { name: "Love 2, Like 1" }),
     ).toBeInTheDocument();
+    expect(await within(panel).findByText("TutorHub Student")).toBeVisible();
+    expect(within(panel).getByText("Former member")).toBeVisible();
+    const names = within(panel)
+      .getAllByRole("listitem")
+      .map(
+        (row) => row.querySelector(".chat-reaction-person__name")?.textContent,
+      );
+    expect(names).toEqual(["You", "TutorHub Student", "Former member"]);
 
-    // Arrow keys move between tabs and filter the list.
+    // Arrow keys move between tabs and filter the list on the server.
     act(() => (tabs[0] as HTMLElement).focus());
     fireEvent.keyDown(tabs[0] as HTMLElement, { key: "ArrowDown" });
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
@@ -2778,6 +2941,18 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(
       within(panel).getByRole("img", { name: "Love 2" }),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panel).queryByText("Former member"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(listed.map((url) => url.searchParams.get("reaction_key"))).toEqual([
+      null,
+      "love",
+    ]);
+    expect(listed.every((url) => url.searchParams.get("limit") === "30")).toBe(
+      true,
+    );
 
     // Closing returns to the badge that opened the sheet.
     const closeButtons = within(dialog).getAllByRole("button", {
@@ -2791,7 +2966,8 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     );
     await waitFor(() => expect(badge).toHaveFocus());
 
-    // Taking the reactions back from the sheet lands on the round button.
+    // Taking the reactions back from the "You" row lands on the round
+    // button; other members' reactions stay on the badge.
     fireEvent.click(badge);
     dialog = await screen.findByRole("dialog", { name: "Reactions" });
     fireEvent.click(
@@ -2803,12 +2979,174 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       ).not.toBeInTheDocument(),
     );
     expect(
-      within(item).queryByRole("button", { name: /See who reacted/ }),
-    ).not.toBeInTheDocument();
+      within(item).getByRole("button", {
+        name: "2 reactions 👍❤️. See who reacted",
+      }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(
         within(item).getByRole("button", { name: "React with Like" }),
       ).toHaveFocus(),
+    );
+    await waitFor(async () =>
+      expect((await reactionBodies(requests)).at(-1)).toMatchObject({
+        operation: "clear",
+      }),
+    );
+  });
+
+  it("rolls back to the server reactions and explains when the server rejects a tap", async () => {
+    const requests: Request[] = [];
+    renderMessages(
+      threadFetch([message(1, "Tin sắp bị thu hồi")], {
+        reactionProblem: () => ({
+          code: "message_deleted",
+          status: 409,
+          title: "Message recalled",
+          type: "about:blank",
+        }),
+        requests,
+      }),
+    );
+    const item = await rowOf("Tin sắp bị thu hồi");
+    fireEvent.click(
+      within(item).getByRole("button", { name: "React with Like" }),
+    );
+    expect(
+      within(item).getByRole("button", {
+        name: "1 reactions 👍. See who reacted",
+      }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This message was recalled, so it can't take reactions.",
+    );
+    expect(
+      within(item).queryByRole("button", { name: /See who reacted/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(item).getByRole("button", { name: "React with Like" }),
+    ).not.toHaveAttribute("data-reacted");
+    // A rejected delta is not retried.
+    expect(await reactionBodies(requests)).toHaveLength(1);
+  });
+
+  it("stops at 99 taps and announces it", async () => {
+    const requests: Request[] = [];
+    renderMessages(
+      threadFetch(
+        [
+          reactedMessage(1, "Đủ lượt", {
+            counts: { like: 98 },
+            mine: { counts: { like: 98 }, last: "like" },
+            total: 98,
+          }),
+        ],
+        { requests },
+      ),
+    );
+    const item = await rowOf("Đủ lượt");
+    const trigger = within(item).getByRole("button", {
+      name: "React with Like",
+    });
+    expect(trigger).toHaveAttribute("data-reacted", "true");
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(
+      within(item).getByRole("button", {
+        name: "99 reactions 👍. See who reacted",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Reached the maximum of 99 taps"),
+    ).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(await reactionBodies(requests)).toHaveLength(1),
+    );
+    expect((await reactionBodies(requests))[0]).toMatchObject({
+      operation: "add",
+      reaction_key: "like",
+      taps: 1,
+    });
+  });
+
+  it("locks reacting when can_react_messages is false but keeps who-reacted", async () => {
+    renderMessages(
+      threadFetch(
+        [
+          reactedMessage(1, "Lớp đã lưu trữ", {
+            counts: { wow: 2 },
+            mine: { counts: {} },
+            total: 2,
+          }),
+        ],
+        {
+          reactors: () => ({
+            items: [
+              {
+                active_member: true,
+                counts: { wow: 2 },
+                display_name: "TutorHub Student",
+                total: 2,
+                user_id: studentID,
+              },
+            ],
+          }),
+        },
+      ),
+      {
+        canPostMessages: false,
+        conversation: {
+          ...conversation,
+          viewer_access: {
+            can_post_messages: false,
+            can_react_messages: false,
+          },
+        },
+      },
+    );
+    const item = await rowOf("Lớp đã lưu trữ");
+    expect(
+      within(item).queryByRole("button", { name: /^React with/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(item).getByRole("button", {
+        name: "2 reactions 😮. See who reacted",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Reactions" });
+    expect(
+      within(dialog).queryByRole("button", { name: "Remove your reactions" }),
+    ).not.toBeInTheDocument();
+    expect(await within(dialog).findByText("TutorHub Student")).toBeVisible();
+    expect(within(dialog).queryByText("You")).not.toBeInTheDocument();
+  });
+
+  it("keeps reacting while room posting is paused (D7)", async () => {
+    const requests: Request[] = [];
+    renderMessages(
+      threadFetch([message(1, "Chat đang tạm khóa")], { requests }),
+      {
+        canPostMessages: false,
+        conversation: {
+          ...conversation,
+          kind: "room",
+          participant_chat_enabled: false,
+          viewer_access: { can_post_messages: false, can_react_messages: true },
+        },
+      },
+    );
+    const item = await rowOf("Chat đang tạm khóa");
+    fireEvent.click(
+      within(item).getByRole("button", { name: "React with Like" }),
+    );
+    expect(
+      within(item).getByRole("button", {
+        name: "1 reactions 👍. See who reacted",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(await reactionBodies(requests)).toHaveLength(1),
     );
   });
 
@@ -2943,7 +3281,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       "TutorHub Student: Thầy ơi bài 3",
     ]);
     expect(board).toHaveTextContent(
-      "Pins, stars, reactions and votes are kept on this device only for now.",
+      "Pins, stars and votes are kept on this device only for now.",
     );
     fireEvent.click(
       within(pinnedPanel).getAllByRole("button", { name: "Unpin" })[0]!,
@@ -3106,7 +3444,8 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   });
 
   it("keeps reaction badges visible but inert while selecting messages", async () => {
-    renderMessages(threadFetch([message(1, "Có ai nộp chưa?")]));
+    const requests: Request[] = [];
+    renderMessages(threadFetch([message(1, "Có ai nộp chưa?")], { requests }));
     const item = await rowOf("Có ai nộp chưa?");
     fireEvent.keyDown(
       within(item).getByRole("button", { name: "React with Like" }),
@@ -3124,6 +3463,9 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(
       item.querySelector(".conversation-reaction-summary"),
     ).toHaveTextContent("1 reactions 😮");
+    await waitFor(async () =>
+      expect(await reactionBodies(requests)).toHaveLength(1),
+    );
   });
 
   it("shows a Telegram-style jump-to-latest button once scrolled up", async () => {

@@ -522,6 +522,45 @@ type fakeConversationService struct {
 	contextMessageID      uuid.UUID
 	contextInput          conversation.MessageContextInput
 	contextCalls          int
+	// MSG-SYNC-02.
+	reactionSummary        conversation.MessageReactionsSummary
+	reactionError          error
+	reactionAccess         conversation.AccessContext
+	reactionConversationID uuid.UUID
+	reactionMessageID      uuid.UUID
+	reactionInput          conversation.ReactionMutationInput
+	reactionCalls          int
+	reactorPage            conversation.MessageReactionListPage
+	reactorError           error
+	reactorInput           conversation.ListReactionsInput
+	reactorMessageID       uuid.UUID
+	reactorCalls           int
+}
+
+func (service *fakeConversationService) ApplyReactionMutation(
+	_ context.Context,
+	access conversation.AccessContext,
+	conversationID, messageID uuid.UUID,
+	input conversation.ReactionMutationInput,
+) (conversation.MessageReactionsSummary, error) {
+	service.reactionCalls++
+	service.reactionAccess = access
+	service.reactionConversationID = conversationID
+	service.reactionMessageID = messageID
+	service.reactionInput = input
+	return service.reactionSummary, service.reactionError
+}
+
+func (service *fakeConversationService) ListMessageReactions(
+	_ context.Context,
+	_ conversation.AccessContext,
+	_, messageID uuid.UUID,
+	input conversation.ListReactionsInput,
+) (conversation.MessageReactionListPage, error) {
+	service.reactorCalls++
+	service.reactorMessageID = messageID
+	service.reactorInput = input
+	return service.reactorPage, service.reactorError
 }
 
 func (service *fakeConversationService) ListChanges(

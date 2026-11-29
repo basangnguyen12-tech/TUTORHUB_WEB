@@ -433,7 +433,8 @@ LEFT JOIN tutorhub.message_embeds AS embed
 	return nil
 }
 
-// loadMessagePageExtras projects attachments, cards and replies for items.
+// loadMessagePageExtras projects attachments, cards, replies and reactions
+// for items.
 func loadMessagePageExtras(
 	ctx context.Context,
 	transaction pgx.Tx,
@@ -449,7 +450,12 @@ func loadMessagePageExtras(
 	); err != nil {
 		return err
 	}
-	return loadMessageReplies(ctx, transaction, access.TenantID, conversationID, items)
+	if err := loadMessageReplies(ctx, transaction, access.TenantID, conversationID, items); err != nil {
+		return err
+	}
+	return loadMessageReactions(
+		ctx, transaction, access.TenantID, conversationID, access.ActorID, items,
+	)
 }
 
 func collectMessages(rows pgx.Rows, capacity int, operation string) ([]Message, error) {

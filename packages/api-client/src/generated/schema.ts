@@ -2170,6 +2170,30 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Who reacted to an active message
+     * @description MSG-SYNC-02 "Biểu cảm" sheet. The first page (no cursor) carries viewer when the viewer has taps matching the filter, so clients pin "You" first; items lists the other members by total taps descending, then the newest tap, then user ID. Former members are listed with active_member false and without user_id or display_name. A message outside the conversation, or a recalled or moderated message, returns 404 message_not_found; an unreadable conversation returns 404 conversation_not_found.
+     */
+    readonly get: operations["listConversationMessageReactions"];
+    readonly put?: never;
+    /**
+     * Add taps of one reaction or remove all of the viewer's reactions
+     * @description MSG-SYNC-02 (ADR-0048 v2 §3, D7/D9/D10) idempotent delta. add adds taps of one key (the viewer's total across all keys is clamped at 99 and applied_taps reports what was added); clear removes every reaction of the viewer on the message. Allowed while viewer_access.can_react_messages is true, including in a room whose host turned participant chat off; archived classes and closed rooms return 409 conversation_read_only. A replay with the same client_mutation_id and the same payload returns the current summary with 200; the same client_mutation_id with another payload, message or conversation returns 409 reaction_idempotency_conflict. A recalled or moderated message returns 409 message_deleted; a message outside the conversation returns 404 message_not_found. More than 120 mutations per actor per minute return 429 with Retry-After. A change advances activity_seq and the message change_seq so GET /changes delivers it, without changing updated_at, the message version or unread counts.
+     */
+    readonly post: operations["mutateConversationMessageReactions"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/conversations/{conversation_id}/read": {
     readonly parameters: {
       readonly query?: never;
@@ -4589,6 +4613,8 @@ export type components = {
       readonly embed?: components["schemas"]["MessageEmbed"];
       /** Format: uuid */
       readonly id: string;
+      /** @description MSG-SYNC-02 Zalo tap-accumulating reactions projected for the reader. Omitted when no member has a reaction on the message (total 0); tombstones never carry reactions. */
+      readonly reactions?: components["schemas"]["MessageReactionsSummary"];
       readonly reply_to?: components["schemas"]["MessageReplyReference"];
       /**
        * Format: int64
@@ -4604,6 +4630,20 @@ export type components = {
       readonly updated_at: string;
       /** Format: int64 */
       readonly version: number;
+    };
+    readonly AddMessageReactionRequest: {
+      /**
+       * Format: uuid
+       * @description Stable per batched delta; retries reuse it.
+       */
+      readonly client_mutation_id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly operation: "add";
+      readonly reaction_key: components["schemas"]["MessageReactionKey"];
+      readonly taps: number;
     };
     readonly APIStatusResponse: {
       readonly environment: string;
@@ -5582,6 +5622,18 @@ export type components = {
       readonly enrollment_status:
         components["schemas"]["ClassEnrollmentStatus"] | null;
     };
+    readonly ClearMessageReactionRequest: {
+      /**
+       * Format: uuid
+       * @description Stable per batched delta; retries reuse it.
+       */
+      readonly client_mutation_id: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly operation: "clear";
+    };
     /** @description Plain file name; names made only of dots are rejected. */
     readonly CodeFileName: string;
     /** @enum {string} */
@@ -5944,6 +5996,8 @@ export type components = {
       /** @description MSG-SYNC-01 (ADR-0048 v2 §2, D1/D5/D12). True when the viewer may remove other members' messages (deletion_kind moderated) and recall their own messages without the 24-hour window. Always false in direct conversations; in class conversations the class owner, co-teachers, teaching assistants and organization admins of a non-archived class; in room conversations exactly can_moderate_chat. Always sent by servers implementing MSG-SYNC-01. */
       readonly can_moderate_messages?: boolean;
       readonly can_post_messages: boolean;
+      /** @description MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02. */
+      readonly can_react_messages?: boolean;
       /** @description ADR-0042 (MSG-COMPOSER-TOOLS-01 amendment). True when the viewer can post in the conversation (direct, class or room) and an attachment data plane is configured. */
       readonly can_upload_attachments?: boolean;
     };
@@ -7211,6 +7265,49 @@ export type components = {
       /** @description True when more unread messages exist than the bounded unread_count value states. */
       readonly unread_count_capped: boolean;
     };
+    /** @description Taps per reaction key across members; only keys with at least one tap are present. */
+    readonly MessageReactionCounts: {
+      readonly angry?: number;
+      readonly haha?: number;
+      readonly like?: number;
+      readonly love?: number;
+      readonly sad?: number;
+      readonly wow?: number;
+    };
+    /**
+     * @description MSG-SYNC-02. The six Zalo reactions in canonical Zalo order (used to break count ties).
+     * @enum {string}
+     */
+    readonly MessageReactionKey:
+      "like" | "love" | "haha" | "wow" | "sad" | "angry";
+    readonly MessageReactionListPage: {
+      /** @description Other members, ordered by total descending, then the newest tap, then user ID. The viewer is never part of items. */
+      readonly items: readonly components["schemas"]["MessageReactorItem"][];
+      readonly next_cursor?: string;
+      readonly viewer?: components["schemas"]["MessageReactorItem"];
+    };
+    readonly MessageReactionMutationRequest:
+      | components["schemas"]["AddMessageReactionRequest"]
+      | components["schemas"]["ClearMessageReactionRequest"];
+    /** @description MSG-SYNC-02 (ADR-0048 v2 §3, D9). Every tap counts (Zalo). total sums every tap of every member, including former members, whose identities are never listed. mine.last is the viewer's key with the newest tap (ties in canonical Zalo order) and is absent when the viewer has no reaction. Clients order the badge by descending count with ties in canonical Zalo order and show at most three emoji. */
+    readonly MessageReactionsSummary: {
+      /** @description Present only on the response of a fresh add mutation. The taps actually added, lower than the requested taps when the viewer reaches the 99-tap cap (0 when already capped). Omitted on idempotent replays and clear mutations. */
+      readonly applied_taps?: number;
+      readonly counts: components["schemas"]["MessageReactionCounts"];
+      readonly mine: components["schemas"]["MessageViewerReactions"];
+      /** @description Sum of counts. It is at least 1 wherever the summary is embedded in ActiveMessage; a POST that removes the last reaction returns 0. */
+      readonly total: number;
+    };
+    /** @description One member's reactions on a message. user_id and display_name are present only while both the membership and the user are active; a former member is listed anonymously with active_member false. */
+    readonly MessageReactorItem: {
+      readonly active_member: boolean;
+      readonly counts: components["schemas"]["MessageViewerReactionCounts"];
+      readonly display_name?: string;
+      /** @description Taps of this member matching the requested reaction_key filter (all keys when absent). */
+      readonly total: number;
+      /** Format: uuid */
+      readonly user_id?: string;
+    };
     readonly MessageReadState: {
       /** Format: uuid */
       readonly last_read_message_id: string;
@@ -7233,6 +7330,19 @@ export type components = {
     };
     /** @enum {string} */
     readonly MessageState: "active" | "deleted";
+    /** @description One member's taps per reaction key (at most 99 in total across keys); only keys with at least one tap are present. */
+    readonly MessageViewerReactionCounts: {
+      readonly angry?: number;
+      readonly haha?: number;
+      readonly like?: number;
+      readonly love?: number;
+      readonly sad?: number;
+      readonly wow?: number;
+    };
+    readonly MessageViewerReactions: {
+      readonly counts: components["schemas"]["MessageViewerReactionCounts"];
+      readonly last?: components["schemas"]["MessageReactionKey"];
+    };
     readonly MFAMethods: readonly ("totp" | "recovery_code" | "passkey")[];
     readonly MFAStateResponse: {
       readonly expires_in_seconds: number;
@@ -13548,6 +13658,92 @@ export interface operations {
       readonly 403: components["responses"]["ForbiddenResponse"];
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listConversationMessageReactions: {
+    readonly parameters: {
+      readonly query?: {
+        readonly cursor?: string;
+        readonly limit?: number;
+        readonly reaction_key?: components["schemas"]["MessageReactionKey"];
+      };
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": string;
+      };
+      readonly path: {
+        readonly conversation_id: string;
+        readonly message_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description One page of members who reacted */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["MessageReactionListPage"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly mutateConversationMessageReactions: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": string;
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": string;
+      };
+      readonly path: {
+        readonly conversation_id: string;
+        readonly message_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["MessageReactionMutationRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description The message's reaction summary after the mutation (or the current summary for an exact replay) */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["MessageReactionsSummary"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      /** @description The actor reaction rate limit was reached */
+      readonly 429: {
+        headers: {
+          readonly "Retry-After": number;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };

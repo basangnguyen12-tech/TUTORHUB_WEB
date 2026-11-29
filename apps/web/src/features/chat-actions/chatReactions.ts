@@ -1,3 +1,4 @@
+import type { MessageReactionsSummary } from "@tutorhub/api-client";
 import type { TranslationKey } from "../../app/i18n";
 
 /**
@@ -166,4 +167,122 @@ export function summarizeChatReactions(
     reacted,
     total: counts.reduce((sum, item) => sum + item.count, 0),
   };
+}
+
+/**
+ * MSG-SYNC-02 (ADR-0048 v2 §3): a reaction change the viewer made that the
+ * server has not confirmed yet — taps of one key, or "remove mine".
+ */
+export type ChatReactionDelta =
+  | {
+      readonly kind: "add";
+      readonly key: ChatReactionKey;
+      readonly taps: number;
+    }
+  | { readonly kind: "clear" };
+
+function countsMap(
+  counts: Readonly<Partial<Record<string, number>>> | undefined,
+): Map<ChatReactionKey, number> {
+  const result = new Map<ChatReactionKey, number>();
+  for (const [key, count] of Object.entries(counts ?? {})) {
+    if (isChatReactionKey(key) && Number.isInteger(count) && (count ?? 0) > 0) {
+      result.set(key, count as number);
+    }
+  }
+  return result;
+}
+
+function sumCounts(counts: ReadonlyMap<ChatReactionKey, number>) {
+  let total = 0;
+  for (const count of counts.values()) total += count;
+  return total;
+}
+
+/**
+ * The reactions the viewer sees right now: the server projection with the
+ * viewer's unconfirmed deltas applied in order, clamped like the server at
+ * 99 taps per viewer and message. The quick button shows the newest key.
+ */
+export function chatReactionSummary(
+  server: MessageReactionsSummary | undefined,
+  deltas: readonly ChatReactionDelta[],
+  viewerID: string,
+): ChatReactionSummary {
+  const totals = countsMap(server?.counts);
+  const mine = countsMap(server?.mine.counts);
+  let last: ChatReactionKey | null =
+    server?.mine.last &&
+    isChatReactionKey(server.mine.last) &&
+    mine.has(server.mine.last)
+      ? server.mine.last
+      : null;
+  for (const delta of deltas) {
+    if (delta.kind === "clear") {
+      for (const [key, count] of mine) {
+        const left = (totals.get(key) ?? 0) - count;
+        if (left > 0) totals.set(key, left);
+        else totals.delete(key);
+      }
+      mine.clear();
+      last = null;
+      continue;
+    }
+    if (!isChatReactionKey(delta.key)) continue;
+    const applied = Math.min(
+      Math.max(0, Math.floor(delta.taps)),
+      CHAT_REACTION_MAX_TAPS - sumCounts(mine),
+    );
+    if (applied <= 0) continue;
+    mine.set(delta.key, (mine.get(delta.key) ?? 0) + applied);
+    totals.set(delta.key, (totals.get(delta.key) ?? 0) + applied);
+    last = delta.key;
+  }
+  const counts = sortCounts(totals);
+  const mineCounts = sortCounts(mine);
+  const mineTotal = sumCounts(mine);
+  const person: ChatReactionPerson | null =
+    mineTotal > 0
+      ? { counts: mineCounts, total: mineTotal, userID: viewerID }
+      : null;
+  return {
+    counts,
+    keys: counts.map((item) => item.key),
+    mine: person,
+    people: person ? [person] : [],
+    quick: person
+      ? (last ?? mineCounts[0]?.key ?? CHAT_DEFAULT_QUICK_REACTION)
+      : CHAT_DEFAULT_QUICK_REACTION,
+    reacted: person !== null,
+    total: counts.reduce((sum, item) => sum + item.count, 0),
+  };
+}
+
+/** True once the viewer cannot add another tap to this message. */
+export function chatReactionCapReached(summary: ChatReactionSummary) {
+  return (summary.mine?.total ?? 0) >= CHAT_REACTION_MAX_TAPS;
+}
+
+/**
+ * Queues one more delta behind the unsent ones of a message: consecutive
+ * taps of the same key merge (still clamped at 99) and "remove mine"
+ * replaces every unsent tap, since the server would undo them anyway.
+ */
+export function queueChatReactionDelta(
+  queued: readonly ChatReactionDelta[],
+  delta: ChatReactionDelta,
+): ChatReactionDelta[] {
+  if (delta.kind === "clear") return [{ kind: "clear" }];
+  const previous = queued[queued.length - 1];
+  if (previous?.kind === "add" && previous.key === delta.key) {
+    return [
+      ...queued.slice(0, -1),
+      {
+        kind: "add",
+        key: delta.key,
+        taps: Math.min(CHAT_REACTION_MAX_TAPS, previous.taps + delta.taps),
+      },
+    ];
+  }
+  return [...queued, delta];
 }

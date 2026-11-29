@@ -273,6 +273,16 @@ func TestMessageServiceListCursorScopeAndMonotonicReadInput(t *testing.T) {
 }
 
 type fakeRepository struct {
+	// MSG-SYNC-02.
+	reactionSummary       MessageReactionsSummary
+	reactionError         error
+	reactionInput         ReactionMutationInput
+	reactionCalls         int
+	reactorResult         reactionListResult
+	reactorError          error
+	reactorInput          ListReactionsInput
+	reactorCursor         *reactionCursor
+	reactorCalls          int
 	directSourceMessageID uuid.UUID
 
 	listInput         ListInput
@@ -416,6 +426,30 @@ func (repository *fakeRepository) ListChanges(
 	repository.changesCalls++
 	repository.changesInput = input
 	return repository.changesPage, repository.changesError
+}
+
+func (repository *fakeRepository) ApplyReactionMutation(
+	_ context.Context,
+	_ AccessContext,
+	_, _ uuid.UUID,
+	input ReactionMutationInput,
+) (MessageReactionsSummary, error) {
+	repository.reactionCalls++
+	repository.reactionInput = input
+	return repository.reactionSummary, repository.reactionError
+}
+
+func (repository *fakeRepository) ListMessageReactions(
+	_ context.Context,
+	_ AccessContext,
+	_, _ uuid.UUID,
+	input ListReactionsInput,
+	cursor *reactionCursor,
+) (reactionListResult, error) {
+	repository.reactorCalls++
+	repository.reactorInput = input
+	repository.reactorCursor = cursor
+	return repository.reactorResult, repository.reactorError
 }
 
 func (repository *fakeRepository) GetMessageContext(

@@ -6,8 +6,6 @@ import {
   clearPrivateSessionCache,
 } from "../../app/session";
 import {
-  addChatReaction,
-  clearChatReaction,
   CHAT_THREAD_LIMITS,
   CHAT_THREAD_STATE_STORAGE_PREFIX,
   chatThreadStateKey,
@@ -46,7 +44,7 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     );
   });
 
-  it("parses defensively: malformed JSON, unknown reactions, bad IDs and votes are dropped", () => {
+  it("parses defensively: malformed JSON, legacy reactions, bad IDs and votes are dropped", () => {
     expect(parseChatThreadState(null)).toBe(emptyChatThreadState);
     expect(parseChatThreadState("{not json")).toBe(emptyChatThreadState);
     expect(parseChatThreadState("[1,2]")).toBe(emptyChatThreadState);
@@ -59,14 +57,11 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
           "poll-2": [],
           "bad id": [0],
         },
+        // MSG-SYNC-02: reactions of an older build are ignored, never
+        // uploaded (they are server-synced now).
         reactions: {
-          // Before MSG-REACT-ZALO-02 a message kept a single key.
           "m-1": "love",
-          "m-2": "kiss",
-          "bad id": "like",
-          "m-3": { counts: { haha: 2, kiss: 4, wow: 0, sad: 1.5 } },
-          "m-4": { counts: { like: 120 }, last: "love" },
-          "m-5": { counts: {} },
+          "m-3": { counts: { haha: 2 } },
         },
         starred: "not-a-list",
       }),
@@ -75,14 +70,47 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
       hidden: ["ok-1"],
       pinned: ["pin-1"],
       pollVotes: { "poll-1": [0, 2] },
-      reactions: {
-        "m-1": { counts: { love: 1 }, last: "love" },
-        "m-3": { counts: { haha: 2 }, last: "haha" },
-        // Taps are capped, and an unknown "last" falls back to a kept one.
-        "m-4": { counts: { like: 99 }, last: "like" },
-      },
       starred: [],
     });
+    expect(parsed).not.toHaveProperty("reactions");
+  });
+
+  it("drops legacy reactions from storage on the next write and keeps the rest", () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        pinned: ["m-1"],
+        reactions: { "m-2": { counts: { like: 3 }, last: "like" } },
+        starred: ["m-3"],
+      }),
+    );
+    const hook = renderHook(() =>
+      useChatThreadActions(tenantID, userID, conversationID),
+    );
+    expect(hook.result.current.state).not.toHaveProperty("reactions");
+    expect(hook.result.current).not.toHaveProperty("react");
+    expect(hook.result.current).not.toHaveProperty("unreact");
+    act(() => {
+      hook.result.current.hide(["m-4"]);
+    });
+    const stored = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(stored).toEqual({
+      hidden: ["m-4"],
+      pinned: ["m-1"],
+      pollVotes: {},
+      starred: ["m-3"],
+    });
+  });
+
+  it("treats a thread holding only legacy reactions as empty", () => {
+    expect(
+      parseChatThreadState(
+        JSON.stringify({ reactions: { "m-1": { counts: { wow: 2 } } } }),
+      ),
+    ).toEqual(emptyChatThreadState);
   });
 
   it("caps every list so storage cannot grow without bound", () => {
@@ -91,16 +119,13 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
       JSON.stringify({
         hidden: many,
         pinned: many,
-        reactions: Object.fromEntries(many.map((id) => [id, "like"])),
         starred: many,
       }),
     );
     expect(parsed.hidden).toHaveLength(CHAT_THREAD_LIMITS.hidden);
     expect(parsed.pinned).toHaveLength(CHAT_THREAD_LIMITS.pinned);
     expect(parsed.starred).toHaveLength(CHAT_THREAD_LIMITS.starred);
-    expect(Object.keys(parsed.reactions)).toHaveLength(
-      CHAT_THREAD_LIMITS.reactions,
-    );
+    expect(CHAT_THREAD_LIMITS).not.toHaveProperty("reactions");
   });
 
   it("never writes the empty state and removes the key when it becomes empty", () => {
@@ -124,19 +149,11 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     expect(() => writeChatThreadState(blocked, key, pinned)).not.toThrow();
   });
 
-  it("counts every reaction tap, clears them, and pins, stars, hides and votes", () => {
-    // MSG-REACT-ZALO-02: every tap adds one; the last one sent is remembered.
-    let state = addChatReaction(emptyChatThreadState, "m-1", "love");
-    state = addChatReaction(state, "m-1", "love");
-    state = addChatReaction(state, "m-1", "haha");
-    expect(state.reactions).toEqual({
-      "m-1": { counts: { haha: 1, love: 2 }, last: "haha" },
-    });
-    state = clearChatReaction(state, "m-1");
-    expect(state.reactions).toEqual({});
-    expect(clearChatReaction(state, "m-1")).toBe(state);
-
-    state = toggleChatPinned(toggleChatPinned(state, "m-1"), "m-2");
+  it("pins, stars, hides and votes", () => {
+    let state = toggleChatPinned(
+      toggleChatPinned(emptyChatThreadState, "m-1"),
+      "m-2",
+    );
     expect(state.pinned).toEqual(["m-2", "m-1"]);
     state = toggleChatStarred(state, "m-3");
     state = starChatMessages(state, ["m-1", "m-3", "m-4"]);
@@ -152,23 +169,11 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     state = setChatPollVote(state, "poll-1", []);
     expect(state.pollVotes).toEqual({});
 
-    state = addChatReaction(state, "m-1", "sad");
     state = setChatPollVote(state, "m-1", [0]);
     state = forgetChatMessages(state, ["m-1"]);
     expect(state.pinned).toEqual(["m-2"]);
     expect(state.starred).toEqual(["m-4", "m-3"]);
-    expect(state.reactions).toEqual({});
     expect(state.pollVotes).toEqual({});
-  });
-
-  it("ignores reaction taps past the cap", () => {
-    let state = emptyChatThreadState;
-    for (let tap = 0; tap < 120; tap += 1) {
-      state = addChatReaction(state, "m-1", tap % 2 ? "love" : "like");
-    }
-    const counts = state.reactions["m-1"]?.counts ?? {};
-    expect((counts.like ?? 0) + (counts.love ?? 0)).toBe(99);
-    expect(addChatReaction(state, "m-1", "wow")).toBe(state);
   });
 
   it("shares one state per key across hooks and persists only after a change", () => {
@@ -182,16 +187,14 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     expect(localStorage.getItem(key)).toBeNull();
 
     act(() => {
-      first.result.current.react("m-1", "wow");
+      first.result.current.star(["m-1"]);
       first.result.current.hide(["m-2"]);
     });
-    expect(second.result.current.state.reactions).toEqual({
-      "m-1": { counts: { wow: 1 }, last: "wow" },
-    });
+    expect(second.result.current.state.starred).toEqual(["m-1"]);
     expect([...hidden.result.current(conversationID)]).toEqual(["m-2"]);
     expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toMatchObject({
       hidden: ["m-2"],
-      reactions: { "m-1": { counts: { wow: 1 }, last: "wow" } },
+      starred: ["m-1"],
     });
   });
 

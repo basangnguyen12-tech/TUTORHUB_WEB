@@ -330,15 +330,7 @@ func withMessageExtras(
 	item Message,
 ) (Message, error) {
 	items := []Message{item}
-	if err := loadMessageAttachments(ctx, transaction, access.TenantID, conversationID, items); err != nil {
-		return Message{}, err
-	}
-	if err := loadMessageEmbeds(
-		ctx, transaction, access.TenantID, conversationID, access.ActorID, items,
-	); err != nil {
-		return Message{}, err
-	}
-	if err := loadMessageReplies(ctx, transaction, access.TenantID, conversationID, items); err != nil {
+	if err := loadMessagePageExtras(ctx, transaction, access, conversationID, items); err != nil {
 		return Message{}, err
 	}
 	return items[0], nil

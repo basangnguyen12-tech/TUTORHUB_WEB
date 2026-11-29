@@ -1,3 +1,4 @@
+import { APIRequestError, type MessageReactorItem } from "@tutorhub/api-client";
 import {
   Button,
   Dialog,
@@ -7,16 +8,21 @@ import {
   DialogTitle,
 } from "@tutorhub/ui";
 import {
+  useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { useConversationMessageReactions } from "../../app/conversations";
 import { useI18n } from "../../app/i18n";
 import {
+  CHAT_REACTIONS,
   chatReactionEmoji,
   chatReactionLabelKeys,
+  isChatReactionKey,
   type ChatReactionCount,
   type ChatReactionKey,
   type ChatReactionSummary,
@@ -25,30 +31,57 @@ import "./chatActions.css";
 
 type Tab = "all" | ChatReactionKey;
 
+const reactionOrder = CHAT_REACTIONS.map((item) => item.key);
+
+/** A server row's taps per key, most taps first (ties: Zalo order). */
+function itemCounts(item: MessageReactorItem): ChatReactionCount[] {
+  return Object.entries(item.counts)
+    .flatMap(([key, count]) =>
+      isChatReactionKey(key) && typeof count === "number" && count > 0
+        ? [{ count, key }]
+        : [],
+    )
+    .sort(
+      (left, right) =>
+        right.count - left.count ||
+        reactionOrder.indexOf(left.key) - reactionOrder.indexOf(right.key),
+    );
+}
+
 /**
- * MSG-REACT-ZALO-02: Zalo's "Biểu cảm" sheet behind the reaction badge — a
- * tab for all reactions and one per emoji, each listing who reacted and how
- * many times. The viewer can take their own reactions back from here too.
+ * MSG-REACT-ZALO-02 + MSG-SYNC-02: Zalo's "Biểu cảm" sheet behind the
+ * reaction badge — a tab for all reactions and one per emoji. The viewer's
+ * own row ("You", with the button that takes their reactions back) is
+ * pinned first from the live summary; everyone else is paged from the
+ * server, and former members are listed without their name.
  */
 export function ChatReactionDetailsDialog({
   authorName,
   avatar,
-  nameFor,
+  conversationID,
+  messageID,
   onClear,
   onClose,
+  onGone,
   returnFocus,
   summary,
+  tenantID,
 }: {
   /** Author of the message the reactions are on. */
   authorName: string;
-  avatar: (userID: string) => ReactNode;
-  nameFor: (userID: string) => string;
+  avatar: () => ReactNode;
+  conversationID: string;
+  messageID: string;
   /** Takes back the viewer's reactions; shown only when they reacted. */
   onClear: () => void;
   onClose: () => void;
+  /** The message was recalled or is no longer visible (404). */
+  onGone: () => void;
   /** Where focus goes when the dialog closes (it has no Radix trigger). */
   returnFocus?: () => void;
+  /** The live summary (server projection plus unsent taps). */
   summary: ChatReactionSummary;
+  tenantID: string;
 }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>("all");
@@ -57,6 +90,24 @@ export function ChatReactionDetailsDialog({
   // A tab whose reactions were all taken back falls back to "All".
   const current: Tab =
     tab === "all" || summary.keys.includes(tab) ? tab : "all";
+  const list = useConversationMessageReactions(
+    tenantID,
+    conversationID,
+    messageID,
+    current,
+  );
+  const status =
+    list.error instanceof APIRequestError ? list.error.status : null;
+  const gone = status === 404;
+  const forbidden = status === 403;
+  const goneHandler = useRef(onGone);
+  useLayoutEffect(() => {
+    goneHandler.current = onGone;
+  });
+  useEffect(() => {
+    if (gone) goneHandler.current();
+  }, [gone]);
+
   const tabs: { count: number; key: Tab }[] = [
     { count: summary.total, key: "all" },
     ...summary.counts.map((item) => ({ count: item.count, key: item.key })),
@@ -64,13 +115,14 @@ export function ChatReactionDetailsDialog({
   const tabID = (key: Tab) => `${baseID}-tab-${key}`;
   const panelID = `${baseID}-panel`;
 
-  const rows = summary.people.flatMap((person) => {
-    const counts: readonly ChatReactionCount[] =
-      current === "all"
-        ? person.counts
-        : person.counts.filter((item) => item.key === current);
-    return counts.length > 0 ? [{ counts, person }] : [];
-  });
+  const mineCounts: readonly ChatReactionCount[] =
+    summary.mine === null
+      ? []
+      : current === "all"
+        ? summary.mine.counts
+        : summary.mine.counts.filter((item) => item.key === current);
+  const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const loaded = list.data !== undefined;
 
   const describe = (counts: readonly ChatReactionCount[]) =>
     counts
@@ -81,6 +133,23 @@ export function ChatReactionDetailsDialog({
         }),
       )
       .join(", ");
+
+  const countsCell = (counts: readonly ChatReactionCount[]) => (
+    <span
+      aria-label={describe(counts)}
+      className="chat-reaction-person__counts"
+      role="img"
+    >
+      {counts.map((item) => (
+        <span aria-hidden="true" key={item.key}>
+          <span className="conversation-reaction-emoji">
+            {chatReactionEmoji(item.key)}
+          </span>
+          {item.count}
+        </span>
+      ))}
+    </span>
+  );
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const keys = tabs.map((item) => item.key);
@@ -101,6 +170,11 @@ export function ChatReactionDetailsDialog({
       const target = document.getElementById(tabID(key));
       if (target && tabList.current?.contains(target)) target.focus();
     }
+  };
+
+  const retry = () => {
+    if (list.data && list.hasNextPage) void list.fetchNextPage();
+    else void list.refetch();
   };
 
   return (
@@ -173,43 +247,96 @@ export function ChatReactionDetailsDialog({
             })}
           </div>
           <div
+            aria-busy={list.isFetching ? "true" : undefined}
             aria-labelledby={tabID(current)}
             className="chat-reaction-dialog__panel"
             id={panelID}
             role="tabpanel"
           >
             <ul className="chat-reaction-dialog__people">
-              {rows.map(({ counts, person }) => (
-                <li className="chat-reaction-person" key={person.userID}>
-                  {avatar(person.userID)}
+              {mineCounts.length > 0 && (
+                <li
+                  className="chat-reaction-person"
+                  data-self="true"
+                  key="self"
+                >
+                  {avatar()}
                   <span className="chat-reaction-person__name">
-                    {nameFor(person.userID)}
+                    {t("chatActions.reactionYou")}
                   </span>
-                  <span
-                    aria-label={describe(counts)}
-                    className="chat-reaction-person__counts"
-                    role="img"
+                  {countsCell(mineCounts)}
+                  <Button
+                    className="chat-reaction-person__remove"
+                    onClick={onClear}
+                    size="sm"
+                    variant="secondary"
                   >
-                    {counts.map((item) => (
-                      <span aria-hidden="true" key={item.key}>
-                        <span className="conversation-reaction-emoji">
-                          {chatReactionEmoji(item.key)}
-                        </span>
-                        {item.count}
-                      </span>
-                    ))}
-                  </span>
+                    {t("chatActions.reactionRemoveMine")}
+                  </Button>
                 </li>
-              ))}
+              )}
+              {items.map((item, index) => {
+                const counts = itemCounts(item);
+                if (counts.length === 0) return null;
+                return (
+                  <li
+                    className="chat-reaction-person"
+                    data-former={item.active_member ? undefined : "true"}
+                    key={item.user_id ?? `former-${index}`}
+                  >
+                    {avatar()}
+                    <span className="chat-reaction-person__name">
+                      {item.active_member && item.display_name
+                        ? item.display_name
+                        : t("chatActions.reactionFormerMember")}
+                    </span>
+                    {countsCell(counts)}
+                  </li>
+                );
+              })}
             </ul>
+            {list.isPending && (
+              <p className="chat-reaction-dialog__state" role="status">
+                {t("chatActions.reactionListLoading")}
+              </p>
+            )}
+            {loaded &&
+              !list.isError &&
+              items.length === 0 &&
+              mineCounts.length === 0 && (
+                <p className="chat-reaction-dialog__state">
+                  {t("chatActions.reactionListEmpty")}
+                </p>
+              )}
+            {list.isError && !gone && (
+              <div className="chat-reaction-dialog__state" role="alert">
+                <p>
+                  {t(
+                    forbidden
+                      ? "chatActions.reactionListForbidden"
+                      : "chatActions.reactionListError",
+                  )}
+                </p>
+                {!forbidden && (
+                  <Button onClick={retry} size="sm" variant="secondary">
+                    {t("chatActions.reactionListRetry")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {loaded && list.hasNextPage && !list.isError && (
+              <Button
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
+                size="sm"
+                variant="secondary"
+              >
+                {t("chatActions.reactionListMore")}
+              </Button>
+            )}
           </div>
         </div>
         <DialogFooter>
-          {summary.reacted && (
-            <Button onClick={onClear} variant="secondary">
-              {t("chatActions.reactionRemoveMine")}
-            </Button>
-          )}
           <Button onClick={onClose}>{t("chatActions.detailsClose")}</Button>
         </DialogFooter>
       </DialogContent>

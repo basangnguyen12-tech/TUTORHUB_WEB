@@ -250,6 +250,25 @@ export type ConversationChangesPage =
   components["schemas"]["ConversationChangesPage"];
 export type MessageContextWindow =
   components["schemas"]["MessageContextWindow"];
+/** MSG-SYNC-02 (ADR-0048 v2 §3): Zalo tap-accumulating reactions. */
+export type MessageReactionKey = components["schemas"]["MessageReactionKey"];
+export type MessageReactionCounts =
+  components["schemas"]["MessageReactionCounts"];
+export type MessageViewerReactionCounts =
+  components["schemas"]["MessageViewerReactionCounts"];
+export type MessageViewerReactions =
+  components["schemas"]["MessageViewerReactions"];
+export type MessageReactionsSummary =
+  components["schemas"]["MessageReactionsSummary"];
+export type AddMessageReactionRequest =
+  components["schemas"]["AddMessageReactionRequest"];
+export type ClearMessageReactionRequest =
+  components["schemas"]["ClearMessageReactionRequest"];
+export type MessageReactionMutationRequest =
+  components["schemas"]["MessageReactionMutationRequest"];
+export type MessageReactorItem = components["schemas"]["MessageReactorItem"];
+export type MessageReactionListPage =
+  components["schemas"]["MessageReactionListPage"];
 export type SendMessageRequest = components["schemas"]["SendMessageRequest"];
 export type EditMessageRequest = components["schemas"]["EditMessageRequest"];
 export type DeleteMessageRequest =
@@ -800,6 +819,12 @@ export interface ListConversationChangesInput {
 export interface GetConversationMessageContextInput {
   after?: number;
   before?: number;
+}
+/** MSG-SYNC-02: one page of the "who reacted" sheet (limit 1..100). */
+export interface ListConversationMessageReactionsInput {
+  cursor?: string;
+  limit?: number;
+  reaction_key?: MessageReactionKey;
 }
 export interface ListCalendarItemsInput {
   from: string;
@@ -3089,6 +3114,73 @@ export async function getConversationMessageContext(
 
   return requireData<MessageContextWindow>(
     data as MessageContextWindow | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-SYNC-02: an idempotent reaction delta. `add` adds taps of one key
+ * (clamped at 99 per viewer and message, reported as `applied_taps`);
+ * `clear` removes every reaction of the viewer. Retries reuse the same
+ * `client_mutation_id`.
+ */
+export async function mutateConversationMessageReactions(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: MessageReactionMutationRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<MessageReactionsSummary> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<MessageReactionsSummary>(
+    data as MessageReactionsSummary | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-02: who reacted to a message; the first page carries `viewer`. */
+export async function listConversationMessageReactions(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: ListConversationMessageReactionsInput = {},
+  options: APIRequestOptions = {},
+): Promise<MessageReactionListPage> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        query: input,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<MessageReactionListPage>(
+    data as MessageReactionListPage | undefined,
     error,
     response,
   );

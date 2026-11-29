@@ -160,6 +160,8 @@ interface Sent {
   /** MSG-ACTIONS-ZALO-01: when set, sent messages join the history. */
   echo?: Record<string, unknown>[];
   messages: Record<string, unknown>[];
+  /** MSG-SYNC-02: reaction deltas the thread posted, in order. */
+  reactions?: Record<string, unknown>[];
   spaces: Record<string, unknown>[];
   starts: Record<string, unknown>[];
 }
@@ -174,6 +176,26 @@ async function coreApi(
   // like the Core API so a recalled original never leaks through a quote.
   const replyTargets = new Map<string, string>();
   const tombstones = new Map<string, Record<string, unknown>>();
+  // MSG-SYNC-02 (ADR-0048 v2 §3): the viewer's tap-accumulating reactions
+  // per message (99 cap), projected on reads and delivered through /changes.
+  const viewerReactions = new Map<
+    string,
+    { counts: Record<string, number>; last?: string }
+  >();
+  const reactionSummary = (id: string) => {
+    const mine = viewerReactions.get(id) ?? { counts: {} };
+    const total = Object.values(mine.counts).reduce(
+      (sum, count) => sum + count,
+      0,
+    );
+    return {
+      counts: { ...mine.counts },
+      mine: mine.last
+        ? { counts: { ...mine.counts }, last: mine.last }
+        : { counts: { ...mine.counts } },
+      total,
+    };
+  };
   const changeLog: { id: string; seq: number }[] = [];
   let activity = 0;
   const thread = () => [...items, ...(sent.echo ?? [])];
@@ -182,7 +204,9 @@ async function coreApi(
     changeLog.push({ id, seq: activity });
     return activity;
   };
-  const project = (item: Record<string, unknown>): Record<string, unknown> => {
+  const projectReply = (
+    item: Record<string, unknown>,
+  ): Record<string, unknown> => {
     const id = String(item.id);
     const tombstone = tombstones.get(id);
     if (tombstone) return tombstone;
@@ -206,6 +230,12 @@ async function coreApi(
         kind: "text",
       },
     };
+  };
+  const project = (item: Record<string, unknown>): Record<string, unknown> => {
+    const projected = projectReply(item);
+    if (projected.state !== "active") return projected;
+    const reactions = reactionSummary(String(item.id));
+    return reactions.total > 0 ? { ...projected, reactions } : projected;
   };
   const ordered = () =>
     thread()
@@ -339,6 +369,49 @@ async function coreApi(
       return json(project(createdRecord), 201);
     }
     const messagePath = `conversations/${conversationID}/messages/`;
+    if (path.startsWith(messagePath) && path.endsWith("/reactions")) {
+      const id = path.slice(messagePath.length, -"/reactions".length);
+      if (tombstones.has(id) || !thread().some((entry) => entry.id === id)) {
+        return json(
+          { code: method === "GET" ? "message_not_found" : "message_deleted" },
+          method === "GET" ? 404 : 409,
+        );
+      }
+      if (method === "GET") {
+        // Only the viewer reacted in this fixture: "You" is pinned from the
+        // live summary and nobody else is listed.
+        return json({ items: [] });
+      }
+      const body = request.postDataJSON() as {
+        operation: string;
+        reaction_key?: string;
+        taps?: number;
+      };
+      sent.reactions?.push(body);
+      const mine = viewerReactions.get(id) ?? { counts: {} };
+      let applied: number | undefined;
+      if (body.operation === "add" && body.reaction_key) {
+        const used = Object.values(mine.counts).reduce(
+          (sum, count) => sum + count,
+          0,
+        );
+        applied = Math.min(body.taps ?? 0, 99 - used);
+        if (applied > 0) {
+          mine.counts[body.reaction_key] =
+            (mine.counts[body.reaction_key] ?? 0) + applied;
+          mine.last = body.reaction_key;
+        }
+      } else {
+        mine.counts = {};
+        mine.last = undefined;
+      }
+      viewerReactions.set(id, mine);
+      if (body.operation === "clear" || (applied ?? 0) > 0) bump(id);
+      const summary = reactionSummary(id);
+      return json(
+        applied === undefined ? summary : { ...summary, applied_taps: applied },
+      );
+    }
     if (method === "DELETE" && path.startsWith(messagePath)) {
       const id = path.slice(messagePath.length);
       const target = thread().find((entry) => entry.id === id);
@@ -1265,7 +1338,7 @@ for (const variant of zaloVariants) {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const sent: Sent = { ...emptySent(), echo: [] };
+    const sent: Sent = { ...emptySent(), echo: [], reactions: [] };
     const text = zaloCopy[variant.language];
     await openComposer(page, sent, {
       history: zaloHistory,
@@ -1315,11 +1388,28 @@ for (const variant of zaloVariants) {
     await loveTrigger.click();
     const badge = target.locator(".conversation-reaction-summary");
     await expect(badge).toContainText("2");
+    // MSG-SYNC-02: both taps leave as one idempotent server delta (300 ms
+    // batch), and the badge keeps the server's answer.
+    await expect.poll(() => sent.reactions?.length ?? 0).toBe(1);
+    expect(sent.reactions?.[0]).toMatchObject({
+      operation: "add",
+      reaction_key: "love",
+      taps: 2,
+    });
+    expect(String(sent.reactions?.[0]?.client_mutation_id)).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
+    await expect(badge).toContainText("2");
     await badge.click();
     const reactionSheet = page.getByRole("dialog", {
       name: text.reactionDetails,
     });
     await expect(reactionSheet).toBeVisible();
+    await expect(
+      reactionSheet.getByText(variant.language === "vi" ? "Bạn" : "You", {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expectInsideViewport(page, reactionSheet);
     await noHorizontalScroll(page);
     await expectNoAxeViolations(page, `reaction details ${variant.name}`);

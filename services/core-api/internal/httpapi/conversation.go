@@ -30,6 +30,9 @@ const (
 	conversationChangesPattern        = "/api/v1/conversations/{conversation_id}/changes"
 	conversationMessageContextPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/context"
 	defaultMessageContextNeighbours   = 20
+	// MSG-SYNC-02 (ADR-0048 v2 §3): Zalo reactions and the "who reacted" sheet.
+	conversationMessageReactionsPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions"
+	maximumReactionBodySize             = 1024
 	// MSG-STICKER-01 (ADR-0047): GET /api/v1/conversations/sticker-packs is
 	// served through conversationResourcePattern (a literal first segment).
 	conversationStickerPacksSegment = "sticker-packs"
@@ -138,6 +141,44 @@ type deleteMessageRequest struct {
 
 type markMessagesReadRequest struct {
 	MessageID *string `json:"message_id"`
+}
+
+// reactionMutationRequest is the add/clear delta (MSG-SYNC-02); clear
+// carries neither reaction_key nor taps.
+type reactionMutationRequest struct {
+	ClientMutationID *string `json:"client_mutation_id"`
+	Operation        *string `json:"operation"`
+	ReactionKey      *string `json:"reaction_key"`
+	Taps             *int    `json:"taps"`
+}
+
+func parseReactionMutation(request reactionMutationRequest) (conversation.ReactionMutationInput, bool) {
+	if request.ClientMutationID == nil || request.Operation == nil {
+		return conversation.ReactionMutationInput{}, false
+	}
+	clientMutationID, ok := parseResourceUUID(*request.ClientMutationID)
+	if !ok {
+		return conversation.ReactionMutationInput{}, false
+	}
+	input := conversation.ReactionMutationInput{
+		ClientMutationID: clientMutationID,
+		Operation:        conversation.ReactionOperation(*request.Operation),
+	}
+	switch input.Operation {
+	case conversation.ReactionOperationAdd:
+		if request.ReactionKey == nil || request.Taps == nil {
+			return conversation.ReactionMutationInput{}, false
+		}
+		input.ReactionKey = conversation.ReactionKey(*request.ReactionKey)
+		input.Taps = *request.Taps
+	case conversation.ReactionOperationClear:
+		if request.ReactionKey != nil || request.Taps != nil {
+			return conversation.ReactionMutationInput{}, false
+		}
+	default:
+		return conversation.ReactionMutationInput{}, false
+	}
+	return input, true
 }
 
 func newConversationHandlers(
@@ -699,6 +740,98 @@ func (handlers conversationHandlers) messageContext(w http.ResponseWriter, r *ht
 	writeJSON(handlers.logger, w, http.StatusOK, window)
 }
 
+// messageReactions serves GET (who reacted) and POST (add/clear delta) on
+// /conversations/{id}/messages/{id}/reactions (MSG-SYNC-02). Request bodies
+// and reaction choices are never logged.
+func (handlers conversationHandlers) messageReactions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, HEAD, POST")
+		writeProblem(w, r, http.StatusMethodNotAllowed, "Method not allowed", "Message reactions support GET, HEAD and POST requests.")
+		return
+	}
+	if !handlers.available(w, r) {
+		return
+	}
+	var principal identity.Principal
+	var ok bool
+	if r.Method == http.MethodPost {
+		principal, ok = handlers.csrfPrincipal(w, r)
+	} else {
+		principal, ok = handlers.auth.authenticatedPrincipal(w, r)
+	}
+	if !ok {
+		return
+	}
+	access, ok := handlers.access(w, r, principal)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseResourceUUID(r.PathValue("conversation_id"))
+	if !ok {
+		handlers.writeProblem(w, r, conversation.ErrNotFound)
+		return
+	}
+	messageID, ok := parseResourceUUID(r.PathValue("message_id"))
+	if !ok {
+		handlers.writeProblem(w, r, conversation.ErrMessageNotFound)
+		return
+	}
+	if r.Method == http.MethodPost {
+		var request reactionMutationRequest
+		if err := decodeJSONRequest(w, r, &request, maximumReactionBodySize); err != nil {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		input, ok := parseReactionMutation(request)
+		if !ok {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		summary, err := handlers.service.ApplyReactionMutation(
+			r.Context(), access, conversationID, messageID, input,
+		)
+		if err != nil {
+			handlers.writeProblem(w, r, err)
+			return
+		}
+		writeJSON(handlers.logger, w, http.StatusOK, summary)
+		return
+	}
+	input, err := parseMessageReactionListInput(r)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	page, err := handlers.service.ListMessageReactions(
+		r.Context(), access, conversationID, messageID, input,
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, page)
+}
+
+func parseMessageReactionListInput(r *http.Request) (conversation.ListReactionsInput, error) {
+	query := r.URL.Query()
+	input := conversation.ListReactionsInput{Cursor: strings.TrimSpace(query.Get("cursor"))}
+	if raw := strings.TrimSpace(query.Get("reaction_key")); raw != "" {
+		key := conversation.ReactionKey(raw)
+		if !conversation.ValidReactionKey(key) {
+			return conversation.ListReactionsInput{}, conversation.ErrInvalidInput
+		}
+		input.ReactionKey = &key
+	}
+	if raw := strings.TrimSpace(query.Get("limit")); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			return conversation.ListReactionsInput{}, conversation.ErrInvalidInput
+		}
+		input.Limit = limit
+	}
+	return input, nil
+}
+
 func parseConversationChangesInput(r *http.Request) (conversation.ChangesInput, error) {
 	query := r.URL.Query()
 	raw := strings.TrimSpace(query.Get("after_seq"))
@@ -863,6 +996,12 @@ func (handlers conversationHandlers) writeProblem(w http.ResponseWriter, r *http
 	case errors.Is(err, conversation.ErrMessageNotFound):
 		status, code = http.StatusNotFound, "message_not_found"
 		title, detail = "Message unavailable", "The message is not part of this conversation."
+	case errors.Is(err, conversation.ErrMessageDeleted):
+		status, code = http.StatusConflict, "message_deleted"
+		title, detail = "Message recalled", "The message was recalled or removed and no longer accepts reactions."
+	case errors.Is(err, conversation.ErrReactionIdempotencyConflict):
+		status, code = http.StatusConflict, "reaction_idempotency_conflict"
+		title, detail = "Reaction retry conflict", "Use a new client mutation identifier for a different reaction change."
 	case errors.Is(err, conversation.ErrAttachmentUnsupported):
 		status, code = http.StatusUnsupportedMediaType, "conversation_attachment_unsupported"
 		title, detail = "Attachment type not allowed", "Send PNG, JPEG, WebP or GIF images, or PDF, Office, text, CSV, Markdown or ZIP lesson files."

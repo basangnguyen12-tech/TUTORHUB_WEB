@@ -17,9 +17,11 @@ import {
   getConversation,
   getConversationMessageContext,
   listConversationChanges,
+  listConversationMessageReactions,
   listConversationMessages,
   listConversations,
   markConversationRead,
+  mutateConversationMessageReactions,
   rotateCSRFToken,
   sendConversationMessage,
   updateRoomConversationSettings,
@@ -31,6 +33,10 @@ import {
   type MessageAttachment,
   type MessageContextWindow,
   type MessagePage,
+  type MessageReactionKey,
+  type MessageReactionListPage,
+  type MessageReactionMutationRequest,
+  type MessageReactionsSummary,
   type SendMessageRequest,
   type TenantCapabilities,
   type UploadConversationAttachmentInput,
@@ -77,6 +83,33 @@ export const conversationQueryKeys = {
     ["conversations", tenantID, "context", conversationID] as const,
   context: (tenantID: string, conversationID: string, messageID: string) =>
     ["conversations", tenantID, "context", conversationID, messageID] as const,
+  /** MSG-SYNC-02: the "who reacted" sheet of one message (every tab). */
+  messageReactions: (
+    tenantID: string,
+    conversationID: string,
+    messageID: string,
+  ) =>
+    [
+      "conversations",
+      tenantID,
+      "reactions",
+      conversationID,
+      messageID,
+    ] as const,
+  reactions: (
+    tenantID: string,
+    conversationID: string,
+    messageID: string,
+    reactionKey: MessageReactionKey | "all",
+  ) =>
+    [
+      "conversations",
+      tenantID,
+      "reactions",
+      conversationID,
+      messageID,
+      reactionKey,
+    ] as const,
 };
 
 /** MSG-SYNC-01: neighbours loaded on each side of a deep-jump target. */
@@ -399,6 +432,139 @@ export function upsertCachedConversationMessage(
       return { ...data, pages };
     },
   );
+}
+
+/** MSG-SYNC-02: rows per page of the "who reacted" sheet. */
+export const conversationReactionPageSize = 30;
+
+/**
+ * MSG-SYNC-02: writes the server's reaction summary of one message into the
+ * cached pages and every open context window. A summary without taps
+ * removes the projection, like the server does.
+ */
+export function applyCachedMessageReactions(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  summary: MessageReactionsSummary,
+) {
+  const replace = (item: Message): Message => {
+    if (item.id !== messageID || item.state !== "active") return item;
+    const { reactions: _previous, ...rest } = item;
+    void _previous;
+    if (summary.total <= 0) return rest;
+    return {
+      ...rest,
+      reactions: {
+        counts: summary.counts,
+        mine: summary.mine,
+        total: summary.total,
+      },
+    };
+  };
+  queryClient.setQueryData<InfiniteData<MessagePage>>(
+    conversationQueryKeys.messages(tenantID, conversationID),
+    (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.map(replace),
+            })),
+          }
+        : data,
+  );
+  queryClient.setQueriesData<MessageContextWindow>(
+    { queryKey: conversationQueryKeys.contexts(tenantID, conversationID) },
+    (window) =>
+      window ? { ...window, items: window.items.map(replace) } : window,
+  );
+}
+
+/** Transient failures are retried with the same client_mutation_id. */
+export function shouldRetryReactionMutation(
+  failureCount: number,
+  error: Error,
+) {
+  if (failureCount >= 3) return false;
+  if (error instanceof APIRequestError) {
+    return error.status >= 500 && error.status < 600;
+  }
+  return error instanceof TypeError;
+}
+
+/** 0.5 s, 1 s, then 2 s between attempts. */
+export function reactionMutationRetryDelay(attempt: number) {
+  return 500 * 2 ** Math.max(0, attempt);
+}
+
+/**
+ * MSG-SYNC-02: one idempotent reaction delta. It shares the conversation
+ * CSRF scope, so reaction posts never rotate the token concurrently with
+ * sends or recalls.
+ */
+export function useMutateConversationMessageReactions(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  return useMutation({
+    mutationFn: async (input: {
+      messageID: string;
+      request: MessageReactionMutationRequest;
+    }) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return mutateConversationMessageReactions(
+        tenantID ?? "",
+        conversationID ?? "",
+        input.messageID,
+        input.request,
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    retry: shouldRetryReactionMutation,
+    retryDelay: reactionMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/**
+ * MSG-SYNC-02: who reacted to a message, one tab at a time ("all" or a
+ * single reaction key), newest pages appended.
+ */
+export function useConversationMessageReactions(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  messageID: string | undefined,
+  reactionKey: MessageReactionKey | "all",
+) {
+  return useInfiniteQuery({
+    queryKey: conversationQueryKeys.reactions(
+      tenantID ?? "inactive",
+      conversationID ?? "invalid",
+      messageID ?? "none",
+      reactionKey,
+    ),
+    queryFn: ({ pageParam, signal }): Promise<MessageReactionListPage> =>
+      listConversationMessageReactions(
+        tenantID ?? "",
+        conversationID ?? "",
+        messageID ?? "",
+        {
+          cursor: pageParam ?? undefined,
+          limit: conversationReactionPageSize,
+          ...(reactionKey === "all" ? {} : { reaction_key: reactionKey }),
+        },
+        { baseUrl: getApiBaseUrl(), signal },
+      ),
+    enabled: Boolean(tenantID && conversationID && messageID),
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    retry: shouldRetryConversationQuery,
+    staleTime: 5_000,
+  });
 }
 
 export function useSendConversationMessage(

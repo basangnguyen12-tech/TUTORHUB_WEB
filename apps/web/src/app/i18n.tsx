@@ -849,6 +849,24 @@ const messages = {
     "chatActions.reactionYou": "Bạn",
     "chatActions.reactionSomeone": "Thành viên",
     "chatActions.reactionRemoveMine": "Gỡ cảm xúc của bạn",
+    "chatActions.reactionFormerMember": "Thành viên cũ",
+    "chatActions.reactionListLoading": "Đang tải danh sách biểu cảm…",
+    "chatActions.reactionListEmpty": "Chưa có ai thả cảm xúc này.",
+    "chatActions.reactionListError": "Không tải được danh sách biểu cảm.",
+    "chatActions.reactionListForbidden":
+      "Bạn không còn quyền xem biểu cảm của tin nhắn này.",
+    "chatActions.reactionListRetry": "Thử lại",
+    "chatActions.reactionListMore": "Xem thêm",
+    "chatActions.reactionMessageGone":
+      "Tin nhắn đã bị thu hồi, không còn biểu cảm để xem.",
+    "chatActions.reactionCapReached": "Đã đạt tối đa 99 lượt",
+    "chatActions.reactionFailed": "Không lưu được cảm xúc. Vui lòng thử lại.",
+    "chatActions.reactionRateLimited":
+      "Bạn thả cảm xúc quá nhanh. Vui lòng thử lại sau ít phút.",
+    "chatActions.reactionUnavailable":
+      "Tin nhắn đã bị thu hồi nên không thể thả cảm xúc.",
+    "chatActions.reactionReadOnly":
+      "Cuộc trò chuyện này chỉ đọc, không thể thả cảm xúc.",
     "chatActions.more": "Thêm",
     "chatActions.forward": "Chuyển tiếp",
     "chatActions.forwardTitle": "Chuyển tiếp",
@@ -954,7 +972,7 @@ const messages = {
       "Một số mục nằm trong phần lịch sử cũ chưa được tải.",
     "chatActions.boardLoadOlder": "Tải tin nhắn cũ hơn",
     "chatActions.boardDeviceNote":
-      "Ghim, đánh dấu, cảm xúc và phiếu bầu hiện chỉ lưu trên thiết bị này.",
+      "Ghim, đánh dấu và phiếu bầu hiện chỉ lưu trên thiết bị này.",
     "chatActions.boardTime": "{date} lúc {time}",
     "chatActions.selectMessage": "Chọn tin nhắn của {name}: {excerpt}",
     "chatActions.selectionBar": "Thao tác với tin nhắn đã chọn",
@@ -5506,6 +5524,25 @@ const messages = {
     "chatActions.reactionYou": "You",
     "chatActions.reactionSomeone": "Member",
     "chatActions.reactionRemoveMine": "Remove your reactions",
+    "chatActions.reactionFormerMember": "Former member",
+    "chatActions.reactionListLoading": "Loading reactions…",
+    "chatActions.reactionListEmpty": "No one has reacted with this yet.",
+    "chatActions.reactionListError": "Couldn't load the reactions.",
+    "chatActions.reactionListForbidden":
+      "You can no longer see the reactions on this message.",
+    "chatActions.reactionListRetry": "Try again",
+    "chatActions.reactionListMore": "Show more",
+    "chatActions.reactionMessageGone":
+      "This message was recalled; its reactions are gone.",
+    "chatActions.reactionCapReached": "Reached the maximum of 99 taps",
+    "chatActions.reactionFailed":
+      "Couldn't save your reaction. Please try again.",
+    "chatActions.reactionRateLimited":
+      "You're reacting too fast. Please try again in a moment.",
+    "chatActions.reactionUnavailable":
+      "This message was recalled, so it can't take reactions.",
+    "chatActions.reactionReadOnly":
+      "This conversation is read-only, so reactions are off.",
     "chatActions.more": "More",
     "chatActions.forward": "Forward",
     "chatActions.forwardTitle": "Forward",
@@ -5608,7 +5645,7 @@ const messages = {
     "chatActions.boardOlder": "Some items are in older history not loaded yet.",
     "chatActions.boardLoadOlder": "Load older messages",
     "chatActions.boardDeviceNote":
-      "Pins, stars, reactions and votes are kept on this device only for now.",
+      "Pins, stars and votes are kept on this device only for now.",
     "chatActions.boardTime": "{date} at {time}",
     "chatActions.selectMessage": "Select {name}'s message: {excerpt}",
     "chatActions.selectionBar": "Selected message actions",

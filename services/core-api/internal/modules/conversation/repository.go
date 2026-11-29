@@ -22,6 +22,9 @@ type Repository interface {
 	// tombstoned in the same transaction, for best-effort deletion after commit.
 	DeleteMessage(context.Context, AccessContext, uuid.UUID, uuid.UUID, DeleteMessageInput) (Message, []string, error)
 	MarkRead(context.Context, AccessContext, uuid.UUID, uuid.UUID) (MessageReadState, error)
+	// MSG-SYNC-02 reactions.
+	ApplyReactionMutation(context.Context, AccessContext, uuid.UUID, uuid.UUID, ReactionMutationInput) (MessageReactionsSummary, error)
+	ListMessageReactions(context.Context, AccessContext, uuid.UUID, uuid.UUID, ListReactionsInput, *reactionCursor) (reactionListResult, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
 	FindAttachmentReplay(context.Context, AccessContext, uuid.UUID, uuid.UUID, []byte) (MessageAttachment, bool, error)
 	CreateAttachment(context.Context, AccessContext, uuid.UUID, attachmentRecord) (MessageAttachment, bool, []string, error)

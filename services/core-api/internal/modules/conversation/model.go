@@ -73,6 +73,10 @@ type ViewerAccess struct {
 	// in direct conversations; class owner, co-teacher, teaching assistant or
 	// organization admin of a non-archived class; room moderators.
 	CanModerateMessages bool `json:"can_moderate_messages"`
+	// CanReactMessages (MSG-SYNC-02, D7) follows the conversation write gate
+	// (direct members active, class not archived, room open and the viewer
+	// live) but stays true while a room host has paused participant chat.
+	CanReactMessages bool `json:"can_react_messages"`
 }
 
 type Conversation struct {
@@ -133,6 +137,8 @@ type ServiceAPI interface {
 	EditMessage(context.Context, AccessContext, uuid.UUID, uuid.UUID, EditMessageInput) (Message, error)
 	DeleteMessage(context.Context, AccessContext, uuid.UUID, uuid.UUID, DeleteMessageInput) (Message, error)
 	MarkRead(context.Context, AccessContext, uuid.UUID, uuid.UUID) (MessageReadState, error)
+	ApplyReactionMutation(context.Context, AccessContext, uuid.UUID, uuid.UUID, ReactionMutationInput) (MessageReactionsSummary, error)
+	ListMessageReactions(context.Context, AccessContext, uuid.UUID, uuid.UUID, ListReactionsInput) (MessageReactionListPage, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
 	UploadAttachment(context.Context, AccessContext, uuid.UUID, UploadAttachmentInput) (AttachmentUploadResult, error)
 	ReadAttachmentContent(context.Context, AccessContext, uuid.UUID, uuid.UUID) (AttachmentContent, error)

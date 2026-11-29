@@ -32,9 +32,13 @@ function badgeEmojis(summary: ChatReactionSummary) {
  * they react) and then shows that emoji. Hovering it (or Arrow Up, or a long
  * press on touch) opens the six-reaction bar, whose ✕ takes the viewer's
  * reactions back. The badge beside it sums every tap and opens "who reacted".
+ *
+ * MSG-SYNC-02: without `canReact` (archived class, closed room, inactive
+ * direct peer) only the badge stays, still opening "who reacted".
  */
 export function ChatReactionBar({
   align,
+  canReact = true,
   onClear,
   onReact,
   onShowDetails,
@@ -42,6 +46,8 @@ export function ChatReactionBar({
 }: {
   /** "end" for own (right-aligned) bubbles. */
   align: "start" | "end";
+  /** viewer_access.can_react_messages; false hides the trigger and bar. */
+  canReact?: boolean;
   onClear: () => void;
   onReact: (key: ChatReactionKey) => void;
   onShowDetails: (trigger: HTMLButtonElement) => void;
@@ -171,6 +177,34 @@ export function ChatReactionBar({
   const mineByKey = new Map(
     summary.mine?.counts.map((item) => [item.key, item.count]) ?? [],
   );
+
+  if (!canReact) {
+    if (summary.total === 0) return null;
+    return (
+      <div
+        className="conversation-reactions"
+        data-align={align}
+        data-has-reactions="true"
+        data-readonly="true"
+      >
+        <button
+          aria-haspopup="dialog"
+          aria-label={t("chatActions.reactionSummaryOpen", {
+            count: summary.total,
+            emojis,
+          })}
+          className="conversation-reaction-summary"
+          onClick={(event) => onShowDetails(event.currentTarget)}
+          type="button"
+        >
+          <span aria-hidden="true" className="conversation-reaction-emoji">
+            {emojis}
+          </span>
+          <span aria-hidden="true">{summary.total}</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>

@@ -74,18 +74,8 @@ LIMIT $4`,
 	if hasMore {
 		items = items[:input.Limit]
 	}
-	if err := loadMessageAttachments(
-		queryContext, transaction, access.TenantID, conversationID, items,
-	); err != nil {
-		return messageRepositoryPage{}, err
-	}
-	if err := loadMessageEmbeds(
-		queryContext, transaction, access.TenantID, conversationID, access.ActorID, items,
-	); err != nil {
-		return messageRepositoryPage{}, err
-	}
-	if err := loadMessageReplies(
-		queryContext, transaction, access.TenantID, conversationID, items,
+	if err := loadMessagePageExtras(
+		queryContext, transaction, access, conversationID, items,
 	); err != nil {
 		return messageRepositoryPage{}, err
 	}
@@ -697,6 +687,34 @@ func (repository *PostgresRepository) authorizeMessageWrite(
 	access AccessContext,
 	conversationID uuid.UUID,
 ) (AccessContext, error) {
+	return repository.authorizeMessageMutation(ctx, transaction, access, conversationID, true)
+}
+
+// authorizeMessageReact (MSG-SYNC-02, D7) admits a reaction under exactly
+// the write gate and P4-08 lock order of authorizeMessageWrite, except that
+// a room host's participant-chat switch does not apply: members keep
+// reacting while posting is paused. Archived classes, closed rooms and
+// inactive direct peers stay read-only.
+func (repository *PostgresRepository) authorizeMessageReact(
+	ctx context.Context,
+	transaction pgx.Tx,
+	access AccessContext,
+	conversationID uuid.UUID,
+) (AccessContext, error) {
+	return repository.authorizeMessageMutation(ctx, transaction, access, conversationID, false)
+}
+
+// authorizeMessageMutation locks the authoritative source rows (direct
+// members, class + enrollment, or MediaSpace -> RoomInstance ->
+// ParticipantSession) before the conversation row (P4-08). enforcePosting
+// also applies the room host posting switch under the conversation lock.
+func (repository *PostgresRepository) authorizeMessageMutation(
+	ctx context.Context,
+	transaction pgx.Tx,
+	access AccessContext,
+	conversationID uuid.UUID,
+	enforcePosting bool,
+) (AccessContext, error) {
 	row, err := loadConversationRow(
 		ctx, transaction, access.TenantID, access.ActorID, conversationID,
 	)
@@ -830,7 +848,7 @@ FOR UPDATE`,
 	} else if err != nil {
 		return AccessContext{}, fmt.Errorf("lock message conversation: %w", err)
 	}
-	if row.Kind == KindRoom {
+	if row.Kind == KindRoom && enforcePosting {
 		// ADR-0042: the host posting switch is read under the conversation
 		// lock; only room moderators may write while it is off.
 		if err := repository.requireRoomChatPosting(

@@ -172,6 +172,8 @@ ngoài UI thread ở các client native về sau.
 | `messages`                         | Message plain-text tenant/conversation-scoped, server sequence, idempotency fingerprint và tombstone lifecycle           |
 | `message_attachments`              | Metadata/bytes dev giới hạn của ảnh và tệp đính kèm hội thoại (`direct`/`class`/`room`); xóa thành `NULL`                |
 | `message_embeds`                   | Thẻ tin nhắn có cấu trúc insert-only (`contact_card`, `instant_class`, `sticker`) xác thực khi gửi, chiếu theo người đọc |
+| `message_reactions`                | Cảm xúc cộng dồn kiểu Zalo theo (tin, thành viên, khóa); `tap_count 0..99`, gỡ = đặt `0`, không `DELETE`                 |
+| `message_reaction_mutations`       | Sổ cái idempotency insert-only của delta cảm xúc (`add`/`clear`) + nguồn rate limit; dọn bằng hàm bảo trì                |
 | `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                          |
 | `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof         |
 | `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                         |
@@ -1212,7 +1214,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_receipts,
     tutorhub.room_conversation_settings,
     tutorhub.message_attachments,
-    tutorhub.message_embeds
+    tutorhub.message_embeds,
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
 FROM tutorhub_runtime;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -1223,7 +1227,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_receipts,
     tutorhub.room_conversation_settings,
     tutorhub.message_attachments,
-    tutorhub.message_embeds
+    tutorhub.message_embeds,
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -1234,7 +1240,9 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_receipts,
     tutorhub.room_conversation_settings,
     tutorhub.message_attachments,
-    tutorhub.message_embeds
+    tutorhub.message_embeds,
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
 TO tutorhub_runtime;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -1262,6 +1270,10 @@ TO tutorhub_runtime;
 
 GRANT UPDATE (message_id, state, inline_bytes, updated_at)
 ON TABLE tutorhub.message_attachments
+TO tutorhub_runtime;
+
+GRANT UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)
+ON TABLE tutorhub.message_reactions
 TO tutorhub_runtime;
 
 COMMIT;
@@ -1754,6 +1766,78 @@ TO tutorhub_runtime;
 `DELETE`, `TRUNCATE`, `REFERENCES` hay `TRIGGER`. Rollback `000061.down` khóa hai bảng, chặn hạ cấp bằng
 `restrict_violation` nếu tồn tại `reply_to_message_id IS NOT NULL` hoặc `deletion_kind = 'moderated'`,
 rồi gỡ ràng buộc, index và cột theo thứ tự ngược; quyền cột trên các cột bị xóa mất theo cột.
+
+## MSG-SYNC-02 — Zalo tap-accumulating reactions and idempotent delta ledger (000062)
+
+Migration `000062_message_reactions` (ADR-0048 v2 §3, D7/D9/D10) thêm hai bảng:
+
+- `tutorhub.message_reactions` — PK `(tenant_id, message_id, user_id, reaction_key)`;
+  `message_reactions_message_fk` → `tutorhub.messages (tenant_id, conversation_id, id) ON DELETE CASCADE`,
+  `message_reactions_member_fk` → `tutorhub.memberships (tenant_id, user_id)`;
+  `reaction_key IN ('like', 'love', 'haha', 'wow', 'sad', 'angry')`, `tap_count smallint BETWEEN 0 AND 99`,
+  `first_reacted_at <= last_tapped_at <= updated_at`. Mỗi lượt bấm cộng vào `tap_count`; tổng lượt của một
+  người trên cả 6 khóa của một tin bị Core API kẹp ở `99` (trả `applied_taps`). "Gỡ cảm xúc" đặt
+  `tap_count = 0` (runtime không cần `DELETE`); thả lại sau khi gỡ đặt lại `first_reacted_at`. Cảm xúc cuối
+  của người xem = hàng `tap_count > 0` có `last_tapped_at` mới nhất (hòa theo thứ tự Zalo).
+  Index `message_reactions_message_idx (tenant_id, conversation_id, message_id) WHERE tap_count > 0`
+  (chiếu theo trang) và `message_reactions_list_idx (tenant_id, message_id, last_tapped_at DESC, user_id)
+  WHERE tap_count > 0` (danh sách "Biểu cảm").
+- `tutorhub.message_reaction_mutations` — sổ cái idempotency **insert-only** PK
+  `(tenant_id, actor_user_id, client_mutation_id)`; FK tới `messages ON DELETE CASCADE` và
+  `memberships (tenant_id, actor_user_id)`; `operation = 'add'` có `reaction_key` hợp lệ + `taps BETWEEN 1 AND 99`,
+  `operation = 'clear'` có `reaction_key IS NULL AND taps IS NULL`; `request_fingerprint` đúng 32 byte
+  (SHA-256 domain-separated gồm conversation, message, operation, key, taps). Replay cùng ID + cùng
+  fingerprint trả trạng thái hiện tại; khác payload/tin/hội thoại → `409 reaction_idempotency_conflict`.
+  Index `message_reaction_mutations_rate_idx (tenant_id, actor_user_id, created_at DESC)` phục vụ rate limit
+  `<= 120` mutation/60 giây/actor (`429` + `Retry-After`); `message_reaction_mutations_retention_idx (created_at)`
+  phục vụ dọn sổ cái.
+- Hàm bảo trì `tutorhub.prune_message_reaction_mutations(p_before timestamptz, p_batch_limit integer)`:
+  `SECURITY DEFINER`, `SET search_path = pg_catalog, tutorhub, pg_temp`, từ chối `p_before` mới hơn 7 ngày và
+  `p_batch_limit` ngoài `1..10000`, xóa theo lô `FOR UPDATE SKIP LOCKED`, trả số hàng đã xóa. Migration chỉ
+  `REVOKE ALL ON FUNCTION ... FROM PUBLIC`; runtime API **không** được `EXECUTE`.
+
+Thay đổi cảm xúc thực sự (`applied_taps > 0` hoặc `clear` xóa ít nhất một hàng) tăng
+`conversations.activity_seq` và gán `messages.change_seq` dưới khóa `conversations ... FOR UPDATE` của
+`authorizeMessageReact`; **không** đổi `conversations.updated_at`, `messages.version`, `messages.updated_at`
+hay `unread_count` (D10). Không ghi `audit_events`/`outbox_events` (ranh giới P4-08) và không log
+`reaction_key`, `taps` hoặc lựa chọn cảm xúc.
+
+Sau khi chạy forward `000062` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền
+runtime (thay `tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm hai bảng này):
+
+```sql
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON TABLE
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
+FROM tutorhub_runtime;
+
+GRANT SELECT, INSERT ON TABLE
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
+TO tutorhub_runtime;
+
+GRANT UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)
+ON TABLE tutorhub.message_reactions
+TO tutorhub_runtime;
+
+COMMIT;
+```
+
+`message_reaction_mutations` có **0** cột `UPDATE`; cả hai bảng không có `DELETE`, `TRUNCATE`, `REFERENCES`
+hay `TRIGGER` cho runtime. `SELECT ... FOR UPDATE` chỉ chạy trên `message_reactions` (có cột cập nhật được),
+không bao giờ trên sổ cái. Nếu cần dọn sổ cái định kỳ, cấp riêng cho login bảo trì (không phải runtime API):
+
+```sql
+GRANT USAGE ON SCHEMA tutorhub TO tutorhub_reaction_maintenance;
+GRANT EXECUTE ON FUNCTION tutorhub.prune_message_reaction_mutations(timestamptz, integer)
+TO tutorhub_reaction_maintenance;
+-- Ví dụ: SELECT tutorhub.prune_message_reaction_mutations(now() - interval '7 days', 5000);
+```
+
+Rollback `000062.down` khóa hai bảng, chặn hạ cấp bằng `restrict_violation` nếu tồn tại hàng
+`message_reactions.tap_count > 0`, rồi xóa hàm, index và hai bảng theo thứ tự ngược.
 
 ## Quy tắc thay đổi schema
 

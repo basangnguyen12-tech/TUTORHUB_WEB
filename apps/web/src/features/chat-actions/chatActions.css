@@ -1494,6 +1494,35 @@
   font-size: 15px;
 }
 
+/* MSG-SYNC-02: the viewer's own row is pinned first, with its remove button. */
+.chat-reaction-person[data-self="true"] {
+  flex-wrap: wrap;
+  background: var(--neutral-subtle, rgba(127, 127, 127, 0.08));
+}
+
+.chat-reaction-person__remove {
+  flex: none;
+  margin-left: auto;
+}
+
+.chat-reaction-person[data-former="true"] .chat-reaction-person__name {
+  color: var(--neutral-muted);
+  font-style: italic;
+}
+
+.chat-reaction-dialog__state {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 8px;
+  color: var(--neutral-muted);
+  font-size: 14px;
+}
+
+.chat-reaction-dialog__state p {
+  margin: 0;
+}
+
 /* Narrow screens: the emoji tabs run across the top, as in Zalo mobile. */
 @media (max-width: 420px) {
   .chat-reaction-dialog__body {

@@ -118,11 +118,12 @@ import {
   type ChatPoll,
 } from "../features/chat-actions/chatPoll";
 import {
-  chatReactionEntries,
+  chatReactionCapReached,
   chatReactionLabelKeys,
-  summarizeChatReactions,
+  chatReactionSummary,
   type ChatReactionKey,
 } from "../features/chat-actions/chatReactions";
+import { useChatReactionSync } from "../features/chat-actions/chatReactionSync";
 import { messageRemovalKind } from "../features/chat-actions/chatSync";
 import { useChatThreadActions } from "../features/chat-actions/chatThreadActionsStore";
 import { ChatExpressionPicker } from "../features/media/ChatExpressionPicker";
@@ -279,6 +280,26 @@ export function ConversationMessages({
   } | null>(null);
   const [actionFeedback, setActionFeedback] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  // MSG-SYNC-02: taps are batched per message (300 ms, at most 1 s) and
+  // synced as idempotent deltas; a failure falls back to the server state.
+  const reactionSync = useChatReactionSync(tenantID, conversationID, {
+    onCapped: () => setActionFeedback(t("chatActions.reactionCapReached")),
+    onError: (_messageID, error) => {
+      const code =
+        error instanceof APIRequestError ? error.problem?.code : undefined;
+      setActionError(
+        t(
+          error instanceof APIRequestError && error.status === 429
+            ? "chatActions.reactionRateLimited"
+            : code === "message_deleted" || code === "message_not_found"
+              ? "chatActions.reactionUnavailable"
+              : code === "conversation_read_only"
+                ? "chatActions.reactionReadOnly"
+                : "chatActions.reactionFailed",
+        ),
+      );
+    },
+  });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -324,6 +345,10 @@ export function ConversationMessages({
   const canUpload =
     canPostMessages &&
     conversation?.viewer_access.can_upload_attachments === true;
+  // MSG-SYNC-02 (D7): reacting follows the write gate but stays allowed
+  // while a room host pauses participant chat; older servers send no flag.
+  const canReact =
+    conversation?.viewer_access.can_react_messages ?? canPostMessages;
   const classID =
     conversation?.kind === "class" ? conversation.class_id : undefined;
   const recentScope = useMemo(
@@ -1170,25 +1195,39 @@ export function ConversationMessages({
     return kinds.length > 0 ? kinds : [t("chatActions.typeText")];
   };
 
-  /** MSG-REACT-ZALO-02: Zalo counts every tap; ✕ takes them all back. */
-  const reactionSummary = (messageID: string) => {
-    const mine = thread.state.reactions[messageID];
-    return summarizeChatReactions(
-      chatReactionEntries(actorID, mine),
+  /**
+   * MSG-REACT-ZALO-02 + MSG-SYNC-02: Zalo counts every tap and the remove
+   * button takes them all back. The server projection is shown with this
+   * device's unsent taps on top, so a tap appears at once and a delta sync
+   * never erases it.
+   */
+  const reactionSummary = (message: ActiveMessage | null) =>
+    chatReactionSummary(
+      message?.reactions,
+      message ? reactionSync.pending(message.id) : [],
       actorID,
-      mine?.last ?? null,
     );
-  };
 
-  const react = (messageID: string, key: ChatReactionKey) => {
-    thread.react(messageID, key);
+  const react = (message: ActiveMessage, key: ChatReactionKey) => {
+    if (!canReact) {
+      setActionFeedback(t("chatActions.reactionReadOnly"));
+      return;
+    }
+    if (chatReactionCapReached(reactionSummary(message))) {
+      setActionFeedback(t("chatActions.reactionCapReached"));
+      return;
+    }
+    setActionError(null);
+    reactionSync.add(message.id, { kind: "add", key, taps: 1 });
     setActionFeedback(
       t("chatActions.reacted", { reaction: t(chatReactionLabelKeys[key]) }),
     );
   };
 
   const clearReaction = (messageID: string) => {
-    thread.unreact(messageID);
+    if (!canReact) return;
+    setActionError(null);
+    reactionSync.add(messageID, { kind: "clear" });
     setActionFeedback(t("chatActions.reactionRemoved"));
   };
 
@@ -1556,7 +1595,7 @@ export function ConversationMessages({
   const detailsRow = detailsID ? activeRows.get(detailsID) : undefined;
   const reactionsRow = reactionsID ? activeRows.get(reactionsID) : undefined;
   const reactionsSummary = reactionsRow
-    ? reactionSummary(reactionsRow.message.id)
+    ? reactionSummary(reactionsRow.message)
     : null;
   const forwardRow = forwardID ? activeRows.get(forwardID) : undefined;
   const forwardPayload = useMemo(
@@ -1885,7 +1924,7 @@ export function ConversationMessages({
                 const created = new Date(message.created_at);
                 const pinned = active !== null && pinnedSet.has(message.id);
                 const starred = active !== null && starredSet.has(message.id);
-                const reactions = reactionSummary(active ? message.id : "");
+                const reactions = reactionSummary(active);
                 const selectable = selectMode && active !== null;
                 const selected = selectable && selectedIDs.has(message.id);
                 return (
@@ -2073,8 +2112,9 @@ export function ConversationMessages({
                             (!selectMode ? (
                               <ChatReactionBar
                                 align={own ? "end" : "start"}
+                                canReact={canReact}
                                 onClear={() => clearReaction(active.id)}
-                                onReact={(key) => react(active.id, key)}
+                                onReact={(key) => react(active, key)}
                                 onShowDetails={(trigger) => {
                                   reactionsReturn.current = trigger;
                                   setReactionsID(active.id);
@@ -2782,7 +2822,7 @@ export function ConversationMessages({
           formatter={formatter}
           onClose={() => setDetailsID(null)}
           pinned={pinnedSet.has(detailsRow.message.id)}
-          reactions={reactionSummary(detailsRow.message.id).mine?.counts ?? []}
+          reactions={reactionSummary(detailsRow.message).mine?.counts ?? []}
           returnFocus={() => {
             const target = detailsReturn.current;
             detailsReturn.current = null;
@@ -2795,13 +2835,9 @@ export function ConversationMessages({
         <ChatReactionDetailsDialog
           authorName={reactionsRow.message.author.display_name}
           avatar={() => <PersonAvatar size="sm" />}
-          nameFor={(userID) =>
-            userID === actorID
-              ? t("chatActions.reactionYou")
-              : (conversation?.participants.find(
-                  (person) => person.user_id === userID,
-                )?.display_name ?? t("chatActions.reactionSomeone"))
-          }
+          conversationID={conversationID}
+          key={reactionsRow.message.id}
+          messageID={reactionsRow.message.id}
           onClear={() => {
             const id = reactionsRow.message.id;
             // The badge goes away with the last reaction; land on the
@@ -2815,12 +2851,17 @@ export function ConversationMessages({
             focusLater(trigger ?? scroller.current);
           }}
           onClose={() => setReactionsID(null)}
+          onGone={() => {
+            setReactionsID(null);
+            setActionFeedback(t("chatActions.reactionMessageGone"));
+          }}
           returnFocus={() => {
             const target = reactionsReturn.current;
             reactionsReturn.current = null;
             if (target?.isConnected) target.focus();
           }}
           summary={reactionsSummary}
+          tenantID={tenantID}
         />
       )}
       {forwardRow && forwardPayload && (

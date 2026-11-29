@@ -1403,6 +1403,9 @@ func (repository *PostgresRepository) project(
 	default:
 		return Conversation{}, fmt.Errorf("unsupported conversation kind")
 	}
+	// MSG-SYNC-02 (D7): reacting follows the write gate before the room
+	// posting switch is applied (applyRoomChatControls never clears it).
+	item.ViewerAccess.CanReactMessages = item.ViewerAccess.CanPostMessages
 	return item, nil
 }
 

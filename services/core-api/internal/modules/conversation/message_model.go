@@ -112,6 +112,9 @@ type Message struct {
 	Embed *MessageEmbed `json:"embed,omitempty"`
 	// ReplyTo is the read-time projection of the original of an active reply.
 	ReplyTo *MessageReplyReference `json:"reply_to,omitempty"`
+	// Reactions is the reader's projection of an active message's reactions
+	// (MSG-SYNC-02); nil when no member has a reaction and on tombstones.
+	Reactions *MessageReactionsSummary `json:"reactions,omitempty"`
 	// DeletionKind is set only on tombstones.
 	DeletionKind *DeletionKind `json:"deletion_kind,omitempty"`
 	// ChangeSeq is the activity_seq of the message's latest shared change.

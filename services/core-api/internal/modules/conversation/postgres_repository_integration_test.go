@@ -112,6 +112,16 @@ SELECT
 		},
 		// MSG-COMPOSER-TOOLS-01: server-authored cards are insert-only.
 		{relation: "tutorhub.message_embeds"},
+		{
+			// MSG-SYNC-02: tap accumulation and "remove" (tap_count = 0);
+			// identity and key columns stay immutable after INSERT.
+			relation: "tutorhub.message_reactions",
+			updateColumns: []string{
+				"tap_count", "first_reacted_at", "last_tapped_at", "updated_at",
+			},
+		},
+		// MSG-SYNC-02: the reaction idempotency ledger is insert-only.
+		{relation: "tutorhub.message_reaction_mutations"},
 	} {
 		var selected, inserted, updated, deleted, truncated, referenced, triggered bool
 		var columnSelected, columnInserted, columnUpdated bool
@@ -145,6 +155,7 @@ SELECT
 		"conversations", "conversation_members", "messages",
 		"message_receipts", "tenant_message_usage",
 		"room_conversation_settings", "message_attachments", "message_embeds",
+		"message_reactions", "message_reaction_mutations",
 	}
 	var publicTableGrants, publicColumnGrants int
 	if err := migrationPool.QueryRow(ctx, `
@@ -264,7 +275,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_receipts,
     tutorhub.room_conversation_settings,
     tutorhub.message_attachments,
-    tutorhub.message_embeds
+    tutorhub.message_embeds,
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
 FROM tutorhub_conversation_runtime_ci;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -275,7 +288,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_receipts,
     tutorhub.room_conversation_settings,
     tutorhub.message_attachments,
-    tutorhub.message_embeds
+    tutorhub.message_embeds,
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -286,7 +301,9 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_receipts,
     tutorhub.room_conversation_settings,
     tutorhub.message_attachments,
-    tutorhub.message_embeds
+    tutorhub.message_embeds,
+    tutorhub.message_reactions,
+    tutorhub.message_reaction_mutations
 TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -314,6 +331,10 @@ TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (message_id, state, inline_bytes, updated_at)
 ON TABLE tutorhub.message_attachments
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)
+ON TABLE tutorhub.message_reactions
 TO tutorhub_conversation_runtime_ci;
 `); err != nil {
 		t.Fatalf("provision isolated CI conversation ACL role: %v", err)
