@@ -73,12 +73,16 @@ SELECT
 		relation      string
 		updateColumns []string
 	}{
-		{relation: "tutorhub.conversations", updateColumns: []string{"updated_at"}},
+		// MSG-SYNC-01: activity_seq is the delta-sync watermark.
+		{relation: "tutorhub.conversations", updateColumns: []string{"activity_seq", "updated_at"}},
 		{relation: "tutorhub.conversation_members"},
 		{
+			// MSG-SYNC-01: tombstone accountability and change watermark;
+			// reply_to_message_id stays immutable after INSERT.
 			relation: "tutorhub.messages",
 			updateColumns: []string{
 				"content", "state", "version", "edited_at", "deleted_at", "updated_at",
+				"deletion_kind", "deleted_by_user_id", "change_seq",
 			},
 		},
 		{
@@ -285,11 +289,14 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_embeds
 TO tutorhub_conversation_runtime_ci;
 
-GRANT UPDATE (updated_at)
+GRANT UPDATE (updated_at, activity_seq)
 ON TABLE tutorhub.conversations
 TO tutorhub_conversation_runtime_ci;
 
-GRANT UPDATE (content, state, version, edited_at, deleted_at, updated_at)
+GRANT UPDATE (
+    content, state, version, edited_at, deleted_at, updated_at,
+    deletion_kind, deleted_by_user_id, change_seq
+)
 ON TABLE tutorhub.messages
 TO tutorhub_conversation_runtime_ci;
 
@@ -1354,8 +1361,9 @@ WHERE tenant_id = $1 AND quota_key = 'message_sends_per_hour'`,
 		direct.Conversation.ID,
 		ownerMessage.ID,
 		DeleteMessageInput{ExpectedVersion: 2},
-	); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("non-author delete error=%v, want concealed not found", err)
+	); !errors.Is(err, ErrModerationForbidden) {
+		// MSG-SYNC-01: direct conversations have no moderators.
+		t.Fatalf("non-author delete error=%v, want moderation forbidden", err)
 	}
 	deleted, err := service.DeleteMessage(
 		ctx,

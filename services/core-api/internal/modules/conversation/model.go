@@ -32,6 +32,17 @@ var (
 	// ErrEmbedUnavailable conceals why a contact card or instant class cannot
 	// be shared or opened (unknown, not visible, not owned, ended).
 	ErrEmbedUnavailable = errors.New("message embed unavailable")
+	// ErrReplyTargetUnavailable rejects a reply to a message that is not an
+	// active message of the same conversation (MSG-SYNC-01).
+	ErrReplyTargetUnavailable = errors.New("reply target unavailable")
+	// ErrRecallWindowExpired rejects an author recall more than 24 hours after
+	// the message was sent by a viewer without moderator authority (D1).
+	ErrRecallWindowExpired = errors.New("message recall window expired")
+	// ErrModerationForbidden rejects removing another member's message
+	// without conversation moderator authority (D5, D12).
+	ErrModerationForbidden = errors.New("message moderation forbidden")
+	// ErrMessageNotFound names a message outside the readable conversation.
+	ErrMessageNotFound = errors.New("message not found")
 )
 
 type Kind string
@@ -57,6 +68,11 @@ type ViewerAccess struct {
 	// CanUploadAttachments requires current posting authority on the
 	// conversation and a configured attachment data plane.
 	CanUploadAttachments bool `json:"can_upload_attachments"`
+	// CanModerateMessages (MSG-SYNC-01) allows removing other members'
+	// messages and recalling own messages without the 24-hour window: never
+	// in direct conversations; class owner, co-teacher, teaching assistant or
+	// organization admin of a non-archived class; room moderators.
+	CanModerateMessages bool `json:"can_moderate_messages"`
 }
 
 type Conversation struct {
@@ -72,11 +88,15 @@ type Conversation struct {
 	ViewerAccess     ViewerAccess  `json:"viewer_access"`
 	// ParticipantChatEnabled is the room host posting switch; it is always
 	// true for direct and class conversations.
-	ParticipantChatEnabled bool      `json:"participant_chat_enabled"`
-	UnreadCount            int       `json:"unread_count"`
-	UnreadCountCapped      bool      `json:"unread_count_capped"`
-	CreatedAt              time.Time `json:"created_at"`
-	UpdatedAt              time.Time `json:"updated_at"`
+	ParticipantChatEnabled bool `json:"participant_chat_enabled"`
+	UnreadCount            int  `json:"unread_count"`
+	UnreadCountCapped      bool `json:"unread_count_capped"`
+	// ActivitySeq is the MSG-SYNC-01 shared-change watermark.
+	ActivitySeq int64 `json:"activity_seq"`
+	// LastMessage is the newest message preview (list and detail only).
+	LastMessage *ConversationLastMessage `json:"last_message,omitempty"`
+	CreatedAt   time.Time                `json:"created_at"`
+	UpdatedAt   time.Time                `json:"updated_at"`
 
 	// roomSourceModerator records durable source moderation authority found
 	// while projecting a room row; it is never serialized.
@@ -107,6 +127,8 @@ type ServiceAPI interface {
 	CreateClass(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
 	CreateRoom(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
 	ListMessages(context.Context, AccessContext, uuid.UUID, MessageListInput) (MessagePage, error)
+	ListChanges(context.Context, AccessContext, uuid.UUID, ChangesInput) (ChangesPage, error)
+	GetMessageContext(context.Context, AccessContext, uuid.UUID, uuid.UUID, MessageContextInput) (MessageContextWindow, error)
 	SendMessage(context.Context, AccessContext, uuid.UUID, SendMessageInput) (MessageMutationResult, error)
 	EditMessage(context.Context, AccessContext, uuid.UUID, uuid.UUID, EditMessageInput) (Message, error)
 	DeleteMessage(context.Context, AccessContext, uuid.UUID, uuid.UUID, DeleteMessageInput) (Message, error)

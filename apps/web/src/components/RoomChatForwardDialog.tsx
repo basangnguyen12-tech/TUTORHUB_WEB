@@ -13,7 +13,7 @@ import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 // arrives with it instead of weighing on every room.
 import "../pages/ConversationsPage.css";
 import { ConversationAvatar } from "./ConversationAvatar";
-import { parseQuotedMessage } from "./ConversationQuote";
+import { parseMessageQuote } from "./ConversationQuote";
 import { cardPreviewText } from "./conversation-composer/composerCards";
 
 /**
@@ -39,7 +39,8 @@ export default function RoomChatForwardDialog({
     tenantID || undefined,
     actorID || undefined,
   );
-  const body = parseQuotedMessage(message.content).body;
+  // MSG-SYNC-01: a reply-by-ID forwards its own body only.
+  const body = parseMessageQuote(message).body;
   const payload = useMemo(
     () => chatForwardPayload(message, body),
     [body, message],

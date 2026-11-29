@@ -1237,11 +1237,14 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_embeds
 TO tutorhub_runtime;
 
-GRANT UPDATE (updated_at)
+GRANT UPDATE (updated_at, activity_seq)
 ON TABLE tutorhub.conversations
 TO tutorhub_runtime;
 
-GRANT UPDATE (content, state, version, edited_at, deleted_at, updated_at)
+GRANT UPDATE (
+    content, state, version, edited_at, deleted_at, updated_at,
+    deletion_kind, deleted_by_user_id, change_seq
+)
 ON TABLE tutorhub.messages
 TO tutorhub_runtime;
 
@@ -1703,6 +1706,54 @@ Migration `000060_message_embed_stickers` (ADR-0047) thêm cột `sticker_id tex
 Quyền của `tutorhub_runtime` trên `tutorhub.message_embeds` giữ nguyên `SELECT, INSERT` (cấp mức bảng từ `000059`
 tự động bao phủ cột `sticker_id`, không cấp `UPDATE`/`DELETE`). Rollback `000060.down` chặn hạ cấp bằng lỗi
 `restrict_violation` nếu tồn tại bất kỳ dòng `kind = 'sticker'` nào.
+
+## MSG-SYNC-01 — reply-by-ID, recall vs. moderation and delta sync watermark (000061)
+
+Migration `000061_message_reply_moderation_and_sync` (ADR-0048 v2 §2) mở rộng `tutorhub.messages` và
+`tutorhub.conversations`:
+
+- `messages.reply_to_message_id uuid` — tham chiếu bất biến tới tin gốc cùng hội thoại
+  (`messages_reply_to_fk` → `tutorhub.messages (tenant_id, conversation_id, id)`,
+  `messages_reply_to_not_self`). Projection đọc `reply_to` được giải quyết lúc đọc: tin gốc đã thu hồi
+  hoặc bị gỡ chỉ trả `{ message_id, state }`, không lộ nội dung hay tác giả.
+- `messages.deletion_kind text` + `messages.deleted_by_user_id uuid` (`messages_deleted_by_membership_fk`
+  → `tutorhub.memberships (tenant_id, user_id)`) và `CHECK messages_deletion_valid`: tin `active` không có
+  hai cột này; tin `deleted` có `deletion_kind IN ('recalled', 'moderated')`, người xóa bắt buộc, và
+  `recalled` chỉ do chính tác giả. Đây là vết trách nhiệm không chứa nội dung của thao tác gỡ kiểm
+  duyệt; thao tác tin nhắn vẫn không ghi `audit_events`/`outbox_events` (ranh giới P4-08).
+- `messages.change_seq bigint NOT NULL DEFAULT 0` (`CHECK >= 0`) và
+  `conversations.activity_seq bigint NOT NULL DEFAULT 0` (`CHECK >= 0`): watermark hai cấp cho
+  `GET /api/v1/conversations/{conversation_id}/changes`. Mỗi lần gửi, sửa, thu hồi hoặc gỡ tin, Core API
+  tăng `activity_seq` dưới khóa `conversations ... FOR UPDATE` sẵn có và gán giá trị mới vào `change_seq`
+  của tin; thu hồi/gỡ không đổi `conversations.updated_at`.
+- Index `messages_change_seq_idx (tenant_id, conversation_id, change_seq) WHERE change_seq > 0` và
+  `messages_reply_to_idx (tenant_id, conversation_id, reply_to_message_id) WHERE reply_to_message_id IS NOT NULL`.
+
+Backfill (chạy bằng migration owner trong cùng transaction): tombstone cũ nhận
+`deletion_kind = 'recalled', deleted_by_user_id = author_user_id`; mọi tin nhận `change_seq = sequence`;
+mỗi hội thoại nhận `activity_seq = max(sequence)` (hoặc `0`). Backfill quét toàn bảng `messages` — đo thời
+gian trên bản sao dữ liệu trước khi chạy ở môi trường chia sẻ.
+
+Trong cùng cửa sổ chạy forward migration `000061` trước khi triển khai Core API mới, migration owner cấp
+đúng các cột mới (danh sách đầy đủ ở khối quyền runtime chuẩn phía trên):
+
+```sql
+GRANT UPDATE (updated_at, activity_seq)
+ON TABLE tutorhub.conversations
+TO tutorhub_runtime;
+
+GRANT UPDATE (
+    content, state, version, edited_at, deleted_at, updated_at,
+    deletion_kind, deleted_by_user_id, change_seq
+)
+ON TABLE tutorhub.messages
+TO tutorhub_runtime;
+```
+
+`reply_to_message_id` **không** được cấp `UPDATE` (bất biến sau `INSERT`). Runtime vẫn không có
+`DELETE`, `TRUNCATE`, `REFERENCES` hay `TRIGGER`. Rollback `000061.down` khóa hai bảng, chặn hạ cấp bằng
+`restrict_violation` nếu tồn tại `reply_to_message_id IS NOT NULL` hoặc `deletion_kind = 'moderated'`,
+rồi gỡ ràng buộc, index và cột theo thứ tự ngược; quyền cột trên các cột bị xóa mất theo cột.
 
 ## Quy tắc thay đổi schema
 

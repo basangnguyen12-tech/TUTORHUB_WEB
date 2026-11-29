@@ -169,6 +169,48 @@ async function coreApi(
   sent: Sent,
   items: readonly Record<string, unknown>[] = history,
 ) {
+  // MSG-SYNC-01 (ADR-0048 v2 §2): reply-by-ID, recall/moderation tombstones,
+  // the /changes delta feed and the /context window, projected at read time
+  // like the Core API so a recalled original never leaks through a quote.
+  const replyTargets = new Map<string, string>();
+  const tombstones = new Map<string, Record<string, unknown>>();
+  const changeLog: { id: string; seq: number }[] = [];
+  let activity = 0;
+  const thread = () => [...items, ...(sent.echo ?? [])];
+  const bump = (id: string) => {
+    activity += 1;
+    changeLog.push({ id, seq: activity });
+    return activity;
+  };
+  const project = (item: Record<string, unknown>): Record<string, unknown> => {
+    const id = String(item.id);
+    const tombstone = tombstones.get(id);
+    if (tombstone) return tombstone;
+    const targetID = replyTargets.get(id);
+    if (!targetID) return item;
+    const removed = tombstones.get(targetID);
+    if (removed) {
+      return {
+        ...item,
+        reply_to: { message_id: targetID, state: removed.deletion_kind },
+      };
+    }
+    const target = thread().find((entry) => entry.id === targetID);
+    return {
+      ...item,
+      reply_to: {
+        message_id: targetID,
+        state: "active",
+        author: target?.author,
+        excerpt: [...String(target?.content ?? "")].slice(0, 240).join(""),
+        kind: "text",
+      },
+    };
+  };
+  const ordered = () =>
+    thread()
+      .map(project)
+      .sort((left, right) => Number(left.sequence) - Number(right.sequence));
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.split("/api/v1/").pop() ?? "";
@@ -258,6 +300,25 @@ async function coreApi(
     }
     if (path.endsWith("/messages") && method === "POST") {
       const body = request.postDataJSON() as Record<string, unknown>;
+      const replyTo =
+        typeof body.reply_to_message_id === "string"
+          ? body.reply_to_message_id
+          : null;
+      if (
+        replyTo &&
+        (tombstones.has(replyTo) ||
+          !thread().some((entry) => entry.id === replyTo))
+      ) {
+        return json(
+          {
+            code: "reply_target_unavailable",
+            status: 409,
+            title: "Reply target unavailable",
+            type: "about:blank",
+          },
+          409,
+        );
+      }
       sent.messages.push(body);
       const embed = body.embed as
         { kind?: string; sticker_id?: string } | undefined;
@@ -269,14 +330,82 @@ async function coreApi(
           ? { embed: stickerEmbed(embed.sticker_id ?? "") }
           : {}),
       });
+      const createdRecord: Record<string, unknown> = { ...created };
       if (path === `conversations/${conversationID}/messages`) {
-        sent.echo?.push(created);
+        if (replyTo) replyTargets.set(created.id, replyTo);
+        createdRecord.change_seq = bump(created.id);
+        sent.echo?.push(createdRecord);
       }
-      return json(created, 201);
+      return json(project(createdRecord), 201);
+    }
+    const messagePath = `conversations/${conversationID}/messages/`;
+    if (method === "DELETE" && path.startsWith(messagePath)) {
+      const id = path.slice(messagePath.length);
+      const target = thread().find((entry) => entry.id === id);
+      if (!target) return json({ code: "not_found" }, 404);
+      const existing = tombstones.get(id);
+      if (existing) return json(existing);
+      const author = target.author as { user_id: string };
+      const tombstone: Record<string, unknown> = {
+        id,
+        conversation_id: conversationID,
+        client_message_id: target.client_message_id,
+        sequence: target.sequence,
+        author: target.author,
+        created_at: target.created_at,
+        updated_at: new Date().toISOString(),
+        deleted_at: new Date().toISOString(),
+        deletion_kind: author.user_id === teacherID ? "recalled" : "moderated",
+        state: "deleted",
+        version: Number(target.version) + 1,
+      };
+      tombstone.change_seq = bump(id);
+      tombstones.set(id, tombstone);
+      return json(tombstone);
+    }
+    if (path === `conversations/${conversationID}/changes`) {
+      const after = Number(
+        new URL(request.url()).searchParams.get("after_seq"),
+      );
+      const changedIDs = [
+        ...new Set(
+          changeLog
+            .filter((entry) => entry.seq > after)
+            .map((entry) => entry.id),
+        ),
+      ];
+      return json({
+        activity_seq: activity,
+        has_more: false,
+        items: ordered()
+          .filter((entry) => changedIDs.includes(String(entry.id)))
+          .sort(
+            (left, right) => Number(left.change_seq) - Number(right.change_seq),
+          ),
+        poll_after_ms: 0,
+        reset_required: after > activity,
+      });
+    }
+    if (path.startsWith(messagePath) && path.endsWith("/context")) {
+      const id = path.slice(messagePath.length, -"/context".length);
+      const list = ordered();
+      const index = list.findIndex((entry) => entry.id === id);
+      if (index < 0) return json({ code: "message_not_found" }, 404);
+      const search = new URL(request.url()).searchParams;
+      const before = Number(search.get("before") ?? 20);
+      const after = Number(search.get("after") ?? 20);
+      return json({
+        has_newer: index + after + 1 < list.length,
+        items: list
+          .slice(Math.max(0, index - before), index + after + 1)
+          .reverse(),
+        target_message_id: id,
+      });
     }
     if (path.endsWith("/messages")) {
       return json({
-        items: [...items, ...(sent.echo ?? [])].reverse(),
+        activity_seq: activity,
+        items: ordered().reverse(),
         read_state: null,
         unread_count: 0,
         unread_count_capped: false,
@@ -1342,6 +1471,148 @@ for (const variant of zaloVariants) {
     await actionsEvidence(page, `poll-card-${variant.name}`, card);
     await expectNoAxeViolations(page, `poll card ${variant.name}`);
     await actionsEvidence(page, `thread-${variant.name}`);
+
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+// ---- MSG-SYNC-01 (ADR-0048 v2 §2): reply-by-ID and recall ------------------
+
+const syncHistory = [
+  message(1, { content: "Thầy ơi bài 3 phần b làm thế nào ạ?" }),
+  message(2, {
+    author: { user_id: teacherID, display_name: "Cô Mai" },
+    content: "Cô gửi gợi ý bài 3 ở đây",
+  }),
+];
+
+const syncCopy = {
+  vi: {
+    reply: "Trả lời",
+    send: "Gửi tin nhắn",
+    composer: "Tin nhắn mới",
+    more: "Thêm",
+    recall: "Thu hồi",
+    recallConfirm: "Thu hồi tin nhắn này với mọi người?",
+    quoteOpen: "Xem tin gốc của Cô Mai: Cô gửi gợi ý bài 3 ở đây",
+    recalled: "Tin nhắn đã được thu hồi",
+  },
+  en: {
+    reply: "Reply",
+    send: "Send message",
+    composer: "New message",
+    more: "More",
+    recall: "Unsend",
+    recallConfirm: "Unsend this message for everyone?",
+    quoteOpen: "View original from Cô Mai: Cô gửi gợi ý bài 3 ở đây",
+    recalled: "This message was unsent.",
+  },
+} as const;
+
+const syncVariants = [
+  {
+    name: "1440-light-vi",
+    width: 1440,
+    height: 900,
+    theme: "light",
+    language: "vi",
+  },
+  {
+    name: "1440-dark-en",
+    width: 1440,
+    height: 900,
+    theme: "dark",
+    language: "en",
+  },
+  {
+    name: "375-light-en",
+    width: 375,
+    height: 812,
+    theme: "light",
+    language: "en",
+  },
+  {
+    name: "375-dark-vi",
+    width: 375,
+    height: 812,
+    theme: "dark",
+    language: "vi",
+  },
+] as const;
+
+for (const variant of syncVariants) {
+  test(`reply quotes follow a recall of the original (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: variant.width, height: variant.height },
+      colorScheme: variant.theme,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent: Sent = { ...emptySent(), echo: [] };
+    const text = syncCopy[variant.language];
+    await openComposer(page, sent, {
+      history: syncHistory,
+      language: variant.language,
+      theme: variant.theme,
+    });
+    const row = (content: string) =>
+      page.locator("li.conversation-message", {
+        has: page.getByText(content, { exact: true }),
+      });
+
+    // Reply to the teacher's own hint: the content is the body only. The
+    // reply's quote repeats the hint's text, so the original goes by id.
+    const original = page.locator(
+      `li.conversation-message[data-message-id="${String(syncHistory[1]?.id)}"]`,
+    );
+    await original.hover();
+    await original
+      .getByRole("button", { name: text.reply, exact: true })
+      .click();
+    const composer = page.getByRole("textbox", { name: text.composer });
+    await expect(composer).toBeFocused();
+    await composer.fill("Mọi người xem kỹ phần b nhé");
+    await page.getByRole("button", { name: text.send }).click();
+    await expect.poll(() => sent.messages.length).toBe(1);
+    expect(sent.messages[0]).toMatchObject({
+      content: "Mọi người xem kỹ phần b nhé",
+      reply_to_message_id: syncHistory[1]?.id,
+    });
+    expect(String(sent.messages[0]?.content)).not.toMatch(/^>/);
+
+    const reply = row("Mọi người xem kỹ phần b nhé");
+    const quote = reply.getByRole("button", { name: text.quoteOpen });
+    await expect(quote).toBeVisible();
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `active reply quote ${variant.name}`);
+    await quote.click();
+    await expect(original).toHaveAttribute("data-highlighted", "true");
+
+    // Recall the original: the quote turns into its state, with no text.
+    await original.hover();
+    await original
+      .getByRole("button", { name: text.more, exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: text.recall, exact: true })
+      .click();
+    const confirm = page.getByRole("group", { name: text.recallConfirm });
+    await confirm
+      .getByRole("button", { name: text.recall, exact: true })
+      .click();
+    const recalledQuote = reply.locator(".conversation-message__quote");
+    await expect(recalledQuote).toHaveText(new RegExp(`${text.recalled}$`));
+    await expect(
+      reply.getByRole("button", { name: text.quoteOpen }),
+    ).toHaveCount(0);
+    await expect(reply).not.toContainText("Cô gửi gợi ý bài 3");
+    await expect(page.getByText("Cô gửi gợi ý bài 3 ở đây")).toHaveCount(0);
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `recalled reply quote ${variant.name}`);
 
     expect(errors).toEqual([]);
     await context.close();

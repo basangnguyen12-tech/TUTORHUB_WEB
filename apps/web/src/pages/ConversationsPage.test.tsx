@@ -1368,4 +1368,111 @@ describe("ConversationsPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/::: poll/)).not.toBeInTheDocument();
   });
+
+  it("previews the server's last_message, its tombstone kind, and skips one deleted for me (MSG-SYNC-01)", async () => {
+    const student = { user_id: studentID, display_name: "TutorHub Student" };
+    const teacher = { user_id: teacherID, display_name: "TutorHub Teacher" };
+    const hiddenID = "10000000-0000-4000-8000-000000000064";
+    const cachedOlder = {
+      id: "10000000-0000-4000-8000-000000000063",
+      conversation_id: roomConversationID,
+      sequence: 3,
+      client_message_id: "20000000-0000-4000-8000-000000000063",
+      author: student,
+      content: "Tin cũ còn thấy",
+      attachments: [],
+      state: "active",
+      version: 1,
+      created_at: "2026-08-03T11:03:00Z",
+      updated_at: "2026-08-03T11:03:00Z",
+    } as Message;
+    localStorage.setItem(
+      chatThreadStateKey(tenantID, teacherID, roomConversationID),
+      JSON.stringify({ hidden: [hiddenID] }),
+    );
+    const items: Conversation[] = [
+      {
+        ...directConversation,
+        last_message: {
+          author: student,
+          created_at: "2026-08-03T09:05:00Z",
+          excerpt: "**Hẹn** gặp lúc 7h",
+          kind: "text",
+          message_id: "10000000-0000-4000-8000-000000000061",
+          sequence: 5,
+          state: "active",
+        },
+      },
+      {
+        ...activeClassConversation,
+        last_message: {
+          author: student,
+          created_at: "2026-08-03T12:05:00Z",
+          deletion_kind: "moderated",
+          message_id: "10000000-0000-4000-8000-000000000062",
+          sequence: 9,
+          state: "deleted",
+        },
+      },
+      {
+        ...archivedClassConversation,
+        last_message: {
+          author: teacher,
+          created_at: "2026-08-03T10:05:00Z",
+          excerpt: "",
+          kind: "sticker",
+          message_id: "10000000-0000-4000-8000-000000000065",
+          sequence: 4,
+          state: "active",
+        },
+      },
+      {
+        ...endedRoomConversation,
+        last_message: {
+          author: student,
+          created_at: "2026-08-03T11:05:00Z",
+          excerpt: "Tin đã xóa ở phía tôi",
+          kind: "text",
+          message_id: hiddenID,
+          sequence: 4,
+          state: "active",
+        },
+      },
+    ];
+    renderPage(
+      "/app/messages",
+      vi.fn().mockImplementation(() => Promise.resolve(listResponse(items))),
+      availableTenantCapabilities(tenantID),
+      (queryClient) =>
+        queryClient.setQueryData(
+          conversationQueryKeys.messages(tenantID, roomConversationID),
+          {
+            pageParams: [undefined],
+            pages: [
+              {
+                items: [cachedOlder],
+                read_state: null,
+                unread_count: 0,
+                unread_count_capped: false,
+              } satisfies MessagePage,
+            ],
+          },
+        ),
+    );
+
+    // Markup is stripped; a direct chat shows no author prefix.
+    expect(await screen.findByText("Hẹn gặp lúc 7h")).toBeInTheDocument();
+    expect(screen.queryByText(/\*\*Hẹn/)).not.toBeInTheDocument();
+    // A moderated tombstone says so, with zero characters of the original.
+    expect(
+      screen.getByText("TutorHub Student: Tin nhắn đã bị giáo viên gỡ"),
+    ).toBeInTheDocument();
+    // Card kinds read as cards.
+    expect(screen.getByText("Bạn: [Sticker]")).toBeInTheDocument();
+    // "Delete for me" falls back to the newest visible cached message.
+    expect(
+      screen.getByText("TutorHub Student: Tin cũ còn thấy"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Tin đã xóa ở phía tôi/)).not.toBeInTheDocument();
+  });
 });

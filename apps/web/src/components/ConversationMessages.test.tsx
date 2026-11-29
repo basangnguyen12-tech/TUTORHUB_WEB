@@ -16,7 +16,9 @@ import type {
   Conversation,
   ConversationPage,
   Message,
+  MessageDeletionKind,
   MessagePage,
+  MessageReplyReference,
 } from "@tutorhub/api-client";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +80,25 @@ function message(
   return { ...common, state: "active", content };
 }
 
+/** MSG-SYNC-01: an active reply-by-ID message. */
+function replyMessage(
+  sequence: number,
+  content: string,
+  reference: MessageReplyReference,
+  options: { own?: boolean } = {},
+): Message {
+  const base = message(sequence, content, options);
+  if (base.state !== "active") throw new Error("replies are active");
+  return { ...base, reply_to: reference };
+}
+
+/** MSG-SYNC-01: a recalled or moderated tombstone. */
+function tombstone(sequence: number, kind: MessageDeletionKind): Message {
+  const base = message(sequence, null, { deleted: true });
+  if (base.state !== "deleted") throw new Error("tombstones are deleted");
+  return { ...base, deletion_kind: kind };
+}
+
 function page(
   items: readonly Message[],
   options: {
@@ -103,6 +124,16 @@ function jsonResponse(body: unknown, status = 200) {
         status >= 400 ? "application/problem+json" : "application/json",
     },
   });
+}
+
+/**
+ * MSG-SYNC-01: own messages may be recalled within 24 hours, so tests that
+ * unsend pin "now" an hour after the fixtures (only Date is faked; the clock
+ * keeps advancing so timers and polling behave normally).
+ */
+function pinRecallWindowClock(now = "2026-08-03T10:00:00Z") {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
 }
 
 /** MSG-ACTIONS-ZALO-01: opens a message's "…" menu with the keyboard. */
@@ -167,6 +198,7 @@ function renderMessages(
 describe("ConversationMessages", () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     localStorage.clear();
     resetChatThreadMemoryForTests();
@@ -237,7 +269,7 @@ describe("ConversationMessages", () => {
     expect(
       await screen.findByText("Newest edited message"),
     ).toBeInTheDocument();
-    expect(screen.getByText("This message was deleted.")).toBeInTheDocument();
+    expect(screen.getByText("This message was unsent.")).toBeInTheDocument();
     expect(screen.getByText("Edited")).toBeInTheDocument();
     await waitFor(() =>
       expect(
@@ -263,7 +295,7 @@ describe("ConversationMessages", () => {
         .map((item) => item.textContent),
     ).toEqual([
       expect.stringContaining("Oldest message"),
-      expect.stringContaining("This message was deleted."),
+      expect.stringContaining("This message was unsent."),
       expect.stringContaining("Newest edited message"),
     ]);
     await waitFor(() =>
@@ -756,7 +788,7 @@ describe("ConversationMessages", () => {
     );
   });
 
-  it("sends a quoted reply and renders the quote block above the body", async () => {
+  it("replies by ID without a quote prefix and jumps to the original from the quote", async () => {
     const question = message(1, "Original question about vectors");
     let current: Message[] = [question];
     const sendRequests: Request[] = [];
@@ -767,8 +799,22 @@ describe("ConversationMessages", () => {
       }
       if (request.method === "POST") {
         sendRequests.push(request);
-        const body = (await request.clone().json()) as { content: string };
-        const sent = message(2, body.content, { own: true });
+        const body = (await request.clone().json()) as {
+          content: string;
+          reply_to_message_id?: string;
+        };
+        const sent = replyMessage(
+          2,
+          body.content,
+          {
+            author: question.author,
+            excerpt: "**Original** question about vectors",
+            kind: "text",
+            message_id: body.reply_to_message_id ?? "",
+            state: "active",
+          },
+          { own: true },
+        );
         current = [question, sent];
         return jsonResponse(sent, 201);
       }
@@ -789,20 +835,264 @@ describe("ConversationMessages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(await screen.findByText("Message saved.")).toBeInTheDocument();
+    // MSG-SYNC-01: the content is the body only; the quote is by reference.
     await expect(sendRequests[0]?.clone().json()).resolves.toEqual({
       client_message_id: expect.any(String),
-      content:
-        "> TutorHub Student: Original question about vectors\n\nUse the dot product",
+      content: "Use the dot product",
+      reply_to_message_id: question.id,
     });
-    expect(
-      await screen.findByText("Use the dot product", { exact: true }),
-    ).toHaveClass("conversation-message__content");
-    const quote = document.querySelector(".conversation-message__quote");
+    const body = await screen.findByText("Use the dot product", {
+      exact: true,
+    });
+    expect(body).toHaveClass("conversation-message__content");
+    const replyRow = body.closest("li") as HTMLElement;
+    const quote = within(replyRow).getByRole("button", {
+      name: "View original from TutorHub Student: Original question about vectors",
+    });
+    expect(quote).toHaveClass("conversation-message__quote");
     expect(quote).toHaveTextContent("TutorHub Student");
-    expect(quote).toHaveTextContent("Original question about vectors");
     expect(
       screen.queryByText("Replying to TutorHub Student"),
     ).not.toBeInTheDocument();
+
+    fireEvent.click(quote);
+    await waitFor(() =>
+      expect(item).toHaveAttribute("data-highlighted", "true"),
+    );
+    expect(item).toHaveFocus();
+  });
+
+  it("shows only the state of a recalled, removed or self-deleted original in reply quotes", async () => {
+    const recalled = tombstone(1, "recalled");
+    const moderated = tombstone(2, "moderated");
+    const kept = message(3, "Kept for others");
+    const visible = message(4, "Still visible");
+    const replies = [
+      replyMessage(5, "Reply to a recall", {
+        message_id: recalled.id,
+        state: "recalled",
+      }),
+      replyMessage(6, "Reply to a removal", {
+        message_id: moderated.id,
+        state: "moderated",
+      }),
+      replyMessage(7, "Reply to a kept message", {
+        author: kept.author,
+        excerpt: "Kept for others",
+        kind: "text",
+        message_id: kept.id,
+        state: "active",
+      }),
+      replyMessage(8, "Reply to a visible message", {
+        author: visible.author,
+        excerpt: "> Old: nested\n\n**Still** visible",
+        kind: "text",
+        message_id: visible.id,
+        state: "active",
+      }),
+    ];
+    renderMessages(
+      threadFetch([recalled, moderated, kept, visible, ...replies]),
+    );
+
+    const recallRow = await rowOf("Reply to a recall");
+    const recallQuote = recallRow.querySelector(
+      ".conversation-message__quote",
+    ) as HTMLElement;
+    expect(recallQuote).toHaveTextContent("This message was unsent.");
+    expect(recallQuote.tagName).toBe("BLOCKQUOTE");
+    expect(
+      within(recallRow).queryByRole("button", { name: /View original/ }),
+    ).toBeNull();
+
+    const removalRow = await rowOf("Reply to a removal");
+    expect(
+      removalRow.querySelector(".conversation-message__quote"),
+    ).toHaveTextContent("Message removed by teacher");
+    // The removed original's own tombstone says who removed it, too.
+    expect(screen.getAllByText("Message removed by teacher")).toHaveLength(2);
+
+    const visibleRow = await rowOf("Reply to a visible message");
+    expect(
+      within(visibleRow).getByRole("button", {
+        name: "View original from TutorHub Student: Still visible",
+      }),
+    ).toBeInTheDocument();
+
+    const keptRow = await rowOf("Reply to a kept message");
+    expect(
+      within(keptRow).getByRole("button", {
+        name: "View original from TutorHub Student: Kept for others",
+      }),
+    ).toBeInTheDocument();
+    await chooseMenuItem(
+      document.querySelector(`li[data-message-id="${kept.id}"]`) as HTMLElement,
+      "Delete for me",
+    );
+    const hiddenQuote = keptRow.querySelector(
+      ".conversation-message__quote",
+    ) as HTMLElement;
+    expect(hiddenQuote).toHaveTextContent(
+      "You deleted this message for yourself",
+    );
+    expect(
+      within(keptRow).queryByRole("button", { name: /View original/ }),
+    ).toBeNull();
+    // Zero characters of a recalled, removed or self-deleted original remain.
+    expect(document.body).not.toHaveTextContent("Kept for others");
+  });
+
+  it("lets a moderator remove a student's message and explains the 24-hour recall window", async () => {
+    pinRecallWindowClock("2026-08-04T09:00:30Z");
+    const requests: Request[] = [];
+    const student = message(1, "Off-topic link");
+    const ownRecent = message(2, "Teacher note", { own: true });
+    const fetchMock = threadFetch([student, ownRecent], {
+      deleteProblem: (id) =>
+        id === ownRecent.id
+          ? {
+              code: "message_recall_window_expired",
+              status: 409,
+              title: "Recall window expired",
+              type: "about:blank",
+            }
+          : null,
+      requests,
+    });
+    renderMessages(fetchMock, {
+      conversation: {
+        ...conversation,
+        kind: "class",
+        participants: [],
+        viewer_access: {
+          can_moderate_messages: true,
+          can_post_messages: true,
+        },
+      },
+    });
+
+    await chooseMenuItem(await rowOf("Off-topic link"), "Remove message");
+    const confirm = await screen.findByRole("group", {
+      name: "Remove this message for everyone?",
+    });
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: "Remove message" }),
+    );
+    expect(
+      await screen.findByText("Message removed by teacher"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Off-topic link")).not.toBeInTheDocument();
+    expect(
+      requests
+        .filter((request) => request.method === "DELETE")
+        .map((request) => new URL(request.url).pathname.split("/").pop()),
+    ).toEqual([student.id]);
+
+    // The server's 409 explains the window instead of a generic failure.
+    const ownRow = await rowOf("Teacher note");
+    await chooseMenuItem(ownRow, "Unsend");
+    const ownConfirm = await screen.findByRole("group", {
+      name: "Unsend this message for everyone?",
+    });
+    fireEvent.click(within(ownConfirm).getByRole("button", { name: "Unsend" }));
+    expect(await within(ownRow).findByRole("alert")).toHaveTextContent(
+      "Messages can only be unsent within 24 hours of sending.",
+    );
+  });
+
+  it("hides Unsend on own messages older than 24 hours for regular members", async () => {
+    pinRecallWindowClock("2026-08-04T09:02:30Z");
+    renderMessages(
+      threadFetch([
+        message(1, "Yesterday's answer", { own: true }),
+        message(4, "Fresh answer", { own: true }),
+      ]),
+    );
+    let menu = await openMessageMenu(await rowOf("Yesterday's answer"));
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Unsend" }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+    );
+    menu = await openMessageMenu(await rowOf("Fresh answer"));
+    expect(
+      within(menu).getByRole("menuitem", { name: "Unsend" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: "Escape" });
+  });
+
+  it("opens a context window for a quoted message outside the loaded history and returns with ↓", async () => {
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const ancient = message(1, "Very old question");
+    const neighbour = message(2, "Old follow-up");
+    const latest = replyMessage(5, "Answering the old question", {
+      author: ancient.author,
+      excerpt: "Very old question",
+      kind: "text",
+      message_id: ancient.id,
+      state: "active",
+    });
+    const newest = message(6, "Newest message");
+    const contextRequests: URL[] = [];
+    const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith(`/messages/${ancient.id}/context`)) {
+        contextRequests.push(url);
+        return jsonResponse({
+          has_newer: true,
+          items: [neighbour, ancient],
+          target_message_id: ancient.id,
+        });
+      }
+      return jsonResponse(page([newest, latest], { nextCursor: "older" }));
+    });
+    renderMessages(fetchMock);
+
+    const replyRow = await rowOf("Answering the old question");
+    fireEvent.click(
+      within(replyRow).getByRole("button", {
+        name: "View original from TutorHub Student: Very old question",
+      }),
+    );
+
+    expect(await screen.findByText("Viewing earlier messages")).toBeVisible();
+    const target = await rowOf("Very old question");
+    await waitFor(() =>
+      expect(target).toHaveAttribute("data-highlighted", "true"),
+    );
+    expect(target).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ block: "center" }),
+    );
+    expect(contextRequests).toHaveLength(1);
+    expect(contextRequests[0]?.searchParams.get("before")).toBe("20");
+    expect(contextRequests[0]?.searchParams.get("after")).toBe("20");
+    expect(screen.getByText("Old follow-up")).toBeInTheDocument();
+    expect(screen.queryByText("Newest message")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Load older messages" }),
+    ).not.toBeInTheDocument();
+
+    const latestButton = document.querySelector(
+      ".conversation-scroll-latest",
+    ) as HTMLButtonElement;
+    expect(latestButton).toHaveAccessibleName("Jump to the latest message");
+    fireEvent.click(latestButton);
+    expect(await screen.findByText("Newest message")).toBeInTheDocument();
+    // The reply's quote still names the original; its row has left.
+    expect(target).not.toBeInTheDocument();
+    expect(screen.queryByText("Old follow-up")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Viewing earlier messages"),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: "New message" }),
+      ).toHaveFocus(),
+    );
+    scrollIntoView.mockRestore();
   });
 
   it("formats a message with the Format text toolbar and renders it", async () => {
@@ -879,6 +1169,7 @@ describe("ConversationMessages", () => {
   });
 
   it("unsends an own message with DELETE from the … menu", async () => {
+    pinRecallWindowClock();
     const original = message(1, "Draft answer", { own: true });
     let current: Message = original;
     const requests: Request[] = [];
@@ -923,7 +1214,7 @@ describe("ConversationMessages", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Unsend" }));
 
     expect(
-      await screen.findByText("This message was deleted."),
+      await screen.findByText("This message was unsent."),
     ).toBeInTheDocument();
     const removal = requests.find((request) => request.method === "DELETE");
     expect(removal?.headers.get("X-CSRF-Token")).toBe("unsend-csrf");
@@ -1167,7 +1458,7 @@ describe("ConversationMessages", () => {
     });
   });
 
-  it("offers Forward but never Edit on others' messages, and Unsend only to moderators", async () => {
+  it("offers Forward but never Edit on others' messages, and Remove only to moderators", async () => {
     const incoming = message(1, "Student note");
     const fetchMock = vi
       .fn()
@@ -1211,9 +1502,14 @@ describe("ConversationMessages", () => {
       within(item).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
     menu = await openMessageMenu(item);
+    // MSG-SYNC-01: a moderator removes someone else's message ("Gỡ tin
+    // nhắn"); "Unsend" is only for one's own.
     expect(
-      within(menu).getByRole("menuitem", { name: "Unsend" }),
-    ).toBeInTheDocument();
+      within(menu).getByRole("menuitem", { name: "Remove message" }),
+    ).toHaveClass("th-menu-item--danger");
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Unsend" }),
+    ).not.toBeInTheDocument();
     fireEvent.keyDown(menu, { key: "Escape" });
   });
 
@@ -2259,7 +2555,14 @@ function storedThreadState() {
 /** A small Core API: list, send, unsend and read, with every request kept. */
 function threadFetch(
   initial: readonly Message[],
-  options: { requests?: Request[]; unreadCount?: number } = {},
+  options: {
+    /** MSG-SYNC-01: a problem body to fail one DELETE with. */
+    deleteProblem?: (
+      id: string | undefined,
+    ) => (Record<string, unknown> & { status: number }) | null;
+    requests?: Request[];
+    unreadCount?: number;
+  } = {},
 ) {
   let current = [...initial];
   return vi.fn().mockImplementation(async (request: Request) => {
@@ -2292,6 +2595,8 @@ function threadFetch(
       const id = url.pathname.split("/").pop();
       const target = current.find((item) => item.id === id);
       if (!target) return jsonResponse({ code: "not_found" }, 404);
+      const problem = options.deleteProblem?.(id);
+      if (problem) return jsonResponse(problem, problem.status);
       const deleted: Message = {
         id: target.id,
         conversation_id: target.conversation_id,
@@ -2301,6 +2606,9 @@ function threadFetch(
         created_at: target.created_at,
         updated_at: "2026-08-03T09:09:00Z",
         deleted_at: "2026-08-03T09:09:00Z",
+        // MSG-SYNC-01: removing someone else's message is moderation.
+        deletion_kind:
+          target.author.user_id === teacherID ? "recalled" : "moderated",
         state: "deleted",
         version: target.version + 1,
       };
@@ -2322,6 +2630,7 @@ async function rowOf(text: string) {
 describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     localStorage.clear();
@@ -2504,6 +2813,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   });
 
   it("opens the … menu in Zalo order, copies clean text and shows details", async () => {
+    pinRecallWindowClock();
     const writeText = stubClipboard();
     renderMessages(
       threadFetch([
@@ -2715,6 +3025,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   });
 
   it("selects several messages, copies them as [Name - HH:mm] blocks and unsends only when allowed", async () => {
+    pinRecallWindowClock();
     const writeText = stubClipboard();
     const requests: Request[] = [];
     const first = message(1, "Câu 1");
@@ -2779,9 +3090,9 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
         .filter((request) => request.method === "DELETE")
         .map((request) => new URL(request.url).pathname.split("/").pop()),
     ).toEqual([second.id, third.id]);
-    expect(
-      await screen.findAllByText("This message was deleted."),
-    ).toHaveLength(2);
+    expect(await screen.findAllByText("This message was unsent.")).toHaveLength(
+      2,
+    );
 
     // Escape leaves selection mode.
     await chooseMenuItem(await rowOf("Câu 1"), "Select messages");

@@ -10,11 +10,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type {
-  ActiveMessage,
-  Conversation,
-  Message,
-  MessageAttachment,
+import {
+  APIRequestError,
+  type ActiveMessage,
+  type Conversation,
+  type Message,
+  type MessageAttachment,
 } from "@tutorhub/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -783,6 +784,93 @@ describe("ClassroomChatPanel", () => {
     renderPanel({ messages: [recalled] });
     expect(screen.getByText("Tin nhắn đã được thu hồi")).toBeInTheDocument();
     expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("says a moderated tombstone was removed by the teacher (MSG-SYNC-01)", () => {
+    const removed: Message = {
+      author: { display_name: "Minh Anh", user_id: peerID },
+      client_message_id: crypto.randomUUID(),
+      conversation_id: conversationID,
+      created_at: new Date().toISOString(),
+      deleted_at: new Date().toISOString(),
+      deletion_kind: "moderated",
+      id: crypto.randomUUID(),
+      sequence: 98,
+      state: "deleted",
+      updated_at: new Date().toISOString(),
+      version: 2,
+    };
+    renderPanel({ messages: [removed] });
+    expect(screen.getByText("Tin nhắn đã bị giáo viên gỡ")).toBeInTheDocument();
+    expect(screen.queryByText("Tin nhắn đã được thu hồi")).toBeNull();
+  });
+
+  it("lets a moderator remove a student's message and explains removal failures (MSG-SYNC-01)", async () => {
+    const peer = message("Link ngoài lề");
+    const onDelete = vi
+      .fn<(message: ActiveMessage) => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(
+        new APIRequestError(403, {
+          code: "message_moderation_forbidden",
+          status: 403,
+          title: "Forbidden",
+          type: "about:blank",
+        }),
+      );
+    renderPanel({
+      conversation: roomConversation(
+        {},
+        { can_moderate_chat: true, can_moderate_messages: true },
+      ),
+      messages: [peer],
+      onDelete,
+    });
+
+    const remove = screen.getByRole("button", { name: "Gỡ tin nhắn" });
+    fireEvent.click(remove);
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith(peer));
+    expect(await screen.findByText("Đã gỡ tin nhắn.")).toBeInTheDocument();
+
+    fireEvent.click(remove);
+    expect(
+      await screen.findByText(
+        "Chỉ giáo viên mới gỡ được tin nhắn của người khác.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("offers recall on own messages only within 24 hours and explains an expired window (MSG-SYNC-01)", async () => {
+    const own = { display_name: "Thu Hà", user_id: actorID };
+    const old = message("Tin hôm qua", {
+      author: own,
+      created_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+    });
+    const fresh = message("Tin vừa gửi", { author: own });
+    const peer = message("Tin của bạn học");
+    const onDelete = vi.fn<(message: ActiveMessage) => Promise<void>>(
+      async () => {
+        throw new APIRequestError(409, {
+          code: "message_recall_window_expired",
+          status: 409,
+          title: "Conflict",
+          type: "about:blank",
+        });
+      },
+    );
+    renderPanel({ messages: [old, peer, fresh], onDelete });
+
+    // One recall button: the fresh own message. No moderation here.
+    const recall = screen.getAllByRole("button", { name: "Xóa" });
+    expect(recall).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Gỡ tin nhắn" })).toBeNull();
+    fireEvent.click(recall[0] as HTMLElement);
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith(fresh));
+    expect(
+      await screen.findByText(
+        "Chỉ có thể thu hồi tin nhắn trong vòng 24 giờ sau khi gửi.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("lets a teacher switch participant chat and shows read-only reasons to students", async () => {

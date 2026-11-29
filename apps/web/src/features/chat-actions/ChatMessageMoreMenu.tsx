@@ -6,6 +6,7 @@ import {
   MenuTrigger,
 } from "@tutorhub/ui";
 import {
+  Ban,
   Copy,
   Info,
   ListChecks,
@@ -27,6 +28,11 @@ export interface ChatMessageMenuActions {
   onDetails: () => void;
   /** Recall for everyone; receives the menu trigger for focus return. */
   onRecall?: (trigger: HTMLButtonElement) => void;
+  /**
+   * MSG-SYNC-01: "recall" unsends the viewer's own message; "remove" is a
+   * moderator removing another member's message ("Gỡ tin nhắn").
+   */
+  recallKind?: "recall" | "remove";
   onHide: () => void;
   onSelectMany: () => void;
   onTogglePin: () => void;
@@ -123,8 +129,12 @@ export function ChatMessageMoreMenu({
         <MenuSeparator className="conversation-message-menu__separator" />
         {actions.onRecall &&
           item(
-            t("conversations.recall"),
-            <RotateCcw />,
+            t(
+              actions.recallKind === "remove"
+                ? "conversations.moderateRemove"
+                : "conversations.recall",
+            ),
+            actions.recallKind === "remove" ? <Ban /> : <RotateCcw />,
             () => {
               if (trigger) actions.onRecall?.(trigger);
               return true;

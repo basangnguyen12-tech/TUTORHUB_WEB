@@ -1,20 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   QUOTE_EXCERPT_MAX_CHARACTERS,
-  buildQuotedReply,
   parseQuotedMessage,
   quoteExcerpt,
   rebuildQuotedContent,
-  sanitizeQuoteAuthor,
+  replyQuoteView,
 } from "./ConversationQuote";
 
 describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
-  it("builds the plain-text reply header and parses it back", () => {
-    const content = buildQuotedReply(
-      { authorName: "Tuấn Kiệt", excerpt: "Dạ mình\nhọc sinh  " },
-      "dạ em cảm ơn anh",
-    );
-    expect(content).toBe("> Tuấn Kiệt: Dạ mình học sinh\n\ndạ em cảm ơn anh");
+  it("still parses historical plain-text reply headers (read-only fallback)", () => {
+    const content = "> Tuấn Kiệt: Dạ mình học sinh\n\ndạ em cảm ơn anh";
     expect(parseQuotedMessage(content)).toEqual({
       quote: {
         author: "Tuấn Kiệt",
@@ -58,13 +53,10 @@ describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
     expect(excerpt.endsWith("…")).toBe(true);
   });
 
-  it("sanitizes author names so the header always parses", () => {
-    expect(sanitizeQuoteAuthor(">> Admin: GVCN\nx")).toBe("Admin:GVCN x");
-    const content = buildQuotedReply(
-      { authorName: "Admin: GVCN", excerpt: "Chào cả lớp" },
-      "Dạ",
-    );
-    expect(parseQuotedMessage(content).quote?.author).toBe("Admin:GVCN");
+  it("keeps a historical author name with a colon readable", () => {
+    expect(
+      parseQuotedMessage("> Admin:GVCN: Chào cả lớp\n\nDạ").quote?.author,
+    ).toBe("Admin:GVCN");
   });
 
   it("re-attaches the verbatim quote block after editing the body", () => {
@@ -73,5 +65,62 @@ describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
       "> Lan: Hỏi bài\n\nTrả lời mới",
     );
     expect(rebuildQuotedContent(null, "Chỉ thân")).toBe("Chỉ thân");
+  });
+
+  it("projects reply-by-ID quotes without leaking recalled or moderated text", () => {
+    const plain = (markup: string) => markup.replaceAll("*", "");
+    const messageID = "a7f4b0f5-1a4b-4d76-8a3f-2c0f6a9f8f30";
+    expect(
+      replyQuoteView(
+        {
+          author: { display_name: "Lan", user_id: "u1" },
+          excerpt: "> Cũ: trích\n\nBài *3* em   làm\nđúng chưa?",
+          kind: "text",
+          message_id: messageID,
+          state: "active",
+        },
+        new Set(),
+        plain,
+        "Tệp đính kèm",
+      ),
+    ).toEqual({
+      author: "Lan",
+      excerpt: "Bài 3 em làm đúng chưa?",
+      kind: "active",
+      messageID,
+    });
+    expect(
+      replyQuoteView(
+        {
+          attachment_count: 1,
+          author: { display_name: "Lan", user_id: "u1" },
+          excerpt: "",
+          kind: "attachment",
+          message_id: messageID,
+          state: "active",
+        },
+        new Set(),
+        plain,
+        "Tệp đính kèm",
+      ),
+    ).toMatchObject({ excerpt: "Tệp đính kèm", kind: "active" });
+    expect(
+      replyQuoteView(
+        { message_id: messageID, state: "active", excerpt: "riêng tư" },
+        new Set([messageID]),
+        plain,
+        "",
+      ),
+    ).toEqual({ kind: "hidden", messageID });
+    for (const state of ["recalled", "moderated"] as const) {
+      const view = replyQuoteView(
+        { message_id: messageID, state },
+        new Set(),
+        plain,
+        "",
+      );
+      expect(view).toEqual({ kind: state, messageID });
+      expect(JSON.stringify(view)).not.toContain("excerpt");
+    }
   });
 });

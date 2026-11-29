@@ -239,6 +239,17 @@ export type DeletedMessage = components["schemas"]["DeletedMessage"];
 export type Message = components["schemas"]["Message"];
 export type MessageReadState = components["schemas"]["MessageReadState"];
 export type MessagePage = components["schemas"]["MessagePage"];
+/** MSG-SYNC-01 (ADR-0048 v2 §2): reply-by-ID, moderation and delta sync. */
+export type MessageDeletionKind = components["schemas"]["MessageDeletionKind"];
+export type MessageContentKind = components["schemas"]["MessageContentKind"];
+export type MessageReplyReference =
+  components["schemas"]["MessageReplyReference"];
+export type ConversationLastMessage =
+  components["schemas"]["ConversationLastMessage"];
+export type ConversationChangesPage =
+  components["schemas"]["ConversationChangesPage"];
+export type MessageContextWindow =
+  components["schemas"]["MessageContextWindow"];
 export type SendMessageRequest = components["schemas"]["SendMessageRequest"];
 export type EditMessageRequest = components["schemas"]["EditMessageRequest"];
 export type DeleteMessageRequest =
@@ -779,6 +790,16 @@ export interface ListConversationsInput {
 export interface ListConversationMessagesInput {
   cursor?: string;
   limit?: number;
+}
+/** MSG-SYNC-01: `after_seq` is the last covered `activity_seq`. */
+export interface ListConversationChangesInput {
+  after_seq: number;
+  limit?: number;
+}
+/** MSG-SYNC-01: older/newer neighbours around a target message (0..50). */
+export interface GetConversationMessageContextInput {
+  after?: number;
+  before?: number;
 }
 export interface ListCalendarItemsInput {
   from: string;
@@ -3011,6 +3032,63 @@ export async function listConversationMessages(
 
   return requireData<MessagePage>(
     data as MessagePage | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-01: shared message changes after a watermark. */
+export async function listConversationChanges(
+  tenantID: string,
+  conversationID: string,
+  input: ListConversationChangesInput,
+  options: APIRequestOptions = {},
+): Promise<ConversationChangesPage> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/changes",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        query: input,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ConversationChangesPage>(
+    data as ConversationChangesPage | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-01: a bounded window around one message for deep jumps. */
+export async function getConversationMessageContext(
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  input: GetConversationMessageContextInput = {},
+  options: APIRequestOptions = {},
+): Promise<MessageContextWindow> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}/context",
+    {
+      params: {
+        path: { conversation_id: conversationID, message_id: messageID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        query: input,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<MessageContextWindow>(
+    data as MessageContextWindow | undefined,
     error,
     response,
   );

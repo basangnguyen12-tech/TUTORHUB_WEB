@@ -26,6 +26,10 @@ const (
 	conversationMessagesPattern = "/api/v1/conversations/{conversation_id}/messages"
 	conversationMessagePattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}"
 	conversationReadPattern     = "/api/v1/conversations/{conversation_id}/read"
+	// MSG-SYNC-01 (ADR-0048 v2 §2): delta sync and deep-history windows.
+	conversationChangesPattern        = "/api/v1/conversations/{conversation_id}/changes"
+	conversationMessageContextPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/context"
+	defaultMessageContextNeighbours   = 20
 	// MSG-STICKER-01 (ADR-0047): GET /api/v1/conversations/sticker-packs is
 	// served through conversationResourcePattern (a literal first segment).
 	conversationStickerPacksSegment = "sticker-packs"
@@ -64,6 +68,8 @@ type sendMessageRequest struct {
 	Content         *string              `json:"content"`
 	AttachmentIDs   []string             `json:"attachment_ids"`
 	Embed           *messageEmbedRequest `json:"embed"`
+	// ReplyToMessageID names the original of a reply (MSG-SYNC-01).
+	ReplyToMessageID *string `json:"reply_to_message_id"`
 }
 
 type messageEmbedRequest struct {
@@ -472,15 +478,25 @@ func (handlers conversationHandlers) messages(w http.ResponseWriter, r *http.Req
 		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
 		return
 	}
+	var replyToMessageID *uuid.UUID
+	if request.ReplyToMessageID != nil {
+		replyTo, ok := parseResourceUUID(*request.ReplyToMessageID)
+		if !ok {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		replyToMessageID = &replyTo
+	}
 	result, err := handlers.service.SendMessage(
 		r.Context(),
 		access,
 		conversationID,
 		conversation.SendMessageInput{
-			ClientMessageID: clientMessageID,
-			Content:         *request.Content,
-			AttachmentIDs:   attachmentIDs,
-			Embed:           embed,
+			ClientMessageID:  clientMessageID,
+			Content:          *request.Content,
+			AttachmentIDs:    attachmentIDs,
+			Embed:            embed,
+			ReplyToMessageID: replyToMessageID,
 		},
 	)
 	if err != nil {
@@ -604,6 +620,126 @@ func (handlers conversationHandlers) markRead(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, http.StatusOK, state)
 }
 
+// changes serves GET /conversations/{id}/changes (MSG-SYNC-01).
+func (handlers conversationHandlers) changes(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeProblem(w, r, http.StatusMethodNotAllowed, "Method not allowed", "Conversation changes support GET and HEAD requests.")
+		return
+	}
+	if !handlers.available(w, r) {
+		return
+	}
+	principal, ok := handlers.auth.authenticatedPrincipal(w, r)
+	if !ok {
+		return
+	}
+	access, ok := handlers.access(w, r, principal)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseResourceUUID(r.PathValue("conversation_id"))
+	if !ok {
+		handlers.writeProblem(w, r, conversation.ErrNotFound)
+		return
+	}
+	input, err := parseConversationChangesInput(r)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	page, err := handlers.service.ListChanges(r.Context(), access, conversationID, input)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, page)
+}
+
+// messageContext serves GET /conversations/{id}/messages/{id}/context.
+func (handlers conversationHandlers) messageContext(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeProblem(w, r, http.StatusMethodNotAllowed, "Method not allowed", "Message context supports GET and HEAD requests.")
+		return
+	}
+	if !handlers.available(w, r) {
+		return
+	}
+	principal, ok := handlers.auth.authenticatedPrincipal(w, r)
+	if !ok {
+		return
+	}
+	access, ok := handlers.access(w, r, principal)
+	if !ok {
+		return
+	}
+	conversationID, ok := parseResourceUUID(r.PathValue("conversation_id"))
+	if !ok {
+		handlers.writeProblem(w, r, conversation.ErrNotFound)
+		return
+	}
+	messageID, ok := parseResourceUUID(r.PathValue("message_id"))
+	if !ok {
+		handlers.writeProblem(w, r, conversation.ErrMessageNotFound)
+		return
+	}
+	input, err := parseMessageContextInput(r)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	window, err := handlers.service.GetMessageContext(
+		r.Context(), access, conversationID, messageID, input,
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, window)
+}
+
+func parseConversationChangesInput(r *http.Request) (conversation.ChangesInput, error) {
+	query := r.URL.Query()
+	raw := strings.TrimSpace(query.Get("after_seq"))
+	if raw == "" {
+		return conversation.ChangesInput{}, conversation.ErrInvalidInput
+	}
+	afterSeq, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || afterSeq < 0 {
+		return conversation.ChangesInput{}, conversation.ErrInvalidInput
+	}
+	input := conversation.ChangesInput{AfterSeq: afterSeq}
+	if raw := strings.TrimSpace(query.Get("limit")); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			return conversation.ChangesInput{}, conversation.ErrInvalidInput
+		}
+		input.Limit = limit
+	}
+	return input, nil
+}
+
+func parseMessageContextInput(r *http.Request) (conversation.MessageContextInput, error) {
+	query := r.URL.Query()
+	input := conversation.MessageContextInput{
+		Before: defaultMessageContextNeighbours,
+		After:  defaultMessageContextNeighbours,
+	}
+	for name, target := range map[string]*int{"before": &input.Before, "after": &input.After} {
+		raw := strings.TrimSpace(query.Get(name))
+		if raw == "" {
+			continue
+		}
+		value, err := strconv.Atoi(raw)
+		if err != nil {
+			return conversation.MessageContextInput{}, conversation.ErrInvalidInput
+		}
+		*target = value
+	}
+	return input, nil
+}
+
 func parseConversationListInput(r *http.Request) (conversation.ListInput, error) {
 	query := r.URL.Query()
 	input := conversation.ListInput{Cursor: strings.TrimSpace(query.Get("cursor"))}
@@ -715,6 +851,18 @@ func (handlers conversationHandlers) writeProblem(w http.ResponseWriter, r *http
 	case errors.Is(err, conversation.ErrEmbedUnavailable):
 		status, code = http.StatusConflict, "message_embed_unavailable"
 		title, detail = "Card unavailable", "The contact, class or sticker can no longer be shared in this conversation."
+	case errors.Is(err, conversation.ErrReplyTargetUnavailable):
+		status, code = http.StatusConflict, "reply_target_unavailable"
+		title, detail = "Reply target unavailable", "The original message was recalled, removed or is not in this conversation; send without the reply."
+	case errors.Is(err, conversation.ErrRecallWindowExpired):
+		status, code = http.StatusConflict, "message_recall_window_expired"
+		title, detail = "Recall window expired", "Messages can be recalled for everyone only within 24 hours of sending."
+	case errors.Is(err, conversation.ErrModerationForbidden):
+		status, code = http.StatusForbidden, "message_moderation_forbidden"
+		title, detail = "Message removal not allowed", "Only teachers and moderators of this conversation can remove other members' messages."
+	case errors.Is(err, conversation.ErrMessageNotFound):
+		status, code = http.StatusNotFound, "message_not_found"
+		title, detail = "Message unavailable", "The message is not part of this conversation."
 	case errors.Is(err, conversation.ErrAttachmentUnsupported):
 		status, code = http.StatusUnsupportedMediaType, "conversation_attachment_unsupported"
 		title, detail = "Attachment type not allowed", "Send PNG, JPEG, WebP or GIF images, or PDF, Office, text, CSV, Markdown or ZIP lesson files."

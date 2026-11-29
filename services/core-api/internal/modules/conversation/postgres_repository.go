@@ -217,6 +217,9 @@ LIMIT $7`,
 	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
 		return nil, false, err
 	}
+	if err := applyLastMessages(queryContext, transaction, access.TenantID, items); err != nil {
+		return nil, false, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return nil, false, fmt.Errorf("commit conversation list: %w", err)
 	}
@@ -254,6 +257,9 @@ func (repository *PostgresRepository) Get(
 	}
 	items := []Conversation{item}
 	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
+		return Conversation{}, err
+	}
+	if err := applyLastMessages(queryContext, transaction, access.TenantID, items); err != nil {
 		return Conversation{}, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {
@@ -1024,6 +1030,7 @@ type conversationRow struct {
 	MediaOwnerID         uuid.NullUUID
 	MediaMemberState     sql.NullString
 	MediaParticipantLive bool
+	ActivitySeq          int64
 }
 
 const conversationSelect = `SELECT
@@ -1084,7 +1091,8 @@ const conversationSelect = `SELECT
           AND room_participant.status IN (
               'admitted', 'joining', 'connected', 'reconnecting'
           )
-    )
+    ),
+    conversation.activity_seq
 FROM tutorhub.conversations AS conversation
 LEFT JOIN tutorhub.media_spaces AS room_space
   ON room_space.tenant_id = conversation.tenant_id
@@ -1172,7 +1180,8 @@ const conversationGetSelect = `SELECT
           AND room_participant.status IN (
               'admitted', 'joining', 'connected', 'reconnecting'
           )
-    )
+    ),
+    conversation.activity_seq
 FROM tutorhub.conversations AS conversation
 LEFT JOIN tutorhub.media_spaces AS room_space
   ON room_space.tenant_id = conversation.tenant_id
@@ -1245,6 +1254,7 @@ func scanConversationRow(row rowScanner) (conversationRow, error) {
 		&item.MediaOwnerID,
 		&item.MediaMemberState,
 		&item.MediaParticipantLive,
+		&item.ActivitySeq,
 	)
 	return item, err
 }
@@ -1257,7 +1267,7 @@ func (repository *PostgresRepository) project(
 	item := Conversation{
 		ID: row.ID, TenantID: row.TenantID, Kind: row.Kind,
 		Participants: []Participant{}, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		ParticipantChatEnabled: true,
+		ParticipantChatEnabled: true, ActivitySeq: row.ActivitySeq,
 	}
 	item.UnreadCount = row.UnreadCount
 	if item.UnreadCount > maximumUnreadCount {
@@ -1324,6 +1334,9 @@ func (repository *PostgresRepository) project(
 		item.ViewerAccess.CanPostMessages = repository.authorizer.Authorize(policy.Input{
 			Subject: classSubject, Action: policy.ActionChatSend, Resource: resource,
 		}).Allowed
+		// MSG-SYNC-01: class moderators, enforced again in DeleteMessage.
+		item.ViewerAccess.CanModerateMessages = item.ViewerAccess.CanPostMessages &&
+			classStatus != "archived" && classRolesModerateMessages(access, classRoles)
 	case KindRoom:
 		if !row.MediaSpaceID.Valid || !row.MediaSpaceStatus.Valid ||
 			!row.MediaSourceKind.Valid || !row.MediaTitle.Valid {

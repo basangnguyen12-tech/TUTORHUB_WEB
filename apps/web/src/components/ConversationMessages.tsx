@@ -4,6 +4,7 @@ import {
   type Conversation,
   type Message,
   type MessageAttachment,
+  type MessageReplyReference,
   type Sticker,
 } from "@tutorhub/api-client";
 import {
@@ -30,6 +31,7 @@ import {
   ClipboardList,
   Contact,
   Forward,
+  History,
   Lock,
   MessageCircle,
   PenLine,
@@ -67,6 +69,8 @@ import {
 import { foldSearchText } from "../app/conversationPreferences";
 import {
   fetchConversationAttachmentBlob,
+  useConversationChangesSync,
+  useConversationMessageContext,
   useConversationMessages,
   useDeleteConversationMessage,
   useMarkConversationRead,
@@ -119,6 +123,7 @@ import {
   summarizeChatReactions,
   type ChatReactionKey,
 } from "../features/chat-actions/chatReactions";
+import { messageRemovalKind } from "../features/chat-actions/chatSync";
 import { useChatThreadActions } from "../features/chat-actions/chatThreadActionsStore";
 import { ChatExpressionPicker } from "../features/media/ChatExpressionPicker";
 import {
@@ -135,10 +140,12 @@ import {
 } from "../features/media/classroomChatMedia";
 import { ConversationAvatar, PersonAvatar } from "./ConversationAvatar";
 import {
-  buildQuotedReply,
-  parseQuotedMessage,
+  contentKindPlaceholderKey,
+  parseMessageQuote,
   quoteExcerpt,
+  replyQuoteView,
   type ParsedQuotedMessage,
+  type ReplyQuoteView,
   type ReplyTarget,
 } from "./ConversationQuote";
 import {
@@ -178,6 +185,8 @@ interface PendingMessage {
   attachmentKey: string;
   clientMessageID: string;
   content: string;
+  /** MSG-SYNC-01: the reply target is part of the idempotent request. */
+  replyToID: string | null;
 }
 
 interface StagedAttachment {
@@ -206,6 +215,16 @@ interface MessageRow {
 function cx(...values: (string | false | null | undefined)[]) {
   return values.filter(Boolean).join(" ");
 }
+
+function prefersReducedMotion() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** How often the 24-hour recall rule re-evaluates while a thread is open. */
+const REMOVAL_CLOCK_MS = 60_000;
 
 export function ConversationMessages({
   actorID,
@@ -288,7 +307,20 @@ export function ConversationMessages({
   const [dragging, setDragging] = useState(false);
   const [captureSupported] = useState(() => isScreenCaptureSupported());
 
-  const canModerate = conversation?.viewer_access.can_moderate_chat === true;
+  // MSG-SYNC-01: moderators remove other members' messages and recall their
+  // own without the 24-hour window; older servers only send the room flag.
+  const canModerate = Boolean(
+    conversation?.viewer_access.can_moderate_messages ??
+    conversation?.viewer_access.can_moderate_chat,
+  );
+  const [removalClock, setRemovalClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setRemovalClock(Date.now()),
+      REMOVAL_CLOCK_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
   const canUpload =
     canPostMessages &&
     conversation?.viewer_access.can_upload_attachments === true;
@@ -325,6 +357,31 @@ export function ConversationMessages({
       (left, right) => left.sequence - right.sequence,
     );
   }, [messages.data?.pages]);
+  // MSG-SYNC-01: a jump to a message outside the loaded pages opens a
+  // bounded context window around it until the reader returns to the latest.
+  const [contextTarget, setContextTarget] = useState<{
+    conversationID: string;
+    messageID: string;
+  } | null>(null);
+  const contextTargetID =
+    contextTarget?.conversationID === conversationID
+      ? contextTarget.messageID
+      : null;
+  const contextMode = contextTargetID !== null;
+  const messageContext = useConversationMessageContext(
+    tenantID,
+    conversationID,
+    contextTargetID,
+  );
+  const contextItems = useMemo(() => {
+    if (!contextTargetID || !messageContext.data) return null;
+    const byID = new Map<string, Message>();
+    for (const item of messageContext.data.items) byID.set(item.id, item);
+    return [...byID.values()].sort(
+      (left, right) => left.sequence - right.sequence,
+    );
+  }, [contextTargetID, messageContext.data]);
+  const listItems = contextItems ?? items;
   // MSG-ACTIONS-ZALO-01: "Delete for me" hides a message from this viewer's
   // thread, search, Board and list preview only.
   const hiddenIDs = useMemo(
@@ -332,9 +389,14 @@ export function ConversationMessages({
     [thread.state.hidden],
   );
   const visibleItems = useMemo(
-    () => items.filter((item) => !hiddenIDs.has(item.id)),
-    [hiddenIDs, items],
+    () => listItems.filter((item) => !hiddenIDs.has(item.id)),
+    [hiddenIDs, listItems],
   );
+  // MSG-SYNC-01 (ADR-0048 v2 §2): shared changes (sends, edits, recalls,
+  // moderation) reach an open thread without a manual refresh.
+  useConversationChangesSync(tenantID, conversationID, {
+    enabled: messages.isSuccess,
+  });
 
   const newestPage = messages.data?.pages[0];
   const newestMessage = newestPage?.items.reduce<Message | undefined>(
@@ -417,11 +479,12 @@ export function ConversationMessages({
   const newestID = items[items.length - 1]?.id;
   useLayoutEffect(() => {
     const element = scroller.current;
-    if (!newestID || !element || !stickToBottom.current) {
+    // MSG-SYNC-01: leaving a context window lands on the live tail again.
+    if (!newestID || !element || !stickToBottom.current || contextMode) {
       return;
     }
     element.scrollTop = element.scrollHeight;
-  }, [newestID]);
+  }, [contextMode, newestID]);
 
   useLayoutEffect(() => {
     const element = composer.current;
@@ -778,8 +841,10 @@ export function ConversationMessages({
       setValidationError(t("conversations.messageRequired"));
       return;
     }
-    const content =
-      replyTarget && body ? buildQuotedReply(replyTarget, body) : body;
+    // MSG-SYNC-01: replies reference the original by ID; the content never
+    // repeats a `> Name:` quote (it would outlive a recall).
+    const content = body;
+    const replyToID = replyTarget?.messageID ?? null;
     if (
       [...content].length > maximumMessageCharacters ||
       new TextEncoder().encode(content).length > maximumMessageBytes
@@ -793,17 +858,29 @@ export function ConversationMessages({
     const attachmentKey = readyAttachmentIDs.join(",");
     const existing = pendingMessage.current;
     const request =
-      existing?.content === content && existing.attachmentKey === attachmentKey
+      existing?.content === content &&
+      existing.attachmentKey === attachmentKey &&
+      existing.replyToID === replyToID
         ? existing
-        : { attachmentKey, clientMessageID: crypto.randomUUID(), content };
+        : {
+            attachmentKey,
+            clientMessageID: crypto.randomUUID(),
+            content,
+            replyToID,
+          };
     pendingMessage.current = request;
     stickToBottom.current = true;
+    // MSG-SYNC-01: a sent message shows on the live tail, not in a window.
+    setContextTarget(null);
     sendMessage.mutate(
       {
         client_message_id: request.clientMessageID,
         content: request.content,
         ...(readyAttachmentIDs.length > 0
           ? { attachment_ids: readyAttachmentIDs }
+          : {}),
+        ...(request.replyToID
+          ? { reply_to_message_id: request.replyToID }
           : {}),
       },
       {
@@ -886,7 +963,9 @@ export function ConversationMessages({
 
   const startReply = (message: ActiveMessage) => {
     const excerpt =
-      quoteExcerpt(chatMarkupToPlainText(message.content, { pollPrefix })) ||
+      quoteExcerpt(
+        chatMarkupToPlainText(parseMessageQuote(message).body, { pollPrefix }),
+      ) ||
       message.attachments?.map((item) => item.display_name).join(", ") ||
       cardPreviewText(message.embed, t, language) ||
       t("conversations.attachmentPreview");
@@ -934,14 +1013,35 @@ export function ConversationMessages({
     focusLater(restoreFocus.current);
   };
 
+  /**
+   * MSG-SYNC-01 (D1/D5): "recall" for the viewer's own message (24 hours,
+   * moderators without a limit), "remove" for a moderator removing someone
+   * else's, or null when neither is allowed.
+   */
+  const removalKindFor = (message: ActiveMessage) =>
+    messageRemovalKind({
+      canModerate,
+      canPost: canPostMessages,
+      createdAt: message.created_at,
+      now: removalClock,
+      own: message.author.user_id === actorID,
+    });
+
   const confirmDelete = (message: ActiveMessage) => {
+    const kind = removalKindFor(message);
     deleteMessage.mutate(
       { expectedVersion: message.version, messageID: message.id },
       {
         onError: (error) =>
           setRowError({
             messageID: message.id,
-            text: rowMutationError(error, "conversations.recallError", t),
+            text: rowMutationError(
+              error,
+              kind === "remove"
+                ? "conversations.moderateError"
+                : "conversations.recallError",
+              t,
+            ),
           }),
         onSuccess: () => {
           setConfirmDeleteID(null);
@@ -1023,12 +1123,8 @@ export function ConversationMessages({
     return () => window.clearTimeout(timer);
   }, [highlightedID]);
 
-  const prefersReducedMotion = () =>
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
   const messageExcerpt = (message: ActiveMessage, row?: MessageRow) => {
-    const body = row?.parsed?.body ?? parseQuotedMessage(message.content).body;
+    const body = row?.parsed?.body ?? parseMessageQuote(message).body;
     return (
       chatMarkupToPlainText(body, { pollPrefix }).replace(/\s+/g, " ").trim() ||
       cardPreviewText(message.embed, t, language) ||
@@ -1050,7 +1146,9 @@ export function ConversationMessages({
 
   const contentKinds = (message: ActiveMessage, row: MessageRow) => {
     const kinds: string[] = [];
-    if (row.parsed?.quote) kinds.push(t("chatActions.typeQuote"));
+    if (row.parsed?.quote || message.reply_to) {
+      kinds.push(t("chatActions.typeQuote"));
+    }
     if (row.poll) {
       kinds.push(t("chatActions.typePoll"));
     } else if (message.embed?.kind === "contact_card") {
@@ -1157,38 +1255,78 @@ export function ConversationMessages({
     );
   };
 
-  /** Scrolls a loaded message into view and flashes it for ~1.8 s. */
+  /** Scrolls a rendered message into view and flashes it for ~1.8 s. */
+  const revealMessage = useCallback((messageID: string) => {
+    const element = scroller.current?.querySelector<HTMLLIElement>(
+      `li[data-message-id="${messageID}"]`,
+    );
+    if (!element) return false;
+    stickToBottom.current = false;
+    element.scrollIntoView?.({
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+      block: "center",
+    });
+    element.focus({ preventScroll: true });
+    setHighlightedID(messageID);
+    return true;
+  }, []);
+
+  // MSG-SYNC-01: a jump that had to load (or leave) a context window lands
+  // once the target row is rendered.
+  const pendingJump = useRef<string | null>(null);
+  const rowIDs = useMemo(
+    () => new Set(rows.map((row) => row.message.id)),
+    [rows],
+  );
+  useEffect(() => {
+    const target = pendingJump.current;
+    if (!target || !rowIDs.has(target)) return;
+    pendingJump.current = null;
+    window.requestAnimationFrame(() => revealMessage(target));
+  }, [revealMessage, rowIDs]);
+
+  /**
+   * Jumps to a message from a reply quote, a pin or the Board: a rendered
+   * message scrolls into view; one outside the loaded history opens the
+   * context window around it (GET …/context, 20 on each side).
+   */
   const jumpToMessage = (messageID: string) => {
     if (matchingIDs && !matchingIDs.has(messageID)) {
       setSearchOpen(false);
       setSearchQuery("");
     }
-    window.requestAnimationFrame(() => {
-      const element = activeRows.has(messageID)
-        ? scroller.current?.querySelector<HTMLLIElement>(
-            `li[data-message-id="${messageID}"]`,
-          )
-        : null;
-      if (!element) {
-        setActionError(t("chatActions.jumpUnavailable"));
-        return;
-      }
-      setActionError(null);
-      stickToBottom.current = false;
-      element.scrollIntoView?.({
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-        block: "center",
+    setActionError(null);
+    if (rowIDs.has(messageID)) {
+      window.requestAnimationFrame(() => {
+        if (!revealMessage(messageID)) {
+          setActionError(t("chatActions.jumpUnavailable"));
+        }
       });
-      element.focus({ preventScroll: true });
-      setHighlightedID(messageID);
-    });
+      return;
+    }
+    if (hiddenIDs.has(messageID)) {
+      setActionError(t("chatActions.jumpUnavailable"));
+      return;
+    }
+    pendingJump.current = messageID;
+    stickToBottom.current = false;
+    setContextTarget(
+      contextMode && items.some((item) => item.id === messageID)
+        ? null
+        : { conversationID, messageID },
+    );
   };
 
   const scrollToLatest = () => {
     const element = scroller.current;
     stickToBottom.current = true;
     setAwayFromLatest(false);
-    if (element) {
+    if (contextMode) {
+      // Leaving the context window re-renders the live pages; the layout
+      // effect above then pins the newest message to the bottom.
+      pendingJump.current = null;
+      setContextTarget(null);
+    } else if (element) {
       if (typeof element.scrollTo === "function") {
         element.scrollTo({
           behavior: prefersReducedMotion() ? "auto" : "smooth",
@@ -1244,10 +1382,10 @@ export function ConversationMessages({
   const selectedRows = rows.filter(
     (row) => row.message.state === "active" && selectedIDs.has(row.message.id),
   );
+  // MSG-SYNC-01: the bar's Unsend stays disabled while any selected message
+  // is past the 24-hour window (or someone else's without moderation).
   const canRecallRow = (row: MessageRow) =>
-    row.message.state === "active" &&
-    ((row.message.author.user_id === actorID && canPostMessages) ||
-      canModerate);
+    row.message.state === "active" && removalKindFor(row.message) !== null;
   const canRecallSelection =
     selectedRows.length > 0 && selectedRows.every(canRecallRow);
 
@@ -1298,6 +1436,7 @@ export function ConversationMessages({
     setActionError(null);
     const done: string[] = [];
     const failed: string[] = [];
+    let reason: string | null = null;
     for (const row of targets) {
       try {
         await deleteMessage.mutateAsync({
@@ -1305,8 +1444,9 @@ export function ConversationMessages({
           messageID: row.message.id,
         });
         done.push(row.message.id);
-      } catch {
+      } catch (error) {
         failed.push(row.message.id);
+        reason ??= removalProblemText(error, t);
       }
     }
     thread.forget(done);
@@ -1317,9 +1457,10 @@ export function ConversationMessages({
     }
     if (failed.length > 0) {
       setSelectedIDs(new Set(failed));
-      setActionError(
-        t("chatActions.bulkRecallError", { count: failed.length }),
-      );
+      const summary = t("chatActions.bulkRecallError", {
+        count: failed.length,
+      });
+      setActionError(reason ? `${summary} ${reason}` : summary);
       return;
     }
     exitSelect();
@@ -1571,6 +1712,35 @@ export function ConversationMessages({
         </div>
       )}
 
+      {contextMode && !initialError && (
+        <div
+          className="conversation-context-banner"
+          data-state={
+            messageContext.isError
+              ? "error"
+              : messageContext.isPending
+                ? "loading"
+                : "ready"
+          }
+        >
+          <History aria-hidden="true" />
+          <span role="status">
+            {messageContext.isError
+              ? t("chatActions.jumpUnavailable")
+              : messageContext.isPending
+                ? t("conversations.contextLoading")
+                : t("conversations.contextViewing")}
+          </span>
+          <button
+            className="conversation-composer__notice-action"
+            onClick={scrollToLatest}
+            type="button"
+          >
+            {t("conversations.contextBack")}
+          </button>
+        </div>
+      )}
+
       <div className="conversation-messages__viewport">
         <div
           className="conversation-messages__scroller scroll-autohide"
@@ -1653,7 +1823,7 @@ export function ConversationMessages({
             </div>
           )}
 
-          {!initialError && messages.hasNextPage && (
+          {!initialError && messages.hasNextPage && !contextItems && (
             <div className="conversation-messages__history-action">
               <Button
                 leadingIcon={<ChevronUp />}
@@ -1690,7 +1860,7 @@ export function ConversationMessages({
             />
           )}
 
-          {!initialError && items.length > 0 && (
+          {!initialError && listItems.length > 0 && (
             <ol
               aria-label={t("conversations.messagesHistoryLabel")}
               className="conversation-message-list"
@@ -1709,8 +1879,7 @@ export function ConversationMessages({
                 // a shareable card can be forwarded; the server re-checks.
                 const canForward =
                   active !== null && chatForwardPayload(active, body) !== null;
-                const canDelete =
-                  Boolean(active) && ((own && canPostMessages) || canModerate);
+                const removalKind = active ? removalKindFor(active) : null;
                 const confirming =
                   active !== null && confirmDeleteID === message.id;
                 const created = new Date(message.created_at);
@@ -1812,20 +1981,42 @@ export function ConversationMessages({
                           >
                             {!active ? (
                               <p className="conversation-message__deleted">
-                                {t("conversations.messageDeleted")}
+                                {t(
+                                  message.state === "deleted" &&
+                                    message.deletion_kind === "moderated"
+                                    ? "conversations.messageModerated"
+                                    : "conversations.messageDeleted",
+                                )}
                               </p>
                             ) : (
                               <>
-                                {parsed?.quote && (
-                                  <blockquote className="conversation-message__quote">
-                                    <span className="visually-hidden">
-                                      {t("conversations.quotePrefix")}:{" "}
-                                    </span>
-                                    {parsed.quote.author && (
-                                      <strong>{parsed.quote.author}</strong>
+                                {active.reply_to ? (
+                                  <MessageReplyQuote
+                                    onOpen={
+                                      selectMode ? undefined : jumpToMessage
+                                    }
+                                    view={replyQuoteView(
+                                      active.reply_to,
+                                      hiddenIDs,
+                                      (markup) =>
+                                        chatMarkupToPlainText(markup, {
+                                          pollPrefix,
+                                        }),
+                                      replyFallbackExcerpt(active.reply_to, t),
                                     )}
-                                    <span>{parsed.quote.text}</span>
-                                  </blockquote>
+                                  />
+                                ) : (
+                                  parsed?.quote && (
+                                    <blockquote className="conversation-message__quote">
+                                      <span className="visually-hidden">
+                                        {t("conversations.quotePrefix")}:{" "}
+                                      </span>
+                                      {parsed.quote.author && (
+                                        <strong>{parsed.quote.author}</strong>
+                                      )}
+                                      <span>{parsed.quote.text}</span>
+                                    </blockquote>
+                                  )
                                 )}
                                 {active.embed && (
                                   <MessageEmbedCard
@@ -1904,20 +2095,38 @@ export function ConversationMessages({
                         )}
                         {active && confirming && (
                           <div
-                            aria-label={t("conversations.recallConfirm")}
+                            aria-label={t(
+                              removalKind === "remove"
+                                ? "conversations.moderateConfirm"
+                                : "conversations.recallConfirm",
+                            )}
                             className="conversation-message__confirm"
                             role="group"
                           >
-                            <span>{t("conversations.recallConfirm")}</span>
+                            <span>
+                              {t(
+                                removalKind === "remove"
+                                  ? "conversations.moderateConfirm"
+                                  : "conversations.recallConfirm",
+                              )}
+                            </span>
                             <Button
                               autoFocus
                               loading={deleteMessage.isPending}
-                              loadingLabel={t("conversations.recalling")}
+                              loadingLabel={t(
+                                removalKind === "remove"
+                                  ? "conversations.moderating"
+                                  : "conversations.recalling",
+                              )}
                               onClick={() => confirmDelete(active)}
                               size="sm"
                               variant="danger"
                             >
-                              {t("conversations.recall")}
+                              {t(
+                                removalKind === "remove"
+                                  ? "conversations.moderateRemove"
+                                  : "conversations.recall",
+                              )}
                             </Button>
                             <Button
                               disabled={deleteMessage.isPending}
@@ -1964,9 +2173,10 @@ export function ConversationMessages({
                               onDetails: () => openDetails(message.id),
                               onHide: () => hideForMe([message.id]),
                               onRecall:
-                                canDelete && !confirming
+                                removalKind && !confirming
                                   ? (trigger) => askDelete(active, trigger)
                                   : undefined,
+                              recallKind: removalKind ?? undefined,
                               onSelectMany: () => startSelect(message.id),
                               onTogglePin: () => togglePin(message.id),
                               onToggleStar: () => toggleStar(message.id),
@@ -2000,13 +2210,15 @@ export function ConversationMessages({
             </div>
           )}
         </div>
-        {awayFromLatest && !initialError && items.length > 0 && (
-          <ChatScrollLatestButton
-            onClick={scrollToLatest}
-            unreadCapped={unreadCountCapped}
-            unreadCount={unreadCount}
-          />
-        )}
+        {(awayFromLatest || contextMode) &&
+          !initialError &&
+          items.length > 0 && (
+            <ChatScrollLatestButton
+              onClick={scrollToLatest}
+              unreadCapped={unreadCountCapped}
+              unreadCount={unreadCount}
+            />
+          )}
       </div>
 
       <p className="visually-hidden" role="status">
@@ -2672,6 +2884,86 @@ export function ConversationMessages({
   );
 }
 
+/** MSG-SYNC-01: what an original without text of its own reads as. */
+function replyFallbackExcerpt(
+  reference: MessageReplyReference,
+  t: Translate,
+): string {
+  const placeholder = contentKindPlaceholderKey(reference.kind);
+  if (placeholder) return t(placeholder);
+  if (
+    reference.kind === "attachment" ||
+    (reference.attachment_count ?? 0) > 0
+  ) {
+    return t("conversations.replyAttachment");
+  }
+  return "";
+}
+
+const replyStateLabelKeys = {
+  hidden: "conversations.replyHiddenForYou",
+  moderated: "conversations.replyModerated",
+  recalled: "conversations.replyRecalled",
+} as const;
+
+/**
+ * MSG-SYNC-01: the quote of a reply-by-ID message. An active original is a
+ * button that jumps to it; a recalled, removed or self-deleted original only
+ * says so (no former content, no button).
+ */
+function MessageReplyQuote({
+  onOpen,
+  view,
+}: {
+  /** Absent while selecting messages, where a click toggles the row. */
+  onOpen?: (messageID: string) => void;
+  view: ReplyQuoteView;
+}) {
+  const { t } = useI18n();
+  if (view.kind !== "active") {
+    return (
+      <blockquote
+        className="conversation-message__quote conversation-message__quote--unavailable"
+        data-reply-state={view.kind}
+      >
+        <span className="visually-hidden">
+          {t("conversations.quotePrefix")}:{" "}
+        </span>
+        <em>{t(replyStateLabelKeys[view.kind])}</em>
+      </blockquote>
+    );
+  }
+  const content = (
+    <>
+      {view.author && <strong>{view.author}</strong>}
+      <span>{view.excerpt}</span>
+    </>
+  );
+  if (!onOpen) {
+    return (
+      <blockquote className="conversation-message__quote">
+        <span className="visually-hidden">
+          {t("conversations.quotePrefix")}:{" "}
+        </span>
+        {content}
+      </blockquote>
+    );
+  }
+  return (
+    <button
+      aria-label={t("conversations.replyQuoteOpen", {
+        excerpt: view.excerpt,
+        name: view.author,
+      })}
+      className="conversation-message__quote conversation-message__quote--link"
+      onClick={() => onOpen(view.messageID)}
+      type="button"
+    >
+      {content}
+    </button>
+  );
+}
+
 function MessageActionButton({
   children,
   danger = false,
@@ -2970,8 +3262,7 @@ function buildMessageRows(
         : null,
       grouped,
       message,
-      parsed:
-        message.state === "active" ? parseQuotedMessage(message.content) : null,
+      parsed: message.state === "active" ? parseMessageQuote(message) : null,
       poll: message.state === "active" ? parseChatPoll(message.content) : null,
     });
     previous = { key, message, time };
@@ -2983,11 +3274,28 @@ function normalizeDraft(value: string) {
   return value.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
 }
 
+/**
+ * MSG-SYNC-01: the 24-hour recall window (409) and missing moderation
+ * authority (403) explain themselves instead of a generic failure.
+ */
+function removalProblemText(error: unknown, t: Translate): string | null {
+  if (!(error instanceof APIRequestError)) return null;
+  if (error.problem?.code === "message_recall_window_expired") {
+    return t("conversations.recallWindowExpired");
+  }
+  if (error.problem?.code === "message_moderation_forbidden") {
+    return t("conversations.moderationForbidden");
+  }
+  return null;
+}
+
 function rowMutationError(
   error: Error,
-  fallback: "conversations.recallError",
+  fallback: "conversations.moderateError" | "conversations.recallError",
   t: Translate,
 ) {
+  const removal = removalProblemText(error, t);
+  if (removal) return removal;
   if (error instanceof APIRequestError) {
     if (error.status === 409) {
       return t("conversations.editConflict");
@@ -3007,6 +3315,10 @@ function rowMutationError(
 
 function messageMutationError(error: Error, t: Translate) {
   if (error instanceof APIRequestError) {
+    // MSG-SYNC-01: the original was recalled or removed while replying.
+    if (error.problem?.code === "reply_target_unavailable") {
+      return t("conversations.replyTargetUnavailable");
+    }
     if (error.status === 403) {
       return t("conversations.messageSendForbidden");
     }

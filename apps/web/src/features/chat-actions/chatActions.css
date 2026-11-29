@@ -583,6 +583,31 @@
   flex: 1 1 auto;
 }
 
+/* ---------- MSG-SYNC-01: deep-history context window ---------- */
+.conversation-context-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 20px 0;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--msg-line);
+  border-radius: 10px;
+  background: var(--msg-fill);
+  color: var(--msg-ink);
+  font-size: 12.5px;
+}
+
+.conversation-context-banner > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.conversation-context-banner > span {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 /* ---------- Multi-select bar ---------- */
 .conversation-select-bar {
   display: flex;
@@ -1824,6 +1849,7 @@
 @media (max-width: 859px) {
   .conversation-pinned,
   .conversation-thread-notice,
+  .conversation-context-banner,
   .conversation-select-bar {
     margin-right: 12px;
     margin-left: 12px;

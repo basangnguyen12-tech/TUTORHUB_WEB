@@ -328,6 +328,16 @@ type fakeRepository struct {
 	stickerAccess AccessContext
 	stickerCalls  int
 	stickerError  error
+
+	// MSG-SYNC-01.
+	changesInput  ChangesInput
+	changesPage   ChangesPage
+	changesError  error
+	changesCalls  int
+	contextInput  MessageContextInput
+	contextResult messageContextResult
+	contextError  error
+	contextCalls  int
 }
 
 func (repository *fakeRepository) List(
@@ -395,6 +405,28 @@ func (repository *fakeRepository) ListMessages(
 	repository.messageListInput = input
 	repository.messageCursor = cursor
 	return repository.messagePage, repository.messagePageError
+}
+
+func (repository *fakeRepository) ListChanges(
+	_ context.Context,
+	_ AccessContext,
+	_ uuid.UUID,
+	input ChangesInput,
+) (ChangesPage, error) {
+	repository.changesCalls++
+	repository.changesInput = input
+	return repository.changesPage, repository.changesError
+}
+
+func (repository *fakeRepository) GetMessageContext(
+	_ context.Context,
+	_ AccessContext,
+	_, _ uuid.UUID,
+	input MessageContextInput,
+) (messageContextResult, error) {
+	repository.contextCalls++
+	repository.contextInput = input
+	return repository.contextResult, repository.contextError
 }
 
 func (repository *fakeRepository) SendMessage(

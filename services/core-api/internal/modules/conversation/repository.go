@@ -14,6 +14,8 @@ type Repository interface {
 	CreateClass(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
 	CreateRoom(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
 	ListMessages(context.Context, AccessContext, uuid.UUID, MessageListInput, messageCursor) (messageRepositoryPage, error)
+	ListChanges(context.Context, AccessContext, uuid.UUID, ChangesInput) (ChangesPage, error)
+	GetMessageContext(context.Context, AccessContext, uuid.UUID, uuid.UUID, MessageContextInput) (messageContextResult, error)
 	SendMessage(context.Context, AccessContext, uuid.UUID, SendMessageInput) (MessageMutationResult, error)
 	EditMessage(context.Context, AccessContext, uuid.UUID, uuid.UUID, EditMessageInput) (Message, error)
 	// DeleteMessage also returns object-storage keys of attachments that were

@@ -6,6 +6,7 @@ import {
   type InfiniteData,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import {
   APIRequestError,
   createDirectConversation,
@@ -14,6 +15,8 @@ import {
   ensureClassConversation,
   ensureMediaSpaceConversation,
   getConversation,
+  getConversationMessageContext,
+  listConversationChanges,
   listConversationMessages,
   listConversations,
   markConversationRead,
@@ -26,11 +29,20 @@ import {
   type CreateDirectConversationRequest,
   type Message,
   type MessageAttachment,
+  type MessageContextWindow,
   type MessagePage,
   type SendMessageRequest,
   type TenantCapabilities,
   type UploadConversationAttachmentInput,
 } from "@tutorhub/api-client";
+import {
+  CHAT_SYNC_IDLE_MS,
+  chatSyncDelay,
+  mergeContextWindowChanges,
+  mergeConversationChanges,
+  reprojectReply,
+  upsertContextWindowMessage,
+} from "../features/chat-actions/chatSync";
 import { invalidateTenantAudit } from "./audit";
 import {
   idempotentMutationRetryDelay,
@@ -60,7 +72,15 @@ export const conversationQueryKeys = {
     ["conversations", tenantID, "detail", conversationID] as const,
   messages: (tenantID: string, conversationID: string) =>
     ["conversations", tenantID, "messages", conversationID] as const,
+  /** MSG-SYNC-01: deep-history windows of one conversation. */
+  contexts: (tenantID: string, conversationID: string) =>
+    ["conversations", tenantID, "context", conversationID] as const,
+  context: (tenantID: string, conversationID: string, messageID: string) =>
+    ["conversations", tenantID, "context", conversationID, messageID] as const,
 };
+
+/** MSG-SYNC-01: neighbours loaded on each side of a deep-jump target. */
+export const conversationContextNeighbours = 20;
 
 export function conversationCreationAvailability(query: {
   data: TenantCapabilities | undefined;
@@ -88,7 +108,11 @@ function shouldRetryConversationQuery(failureCount: number, error: Error) {
   );
 }
 
-export function useConversations(tenantID: string | undefined, enabled = true) {
+export function useConversations(
+  tenantID: string | undefined,
+  enabled = true,
+  options: Pick<ConversationLiveOptions, "refetchInterval"> = {},
+) {
   return useInfiniteQuery({
     queryKey: conversationQueryKeys.list(tenantID ?? "inactive"),
     queryFn: ({ pageParam, signal }) =>
@@ -103,6 +127,10 @@ export function useConversations(tenantID: string | undefined, enabled = true) {
     enabled: enabled && Boolean(tenantID),
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     initialPageParam: undefined as string | undefined,
+    // MSG-SYNC-01: the list refreshes lightly (last_message, unread) only
+    // while the tab is visible.
+    refetchInterval: options.refetchInterval ?? false,
+    refetchIntervalInBackground: false,
     retry: shouldRetryConversationQuery,
     staleTime: 15_000,
   });
@@ -169,6 +197,168 @@ export function useConversationMessages(
 }
 
 /**
+ * MSG-SYNC-01: a bounded window around a message that is not loaded yet, for
+ * jumps from reply quotes, pinned items and the Board.
+ */
+export function useConversationMessageContext(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  messageID: string | null,
+) {
+  return useQuery({
+    queryKey: conversationQueryKeys.context(
+      tenantID ?? "inactive",
+      conversationID ?? "invalid",
+      messageID ?? "none",
+    ),
+    queryFn: ({ signal }): Promise<MessageContextWindow> =>
+      getConversationMessageContext(
+        tenantID ?? "",
+        conversationID ?? "",
+        messageID ?? "",
+        {
+          after: conversationContextNeighbours,
+          before: conversationContextNeighbours,
+        },
+        { baseUrl: getApiBaseUrl(), signal },
+      ),
+    enabled: Boolean(tenantID && conversationID && messageID),
+    retry: shouldRetryConversationQuery,
+    staleTime: 10_000,
+  });
+}
+
+/**
+ * MSG-SYNC-01 (ADR-0048 v2 §2): adaptive delta sync for the open thread.
+ * Polls GET /changes after the cached watermark (4 s while active, then 8 s,
+ * then 15 s, never faster than poll_after_ms), never while the tab is
+ * hidden, once at once when it becomes visible again, and only after the
+ * newest page carried an activity_seq. Deltas are upserted into the cached
+ * pages; reset_required reloads the newest page; 403/404 reconciles the
+ * thread with the server and stops.
+ */
+export function useConversationChangesSync(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  const queryClient = useQueryClient();
+  const enabled =
+    (options.enabled ?? true) && Boolean(tenantID && conversationID);
+
+  useEffect(() => {
+    if (!enabled || !tenantID || !conversationID) return undefined;
+    const key = conversationQueryKeys.messages(tenantID, conversationID);
+    let stopped = false;
+    let inFlight = false;
+    let timer: number | undefined;
+    let controller: AbortController | null = null;
+    let lastActivity = Date.now();
+    let pollAfter = 0;
+    const markActivity = () => {
+      lastActivity = Date.now();
+    };
+    const visible = () => document.visibilityState === "visible";
+    const schedule = (delay: number) => {
+      window.clearTimeout(timer);
+      if (stopped || !visible()) return;
+      timer = window.setTimeout(() => void tick(), delay);
+    };
+    const nextDelay = () => chatSyncDelay(lastActivity, Date.now(), pollAfter);
+    const tick = async () => {
+      if (stopped || inFlight || !visible()) return;
+      const current = queryClient.getQueryData<InfiniteData<MessagePage>>(key);
+      const afterSeq = current?.pages[0]?.activity_seq;
+      if (afterSeq === undefined || queryClient.isFetching({ queryKey: key })) {
+        schedule(nextDelay());
+        return;
+      }
+      inFlight = true;
+      controller = new AbortController();
+      try {
+        const changes = await listConversationChanges(
+          tenantID,
+          conversationID,
+          { after_seq: afterSeq },
+          { baseUrl: getApiBaseUrl(), signal: controller.signal },
+        );
+        if (stopped) return;
+        pollAfter = changes.poll_after_ms;
+        if (changes.reset_required) {
+          markActivity();
+          queryClient.setQueryData<InfiniteData<MessagePage>>(key, (data) =>
+            data
+              ? {
+                  pageParams: data.pageParams.slice(0, 1),
+                  pages: data.pages.slice(0, 1),
+                }
+              : data,
+          );
+          await queryClient.invalidateQueries({ exact: true, queryKey: key });
+        } else if (
+          changes.items.length > 0 ||
+          changes.activity_seq !== afterSeq
+        ) {
+          if (changes.items.length > 0) markActivity();
+          queryClient.setQueryData<InfiniteData<MessagePage>>(key, (data) =>
+            data ? mergeConversationChanges(data, changes) : data,
+          );
+          if (changes.items.length > 0) {
+            queryClient.setQueriesData<MessageContextWindow>(
+              {
+                queryKey: conversationQueryKeys.contexts(
+                  tenantID,
+                  conversationID,
+                ),
+              },
+              (window) =>
+                window
+                  ? mergeContextWindowChanges(window, changes.items)
+                  : window,
+            );
+          }
+        }
+        schedule(changes.has_more ? 0 : nextDelay());
+      } catch (error) {
+        if (stopped || controller?.signal.aborted) return;
+        if (
+          error instanceof APIRequestError &&
+          (error.status === 403 || error.status === 404)
+        ) {
+          // Access changed: the thread query shows the concealed state.
+          void queryClient.invalidateQueries({ exact: true, queryKey: key });
+          return;
+        }
+        schedule(CHAT_SYNC_IDLE_MS);
+      } finally {
+        inFlight = false;
+        controller = null;
+      }
+    };
+    const handleVisibility = () => {
+      window.clearTimeout(timer);
+      if (visible()) {
+        void tick();
+      } else {
+        controller?.abort();
+      }
+    };
+    window.addEventListener("keydown", markActivity, { passive: true });
+    window.addEventListener("pointerdown", markActivity, { passive: true });
+    document.addEventListener("visibilitychange", handleVisibility);
+    schedule(nextDelay());
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      controller?.abort();
+      window.removeEventListener("keydown", markActivity);
+      window.removeEventListener("pointerdown", markActivity);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [conversationID, enabled, queryClient, tenantID]);
+}
+
+/**
  * Writes a committed message into the cached newest page so the sender sees
  * it immediately; the following invalidation reconciles with the server.
  */
@@ -178,6 +368,7 @@ export function upsertCachedConversationMessage(
   conversationID: string,
   message: Message,
 ) {
+  const changed = new Map<string, Message>([[message.id, message]]);
   queryClient.setQueryData<InfiniteData<MessagePage>>(
     conversationQueryKeys.messages(tenantID, conversationID),
     (data) => {
@@ -186,13 +377,24 @@ export function upsertCachedConversationMessage(
       const pages = data.pages.map((page) => ({
         ...page,
         items: page.items.map((item) => {
-          if (item.id !== message.id) return item;
+          if (item.id !== message.id) return reprojectReply(item, changed);
           found = true;
           return message;
         }),
       }));
-      if (!found && pages[0]) {
-        pages[0] = { ...pages[0], items: [message, ...pages[0].items] };
+      if (pages[0]) {
+        const nextActivitySeq =
+          pages[0].activity_seq !== undefined &&
+          message.change_seq !== undefined
+            ? Math.max(pages[0].activity_seq, message.change_seq)
+            : pages[0].activity_seq;
+        pages[0] = {
+          ...pages[0],
+          ...(nextActivitySeq !== undefined
+            ? { activity_seq: nextActivitySeq }
+            : {}),
+          items: found ? pages[0].items : [message, ...pages[0].items],
+        };
       }
       return { ...data, pages };
     },
@@ -534,10 +736,21 @@ export function useDeleteConversationMessage(
         conversationID,
         message,
       );
-      void queryClient.invalidateQueries({
-        exact: true,
-        queryKey: conversationQueryKeys.messages(tenantID, conversationID),
-      });
+      // MSG-SYNC-01: an open context window shows the tombstone too.
+      queryClient.setQueriesData<MessageContextWindow>(
+        { queryKey: conversationQueryKeys.contexts(tenantID, conversationID) },
+        (window) =>
+          window ? upsertContextWindowMessage(window, message) : window,
+      );
+      void Promise.all([
+        queryClient.invalidateQueries({
+          exact: true,
+          queryKey: conversationQueryKeys.messages(tenantID, conversationID),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: conversationQueryKeys.lists(tenantID),
+        }),
+      ]);
     },
     retry: false,
     scope: conversationCSRFMutationScope,

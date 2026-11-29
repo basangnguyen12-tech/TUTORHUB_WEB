@@ -151,6 +151,8 @@ WHERE conversation.tenant_id = $1
 		item.ParticipantChatEnabled = state.participantChatEnabled
 		item.ViewerAccess.CanModerateChat = open &&
 			(item.roomSourceModerator || state.liveModerator)
+		// MSG-SYNC-01: room message moderation is exactly chat moderation.
+		item.ViewerAccess.CanModerateMessages = item.ViewerAccess.CanModerateChat
 		if !item.ParticipantChatEnabled && !item.ViewerAccess.CanModerateChat {
 			item.ViewerAccess.CanPostMessages = false
 		}

@@ -14,6 +14,7 @@ import {
 } from "@tutorhub/ui";
 import {
   ArrowDown,
+  Ban,
   Copy,
   Download,
   FileText,
@@ -47,6 +48,7 @@ import {
 import { useSendConversationMessage } from "../../app/conversations";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import { chatForwardPayload } from "../chat-actions/chatForward";
+import { messageRemovalKind } from "../chat-actions/chatSync";
 import { ChatFormattedText } from "../chat-format/ChatFormattedText";
 import {
   ChatRichComposer,
@@ -181,6 +183,13 @@ function problemKey(error: unknown, fallback: TranslationKey): TranslationKey {
   if (!(error instanceof APIRequestError)) return fallback;
   const code = error.problem?.code;
   if (code === "conversation_read_only") return "media.chat.readOnlyPaused";
+  // MSG-SYNC-01: the 24-hour recall window and missing moderation authority.
+  if (code === "message_recall_window_expired") {
+    return "media.chat.recallExpired";
+  }
+  if (code === "message_moderation_forbidden") {
+    return "media.chat.moderationForbidden";
+  }
   if (code === "conversation_attachment_unavailable") {
     return "media.chat.attachmentExpired";
   }
@@ -259,6 +268,17 @@ export function ClassroomChatPanel({
   const viewer = conversation.viewer_access;
   const canPost = viewer.can_post_messages;
   const canModerate = viewer.can_moderate_chat === true;
+  // MSG-SYNC-01: removing others' messages (and recalling one's own after
+  // 24 hours) follows can_moderate_messages; older servers send only the
+  // room flag.
+  const canModerateMessages = Boolean(
+    viewer.can_moderate_messages ?? viewer.can_moderate_chat,
+  );
+  const [removalClock, setRemovalClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setRemovalClock(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const canUpload = canPost && viewer.can_upload_attachments === true;
   const participantChatEnabled =
     conversation.participant_chat_enabled !== false;
@@ -833,10 +853,16 @@ export function ClassroomChatPanel({
     }
   };
 
-  const remove = async (message: ActiveMessage) => {
+  const remove = async (message: ActiveMessage, kind: "recall" | "remove") => {
     try {
       await onDelete(message);
-      setAnnouncement(t("media.chat.deletedAnnouncement"));
+      setAnnouncement(
+        t(
+          kind === "remove"
+            ? "media.chat.removedAnnouncement"
+            : "media.chat.deletedAnnouncement",
+        ),
+      );
     } catch (error) {
       setAnnouncement(t(problemKey(error, "media.chat.deleteFailed")));
     }
@@ -1034,6 +1060,20 @@ export function ClassroomChatPanel({
                     onForward !== undefined &&
                     active !== null &&
                     chatForwardPayload(active, active.content) !== null;
+                  const removalKind = active
+                    ? messageRemovalKind({
+                        canModerate: canModerateMessages,
+                        canPost,
+                        createdAt: active.created_at,
+                        now: removalClock,
+                        own,
+                      })
+                    : null;
+                  const removalLabel = t(
+                    removalKind === "remove"
+                      ? "media.chat.remove"
+                      : "media.chat.delete",
+                  );
                   return (
                     <li
                       className="classroom-chat__message"
@@ -1088,7 +1128,12 @@ export function ClassroomChatPanel({
                         )}
                         {active === null ? (
                           <p className="classroom-chat__tombstone">
-                            {t("media.chat.deleted")}
+                            {t(
+                              message.state === "deleted" &&
+                                message.deletion_kind === "moderated"
+                                ? "media.chat.moderated"
+                                : "media.chat.deleted",
+                            )}
                           </p>
                         ) : active.embed?.kind === "sticker" ? (
                           <div className="classroom-chat__sticker">
@@ -1160,15 +1205,19 @@ export function ClassroomChatPanel({
                                 <Forward aria-hidden="true" />
                               </button>
                             )}
-                            {own && canPost && (
+                            {removalKind && (
                               <button
-                                aria-label={t("media.chat.delete")}
+                                aria-label={removalLabel}
                                 className="classroom-chat__tool-button"
-                                data-tooltip={t("media.chat.delete")}
-                                onClick={() => void remove(active)}
+                                data-tooltip={removalLabel}
+                                onClick={() => void remove(active, removalKind)}
                                 type="button"
                               >
-                                <Trash2 aria-hidden="true" />
+                                {removalKind === "remove" ? (
+                                  <Ban aria-hidden="true" />
+                                ) : (
+                                  <Trash2 aria-hidden="true" />
+                                )}
                               </button>
                             )}
                             {active.content && (

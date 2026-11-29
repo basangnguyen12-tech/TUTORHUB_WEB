@@ -34,7 +34,9 @@ func (repository *PostgresRepository) ListMessages(
 		return messageRepositoryPage{}, fmt.Errorf("begin message list: %w", err)
 	}
 	defer rollback(transaction)
-	access, err = repository.authorizeMessageRead(
+	// MSG-SYNC-01: the watermark is read with the authorized conversation row,
+	// before the page, so a later GET /changes misses nothing.
+	access, authorized, err := repository.authorizeConversationRead(
 		queryContext, transaction, access, conversationID,
 	)
 	if err != nil {
@@ -82,42 +84,16 @@ LIMIT $4`,
 	); err != nil {
 		return messageRepositoryPage{}, err
 	}
-	readState, err := loadMessageReadState(
-		queryContext, transaction, access.TenantID, conversationID, access.ActorID,
+	if err := loadMessageReplies(
+		queryContext, transaction, access.TenantID, conversationID, items,
+	); err != nil {
+		return messageRepositoryPage{}, err
+	}
+	unread, err := loadViewerUnreadState(
+		queryContext, transaction, access, conversationID,
 	)
 	if err != nil {
 		return messageRepositoryPage{}, err
-	}
-	lastReadSequence := int64(0)
-	if readState != nil {
-		lastReadSequence = readState.LastReadSequence
-	}
-	var unread int
-	if err := transaction.QueryRow(
-		queryContext,
-		`SELECT count(*)
-FROM (
-    SELECT 1
-    FROM tutorhub.messages
-    WHERE tenant_id = $1
-      AND conversation_id = $2
-      AND author_user_id <> $3
-      AND state <> 'deleted'
-      AND sequence > $4
-    ORDER BY sequence
-    LIMIT $5
-) AS bounded_unread`,
-		access.TenantID,
-		conversationID,
-		access.ActorID,
-		lastReadSequence,
-		maximumUnreadCount+1,
-	).Scan(&unread); err != nil {
-		return messageRepositoryPage{}, fmt.Errorf("count bounded unread messages: %w", err)
-	}
-	unreadCapped := unread > maximumUnreadCount
-	if unreadCapped {
-		unread = maximumUnreadCount
 	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return messageRepositoryPage{}, fmt.Errorf("commit message list: %w", err)
@@ -125,9 +101,10 @@ FROM (
 	return messageRepositoryPage{
 		Items:             items,
 		HasMore:           hasMore,
-		UnreadCount:       unread,
-		UnreadCountCapped: unreadCapped,
-		ReadState:         readState,
+		UnreadCount:       unread.Count,
+		UnreadCountCapped: unread.Capped,
+		ReadState:         unread.ReadState,
+		ActivitySeq:       authorized.ActivitySeq,
 	}, nil
 }
 
@@ -217,6 +194,15 @@ func (repository *PostgresRepository) SendMessage(
 		}
 		return MessageMutationResult{Message: replayed}, nil
 	}
+	// MSG-SYNC-01: the original is read under the conversation lock, which
+	// recalls and removals also take, so it cannot be tombstoned in between.
+	if input.ReplyToMessageID != nil {
+		if err := requireActiveReplyTarget(
+			queryContext, transaction, access.TenantID, conversationID, *input.ReplyToMessageID,
+		); err != nil {
+			return MessageMutationResult{}, err
+		}
+	}
 	var now time.Time
 	if err := transaction.QueryRow(queryContext, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 		return MessageMutationResult{}, fmt.Errorf("read message server time: %w", err)
@@ -259,15 +245,27 @@ WHERE tenant_id = $1 AND conversation_id = $2`,
 	).Scan(&nextSequence); err != nil {
 		return MessageMutationResult{}, fmt.Errorf("allocate message sequence: %w", err)
 	}
+	// One conversation update both advances list order and allocates the
+	// change watermark of the new message.
+	changeSeq, err := advanceConversationActivity(
+		queryContext, transaction, access.TenantID, conversationID, &now,
+	)
+	if err != nil {
+		return MessageMutationResult{}, err
+	}
+	var replyTo uuid.NullUUID
+	if input.ReplyToMessageID != nil {
+		replyTo = uuid.NullUUID{UUID: *input.ReplyToMessageID, Valid: true}
+	}
 	messageID := uuid.New()
 	item, err := scanMessage(transaction.QueryRow(
 		queryContext,
 		`INSERT INTO tutorhub.messages (
     id, tenant_id, conversation_id, sequence, author_user_id,
     client_message_id, request_fingerprint, content, state, version,
-    created_at, updated_at
+    created_at, updated_at, reply_to_message_id, change_seq
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', 1, $9, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', 1, $9, $9, $10, $11)
 RETURNING
     id,
     conversation_id,
@@ -281,7 +279,10 @@ RETURNING
     created_at,
     updated_at,
     edited_at,
-    deleted_at`,
+    deleted_at,
+    reply_to_message_id,
+    deletion_kind,
+    change_seq`,
 		messageID,
 		access.TenantID,
 		conversationID,
@@ -291,6 +292,8 @@ RETURNING
 		fingerprint[:],
 		input.Content,
 		now,
+		replyTo,
+		changeSeq,
 	))
 	if err != nil {
 		return MessageMutationResult{}, safeMessageStoreError("insert message", err)
@@ -312,17 +315,6 @@ RETURNING
 	)
 	if err != nil {
 		return MessageMutationResult{}, err
-	}
-	if _, err := transaction.Exec(
-		queryContext,
-		`UPDATE tutorhub.conversations
-SET updated_at = greatest(updated_at, $3)
-WHERE tenant_id = $1 AND id = $2`,
-		access.TenantID,
-		conversationID,
-		item.CreatedAt,
-	); err != nil {
-		return MessageMutationResult{}, fmt.Errorf("advance conversation message activity: %w", err)
 	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return MessageMutationResult{}, fmt.Errorf("commit message send: %w", err)
@@ -392,13 +384,20 @@ func (repository *PostgresRepository) EditMessage(
 		}
 		return item, nil
 	}
+	changeSeq, err := advanceConversationActivity(
+		queryContext, transaction, access.TenantID, conversationID, nil,
+	)
+	if err != nil {
+		return Message{}, err
+	}
 	item, err = scanMessage(transaction.QueryRow(
 		queryContext,
 		`UPDATE tutorhub.messages AS message
 SET content = $4,
     version = message.version + 1,
     edited_at = statement_timestamp(),
-    updated_at = statement_timestamp()
+    updated_at = statement_timestamp(),
+    change_seq = $5
 FROM tutorhub.users AS author
 WHERE message.tenant_id = $1
   AND message.conversation_id = $2
@@ -417,11 +416,15 @@ RETURNING
     message.created_at,
     message.updated_at,
     message.edited_at,
-    message.deleted_at`,
+    message.deleted_at,
+    message.reply_to_message_id,
+    message.deletion_kind,
+    message.change_seq`,
 		access.TenantID,
 		conversationID,
 		messageID,
 		input.Content,
+		changeSeq,
 	))
 	if err != nil {
 		return Message{}, safeMessageStoreError("update message content", err)
@@ -471,11 +474,32 @@ func (repository *PostgresRepository) DeleteMessage(
 	item, err := loadMessageForUpdate(
 		queryContext, transaction, access.TenantID, conversationID, messageID,
 	)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && item.Author.UserID != access.ActorID) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Message{}, nil, ErrNotFound
 	}
 	if err != nil {
 		return Message{}, nil, safeMessageStoreError("load message for delete", err)
+	}
+	// MSG-SYNC-01 (D1, D5, D12): authors recall their own messages within 24
+	// hours; conversation moderators recall their own at any time and remove
+	// other members' messages. Direct conversations have no moderators.
+	var now time.Time
+	if err := transaction.QueryRow(queryContext, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return Message{}, nil, fmt.Errorf("read message delete server time: %w", err)
+	}
+	own := item.Author.UserID == access.ActorID
+	windowExpired := now.Sub(item.CreatedAt) > messageRecallWindow
+	moderator := false
+	if !own || windowExpired {
+		moderator, err = repository.messageModerationAuthority(
+			queryContext, transaction, access, conversationID,
+		)
+		if err != nil {
+			return Message{}, nil, err
+		}
+	}
+	if !own && !moderator {
+		return Message{}, nil, ErrModerationForbidden
 	}
 	if item.State == MessageStateDeleted {
 		if err := transaction.Commit(queryContext); err != nil {
@@ -486,6 +510,20 @@ func (repository *PostgresRepository) DeleteMessage(
 	if item.Version != input.ExpectedVersion {
 		return Message{}, nil, ErrVersionConflict
 	}
+	if own && windowExpired && !moderator {
+		return Message{}, nil, ErrRecallWindowExpired
+	}
+	deletionKind := DeletionKindRecalled
+	if !own {
+		deletionKind = DeletionKindModerated
+	}
+	// A tombstone advances the watermark but never the list order.
+	changeSeq, err := advanceConversationActivity(
+		queryContext, transaction, access.TenantID, conversationID, nil,
+	)
+	if err != nil {
+		return Message{}, nil, err
+	}
 	item, err = scanMessage(transaction.QueryRow(
 		queryContext,
 		`UPDATE tutorhub.messages AS message
@@ -493,7 +531,10 @@ SET content = NULL,
     state = 'deleted',
     version = message.version + 1,
     deleted_at = statement_timestamp(),
-    updated_at = statement_timestamp()
+    updated_at = statement_timestamp(),
+    deletion_kind = $4,
+    deleted_by_user_id = $5,
+    change_seq = $6
 FROM tutorhub.users AS author
 WHERE message.tenant_id = $1
   AND message.conversation_id = $2
@@ -512,10 +553,16 @@ RETURNING
     message.created_at,
     message.updated_at,
     message.edited_at,
-    message.deleted_at`,
+    message.deleted_at,
+    message.reply_to_message_id,
+    message.deletion_kind,
+    message.change_seq`,
 		access.TenantID,
 		conversationID,
 		messageID,
+		string(deletionKind),
+		access.ActorID,
+		changeSeq,
 	))
 	if err != nil {
 		return Message{}, nil, safeMessageStoreError("tombstone message", err)
@@ -611,23 +658,37 @@ func (repository *PostgresRepository) authorizeMessageRead(
 	access AccessContext,
 	conversationID uuid.UUID,
 ) (AccessContext, error) {
+	access, _, err := repository.authorizeConversationRead(
+		ctx, transaction, access, conversationID,
+	)
+	return access, err
+}
+
+// authorizeConversationRead also returns the authorized conversation row
+// (MSG-SYNC-01 reads its activity_seq watermark).
+func (repository *PostgresRepository) authorizeConversationRead(
+	ctx context.Context,
+	transaction pgx.Tx,
+	access AccessContext,
+	conversationID uuid.UUID,
+) (AccessContext, conversationRow, error) {
 	access, err := repository.requireActiveScope(ctx, transaction, access)
 	if err != nil {
-		return AccessContext{}, err
+		return AccessContext{}, conversationRow{}, err
 	}
 	row, err := loadConversationRow(
 		ctx, transaction, access.TenantID, access.ActorID, conversationID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return AccessContext{}, ErrNotFound
+		return AccessContext{}, conversationRow{}, ErrNotFound
 	}
 	if err != nil {
-		return AccessContext{}, fmt.Errorf("load message conversation: %w", err)
+		return AccessContext{}, conversationRow{}, fmt.Errorf("load message conversation: %w", err)
 	}
 	if _, err := repository.project(access, row, policy.ActionClassView); err != nil {
-		return AccessContext{}, err
+		return AccessContext{}, conversationRow{}, err
 	}
-	return access, nil
+	return access, row, nil
 }
 
 func (repository *PostgresRepository) authorizeMessageWrite(
@@ -962,7 +1023,10 @@ const messageProjection = `
     message.created_at,
     message.updated_at,
     message.edited_at,
-    message.deleted_at`
+    message.deleted_at,
+    message.reply_to_message_id,
+    message.deletion_kind,
+    message.change_seq`
 
 const messageSource = `
 FROM tutorhub.messages AS message
@@ -985,6 +1049,7 @@ func scanMessageWithFingerprint(
 	var content sql.NullString
 	var editedAt sql.NullTime
 	var deletedAt sql.NullTime
+	var deletionKind sql.NullString
 	values := []any{
 		&item.ID,
 		&item.ConversationID,
@@ -999,6 +1064,9 @@ func scanMessageWithFingerprint(
 		&item.UpdatedAt,
 		&editedAt,
 		&deletedAt,
+		&item.replyToMessageID,
+		&deletionKind,
+		&item.ChangeSeq,
 	}
 	if fingerprint != nil {
 		// The idempotency query appends the internal fingerprint after the public
@@ -1019,6 +1087,10 @@ func scanMessageWithFingerprint(
 	if deletedAt.Valid {
 		value := deletedAt.Time
 		item.DeletedAt = &value
+	}
+	if item.State == MessageStateDeleted && deletionKind.Valid {
+		value := DeletionKind(deletionKind.String)
+		item.DeletionKind = &value
 	}
 	return item, nil
 }

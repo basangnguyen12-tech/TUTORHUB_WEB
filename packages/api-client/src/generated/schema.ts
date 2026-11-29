@@ -2085,6 +2085,26 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/conversations/{conversation_id}/changes": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Delta of shared message changes after a watermark
+     * @description MSG-SYNC-01 (ADR-0048 v2 §2). Read access is rechecked on every call, so a member who lost access receives 404 at once. When after_seq equals the conversation activity_seq the response is empty and no message rows are read. When after_seq is ahead of the conversation or more than 500 changes behind, reset_required is true and items is empty. Clients poll it adaptively in the foreground (about 4 s while active, then 8 s, then 15 s when idle, never while hidden) and never faster than poll_after_ms.
+     */
+    readonly get: operations["listConversationChanges"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/conversations/{conversation_id}/messages": {
     readonly parameters: {
       readonly query?: never;
@@ -2119,12 +2139,35 @@ export type paths = {
     readonly get?: never;
     readonly put?: never;
     readonly post?: never;
-    /** Replace an active author-owned message with a durable tombstone */
+    /**
+     * Recall an own message or remove another member's message as a moderator
+     * @description MSG-SYNC-01 (ADR-0048 v2 D1, D5, D12). The author recalls their own message (deletion_kind recalled) within 24 hours of created_at; a viewer with viewer_access.can_moderate_messages recalls their own messages at any time and removes other members' messages (deletion_kind moderated). Content is cleared, attachments are tombstoned and activity_seq/change_seq advance; conversations.updated_at is unchanged. Recall after 24 hours returns 409 message_recall_window_expired; removing another member's message without moderator authority returns 403 message_moderation_forbidden (direct conversations never allow it). A repeated delete of a tombstone the viewer may act on returns the existing tombstone.
+     */
     readonly delete: operations["deleteConversationMessage"];
     readonly options?: never;
     readonly head?: never;
     /** Edit an active message owned by the authenticated author */
     readonly patch: operations["editConversationMessage"];
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/messages/{message_id}/context": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Bounded message window around one message
+     * @description MSG-SYNC-01 deep-history jump for pinned items, reply quotes and search hits that are not loaded yet. Returns up to `before` older and `after` newer messages around the target, newest-first. A message outside the conversation returns 404 message_not_found; an unreadable conversation returns 404 conversation_not_found.
+     */
+    readonly get: operations["getConversationMessageContext"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
     readonly trace?: never;
   };
   readonly "/api/v1/conversations/{conversation_id}/read": {
@@ -4526,6 +4569,11 @@ export type components = {
       readonly attachments?: readonly components["schemas"]["MessageAttachment"][];
       readonly author: components["schemas"]["MessageAuthor"];
       /**
+       * Format: int64
+       * @description MSG-SYNC-01. The conversation activity_seq of this message's latest shared change.
+       */
+      readonly change_seq?: number;
+      /**
        * Format: uuid
        * @description Sender-supplied idempotency identifier; it never selects the sender or conversation.
        */
@@ -4541,6 +4589,7 @@ export type components = {
       readonly embed?: components["schemas"]["MessageEmbed"];
       /** Format: uuid */
       readonly id: string;
+      readonly reply_to?: components["schemas"]["MessageReplyReference"];
       /**
        * Format: int64
        * @description Positive server-assigned ordering within one conversation.
@@ -5809,6 +5858,11 @@ export type components = {
       readonly can_retry_upload: boolean;
     };
     readonly Conversation: {
+      /**
+       * Format: int64
+       * @description MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged) and is the after_seq starting point of GET /changes.
+       */
+      readonly activity_seq?: number;
       /** Format: uuid */
       readonly class_id?: string;
       readonly class_status?: components["schemas"]["ClassStatus"];
@@ -5817,6 +5871,7 @@ export type components = {
       /** Format: uuid */
       readonly id: string;
       readonly kind: components["schemas"]["ConversationKind"];
+      readonly last_message?: components["schemas"]["ConversationLastMessage"];
       /**
        * Format: uuid
        * @description Present only for a room conversation; opaque LiveKit and participant identifiers are never exposed here.
@@ -5836,8 +5891,44 @@ export type components = {
       readonly updated_at: string;
       readonly viewer_access: components["schemas"]["ConversationViewerAccess"];
     };
+    /** @description MSG-SYNC-01 delta of messages whose change_seq lies in (after_seq, activity_seq], in ascending change_seq order. An idle response (after_seq equals the watermark) carries no items and never reads message rows. */
+    readonly ConversationChangesPage: {
+      /**
+       * Format: int64
+       * @description The watermark this response covers; use it as the next after_seq. When has_more is true it is the change_seq of the last item.
+       */
+      readonly activity_seq: number;
+      /** @description More changes exist after activity_seq; ask again at once. */
+      readonly has_more: boolean;
+      readonly items: readonly components["schemas"]["Message"][];
+      /** @description Server-tunable minimum delay before the next foreground check. */
+      readonly poll_after_ms: number;
+      /** @description Present (object or null) whenever unread_count is present. */
+      readonly read_state?: components["schemas"]["MessageReadState"] | null;
+      /** @description after_seq is ahead of the conversation or more than 500 changes behind; reload the newest page instead of merging. */
+      readonly reset_required: boolean;
+      /** @description Present only when items are returned; same bounded semantics as MessagePage. */
+      readonly unread_count?: number;
+      /** @description Present whenever unread_count is present. */
+      readonly unread_count_capped?: boolean;
+    };
     /** @enum {string} */
     readonly ConversationKind: "direct" | "class" | "room";
+    /** @description MSG-SYNC-01 server-projected newest message of the conversation for list previews (list and detail responses). A tombstone exposes only its state and deletion_kind; kind and excerpt are present only for an active message. */
+    readonly ConversationLastMessage: {
+      readonly author: components["schemas"]["MessageAuthor"];
+      /** Format: date-time */
+      readonly created_at: string;
+      readonly deletion_kind?: components["schemas"]["MessageDeletionKind"];
+      /** @description First 240 characters of the active message's chat markup; clients strip markup before display. Absent for tombstones. */
+      readonly excerpt?: string;
+      readonly kind?: components["schemas"]["MessageContentKind"];
+      /** Format: uuid */
+      readonly message_id: string;
+      /** Format: int64 */
+      readonly sequence: number;
+      readonly state: components["schemas"]["MessageState"];
+    };
     readonly ConversationPage: {
       readonly items: readonly components["schemas"]["Conversation"][];
       readonly next_cursor?: string;
@@ -5850,6 +5941,8 @@ export type components = {
     readonly ConversationViewerAccess: {
       /** @description ADR-0042. True only on an open room conversation for the class teacher/owner/organization admin, the StudyMeeting owner, or a live host/co-host. Always sent by servers implementing ROOM-CHAT-01. */
       readonly can_moderate_chat?: boolean;
+      /** @description MSG-SYNC-01 (ADR-0048 v2 §2, D1/D5/D12). True when the viewer may remove other members' messages (deletion_kind moderated) and recall their own messages without the 24-hour window. Always false in direct conversations; in class conversations the class owner, co-teachers, teaching assistants and organization admins of a non-archived class; in room conversations exactly can_moderate_chat. Always sent by servers implementing MSG-SYNC-01. */
+      readonly can_moderate_messages?: boolean;
       readonly can_post_messages: boolean;
       /** @description ADR-0042 (MSG-COMPOSER-TOOLS-01 amendment). True when the viewer can post in the conversation (direct, class or room) and an attachment data plane is configured. */
       readonly can_upload_attachments?: boolean;
@@ -6053,6 +6146,11 @@ export type components = {
     readonly DeletedMessage: {
       readonly author: components["schemas"]["MessageAuthor"];
       /**
+       * Format: int64
+       * @description MSG-SYNC-01. The conversation activity_seq of this tombstone's latest shared change.
+       */
+      readonly change_seq?: number;
+      /**
        * Format: uuid
        * @description Sender-supplied idempotency identifier; it never selects the sender or conversation.
        */
@@ -6066,6 +6164,7 @@ export type components = {
        * @description Durable tombstone time. Deleted messages never expose a content property.
        */
       readonly deleted_at: string;
+      readonly deletion_kind?: components["schemas"]["MessageDeletionKind"];
       /** Format: date-time */
       readonly edited_at?: string;
       /** Format: uuid */
@@ -7065,6 +7164,28 @@ export type components = {
       /** Format: uuid */
       readonly user_id: string;
     };
+    /**
+     * @description MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text.
+     * @enum {string}
+     */
+    readonly MessageContentKind:
+      "text" | "attachment" | "sticker" | "contact_card" | "instant_class";
+    /** @description MSG-SYNC-01 bounded window around one message for deep-history jumps (pinned items, reply quotes, search hits). Items are newest-first like MessagePage. */
+    readonly MessageContextWindow: {
+      /** @description Opaque listConversationMessages cursor for messages older than this window; absent when the window reaches the first message. */
+      readonly before_cursor?: string;
+      /** @description Newer messages exist after this window; return to the live tail with listConversationMessages. */
+      readonly has_newer: boolean;
+      /** @description Up to `after` newer messages, the target, and up to `before` older messages, newest-first. */
+      readonly items: readonly components["schemas"]["Message"][];
+      /** Format: uuid */
+      readonly target_message_id: string;
+    };
+    /**
+     * @description MSG-SYNC-01. recalled is an author unsend; moderated is a removal by a conversation moderator.
+     * @enum {string}
+     */
+    readonly MessageDeletionKind: "recalled" | "moderated";
     /** @description MSG-COMPOSER-TOOLS-01. The server resolves the card for each reader at read time; clients render actionable cards only from this field, never from message text. Card messages cannot be edited (409 message_not_editable) and tombstones never expose an embed. */
     readonly MessageEmbed:
       | components["schemas"]["ContactCardEmbed"]
@@ -7076,6 +7197,11 @@ export type components = {
       | components["schemas"]["InstantClassEmbedInput"]
       | components["schemas"]["StickerEmbedInput"];
     readonly MessagePage: {
+      /**
+       * Format: int64
+       * @description MSG-SYNC-01. The conversation watermark read before this page; pass it as after_seq to GET /changes. A change committed while the page was read may appear both here and in the next delta, which clients upsert by id.
+       */
+      readonly activity_seq?: number;
       /** @description Newest-first persistent message page. */
       readonly items: readonly components["schemas"]["Message"][];
       readonly next_cursor?: string;
@@ -7092,6 +7218,18 @@ export type components = {
       readonly last_read_sequence: number;
       /** Format: date-time */
       readonly updated_at: string;
+    };
+    /** @description MSG-SYNC-01 reply-by-ID projection resolved at read time. While the original is active it carries the original's current author, kind, excerpt and attachment count. Once the original is recalled or moderated it carries only message_id and state, with zero characters of the former content or author. */
+    readonly MessageReplyReference: {
+      readonly attachment_count?: number;
+      readonly author?: components["schemas"]["MessageAuthor"];
+      /** @description First 240 characters of the original's chat markup; clients strip markup and shorten it for display. */
+      readonly excerpt?: string;
+      readonly kind?: components["schemas"]["MessageContentKind"];
+      /** Format: uuid */
+      readonly message_id: string;
+      /** @enum {string} */
+      readonly state: "active" | "recalled" | "moderated";
     };
     /** @enum {string} */
     readonly MessageState: "active" | "deleted";
@@ -7888,6 +8026,11 @@ export type components = {
       /** @description Plain text; the server also enforces a 16 KiB UTF-8 maximum after normalization. It may be empty only when attachment_ids has 1 to 4 items, and it must be empty (or whitespace) when embed is present. */
       readonly content: string;
       readonly embed?: components["schemas"]["MessageEmbedInput"];
+      /**
+       * Format: uuid
+       * @description MSG-SYNC-01. An active message of the same conversation this message replies to; the reference is immutable. A target in another conversation, unknown or already recalled/moderated returns 409 reply_target_unavailable. New clients no longer prepend a `> Name:` quote to content.
+       */
+      readonly reply_to_message_id?: string;
     };
     readonly SessionAudience: {
       readonly attendees: readonly components["schemas"]["SessionAudienceAttendee"][];
@@ -13164,6 +13307,42 @@ export interface operations {
       readonly default: components["responses"]["ProblemResponse"];
     };
   };
+  readonly listConversationChanges: {
+    readonly parameters: {
+      readonly query: {
+        readonly after_seq: number;
+        readonly limit?: number;
+      };
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": string;
+      };
+      readonly path: {
+        readonly conversation_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Changed messages after after_seq and the covered watermark */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ConversationChangesPage"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
   readonly listConversationMessages: {
     readonly parameters: {
       readonly query?: {
@@ -13278,7 +13457,7 @@ export interface operations {
       };
     };
     readonly responses: {
-      /** @description Deleted message tombstone, or the existing tombstone for a repeated delete */
+      /** @description Deleted message tombstone (with deletion_kind), or the existing tombstone for a repeated delete */
       readonly 200: {
         headers: {
           readonly "Cache-Control"?: "no-store";
@@ -13325,6 +13504,43 @@ export interface operations {
         };
         content: {
           readonly "application/json": components["schemas"]["Message"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly getConversationMessageContext: {
+    readonly parameters: {
+      readonly query?: {
+        readonly after?: number;
+        readonly before?: number;
+      };
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": string;
+      };
+      readonly path: {
+        readonly conversation_id: string;
+        readonly message_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Messages around the target message */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["MessageContextWindow"];
         };
       };
       readonly 400: components["responses"]["ProblemResponse"];

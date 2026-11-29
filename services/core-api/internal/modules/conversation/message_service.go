@@ -51,6 +51,7 @@ func (service *Service) ListMessages(
 		UnreadCount:       result.UnreadCount,
 		UnreadCountCapped: result.UnreadCountCapped,
 		ReadState:         result.ReadState,
+		ActivitySeq:       result.ActivitySeq,
 	}
 	if page.Items == nil {
 		page.Items = []Message{}
@@ -85,6 +86,13 @@ func (service *Service) SendMessage(
 	}
 	if input.ClientMessageID == uuid.Nil {
 		return MessageMutationResult{}, ErrInvalidInput
+	}
+	if input.ReplyToMessageID != nil {
+		if *input.ReplyToMessageID == uuid.Nil {
+			return MessageMutationResult{}, ErrInvalidInput
+		}
+		replyTo := *input.ReplyToMessageID
+		input.ReplyToMessageID = &replyTo
 	}
 	attachmentIDs, err := normalizeAttachmentIDs(input.AttachmentIDs)
 	if err != nil {
@@ -131,21 +139,35 @@ func validMessageEmbedInput(embed MessageEmbedInput) bool {
 }
 
 // sendRequestFingerprint binds idempotent replays to the exact request,
-// keeping the historical fingerprint for text and attachment sends.
+// keeping the historical fingerprint for text, attachment and card sends. A
+// reply (MSG-SYNC-01) appends the domain-separated \x00reply\x00 + 16-byte
+// target, so a send without reply_to_message_id is byte-identical to before.
 func sendRequestFingerprint(input SendMessageInput) [32]byte {
+	payload := sendRequestPayload(input)
+	if input.ReplyToMessageID != nil {
+		replyTo := *input.ReplyToMessageID
+		payload = append(payload, 0)
+		payload = append(payload, "reply"...)
+		payload = append(payload, 0)
+		payload = append(payload, replyTo[:]...)
+	}
+	return sha256.Sum256(payload)
+}
+
+func sendRequestPayload(input SendMessageInput) []byte {
 	if input.Embed == nil {
-		return messageRequestFingerprint(input.Content, input.AttachmentIDs)
+		return messageRequestPayload(input.Content, input.AttachmentIDs)
 	}
 	if input.Embed.Kind == EmbedKindSticker {
 		// \x00embed:sticker\x00 + uint16 length + ID bytes (ADR-0047 §4).
-		payload := make([]byte, 0, 18+len(input.Embed.StickerID))
+		payload := make([]byte, 0, 18+len(input.Embed.StickerID)+23)
 		payload = append(payload, 0)
 		payload = append(payload, "embed:"...)
 		payload = append(payload, EmbedKindSticker...)
 		payload = append(payload, 0)
 		payload = binary.BigEndian.AppendUint16(payload, uint16(len(input.Embed.StickerID)))
 		payload = append(payload, input.Embed.StickerID...)
-		return sha256.Sum256(payload)
+		return payload
 	}
 	target := input.Embed.UserID
 	if input.Embed.Kind == EmbedKindInstantClass {
@@ -157,7 +179,7 @@ func sendRequestFingerprint(input SendMessageInput) [32]byte {
 	payload = append(payload, input.Embed.Kind...)
 	payload = append(payload, 0)
 	payload = append(payload, target[:]...)
-	return sha256.Sum256(payload)
+	return payload
 }
 
 func (service *Service) EditMessage(
@@ -269,8 +291,12 @@ func normalizeOptionalMessageContent(value string) (string, error) {
 // messageRequestFingerprint keeps the pre-attachment fingerprint for
 // text-only sends so committed replays stay byte-identical.
 func messageRequestFingerprint(content string, attachmentIDs []uuid.UUID) [32]byte {
+	return sha256.Sum256(messageRequestPayload(content, attachmentIDs))
+}
+
+func messageRequestPayload(content string, attachmentIDs []uuid.UUID) []byte {
 	if len(attachmentIDs) == 0 {
-		return sha256.Sum256([]byte(content))
+		return []byte(content)
 	}
 	payload := make([]byte, 0, len(content)+13+len(attachmentIDs)*16)
 	payload = append(payload, content...)
@@ -279,7 +305,7 @@ func messageRequestFingerprint(content string, attachmentIDs []uuid.UUID) [32]by
 	for _, attachmentID := range attachmentIDs {
 		payload = append(payload, attachmentID[:]...)
 	}
-	return sha256.Sum256(payload)
+	return payload
 }
 
 func normalizeMessageContent(value string) (string, error) {

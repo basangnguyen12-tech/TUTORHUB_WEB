@@ -1527,6 +1527,34 @@
   overflow-wrap: anywhere;
 }
 
+/* MSG-SYNC-01: a reply-by-ID quote opens its original (smooth jump). */
+.conversation-message__quote--link {
+  width: 100%;
+  border: 0;
+  border-left: 3px solid var(--msg-quote-bar);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.conversation-message__quote--link:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
+/* A recalled, removed or self-deleted original shows only its state. */
+.conversation-message__quote--unavailable em {
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-message__quote--link {
+    transition: none;
+  }
+}
+
 .conversation-message__edited {
   justify-self: end;
   color: var(--msg-muted);

@@ -1,16 +1,23 @@
 /**
  * MSG-CLASSIN-TEAMS-01: ClassIn-style reply quotes without a schema change.
  *
- * A reply is sent as plain text whose leading block quotes the original:
+ * Historical replies were sent as plain text whose leading block quotes the
+ * original:
  *
  *     > <Display name>: <one-line excerpt>
  *
  *     <reply body>
  *
- * The thread renders that leading block as a quote card and keeps the body in
- * the message paragraph. Messages that do not start with `> ` are untouched,
- * so ordinary messages are sent and shown verbatim.
+ * MSG-SYNC-01 (ADR-0048 v2 §2) replaces that with `reply_to_message_id`: new
+ * replies no longer prepend the quote, and the server projects `reply_to` at
+ * read time so a recalled original never leaks. The parser below stays as a
+ * read-only fallback for messages sent before that change.
  */
+
+import type {
+  MessageContentKind,
+  MessageReplyReference,
+} from "@tutorhub/api-client";
 
 export const QUOTE_EXCERPT_MAX_CHARACTERS = 90;
 const QUOTE_AUTHOR_MAX_CHARACTERS = 80;
@@ -96,29 +103,82 @@ export function quoteExcerpt(
   return truncate(singleLine(parseQuotedMessage(content).body), maximum);
 }
 
-/** Display names never break the `Name: excerpt` header. */
-export function sanitizeQuoteAuthor(name: string): string {
-  return truncate(
-    singleLine(name)
-      .replace(/^>+\s*/, "")
-      .replace(/:\s/g, ":"),
-    QUOTE_AUTHOR_MAX_CHARACTERS,
-  );
+/**
+ * MSG-SYNC-01: the body (and legacy quote) of an active message. A message
+ * with `reply_to` is a reply-by-ID whose content is the body verbatim, even
+ * when it starts with "> "; only older messages are parsed for a leading
+ * `> Name: excerpt` block.
+ */
+export function parseMessageQuote(message: {
+  readonly content: string;
+  readonly reply_to?: MessageReplyReference;
+}): ParsedQuotedMessage {
+  return message.reply_to
+    ? { quote: null, body: message.content }
+    : parseQuotedMessage(message.content);
 }
 
-export function buildQuotedReply(
-  target: Pick<ReplyTarget, "authorName" | "excerpt">,
-  body: string,
-): string {
-  const author = sanitizeQuoteAuthor(target.authorName);
-  const excerpt = truncate(
-    singleLine(target.excerpt),
-    QUOTE_EXCERPT_MAX_CHARACTERS,
-  );
-  return `> ${author}: ${excerpt}\n\n${body}`;
+/**
+ * MSG-SYNC-01: the placeholder for an original or newest message that has no
+ * text of its own (cards); attachments are labelled by each caller.
+ */
+export function contentKindPlaceholderKey(
+  kind: MessageContentKind | undefined,
+) {
+  switch (kind) {
+    case "sticker":
+      return "conversations.lastMessageSticker" as const;
+    case "contact_card":
+      return "conversations.lastMessageContactCard" as const;
+    case "instant_class":
+      return "conversations.lastMessageInstantClass" as const;
+    default:
+      return null;
+  }
 }
 
 /** Re-attaches the verbatim quote block after the body was edited. */
 export function rebuildQuotedContent(quote: ParsedQuote | null, body: string) {
   return quote ? `${quote.raw}\n\n${body}` : body;
+}
+
+/** MSG-SYNC-01: what the quote of a reply-by-ID message may show. */
+export type ReplyQuoteView =
+  | {
+      readonly author: string;
+      readonly excerpt: string;
+      readonly kind: "active";
+      readonly messageID: string;
+    }
+  | {
+      readonly kind: "hidden" | "moderated" | "recalled";
+      readonly messageID: string;
+    };
+
+/**
+ * A recalled or moderated original shows only its state (the server sends
+ * zero characters of it); an original this viewer deleted for themselves
+ * says so; otherwise the original's current author and a clean one-line
+ * excerpt (markup stripped, nested quotes dropped, 90 characters).
+ */
+export function replyQuoteView(
+  reference: MessageReplyReference,
+  hidden: ReadonlySet<string>,
+  toPlainText: (markup: string) => string,
+  fallbackExcerpt: string,
+): ReplyQuoteView {
+  const messageID = reference.message_id;
+  if (reference.state === "recalled" || reference.state === "moderated") {
+    return { kind: reference.state, messageID };
+  }
+  if (hidden.has(messageID)) {
+    return { kind: "hidden", messageID };
+  }
+  return {
+    author: reference.author?.display_name ?? "",
+    excerpt:
+      quoteExcerpt(toPlainText(reference.excerpt ?? "")) || fallbackExcerpt,
+    kind: "active",
+    messageID,
+  };
 }

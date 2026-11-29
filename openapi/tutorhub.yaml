@@ -4190,7 +4190,8 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
     delete:
       operationId: deleteConversationMessage
-      summary: Replace an active author-owned message with a durable tombstone
+      summary: Recall an own message or remove another member's message as a moderator
+      description: MSG-SYNC-01 (ADR-0048 v2 D1, D5, D12). The author recalls their own message (deletion_kind recalled) within 24 hours of created_at; a viewer with viewer_access.can_moderate_messages recalls their own messages at any time and removes other members' messages (deletion_kind moderated). Content is cleared, attachments are tombstoned and activity_seq/change_seq advance; conversations.updated_at is unchanged. Recall after 24 hours returns 409 message_recall_window_expired; removing another member's message without moderator authority returns 403 message_moderation_forbidden (direct conversations never allow it). A repeated delete of a tombstone the viewer may act on returns the existing tombstone.
       security:
         - SessionCookie: []
       parameters:
@@ -4226,7 +4227,7 @@ paths:
               $ref: "#/components/schemas/DeleteMessageRequest"
       responses:
         "200":
-          description: Deleted message tombstone, or the existing tombstone for a repeated delete
+          description: Deleted message tombstone (with deletion_kind), or the existing tombstone for a repeated delete
           headers:
             Cache-Control:
               schema:
@@ -4294,6 +4295,137 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageReadState"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/changes:
+    get:
+      operationId: listConversationChanges
+      summary: Delta of shared message changes after a watermark
+      description: MSG-SYNC-01 (ADR-0048 v2 §2). Read access is rechecked on every call, so a member who lost access receives 404 at once. When after_seq equals the conversation activity_seq the response is empty and no message rows are read. When after_seq is ahead of the conversation or more than 500 changes behind, reset_required is true and items is empty. Clients poll it adaptively in the foreground (about 4 s while active, then 8 s, then 15 s when idle, never while hidden) and never faster than poll_after_ms.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: conversation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-TutorHub-Expected-Tenant-ID
+          in: header
+          required: true
+          description: Client cache-scope assertion; authorization still comes only from the server-side active session.
+          schema:
+            type: string
+            format: uuid
+        - name: after_seq
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        "200":
+          description: Changed messages after after_seq and the covered watermark
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationChangesPage"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/messages/{message_id}/context:
+    get:
+      operationId: getConversationMessageContext
+      summary: Bounded message window around one message
+      description: MSG-SYNC-01 deep-history jump for pinned items, reply quotes and search hits that are not loaded yet. Returns up to `before` older and `after` newer messages around the target, newest-first. A message outside the conversation returns 404 message_not_found; an unreadable conversation returns 404 conversation_not_found.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: conversation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: message_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-TutorHub-Expected-Tenant-ID
+          in: header
+          required: true
+          description: Client cache-scope assertion; authorization still comes only from the server-side active session.
+          schema:
+            type: string
+            format: uuid
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 50
+            default: 20
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Messages around the target message
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageContextWindow"
         "400":
           $ref: "#/components/responses/ProblemResponse"
         "401":
@@ -14227,6 +14359,9 @@ components:
         can_upload_attachments:
           type: boolean
           description: ADR-0042 (MSG-COMPOSER-TOOLS-01 amendment). True when the viewer can post in the conversation (direct, class or room) and an attachment data plane is configured.
+        can_moderate_messages:
+          type: boolean
+          description: MSG-SYNC-01 (ADR-0048 v2 §2, D1/D5/D12). True when the viewer may remove other members' messages (deletion_kind moderated) and recall their own messages without the 24-hour window. Always false in direct conversations; in class conversations the class owner, co-teachers, teaching assistants and organization admins of a non-archived class; in room conversations exactly can_moderate_chat. Always sent by servers implementing MSG-SYNC-01.
     Conversation:
       type: object
       additionalProperties: false
@@ -14279,10 +14414,46 @@ components:
         unread_count_capped:
           type: boolean
           description: True when more unread messages exist than unread_count reports.
+        activity_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged) and is the after_seq starting point of GET /changes.
+        last_message:
+          $ref: "#/components/schemas/ConversationLastMessage"
         created_at:
           type: string
           format: date-time
         updated_at:
+          type: string
+          format: date-time
+    ConversationLastMessage:
+      type: object
+      additionalProperties: false
+      required: [message_id, sequence, author, state, created_at]
+      description: MSG-SYNC-01 server-projected newest message of the conversation for list previews (list and detail responses). A tombstone exposes only its state and deletion_kind; kind and excerpt are present only for an active message.
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        author:
+          $ref: "#/components/schemas/MessageAuthor"
+        state:
+          $ref: "#/components/schemas/MessageState"
+        deletion_kind:
+          $ref: "#/components/schemas/MessageDeletionKind"
+        kind:
+          $ref: "#/components/schemas/MessageContentKind"
+        excerpt:
+          type: string
+          minLength: 0
+          maxLength: 240
+          description: First 240 characters of the active message's chat markup; clients strip markup before display. Absent for tombstones.
+        created_at:
           type: string
           format: date-time
     ConversationPage:
@@ -14324,6 +14495,39 @@ components:
     MessageState:
       type: string
       enum: [active, deleted]
+    MessageDeletionKind:
+      type: string
+      enum: [recalled, moderated]
+      description: MSG-SYNC-01. recalled is an author unsend; moderated is a removal by a conversation moderator.
+    MessageContentKind:
+      type: string
+      enum: [text, attachment, sticker, contact_card, instant_class]
+      description: MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text.
+    MessageReplyReference:
+      type: object
+      additionalProperties: false
+      required: [message_id, state]
+      description: MSG-SYNC-01 reply-by-ID projection resolved at read time. While the original is active it carries the original's current author, kind, excerpt and attachment count. Once the original is recalled or moderated it carries only message_id and state, with zero characters of the former content or author.
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [active, recalled, moderated]
+        author:
+          $ref: "#/components/schemas/MessageAuthor"
+        kind:
+          $ref: "#/components/schemas/MessageContentKind"
+        excerpt:
+          type: string
+          minLength: 0
+          maxLength: 240
+          description: First 240 characters of the original's chat markup; clients strip markup and shorten it for display.
+        attachment_count:
+          type: integer
+          minimum: 0
+          maximum: 4
     MessageAuthor:
       type: object
       additionalProperties: false
@@ -14381,6 +14585,13 @@ components:
             $ref: "#/components/schemas/MessageAttachment"
         embed:
           $ref: "#/components/schemas/MessageEmbed"
+        reply_to:
+          $ref: "#/components/schemas/MessageReplyReference"
+        change_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: MSG-SYNC-01. The conversation activity_seq of this message's latest shared change.
         state:
           type: string
           const: active
@@ -14449,6 +14660,13 @@ components:
           type: string
           format: date-time
           description: Durable tombstone time. Deleted messages never expose a content property.
+        deletion_kind:
+          $ref: "#/components/schemas/MessageDeletionKind"
+        change_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: MSG-SYNC-01. The conversation activity_seq of this tombstone's latest shared change.
     Message:
       oneOf:
         - $ref: "#/components/schemas/ActiveMessage"
@@ -14503,6 +14721,74 @@ components:
           oneOf:
             - $ref: "#/components/schemas/MessageReadState"
             - type: "null"
+        activity_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: MSG-SYNC-01. The conversation watermark read before this page; pass it as after_seq to GET /changes. A change committed while the page was read may appear both here and in the next delta, which clients upsert by id.
+    ConversationChangesPage:
+      type: object
+      additionalProperties: false
+      required: [activity_seq, items, has_more, reset_required, poll_after_ms]
+      description: MSG-SYNC-01 delta of messages whose change_seq lies in (after_seq, activity_seq], in ascending change_seq order. An idle response (after_seq equals the watermark) carries no items and never reads message rows.
+      properties:
+        activity_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The watermark this response covers; use it as the next after_seq. When has_more is true it is the change_seq of the last item.
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Message"
+        has_more:
+          type: boolean
+          description: More changes exist after activity_seq; ask again at once.
+        reset_required:
+          type: boolean
+          description: after_seq is ahead of the conversation or more than 500 changes behind; reload the newest page instead of merging.
+        unread_count:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Present only when items are returned; same bounded semantics as MessagePage.
+        unread_count_capped:
+          type: boolean
+          description: Present whenever unread_count is present.
+        read_state:
+          description: Present (object or null) whenever unread_count is present.
+          oneOf:
+            - $ref: "#/components/schemas/MessageReadState"
+            - type: "null"
+        poll_after_ms:
+          type: integer
+          minimum: 1000
+          maximum: 60000
+          description: Server-tunable minimum delay before the next foreground check.
+    MessageContextWindow:
+      type: object
+      additionalProperties: false
+      required: [target_message_id, items, has_newer]
+      description: MSG-SYNC-01 bounded window around one message for deep-history jumps (pinned items, reply quotes, search hits). Items are newest-first like MessagePage.
+      properties:
+        target_message_id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          maxItems: 101
+          description: Up to `after` newer messages, the target, and up to `before` older messages, newest-first.
+          items:
+            $ref: "#/components/schemas/Message"
+        before_cursor:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Opaque listConversationMessages cursor for messages older than this window; absent when the window reaches the first message.
+        has_newer:
+          type: boolean
+          description: Newer messages exist after this window; return to the live tail with listConversationMessages.
     SendMessageRequest:
       type: object
       additionalProperties: false
@@ -14526,6 +14812,10 @@ components:
             format: uuid
         embed:
           $ref: "#/components/schemas/MessageEmbedInput"
+        reply_to_message_id:
+          type: string
+          format: uuid
+          description: MSG-SYNC-01. An active message of the same conversation this message replies to; the reference is immutable. A target in another conversation, unknown or already recalled/moderated returns 409 reply_target_unavailable. New clients no longer prepend a `> Name:` quote to content.
     EditMessageRequest:
       type: object
       additionalProperties: false

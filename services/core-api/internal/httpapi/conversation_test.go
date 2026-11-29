@@ -509,6 +509,45 @@ type fakeConversationService struct {
 	stickerError              error
 	stickerAccess             conversation.AccessContext
 	stickerCalls              int
+	// MSG-SYNC-01.
+	changesPage           conversation.ChangesPage
+	changesError          error
+	changesAccess         conversation.AccessContext
+	changesConversationID uuid.UUID
+	changesInput          conversation.ChangesInput
+	changesCalls          int
+	contextWindow         conversation.MessageContextWindow
+	contextError          error
+	contextConversationID uuid.UUID
+	contextMessageID      uuid.UUID
+	contextInput          conversation.MessageContextInput
+	contextCalls          int
+}
+
+func (service *fakeConversationService) ListChanges(
+	_ context.Context,
+	access conversation.AccessContext,
+	conversationID uuid.UUID,
+	input conversation.ChangesInput,
+) (conversation.ChangesPage, error) {
+	service.changesCalls++
+	service.changesAccess = access
+	service.changesConversationID = conversationID
+	service.changesInput = input
+	return service.changesPage, service.changesError
+}
+
+func (service *fakeConversationService) GetMessageContext(
+	_ context.Context,
+	_ conversation.AccessContext,
+	conversationID, messageID uuid.UUID,
+	input conversation.MessageContextInput,
+) (conversation.MessageContextWindow, error) {
+	service.contextCalls++
+	service.contextConversationID = conversationID
+	service.contextMessageID = messageID
+	service.contextInput = input
+	return service.contextWindow, service.contextError
 }
 
 func (service *fakeConversationService) List(

@@ -86,7 +86,11 @@ import {
   ConversationAvatar,
   ConversationMessages,
 } from "../components/ConversationMessages";
-import { parseQuotedMessage } from "../components/ConversationQuote";
+import {
+  contentKindPlaceholderKey,
+  parseMessageQuote,
+  parseQuotedMessage,
+} from "../components/ConversationQuote";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
 import { useChatHiddenMessages } from "../features/chat-actions/chatThreadActionsStore";
@@ -139,6 +143,9 @@ function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
       : "conversations.directKind";
 }
 
+/** MSG-SYNC-01: light list refresh cadence while the tab is visible. */
+const CONVERSATION_LIST_REFRESH_MS = 15_000;
+
 function cachedNewestMessage(
   data: InfiniteData<MessagePage> | undefined,
   hidden: ReadonlySet<string> = new Set(),
@@ -160,7 +167,10 @@ export function ConversationsPage() {
   const session = useSession();
   const tenantID = session.currentUser?.active_tenant?.id;
   const actorID = session.currentUser?.user.id ?? "";
-  const conversations = useConversations(tenantID);
+  // MSG-SYNC-01: previews and unread counts refresh lightly while visible.
+  const conversations = useConversations(tenantID, true, {
+    refetchInterval: CONVERSATION_LIST_REFRESH_MS,
+  });
   const conversation = useConversation(tenantID, conversationId);
   const capabilities = useTenantCapabilities(tenantID, Boolean(tenantID));
   const createAvailability = conversationCreationAvailability(capabilities);
@@ -400,32 +410,66 @@ export function ConversationsPage() {
     if (!tenantID) {
       return null;
     }
+    const hidden = hiddenMessagesOf(item.id);
     const newest = cachedNewestMessage(
       queryClient.getQueryData<InfiniteData<MessagePage>>(
         conversationQueryKeys.messages(tenantID, item.id),
       ),
-      hiddenMessagesOf(item.id),
+      hidden,
     );
-    if (!newest) {
+    // MSG-SYNC-01: the server's last_message wins unless this viewer deleted
+    // it for themselves or the open thread already holds something newer
+    // (a just-sent message or a recall the list has not refetched yet).
+    const last =
+      item.last_message &&
+      !hidden.has(item.last_message.message_id) &&
+      (!newest || item.last_message.sequence > newest.sequence)
+        ? item.last_message
+        : null;
+    const pollPrefix = t("chatActions.pollPrefix");
+    let author: { display_name: string; user_id: string };
+    let text: string;
+    if (last) {
+      author = last.author;
+      const placeholder = contentKindPlaceholderKey(last.kind);
+      text =
+        last.state === "deleted"
+          ? t(
+              last.deletion_kind === "moderated"
+                ? "conversations.messageModerated"
+                : "conversations.messageDeleted",
+            )
+          : chatMarkupToPlainText(parseQuotedMessage(last.excerpt ?? "").body, {
+              pollPrefix,
+            })
+              .replace(/\s+/g, " ")
+              .trim() ||
+            (placeholder ? t(placeholder) : "") ||
+            t("conversations.attachmentPreview");
+    } else if (newest) {
+      author = newest.author;
+      text =
+        newest.state === "deleted"
+          ? t(
+              newest.deletion_kind === "moderated"
+                ? "conversations.messageModerated"
+                : "conversations.messageDeleted",
+            )
+          : chatMarkupToPlainText(parseMessageQuote(newest).body, {
+              pollPrefix,
+            })
+              .replace(/\s+/g, " ")
+              .trim() ||
+            // MSG-COMPOSER-TOOLS-01: cards read as cards, not attachments.
+            cardPreviewText(newest.embed, t, language) ||
+            t("conversations.attachmentPreview");
+    } else {
       return null;
     }
-    const text =
-      newest.state === "deleted"
-        ? t("conversations.messageDeleted")
-        : chatMarkupToPlainText(parseQuotedMessage(newest.content).body, {
-            pollPrefix: t("chatActions.pollPrefix"),
-          })
-            .replace(/\s+/g, " ")
-            .trim() ||
-          // MSG-COMPOSER-TOOLS-01: cards read as cards, not attachments.
-          cardPreviewText(newest.embed, t, language) ||
-          t("conversations.attachmentPreview");
-    if (newest.author.user_id === actorID) {
+    if (author.user_id === actorID) {
       return `${t("conversations.youPrefix")}: ${text}`;
     }
-    return item.kind === "direct"
-      ? text
-      : `${newest.author.display_name}: ${text}`;
+    return item.kind === "direct" ? text : `${author.display_name}: ${text}`;
   };
 
   const renderRow = (item: Conversation) => {

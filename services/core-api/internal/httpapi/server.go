@@ -485,6 +485,14 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 		conversationResponseHeaders(http.HandlerFunc(conversations.markRead)),
 	)
 	mux.Handle(
+		conversationChangesPattern,
+		conversationResponseHeaders(http.HandlerFunc(conversations.changes)),
+	)
+	mux.Handle(
+		conversationMessageContextPattern,
+		conversationResponseHeaders(http.HandlerFunc(conversations.messageContext)),
+	)
+	mux.Handle(
 		conversationRoomSettingsPattern,
 		conversationResponseHeaders(http.HandlerFunc(conversations.roomSettings)),
 	)

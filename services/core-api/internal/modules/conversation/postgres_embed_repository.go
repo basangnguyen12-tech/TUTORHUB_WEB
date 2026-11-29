@@ -338,6 +338,9 @@ func withMessageExtras(
 	); err != nil {
 		return Message{}, err
 	}
+	if err := loadMessageReplies(ctx, transaction, access.TenantID, conversationID, items); err != nil {
+		return Message{}, err
+	}
 	return items[0], nil
 }
 
