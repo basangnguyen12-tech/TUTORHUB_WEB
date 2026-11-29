@@ -982,20 +982,6 @@ async function mountClassroomFixture(page: Page, options: FixtureOptions) {
               ),
             );
           },
-          onEdit: async (message: ChatFixtureMessage, content: string) => {
-            setMessages((current) =>
-              current.map((item) =>
-                item.id === message.id
-                  ? {
-                      ...item,
-                      content,
-                      edited_at: new Date().toISOString(),
-                      version: item.version + 1,
-                    }
-                  : item,
-              ),
-            );
-          },
           onLoadOlder: () => undefined,
           onSend: async (input: {
             attachmentIDs: string[];

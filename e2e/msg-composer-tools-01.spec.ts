@@ -204,7 +204,7 @@ async function coreApi(
         items: [
           {
             ...classConversation,
-            id: randomUUID(),
+            id: studentID,
             kind: "direct",
             class_id: undefined,
             title: "Trần Minh Anh",
@@ -269,7 +269,9 @@ async function coreApi(
           ? { embed: stickerEmbed(embed.sticker_id ?? "") }
           : {}),
       });
-      sent.echo?.push(created);
+      if (path === `conversations/${conversationID}/messages`) {
+        sent.echo?.push(created);
+      }
       return json(created, 201);
     }
     if (path.endsWith("/messages")) {
@@ -385,6 +387,7 @@ async function openComposer(
       "const router=await import(" + dep("react-router.js") + ");",
       "const query=await import(" + dep("@tanstack_react-query.js") + ");",
       "const {I18nProvider}=await import(" + dep("i18n.tsx") + ");",
+      'const ui=await import("/@id/@tutorhub/ui");',
       'const {ConversationMessages}=await import("/src/components/ConversationMessages.tsx");',
       'const {createRoot}=(await import("/@id/react-dom/client")).default;',
       'await Promise.all([import("/src/styles.css"),import("/src/pages/ConversationsPage.css"),import("/@id/@tutorhub/design-tokens/tokens.css"),import("/@id/@tutorhub/ui/styles.css")]);',
@@ -392,7 +395,7 @@ async function openComposer(
       'document.documentElement.lang=data.language; if(data.theme==="dark"){document.documentElement.dataset.theme="dark";}',
       'const thread=h(ConversationMessages,{actorID:data.teacherID,canPostMessages:true,conversation:data.conversation,conversationID:data.conversation.id,formatter:new Intl.DateTimeFormat(data.language==="vi"?"vi-VN":"en-US",{dateStyle:"medium",timeStyle:"short"}),tenantID:data.tenantID});',
       'let shell=h("div",{className:"conversations-page",style:{display:"flex",flexDirection:"column",height:"100dvh",background:"var(--msg-surface)"}},thread);',
-      'if(data.surface==="room"){await import("/src/pages/ClassroomRoomStage.css"); const {ClassroomChatPanel}=await import("/src/features/media/ClassroomChatPanel.tsx"); const noop=async()=>{}; const panel=h(ClassroomChatPanel,{actorID:data.teacherID,conversation:data.room,hasOlder:false,loadingOlder:false,messages:data.messages.map((item)=>({...item,conversation_id:data.room.id})),open:true,tenantID:data.tenantID,loadAttachment:async()=>new Blob(),onDelete:noop,onEdit:noop,onLoadOlder:()=>{},onSend:noop,onToggleParticipantChat:noop,onUpload:async()=>{throw new Error("uploads are off");}}); shell=h("div",{style:{display:"flex",justifyContent:"flex-end",height:"100dvh",background:"#0f131a"}},h("aside",{"aria-label":"Chat",style:{display:"flex",flexDirection:"column",width:"min(400px, 100vw)",height:"100%"}},panel));}',
+      'if(data.surface==="room"){await import("/src/pages/ClassroomRoomStage.css"); const {ClassroomChatPanel}=await import("/src/features/media/ClassroomChatPanel.tsx"); const RoomChatForwardDialog=React.lazy(()=>import("/src/components/RoomChatForwardDialog.tsx")); const noop=async()=>{}; function RoomHarness(){const [drawerOpen,setDrawerOpen]=React.useState(true); const [forwarding,setForwarding]=React.useState(null); const returnTarget=React.useRef(null); return h("div",{style:{height:"100dvh",background:"#0f131a"}},h(ui.Drawer,{modal:false,open:drawerOpen,onOpenChange:setDrawerOpen},h(ui.DrawerContent,{className:"media-p408-chat-drawer","data-theme":"dark",style:{width:"min(400px, 100vw)"},onInteractOutside:(e)=>e.preventDefault()},h(ui.DrawerTitle,{className:"visually-hidden"},"Chat"),h(ui.DrawerDescription,{className:"visually-hidden"},"Room chat"),h(ClassroomChatPanel,{actorID:data.teacherID,conversation:data.room,hasOlder:false,loadingOlder:false,messages:data.messages.map((item)=>({...item,conversation_id:data.room.id})),open:drawerOpen,tenantID:data.tenantID,loadAttachment:async()=>new Blob(),onDelete:noop,onForward:(msg,trigger)=>{returnTarget.current=trigger;setForwarding(msg);},onLoadOlder:()=>{},onSend:noop,onToggleParticipantChat:noop,onUpload:async()=>{throw new Error("uploads are off");}}))),forwarding?h(React.Suspense,{fallback:null},h(RoomChatForwardDialog,{actorID:data.teacherID,message:forwarding,onClose:()=>setForwarding(null),returnFocus:()=>{if(returnTarget.current?.isConnected)returnTarget.current.focus();returnTarget.current=null;},tenantID:data.tenantID})):null);} shell=h(RoomHarness);}',
       'createRoot(document.getElementById("root")).render(h(query.QueryClientProvider,{client:new query.QueryClient({defaultOptions:{queries:{retry:false}}})},h(I18nProvider,{initialLanguage:data.language},h(router.MemoryRouter,null,shell))));',
     ].join("\n");
     await route.fulfill({
@@ -948,6 +951,34 @@ for (const variant of [
     });
     await expect(composer).toHaveValue("Em chưa hiểu câu 2");
     await expect(composer).toBeFocused();
+
+    // MSG-FORWARD-01: stacked dark Forward dialog over the room chat Drawer;
+    // Escape dismisses only the top Forward dialog and keeps the Drawer open.
+    const forwardLabel = variant.language === "vi" ? "Chuyển tiếp" : "Forward";
+    const roomMessage = page
+      .locator("li.classroom-chat__message")
+      .filter({ hasText: "@Cô Mai" });
+    await roomMessage.scrollIntoViewIfNeeded();
+    await roomMessage.hover();
+    const forwardTrigger = roomMessage.getByRole("button", {
+      name: forwardLabel,
+      exact: true,
+    });
+    await forwardTrigger.click();
+    const forwardDialog = page.getByRole("dialog", { name: forwardLabel });
+    await expect(forwardDialog).toBeVisible();
+    await expect(forwardDialog).toHaveAttribute("data-theme", "dark");
+    await expectInsideViewport(page, forwardDialog);
+    await expectNoAxeViolations(
+      page,
+      `room forward dialog ${variant.name}`,
+      ".chat-forward-dialog",
+    );
+    await page.keyboard.press("Escape");
+    await expect(forwardDialog).toBeHidden();
+    await expect(page.locator(".media-p408-chat-drawer")).toBeVisible();
+    await expect(forwardTrigger).toBeFocused();
+
     expect(errors).toEqual([]);
     await context.close();
   });
@@ -1133,7 +1164,36 @@ for (const variant of zaloVariants) {
     await page.mouse.move(1, 1);
     await actionsEvidence(page, `reaction-badge-${variant.name}`, target);
 
-    // 3.2 Zalo "…" menu.
+    // 3.2 Zalo "…" menu + MSG-FORWARD-01 Forward dialog.
+    const forwardName = variant.language === "vi" ? "Chuyển tiếp" : "Forward";
+    const sendToName =
+      variant.language === "vi"
+        ? "Gửi tới Trần Minh Anh"
+        : "Send to Trần Minh Anh";
+    const sentToName =
+      variant.language === "vi"
+        ? "Đã gửi tới Trần Minh Anh"
+        : "Sent to Trần Minh Anh";
+    await target.hover();
+    const forwardButton = target.getByRole("button", {
+      name: forwardName,
+      exact: true,
+    });
+    await forwardButton.click();
+    const forwardModal = page.getByRole("dialog", { name: forwardName });
+    await expect(forwardModal).toBeVisible();
+    await expectInsideViewport(page, forwardModal);
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `forward dialog ${variant.name}`);
+    await forwardModal.getByRole("button", { name: sendToName }).click();
+    await expect(
+      forwardModal.getByRole("button", { name: sentToName }),
+    ).toBeVisible();
+    expect(sent.messages.at(-1)).toMatchObject({ content: "Pro giá sao Shop" });
+    await page.keyboard.press("Escape");
+    await expect(forwardModal).toBeHidden();
+    await expect(forwardButton).toBeFocused();
+
     await target.hover();
     await target.getByRole("button", { name: text.more, exact: true }).click();
     const menu = page.getByRole("menu");
@@ -1225,8 +1285,8 @@ for (const variant of zaloVariants) {
     await expectNoAxeViolations(page, `poll dialog ${variant.name}`);
     await dialog.getByRole("button", { name: text.createPoll }).click();
     await expect(dialog).toBeHidden();
-    await expect.poll(() => sent.messages.length).toBe(1);
-    expect(sent.messages[0]).toMatchObject({
+    await expect.poll(() => sent.messages.length).toBe(2);
+    expect(sent.messages[1]).toMatchObject({
       content: `::: poll multiple\n${text.pollQuestion}\n- Đà Lạt\n- Vũng Tàu\n:::`,
     });
     const card = page.getByRole("group", {

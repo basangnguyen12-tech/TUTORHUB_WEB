@@ -3756,60 +3756,6 @@
   height: 14px;
 }
 
-.classroom-chat__edit {
-  display: grid;
-  gap: 6px;
-  width: min(280px, 100%);
-}
-
-.classroom-chat__edit-input {
-  width: 100%;
-  min-height: 56px;
-  padding: 8px 10px;
-  border: 1px solid rgb(147 197 253 / 50%);
-  border-radius: 12px;
-  background: rgb(0 0 0 / 28%);
-  color: #f8fafc;
-  font: inherit;
-  font-size: 0.875rem;
-  resize: vertical;
-}
-
-.classroom-chat__edit-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.classroom-chat__edit-hint {
-  margin-right: auto;
-  color: rgb(226 232 240 / 66%);
-  font-size: 0.6875rem;
-}
-
-.classroom-chat__text-button {
-  padding: 4px 10px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 6%);
-  color: #e5e7eb;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.classroom-chat__text-button--primary {
-  border-color: rgb(147 197 253 / 40%);
-  background: linear-gradient(180deg, #3069dc 0%, #2452c4 100%);
-  color: #fff;
-}
-
-.classroom-chat__text-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
 .classroom-chat__attachments {
   display: grid;
   gap: 6px;
@@ -4890,7 +4836,6 @@
 
   .classroom-chat__send,
   .classroom-chat__send:disabled,
-  .classroom-chat__text-button--primary,
   .classroom-chat-lightbox__download {
     border: 1px solid ButtonText;
     background: ButtonFace;
@@ -4951,13 +4896,11 @@
       .classroom-chat__tool-button,
       .classroom-chat-tool,
       .classroom-chat__older,
-      .classroom-chat__text-button,
       .classroom-chat__file-download,
       .classroom-chat__staged-action,
       .classroom-chat__image,
       .classroom-chat__tombstone,
       .classroom-chat__input,
-      .classroom-chat__edit-input,
       .classroom-chat-emoji__search,
       .classroom-chat-emoji__clear,
       .classroom-chat-emoji__heading,
@@ -7589,8 +7532,7 @@
 /* MSG-EMOJI-NOTO-01: Noto Color Emoji first in room chat text (emoji only,
    through unicode-range). */
 .classroom-chat__bubble,
-.classroom-chat__input,
-.classroom-chat__edit-input {
+.classroom-chat__input {
   font-family: "TutorHub Noto Emoji", var(--font-family-sans);
 }
 

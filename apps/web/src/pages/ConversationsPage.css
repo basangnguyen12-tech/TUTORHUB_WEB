@@ -1601,37 +1601,6 @@
   font-size: 12.5px;
 }
 
-.conversation-message__editor {
-  display: grid;
-  min-width: min(22rem, 60vw);
-  gap: 6px;
-}
-
-.conversation-message__editor textarea {
-  width: 100%;
-  min-height: 3.2rem;
-  resize: vertical;
-  padding: 6px 8px;
-  border: 1px solid var(--msg-control);
-  border-radius: 10px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-.conversation-message__editor-hint {
-  color: var(--msg-muted);
-  font-size: 11.5px;
-}
-
-.conversation-message__editor-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
 /* Attachments (FileTypeIcon cards) */
 .conversation-message__attachments {
   display: grid;

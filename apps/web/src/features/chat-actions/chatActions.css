@@ -1114,6 +1114,191 @@
   outline-offset: 2px;
 }
 
+/* ---------- MSG-FORWARD-01: forward dialog ----------
+ * Messenger-style: a preview of what is forwarded, the search pill shared
+ * with the card dialogs, then one Send pill per conversation.
+ */
+.th-dialog-content.conversations-dialog.chat-forward-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, calc(100vw - 32px));
+  max-height: min(680px, calc(100dvh - 32px));
+}
+
+.chat-forward-dialog__body {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  gap: 12px;
+  margin-top: 16px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.chat-forward-dialog__preview {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  background: var(--neutral-field);
+}
+
+.chat-forward-dialog__preview-label {
+  color: var(--neutral-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-forward-dialog__preview-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--neutral-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.chat-forward-dialog__preview-files {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--neutral-muted);
+  font-size: 12.5px;
+}
+
+.chat-forward-dialog__preview-files svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.chat-forward-dialog__section {
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-forward-dialog__heading {
+  margin: 0;
+  padding: 4px 4px 2px;
+  color: var(--neutral-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chat-forward-dialog__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-forward-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+
+.chat-forward-target:hover {
+  background: var(--neutral-hover);
+}
+
+.chat-forward-target__text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 1px;
+}
+
+.chat-forward-target__title {
+  overflow: hidden;
+  color: var(--neutral-ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-forward-target__note {
+  overflow: hidden;
+  color: var(--neutral-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-forward-target__note--error {
+  color: var(--color-danger);
+  white-space: normal;
+}
+
+.conversations-dialog .th-button.chat-forward-target__send {
+  min-width: 4.5rem;
+  min-height: 32px;
+  flex: none;
+  justify-content: center;
+  padding: 0 14px;
+  border-color: transparent;
+  background: var(--neutral-selected);
+}
+
+.conversations-dialog
+  .th-button.chat-forward-target__send:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  border-color: transparent;
+  background: var(--neutral-line);
+}
+
+/* Sent: a quiet confirmation that no longer looks pressable. */
+.conversations-dialog .th-button.chat-forward-target__send[data-state="sent"] {
+  background: transparent;
+  color: var(--neutral-muted);
+  cursor: default;
+}
+
+.conversations-dialog .th-button.chat-forward-target__send[aria-busy="true"] {
+  cursor: progress;
+}
+
+.chat-forward-target__send svg {
+  width: 14px;
+  height: 14px;
+}
+
+.chat-forward-target__send:focus-visible {
+  outline: 2px solid var(--neutral-ink);
+  outline-offset: 2px;
+}
+
+.chat-forward-dialog__more {
+  justify-self: start;
+}
+
+@media (forced-colors: active) {
+  .chat-forward-dialog__preview {
+    border-color: CanvasText;
+  }
+
+  .conversations-dialog .th-button.chat-forward-target__send {
+    border-color: ButtonText;
+  }
+}
+
 /* ---------- Details dialog ---------- */
 .chat-details-dialog__list {
   display: grid;

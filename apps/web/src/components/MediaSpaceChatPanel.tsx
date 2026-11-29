@@ -17,6 +17,8 @@ import {
 } from "@tutorhub/ui";
 import { RefreshCw } from "lucide-react";
 import {
+  Suspense,
+  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -29,7 +31,6 @@ import {
   useConversation,
   useConversationMessages,
   useDeleteConversationMessage,
-  useEditConversationMessage,
   useEnsureMediaSpaceConversation,
   useMarkConversationRead,
   useSendConversationMessage,
@@ -58,6 +59,12 @@ import {
   type AttachmentObjectURLCache,
   type ClassroomChatComposerStore,
 } from "../features/media/classroomChatMedia";
+
+/**
+ * MSG-FORWARD-01: the forward dialog (and the Messages stylesheet it is drawn
+ * with) loads only when someone presses Forward in the room chat.
+ */
+const RoomChatForwardDialog = lazy(() => import("./RoomChatForwardDialog"));
 
 /** ADR-0042 live-sync cadence (paused while the tab is hidden). */
 export const ROOM_CHAT_OPEN_POLL_MS = 2_500;
@@ -104,7 +111,6 @@ export interface MediaSpaceRoomChat {
   loadAttachment: (attachment: MessageAttachment) => Promise<Blob>;
   loadOlder: () => void;
   onDelete: (message: ActiveMessage) => Promise<void>;
-  onEdit: (message: ActiveMessage, content: string) => Promise<void>;
   onSend: (input: ClassroomChatSendInput) => Promise<void>;
   onToggleParticipantChat: (enabled: boolean) => Promise<void>;
   onUpload: (input: ClassroomChatUploadInput) => Promise<MessageAttachment>;
@@ -182,7 +188,6 @@ export function useMediaSpaceRoomChat({
   const sendMessage = useSendConversationMessage(tenantID, conversationID);
   const markRead = useMarkConversationRead(tenantID, conversationID);
   const upload = useUploadConversationAttachment(tenantID, conversationID);
-  const edit = useEditConversationMessage(tenantID, conversationID);
   const remove = useDeleteConversationMessage(tenantID, conversationID);
   const settings = useUpdateRoomConversationSettings(tenantID, conversationID);
   const markReadMutate = markRead.mutate;
@@ -231,7 +236,6 @@ export function useMediaSpaceRoomChat({
 
   const sendMutate = sendMessage.mutateAsync;
   const uploadMutate = upload.mutateAsync;
-  const editMutate = edit.mutateAsync;
   const removeMutate = remove.mutateAsync;
   const settingsMutate = settings.mutateAsync;
   const fetchNextPage = messagesQuery.fetchNextPage;
@@ -268,16 +272,6 @@ export function useMediaSpaceRoomChat({
         widthPx: input.widthPx,
       }),
     [uploadMutate],
-  );
-  const onEdit = useCallback(
-    async (message: ActiveMessage, content: string) => {
-      await editMutate({
-        content,
-        expectedVersion: message.version,
-        messageID: message.id,
-      });
-    },
-    [editMutate],
   );
   const onDelete = useCallback(
     async (message: ActiveMessage) => {
@@ -354,7 +348,6 @@ export function useMediaSpaceRoomChat({
     loadAttachment,
     loadOlder,
     onDelete,
-    onEdit,
     onSend,
     onToggleParticipantChat,
     onUpload,
@@ -382,6 +375,8 @@ export function MediaSpaceChatPanel({
   const { t } = useI18n();
   const toolActions = useContext(ClassroomToolActionsContext);
   const closeDrawer = useRef<HTMLButtonElement>(null);
+  const [forwarding, setForwarding] = useState<ActiveMessage | null>(null);
+  const forwardReturn = useRef<HTMLElement | null>(null);
   const openFiles = () => {
     // The narrow room uses a full-width inspector over the stage.
     if (window.matchMedia?.("(max-width: 1023px)").matches)
@@ -520,7 +515,10 @@ export function MediaSpaceChatPanel({
         loadingOlder={chat.loadingOlder}
         messages={chat.messages}
         onDelete={chat.onDelete}
-        onEdit={chat.onEdit}
+        onForward={(message, trigger) => {
+          forwardReturn.current = trigger;
+          setForwarding(message);
+        }}
         onLoadOlder={chat.loadOlder}
         onOpenInCode={openInCode}
         onOpenDocument={
@@ -546,6 +544,21 @@ export function MediaSpaceChatPanel({
         open={chat.open}
         tenantID={chat.tenantID}
       />
+      {forwarding && (
+        <Suspense fallback={null}>
+          <RoomChatForwardDialog
+            actorID={chat.actorID}
+            message={forwarding}
+            onClose={() => setForwarding(null)}
+            returnFocus={() => {
+              const target = forwardReturn.current;
+              forwardReturn.current = null;
+              if (target?.isConnected) target.focus();
+            }}
+            tenantID={chat.tenantID}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -2407,15 +2407,13 @@ export function ClassroomMediaShell({
                     restoreInspectorFocus(event, "chat")
                   }
                   onEscapeKeyDown={(event) => {
-                    // The emoji popover and inline edit own their Escape, and
-                    // so do the tools popover and the Code tool.
+                    // The emoji popover owns its Escape, and so do the tools
+                    // popover and the Code tool.
                     const target = event.target;
                     if (
                       escapeBelongsToToolSurface(target) ||
                       (target instanceof Element &&
-                        target.closest(
-                          ".classroom-chat-emoji__popover, .classroom-chat__edit",
-                        )) ||
+                        target.closest(".classroom-chat-emoji__popover")) ||
                       document.querySelector(
                         ".media-p408-chat-drawer .classroom-chat-emoji__popover",
                       )

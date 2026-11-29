@@ -1,0 +1,78 @@
+import type { ActiveMessage } from "@tutorhub/api-client";
+import { useMemo } from "react";
+import {
+  coverThemeFor,
+  useClassroomPreferences,
+} from "../app/classroomPreferences";
+import { useI18n } from "../app/i18n";
+import { ChatForwardDialog } from "../features/chat-actions/ChatForwardDialog";
+import { chatForwardPayload } from "../features/chat-actions/chatForward";
+import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
+// The forward dialog is drawn with the Messages tokens and dialog shell. The
+// room loads this module only when Forward is pressed, so the stylesheet
+// arrives with it instead of weighing on every room.
+import "../pages/ConversationsPage.css";
+import { ConversationAvatar } from "./ConversationAvatar";
+import { parseQuotedMessage } from "./ConversationQuote";
+import { cardPreviewText } from "./conversation-composer/composerCards";
+
+/**
+ * MSG-FORWARD-01: "Forward" from the live-room chat. Same dialog and rules
+ * as the Messages tab: the body without a reply's quote, its files, or its
+ * shareable card, sent into conversations the viewer can post in.
+ */
+export default function RoomChatForwardDialog({
+  actorID,
+  message,
+  onClose,
+  returnFocus,
+  tenantID,
+}: {
+  actorID: string;
+  message: ActiveMessage;
+  onClose: () => void;
+  returnFocus: () => void;
+  tenantID: string;
+}) {
+  const { language, t } = useI18n();
+  const classroomPreferences = useClassroomPreferences(
+    tenantID || undefined,
+    actorID || undefined,
+  );
+  const body = parseQuotedMessage(message.content).body;
+  const payload = useMemo(
+    () => chatForwardPayload(message, body),
+    [body, message],
+  );
+  if (!payload) return null;
+  const excerpt =
+    chatMarkupToPlainText(body, { pollPrefix: t("chatActions.pollPrefix") })
+      .replace(/\s+/g, " ")
+      .trim() ||
+    cardPreviewText(message.embed, t, language) ||
+    message.attachments?.map((item) => item.display_name).join(", ") ||
+    t("conversations.attachmentPreview");
+
+  return (
+    <ChatForwardDialog
+      authorName={message.author.display_name}
+      avatar={(target) => (
+        <ConversationAvatar
+          conversation={target}
+          coverTheme={
+            target.class_id
+              ? coverThemeFor(classroomPreferences.preferences, target.class_id)
+              : undefined
+          }
+          size="sm"
+        />
+      )}
+      excerpt={excerpt}
+      onClose={onClose}
+      payload={payload}
+      returnFocus={returnFocus}
+      tenantID={tenantID}
+      theme="dark"
+    />
+  );
+}

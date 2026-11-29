@@ -11,7 +11,6 @@ import {
   createDirectConversation,
   deleteConversationMessage,
   downloadConversationAttachmentBlob,
-  editConversationMessage,
   ensureClassConversation,
   ensureMediaSpaceConversation,
   getConversation,
@@ -26,6 +25,7 @@ import {
   type ConversationPage,
   type CreateDirectConversationRequest,
   type Message,
+  type MessageAttachment,
   type MessagePage,
   type SendMessageRequest,
   type TenantCapabilities,
@@ -246,6 +246,106 @@ export function useSendConversationMessage(
   });
 }
 
+/** MSG-FORWARD-01: one forward of an existing message into one conversation. */
+export interface ForwardConversationMessageInput {
+  /**
+   * Source attachments. Staged uploads belong to one conversation, so their
+   * bytes are re-read from the source and staged again in the target.
+   */
+  attachments?: readonly MessageAttachment[];
+  /** Reused across retries of the same target so a resend stays idempotent. */
+  clientMessageID: string;
+  content: string;
+  embed?: SendMessageRequest["embed"];
+  /**
+   * Source attachment ID → attachment already staged in the target by an
+   * earlier attempt. Filled in as uploads finish, so a retry skips them.
+   */
+  staged: Map<string, string>;
+  targetConversationID: string;
+}
+
+/**
+ * MSG-FORWARD-01: sends a copy of a message into another conversation the
+ * viewer can post in. The server re-checks every permission: posting in the
+ * target, reading each source attachment and sharing each card.
+ */
+export function useForwardConversationMessage(tenantID: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: ForwardConversationMessageInput) => {
+      const baseUrl = getApiBaseUrl();
+      const attachmentIDs: string[] = [];
+      for (const source of input.attachments ?? []) {
+        let stagedID = input.staged.get(source.id);
+        if (!stagedID) {
+          const blob = await downloadConversationAttachmentBlob(
+            tenantID ?? "",
+            source.conversation_id,
+            source.id,
+            { baseUrl },
+          );
+          const csrf = await rotateCSRFToken({ baseUrl });
+          const staged = await uploadConversationAttachment(
+            tenantID ?? "",
+            input.targetConversationID,
+            {
+              clientAttachmentID: crypto.randomUUID(),
+              file: blob,
+              fileName: source.display_name,
+              ...(source.width_px !== undefined &&
+              source.height_px !== undefined
+                ? { heightPx: source.height_px, widthPx: source.width_px }
+                : {}),
+            },
+            csrf.csrf_token,
+            { baseUrl },
+          );
+          stagedID = staged.id;
+          input.staged.set(source.id, stagedID);
+        }
+        attachmentIDs.push(stagedID);
+      }
+      const csrf = await rotateCSRFToken({ baseUrl });
+      return sendConversationMessage(
+        tenantID ?? "",
+        input.targetConversationID,
+        {
+          client_message_id: input.clientMessageID,
+          content: input.content,
+          ...(input.embed ? { embed: input.embed } : {}),
+          ...(attachmentIDs.length > 0
+            ? { attachment_ids: attachmentIDs }
+            : {}),
+        },
+        csrf.csrf_token,
+        { baseUrl },
+      );
+    },
+    onSuccess: (message, input) => {
+      if (!tenantID) return;
+      const targetID = input.targetConversationID;
+      upsertCachedConversationMessage(queryClient, tenantID, targetID, message);
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: conversationQueryKeys.messages(tenantID, targetID),
+        }),
+        queryClient.invalidateQueries({
+          exact: true,
+          queryKey: conversationQueryKeys.detail(tenantID, targetID),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: conversationQueryKeys.lists(tenantID),
+        }),
+        invalidateTenantCapabilities(queryClient, tenantID),
+      ]);
+    },
+    retry: false,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
 export function useMarkConversationRead(
   tenantID: string | undefined,
   conversationID: string | undefined,
@@ -399,46 +499,6 @@ export function useUploadConversationAttachment(
         csrf.csrf_token,
         { baseUrl: getApiBaseUrl() },
       );
-    },
-    retry: false,
-    scope: conversationCSRFMutationScope,
-  });
-}
-
-export function useEditConversationMessage(
-  tenantID: string | undefined,
-  conversationID: string | undefined,
-) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: {
-      content: string;
-      expectedVersion: number;
-      messageID: string;
-    }) => {
-      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
-      return editConversationMessage(
-        tenantID ?? "",
-        conversationID ?? "",
-        input.messageID,
-        { content: input.content, expected_version: input.expectedVersion },
-        csrf.csrf_token,
-        { baseUrl: getApiBaseUrl() },
-      );
-    },
-    onSuccess: (message) => {
-      if (!tenantID || !conversationID) return;
-      upsertCachedConversationMessage(
-        queryClient,
-        tenantID,
-        conversationID,
-        message,
-      );
-      void queryClient.invalidateQueries({
-        exact: true,
-        queryKey: conversationQueryKeys.messages(tenantID, conversationID),
-      });
     },
     retry: false,
     scope: conversationCSRFMutationScope,

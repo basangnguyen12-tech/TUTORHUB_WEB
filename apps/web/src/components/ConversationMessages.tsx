@@ -29,9 +29,9 @@ import {
   ChevronUp,
   ClipboardList,
   Contact,
+  Forward,
   Lock,
   MessageCircle,
-  Pencil,
   PenLine,
   Presentation,
   RefreshCw,
@@ -41,8 +41,6 @@ import {
   SendHorizontal,
   Star,
   UserPlus,
-  Users,
-  Video,
   X,
 } from "lucide-react";
 import {
@@ -63,7 +61,6 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import {
   coverThemeFor,
-  defaultCoverTheme,
   type ClassCoverTheme,
   useClassroomPreferences,
 } from "../app/classroomPreferences";
@@ -72,7 +69,6 @@ import {
   fetchConversationAttachmentBlob,
   useConversationMessages,
   useDeleteConversationMessage,
-  useEditConversationMessage,
   useMarkConversationRead,
   useSendConversationMessage,
   useUploadConversationAttachment,
@@ -93,6 +89,8 @@ import {
   ChatBoardPanel,
   type ChatBoardEntry,
 } from "../features/chat-actions/ChatBoardPanel";
+import { ChatForwardDialog } from "../features/chat-actions/ChatForwardDialog";
+import { chatForwardPayload } from "../features/chat-actions/chatForward";
 import { ChatMessageDetailsDialog } from "../features/chat-actions/ChatMessageDetailsDialog";
 import { ChatMessageMoreMenu } from "../features/chat-actions/ChatMessageMoreMenu";
 import { ChatMultiSelectBar } from "../features/chat-actions/ChatMultiSelectBar";
@@ -133,12 +131,11 @@ import {
   splitChatMentions,
   type ChatAttachmentKind,
 } from "../features/media/classroomChatMedia";
-import { ClassCoverArt } from "./ClassCoverArt";
+import { ConversationAvatar, PersonAvatar } from "./ConversationAvatar";
 import {
   buildQuotedReply,
   parseQuotedMessage,
   quoteExcerpt,
-  rebuildQuotedContent,
   type ParsedQuotedMessage,
   type ReplyTarget,
 } from "./ConversationQuote";
@@ -164,7 +161,8 @@ import {
 } from "./conversation-composer/composerCards";
 import { MessageEmbedCard } from "./conversation-composer/MessageEmbedCard";
 import { FileTypeIcon } from "./FileTypeIcon";
-import { UserAvatar, type UserAvatarSize } from "./UserAvatar";
+
+export { ConversationAvatar, PersonAvatar };
 
 const maximumMessageCharacters = 4000;
 const maximumMessageBytes = 16 * 1024;
@@ -207,80 +205,6 @@ function cx(...values: (string | false | null | undefined)[]) {
   return values.filter(Boolean).join(" ");
 }
 
-/**
- * MSG-AVATAR-SEARCH-CLASSIN-01: a person is the shared Zalo-style default
- * avatar (no initials, no tone). It is decorative: the name always sits next
- * to it. `src` takes a profile photo once the API exposes one.
- */
-export function PersonAvatar({
-  className,
-  size = "sm",
-  src,
-}: {
-  className?: string;
-  size?: UserAvatarSize;
-  src?: string | null;
-}) {
-  return (
-    <UserAvatar
-      className={cx("conversation-person-avatar", className)}
-      size={size}
-      src={src}
-    />
-  );
-}
-
-/**
- * Conversation identity. Classes and rooms (including a standalone instant
- * class) are a ClassIn rounded-square cover with a green badge; a direct chat
- * is the other person's avatar. A conversation tied to a class uses that
- * class's cover, so the class and its rooms match; a standalone room gets a
- * stable cover from its media space (or its own) ID.
- */
-export function ConversationAvatar({
-  conversation,
-  coverTheme,
-  size = "md",
-}: {
-  conversation: Pick<
-    Conversation,
-    "class_id" | "id" | "kind" | "media_space_id"
-  >;
-  /** The class's chosen cover; only meaningful with a `class_id`. */
-  coverTheme?: ClassCoverTheme;
-  size?: "sm" | "md" | "lg";
-}) {
-  if (conversation.kind === "class" || conversation.kind === "room") {
-    const theme =
-      (conversation.class_id ? coverTheme : undefined) ??
-      defaultCoverTheme(
-        conversation.class_id ?? conversation.media_space_id ?? conversation.id,
-      );
-    return (
-      <span
-        aria-hidden="true"
-        className={cx(
-          "conversation-avatar",
-          "conversation-avatar--cover",
-          `conversation-avatar--${conversation.kind}`,
-          `conversation-avatar--${size}`,
-        )}
-      >
-        <ClassCoverArt theme={theme} />
-        <span className="conversation-avatar__badge">
-          {conversation.kind === "class" ? <Users /> : <Video />}
-        </span>
-      </span>
-    );
-  }
-  return (
-    <PersonAvatar
-      className={cx("conversation-avatar", `conversation-avatar--${size}`)}
-      size={size}
-    />
-  );
-}
-
 export function ConversationMessages({
   actorID,
   canPostMessages,
@@ -310,7 +234,6 @@ export function ConversationMessages({
   // MSG-STICKER-03: stickers use their own mutation so the typed draft and
   // its send/error state are never touched by a sticker.
   const stickerSend = useSendConversationMessage(tenantID, conversationID);
-  const editMessage = useEditConversationMessage(tenantID, conversationID);
   const deleteMessage = useDeleteConversationMessage(tenantID, conversationID);
   // MSG-ACTIONS-ZALO-01: polls use their own mutation so the typed draft and
   // its send state are never touched by a poll.
@@ -328,7 +251,6 @@ export function ConversationMessages({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [sentFeedback, setSentFeedback] = useState(false);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
-  const [editingID, setEditingID] = useState<string | null>(null);
   const [confirmDeleteID, setConfirmDeleteID] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{
     messageID: string;
@@ -971,7 +893,6 @@ export function ConversationMessages({
       excerpt,
       messageID: message.id,
     });
-    setEditingID(null);
     focusLater(richMode ? richField.current : composer.current);
   };
 
@@ -989,65 +910,19 @@ export function ConversationMessages({
     }
   };
 
-  const startEdit = (message: ActiveMessage, trigger: HTMLElement) => {
-    restoreFocus.current = trigger;
-    setRowError(null);
-    setConfirmDeleteID(null);
-    editMessage.reset();
-    setEditingID(message.id);
-  };
+  /* MSG-FORWARD-01: "Forward" replaces in-place editing on the quick bar. */
+  const [forwardID, setForwardID] = useState<string | null>(null);
+  const forwardReturn = useRef<HTMLElement | null>(null);
 
-  const finishEdit = () => {
-    setEditingID(null);
-    focusLater(restoreFocus.current);
-  };
-
-  const saveEdit = (
-    message: ActiveMessage,
-    parsed: ParsedQuotedMessage,
-    value: string,
-  ) => {
-    const body = normalizeDraft(value);
-    if (!body) {
-      setRowError({
-        messageID: message.id,
-        text: t("conversations.messageRequired"),
-      });
-      return;
-    }
-    const content = rebuildQuotedContent(parsed.quote, body);
-    if (
-      [...content].length > maximumMessageCharacters ||
-      new TextEncoder().encode(content).length > maximumMessageBytes
-    ) {
-      setRowError({
-        messageID: message.id,
-        text: t("conversations.messageTooLong"),
-      });
-      return;
-    }
-    if (content === message.content) {
-      finishEdit();
-      return;
-    }
-    setRowError(null);
-    editMessage.mutate(
-      { content, expectedVersion: message.version, messageID: message.id },
-      {
-        onError: (error) =>
-          setRowError({
-            messageID: message.id,
-            text: rowMutationError(error, "conversations.editError", t),
-          }),
-        onSuccess: finishEdit,
-      },
-    );
+  const startForward = (message: ActiveMessage, trigger: HTMLElement) => {
+    forwardReturn.current = trigger;
+    setActionError(null);
+    setForwardID(message.id);
   };
 
   const askDelete = (message: ActiveMessage, trigger: HTMLElement) => {
     restoreFocus.current = trigger;
     setRowError(null);
-    setEditingID(null);
     deleteMessage.reset();
     setConfirmDeleteID(message.id);
   };
@@ -1247,7 +1122,6 @@ export function ConversationMessages({
     if (replyTarget && ids.includes(replyTarget.messageID)) {
       setReplyTarget(null);
     }
-    if (editingID && ids.includes(editingID)) setEditingID(null);
     if (confirmDeleteID && ids.includes(confirmDeleteID)) {
       setConfirmDeleteID(null);
     }
@@ -1322,7 +1196,6 @@ export function ConversationMessages({
     );
 
   const startSelect = (messageID: string) => {
-    setEditingID(null);
     setConfirmDeleteID(null);
     setBulkRecallConfirm(false);
     setSelectMode(true);
@@ -1523,6 +1396,17 @@ export function ConversationMessages({
     : [];
 
   const detailsRow = detailsID ? activeRows.get(detailsID) : undefined;
+  const forwardRow = forwardID ? activeRows.get(forwardID) : undefined;
+  const forwardPayload = useMemo(
+    () =>
+      forwardRow
+        ? chatForwardPayload(
+            forwardRow.message,
+            forwardRow.row.parsed?.body ?? "",
+          )
+        : null,
+    [forwardRow],
+  );
 
   const concealed = shouldConcealTenantScopedData(messages.error);
   const forbidden =
@@ -1800,16 +1684,12 @@ export function ConversationMessages({
                 const poll = row.poll;
                 const canReply = Boolean(active) && canPostMessages;
                 const copyText = active ? messageCopyText(active, row) : "";
-                // A poll is a card: like embeds it is never edited in place.
-                const canEdit =
-                  Boolean(active) &&
-                  own &&
-                  canPostMessages &&
-                  body.length > 0 &&
-                  !poll;
+                // MSG-FORWARD-01: anything readable that still has content or
+                // a shareable card can be forwarded; the server re-checks.
+                const canForward =
+                  active !== null && chatForwardPayload(active, body) !== null;
                 const canDelete =
                   Boolean(active) && ((own && canPostMessages) || canModerate);
-                const editing = active !== null && editingID === message.id;
                 const confirming =
                   active !== null && confirmDeleteID === message.id;
                 const created = new Date(message.created_at);
@@ -1919,20 +1799,6 @@ export function ConversationMessages({
                               <p className="conversation-message__deleted">
                                 {t("conversations.messageDeleted")}
                               </p>
-                            ) : editing && parsed ? (
-                              <MessageEditor
-                                error={
-                                  rowError?.messageID === message.id
-                                    ? rowError.text
-                                    : null
-                                }
-                                initialValue={parsed.body}
-                                onCancel={finishEdit}
-                                onSave={(value) =>
-                                  saveEdit(active, parsed, value)
-                                }
-                                pending={editMessage.isPending}
-                              />
                             ) : (
                               <>
                                 {parsed?.quote && (
@@ -1998,7 +1864,7 @@ export function ConversationMessages({
                             )}
                           </div>
                           {active &&
-                            (!editing && !selectMode ? (
+                            (!selectMode ? (
                               <ChatReactionBar
                                 align={own ? "end" : "start"}
                                 onReact={(key) => react(active.id, key)}
@@ -2008,16 +1874,14 @@ export function ConversationMessages({
                               <ChatReactionBadge summary={reactions} />
                             ))}
                         </div>
-                        {active &&
-                          !editing &&
-                          rowError?.messageID === message.id && (
-                            <p
-                              className="conversation-message__error"
-                              role="alert"
-                            >
-                              {rowError.text}
-                            </p>
-                          )}
+                        {active && rowError?.messageID === message.id && (
+                          <p
+                            className="conversation-message__error"
+                            role="alert"
+                          >
+                            {rowError.text}
+                          </p>
+                        )}
                         {active && confirming && (
                           <div
                             aria-label={t("conversations.recallConfirm")}
@@ -2062,13 +1926,14 @@ export function ConversationMessages({
                               <Reply />
                             </MessageActionButton>
                           )}
-                          {canEdit && (
+                          {canForward && (
                             <MessageActionButton
-                              disabled={editing}
-                              label={t("conversations.edit")}
-                              onClick={(trigger) => startEdit(active, trigger)}
+                              label={t("chatActions.forward")}
+                              onClick={(trigger) =>
+                                startForward(active, trigger)
+                              }
                             >
-                              <Pencil />
+                              <Forward />
                             </MessageActionButton>
                           )}
                           <ChatMessageMoreMenu
@@ -2694,6 +2559,34 @@ export function ConversationMessages({
           starred={starredSet.has(detailsRow.message.id)}
         />
       )}
+      {forwardRow && forwardPayload && (
+        <ChatForwardDialog
+          authorName={forwardRow.message.author.display_name}
+          avatar={(target) => (
+            <ConversationAvatar
+              conversation={target}
+              coverTheme={
+                target.class_id
+                  ? coverThemeFor(
+                      classroomPreferences.preferences,
+                      target.class_id,
+                    )
+                  : undefined
+              }
+              size="sm"
+            />
+          )}
+          excerpt={messageExcerpt(forwardRow.message, forwardRow.row)}
+          onClose={() => setForwardID(null)}
+          payload={forwardPayload}
+          returnFocus={() => {
+            const target = forwardReturn.current;
+            forwardReturn.current = null;
+            if (target?.isConnected) target.focus();
+          }}
+          tenantID={tenantID}
+        />
+      )}
       {!initialError && (
         <ChatBoardPanel
           avatar={() => <PersonAvatar size="sm" />}
@@ -2754,90 +2647,6 @@ function MessageActionButton({
     >
       <span aria-hidden="true">{children}</span>
     </button>
-  );
-}
-
-function MessageEditor({
-  error,
-  initialValue,
-  onCancel,
-  onSave,
-  pending,
-}: {
-  error: string | null;
-  initialValue: string;
-  onCancel: () => void;
-  onSave: (value: string) => void;
-  pending: boolean;
-}) {
-  const { t } = useI18n();
-  const [value, setValue] = useState(initialValue);
-  const field = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    const element = field.current;
-    if (!element) {
-      return;
-    }
-    element.focus();
-    element.setSelectionRange(element.value.length, element.value.length);
-  }, []);
-
-  return (
-    <form
-      className="conversation-message__editor"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(value);
-      }}
-    >
-      <textarea
-        aria-label={t("conversations.editLabel")}
-        disabled={pending}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onCancel();
-          } else if (
-            event.key === "Enter" &&
-            (event.ctrlKey || event.metaKey)
-          ) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-        ref={field}
-        rows={2}
-        value={value}
-      />
-      <span className="conversation-message__editor-hint">
-        {t("conversations.editHint")}
-      </span>
-      {error && (
-        <p className="conversation-message__error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="conversation-message__editor-actions">
-        <Button
-          disabled={pending}
-          onClick={onCancel}
-          size="sm"
-          variant="secondary"
-        >
-          {t("conversations.editCancel")}
-        </Button>
-        <Button
-          loading={pending}
-          loadingLabel={t("conversations.editSaving")}
-          size="sm"
-          type="submit"
-        >
-          {t("conversations.editSave")}
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -3124,7 +2933,7 @@ function normalizeDraft(value: string) {
 
 function rowMutationError(
   error: Error,
-  fallback: "conversations.editError" | "conversations.recallError",
+  fallback: "conversations.recallError",
   t: Translate,
 ) {
   if (error instanceof APIRequestError) {

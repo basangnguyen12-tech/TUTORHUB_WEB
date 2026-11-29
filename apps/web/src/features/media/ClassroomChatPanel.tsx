@@ -17,10 +17,10 @@ import {
   Copy,
   Download,
   FileText,
+  Forward,
   ImageIcon,
   MessagesSquare,
   Paperclip,
-  Pencil,
   PenLine,
   RotateCcw,
   SendHorizontal,
@@ -46,6 +46,7 @@ import {
 } from "react";
 import { useSendConversationMessage } from "../../app/conversations";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import { chatForwardPayload } from "../chat-actions/chatForward";
 import { ChatFormattedText } from "../chat-format/ChatFormattedText";
 import {
   ChatRichComposer,
@@ -149,7 +150,11 @@ export interface ClassroomChatPanelProps {
   tenantID: string;
   loadAttachment: (attachment: MessageAttachment) => Promise<Blob>;
   onDelete: (message: ActiveMessage) => Promise<void>;
-  onEdit: (message: ActiveMessage, content: string) => Promise<void>;
+  /**
+   * MSG-FORWARD-01: opens "Forward" for one message; `trigger` is where
+   * focus returns when the dialog closes. Without it no Forward button shows.
+   */
+  onForward?: (message: ActiveMessage, trigger: HTMLButtonElement) => void;
   onLoadOlder: () => void;
   onSend: (input: ClassroomChatSendInput) => Promise<void>;
   /**
@@ -236,7 +241,7 @@ export function ClassroomChatPanel({
   tenantID,
   loadAttachment,
   onDelete,
-  onEdit,
+  onForward,
   onLoadOlder,
   onSend,
   onSendSticker,
@@ -310,9 +315,6 @@ export function ClassroomChatPanel({
   const [composerError, setComposerError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [switchPending, setSwitchPending] = useState(false);
-  const [editingID, setEditingID] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState("");
-  const [editPending, setEditPending] = useState(false);
   const [lightbox, setLightbox] = useState<MessageAttachment | null>(null);
   const [dragging, setDragging] = useState(false);
   const [showJump, setShowJump] = useState(false);
@@ -831,38 +833,6 @@ export function ClassroomChatPanel({
     }
   };
 
-  const startEdit = (message: ActiveMessage) => {
-    setEditingID(message.id);
-    setEditDraft(message.content);
-  };
-
-  useEffect(() => {
-    if (!editingID) return;
-    const element = document.getElementById(`${id}-edit-${editingID}`);
-    if (element instanceof HTMLTextAreaElement) {
-      element.focus();
-      element.setSelectionRange(element.value.length, element.value.length);
-    }
-  }, [editingID, id]);
-
-  const saveEdit = async (message: ActiveMessage) => {
-    const next = editDraft.trim();
-    if (!next || characterCount(next) > CHAT_MAX_MESSAGE_CHARACTERS) return;
-    if (next === message.content) {
-      setEditingID(null);
-      return;
-    }
-    setEditPending(true);
-    try {
-      await onEdit(message, next);
-      setEditingID(null);
-    } catch (error) {
-      setAnnouncement(t(problemKey(error, "media.chat.editFailed")));
-    } finally {
-      setEditPending(false);
-    }
-  };
-
   const remove = async (message: ActiveMessage) => {
     try {
       await onDelete(message);
@@ -1058,7 +1028,12 @@ export function ClassroomChatPanel({
                     active !== null &&
                     attachments.length === 0 &&
                     isJumboEmoji(active.content);
-                  const editing = active !== null && editingID === message.id;
+                  // MSG-FORWARD-01: anything readable that still has
+                  // content or a shareable card; the server re-checks.
+                  const canForward =
+                    onForward !== undefined &&
+                    active !== null &&
+                    chatForwardPayload(active, active.content) !== null;
                   return (
                     <li
                       className="classroom-chat__message"
@@ -1115,61 +1090,6 @@ export function ClassroomChatPanel({
                           <p className="classroom-chat__tombstone">
                             {t("media.chat.deleted")}
                           </p>
-                        ) : editing ? (
-                          <div className="classroom-chat__edit">
-                            <label
-                              className="classroom-chat__sr"
-                              htmlFor={`${id}-edit-${message.id}`}
-                            >
-                              {t("media.chat.editLabel")}
-                            </label>
-                            <textarea
-                              className="classroom-chat__edit-input"
-                              disabled={editPending}
-                              id={`${id}-edit-${message.id}`}
-                              onChange={(event) =>
-                                setEditDraft(event.target.value)
-                              }
-                              onKeyDown={(event) => {
-                                if (event.key === "Escape") {
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  setEditingID(null);
-                                } else if (
-                                  event.key === "Enter" &&
-                                  !event.shiftKey &&
-                                  !event.nativeEvent.isComposing
-                                ) {
-                                  event.preventDefault();
-                                  void saveEdit(active);
-                                }
-                              }}
-                              rows={2}
-                              value={editDraft}
-                            />
-                            <div className="classroom-chat__edit-actions">
-                              <span className="classroom-chat__edit-hint">
-                                {t("media.chat.editHint")}
-                              </span>
-                              <button
-                                className="classroom-chat__text-button"
-                                onClick={() => setEditingID(null)}
-                                type="button"
-                              >
-                                {t("media.chat.cancel")}
-                              </button>
-                              <button
-                                className="classroom-chat__text-button classroom-chat__text-button--primary"
-                                disabled={
-                                  editPending || editDraft.trim().length === 0
-                                }
-                                onClick={() => void saveEdit(active)}
-                                type="button"
-                              >
-                                {t("media.chat.save")}
-                              </button>
-                            </div>
-                          </div>
                         ) : active.embed?.kind === "sticker" ? (
                           <div className="classroom-chat__sticker">
                             <ChatStickerView embed={active.embed} size={128} />
@@ -1221,21 +1141,23 @@ export function ClassroomChatPanel({
                             ))}
                           </ul>
                         )}
-                        {active !== null && !editing && (
+                        {active !== null && (
                           <div
                             aria-label={t("media.chat.actionsLabel")}
                             className="classroom-chat__tools"
                             role="toolbar"
                           >
-                            {own && canPost && !active.embed && (
+                            {canForward && (
                               <button
-                                aria-label={t("media.chat.edit")}
+                                aria-label={t("chatActions.forward")}
                                 className="classroom-chat__tool-button"
-                                data-tooltip={t("media.chat.edit")}
-                                onClick={() => startEdit(active)}
+                                data-tooltip={t("chatActions.forward")}
+                                onClick={(event) =>
+                                  onForward?.(active, event.currentTarget)
+                                }
                                 type="button"
                               >
-                                <Pencil aria-hidden="true" />
+                                <Forward aria-hidden="true" />
                               </button>
                             )}
                             {own && canPost && (

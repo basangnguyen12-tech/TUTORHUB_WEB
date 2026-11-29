@@ -878,46 +878,29 @@ describe("ConversationMessages", () => {
     );
   });
 
-  it("edits an own message with PATCH and unsends it with DELETE", async () => {
+  it("unsends an own message with DELETE from the … menu", async () => {
     const original = message(1, "Draft answer", { own: true });
     let current: Message = original;
     const requests: Request[] = [];
     const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
       const url = new URL(request.url);
       if (url.pathname.endsWith("/api/v1/auth/csrf")) {
-        return jsonResponse({ csrf_token: "edit-csrf" });
+        return jsonResponse({ csrf_token: "unsend-csrf" });
       }
       if (url.pathname.endsWith(`/messages/${original.id}`)) {
         requests.push(request);
-        if (request.method === "PATCH") {
-          const body = (await request.clone().json()) as { content: string };
-          current = {
-            id: original.id,
-            conversation_id: original.conversation_id,
-            client_message_id: original.client_message_id,
-            sequence: original.sequence,
-            author: original.author,
-            created_at: original.created_at,
-            state: "active",
-            content: body.content,
-            edited_at: "2026-08-03T09:05:00Z",
-            updated_at: "2026-08-03T09:05:00Z",
-            version: 2,
-          };
-        } else {
-          current = {
-            id: original.id,
-            conversation_id: original.conversation_id,
-            client_message_id: original.client_message_id,
-            sequence: original.sequence,
-            author: original.author,
-            created_at: original.created_at,
-            updated_at: "2026-08-03T09:06:00Z",
-            deleted_at: "2026-08-03T09:06:00Z",
-            state: "deleted",
-            version: 3,
-          };
-        }
+        current = {
+          id: original.id,
+          conversation_id: original.conversation_id,
+          client_message_id: original.client_message_id,
+          sequence: original.sequence,
+          author: original.author,
+          created_at: original.created_at,
+          updated_at: "2026-08-03T09:06:00Z",
+          deleted_at: "2026-08-03T09:06:00Z",
+          state: "deleted",
+          version: 2,
+        };
         return jsonResponse(current);
       }
       return jsonResponse(page([current]));
@@ -925,39 +908,15 @@ describe("ConversationMessages", () => {
 
     renderMessages(fetchMock);
 
-    const draft = await screen.findByText("Draft answer");
-    fireEvent.click(
-      within(draft.closest("li") as HTMLElement).getByRole("button", {
-        name: "Edit",
-      }),
-    );
-    const editor = await screen.findByRole("textbox", { name: "Edit message" });
-    expect(editor).toHaveValue("Draft answer");
-    await waitFor(() => expect(editor).toHaveFocus());
-    fireEvent.change(editor, { target: { value: "Final answer" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    // React mirrors a controlled textarea's value into its text, so match the
-    // saved message paragraph rather than the closing editor.
+    const item = (await screen.findByText("Draft answer")).closest(
+      "li",
+    ) as HTMLElement;
+    // MSG-FORWARD-01: in-place editing is gone from the quick bar.
     expect(
-      await screen.findByText("Final answer", { exact: true, selector: "p" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("textbox", { name: "Edit message" }),
+      within(item).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Edited")).toBeInTheDocument();
-    const patch = requests.find((request) => request.method === "PATCH");
-    expect(patch?.headers.get("X-CSRF-Token")).toBe("edit-csrf");
-    await expect(patch?.clone().json()).resolves.toEqual({
-      content: "Final answer",
-      expected_version: 1,
-    });
-
-    const updated = screen
-      .getByText("Final answer", { selector: "p" })
-      .closest("li") as HTMLElement;
     // MSG-ACTIONS-ZALO-01: Unsend lives in the Zalo "…" menu.
-    await chooseMenuItem(updated, "Unsend");
+    await chooseMenuItem(item, "Unsend");
     const confirm = await screen.findByRole("group", {
       name: "Unsend this message for everyone?",
     });
@@ -967,12 +926,248 @@ describe("ConversationMessages", () => {
       await screen.findByText("This message was deleted."),
     ).toBeInTheDocument();
     const removal = requests.find((request) => request.method === "DELETE");
+    expect(removal?.headers.get("X-CSRF-Token")).toBe("unsend-csrf");
     await expect(removal?.clone().json()).resolves.toEqual({
-      expected_version: 2,
+      expected_version: 1,
     });
   });
 
-  it("never offers Edit on others' messages and Unsend only to moderators", async () => {
+  it("forwards a message to another conversation from the quick bar", async () => {
+    const incoming = message(
+      1,
+      "> TutorHub Teacher: Câu hỏi cũ\n\nBài tập tuần này",
+    );
+    const targetID = "e1f5c0de-5d2a-4a8f-9a57-3c0f0b6a1d11";
+    const target: Conversation = {
+      ...conversation,
+      class_id: "0ce0994b-1d0c-4125-9ad0-dfba33f70322",
+      id: targetID,
+      kind: "class",
+      title: "Lớp Toán 9",
+      unread_count: 0,
+    };
+    const readOnly: Conversation = {
+      ...conversation,
+      id: "f2a6d1ef-6e3b-4b9f-8b68-4d1f1c7b2e22",
+      kind: "room",
+      title: "Phòng chỉ xem",
+      viewer_access: { can_post_messages: false },
+    };
+    const sends: Request[] = [];
+    const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/api/v1/auth/csrf")) {
+        return jsonResponse({ csrf_token: "forward-csrf" });
+      }
+      if (url.pathname === "/api/v1/conversations") {
+        return jsonResponse({
+          items: [target, readOnly, conversation],
+        } satisfies ConversationPage);
+      }
+      if (url.pathname.endsWith("/read")) {
+        return jsonResponse({
+          last_read_message_id: incoming.id,
+          last_read_sequence: 1,
+          updated_at: "2026-08-03T09:09:00Z",
+        });
+      }
+      if (
+        request.method === "POST" &&
+        url.pathname.endsWith(`/conversations/${targetID}/messages`)
+      ) {
+        sends.push(request.clone());
+        const body = (await request.clone().json()) as { content: string };
+        return jsonResponse(
+          {
+            ...message(9, body.content, { own: true }),
+            conversation_id: targetID,
+          },
+          201,
+        );
+      }
+      return jsonResponse(page([incoming]));
+    });
+
+    renderMessages(fetchMock);
+    const item = (await screen.findByText("Bài tập tuần này")).closest(
+      "li",
+    ) as HTMLElement;
+    // Anyone who can read a message may forward it; the server re-checks.
+    const trigger = within(item).getByRole("button", { name: "Forward" });
+    fireEvent.click(trigger);
+
+    const dialog = await screen.findByRole("dialog", { name: "Forward" });
+    expect(dialog).toHaveTextContent("Message from TutorHub Student");
+    // A forward copies the body only, never the quote of a reply.
+    expect(dialog).toHaveTextContent("Bài tập tuần này");
+    expect(dialog).not.toHaveTextContent("Câu hỏi cũ");
+    expect(await within(dialog).findByText("Lớp Toán 9")).toBeVisible();
+    // Conversations the viewer cannot post in are not offered.
+    expect(within(dialog).queryByText("Phòng chỉ xem")).not.toBeInTheDocument();
+
+    fireEvent.change(
+      within(dialog).getByRole("searchbox", { name: "Search conversations" }),
+      { target: { value: "toan" } },
+    );
+    expect(within(dialog).queryByText("TutorHub Student")).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to Lớp Toán 9" }),
+    );
+
+    const sent = await within(dialog).findByRole("button", {
+      name: "Sent to Lớp Toán 9",
+    });
+    expect(sent).toHaveAttribute("aria-disabled", "true");
+    expect(dialog).toHaveTextContent("Forwarded to Lớp Toán 9.");
+    expect(sends).toHaveLength(1);
+    expect(sends[0]?.headers.get("X-CSRF-Token")).toBe("forward-csrf");
+    await expect(sends[0]?.json()).resolves.toEqual({
+      client_message_id: expect.any(String),
+      content: "Bài tập tuần này",
+    });
+
+    // A sent row cannot be sent twice.
+    fireEvent.click(sent);
+    expect(sends).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Forward" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("re-stages forwarded files in the target and retries without uploading twice", async () => {
+    const source = {
+      id: "30000000-0000-4000-8000-000000000009",
+      conversation_id: conversationID,
+      created_at: "2026-08-03T09:10:00Z",
+      display_name: "de-bai.pdf",
+      kind: "file" as const,
+      media_type: "application/pdf",
+      size_bytes: 8,
+    };
+    const incoming = {
+      ...message(1, ""),
+      attachments: [source],
+    } as Message;
+    const filesID = "a7b8c9d0-1e2f-4a3b-8c4d-5e6f7a8b9c01";
+    const noFilesID = "b8c9d0e1-2f3a-4b4c-9d5e-6f7a8b9c0d12";
+    const withFiles: Conversation = {
+      ...conversation,
+      id: filesID,
+      title: "Nhóm học",
+      unread_count: 0,
+      viewer_access: { can_post_messages: true, can_upload_attachments: true },
+    };
+    const withoutFiles: Conversation = {
+      ...conversation,
+      id: noFilesID,
+      title: "Chỉ nhắn tin",
+      unread_count: 0,
+      viewer_access: { can_post_messages: true },
+    };
+    let downloads = 0;
+    let uploads = 0;
+    const sends: Request[] = [];
+    const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/api/v1/auth/csrf")) {
+        return jsonResponse({ csrf_token: "files-csrf" });
+      }
+      if (url.pathname === "/api/v1/conversations") {
+        return jsonResponse({
+          items: [withFiles, withoutFiles],
+        } satisfies ConversationPage);
+      }
+      if (url.pathname.endsWith(`/attachments/${source.id}/content`)) {
+        downloads += 1;
+        return new Response(new Blob(["%PDF-1.7"]), {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
+      if (url.pathname.endsWith(`/conversations/${filesID}/attachments`)) {
+        uploads += 1;
+        return jsonResponse(
+          {
+            ...source,
+            conversation_id: filesID,
+            id: "30000000-0000-4000-8000-000000000010",
+          },
+          201,
+        );
+      }
+      if (url.pathname.endsWith(`/conversations/${filesID}/messages`)) {
+        sends.push(request.clone());
+        if (sends.length === 1) {
+          return jsonResponse(
+            { status: 500, title: "Internal Server Error" },
+            500,
+          );
+        }
+        return jsonResponse(
+          { ...message(9, "", { own: true }), conversation_id: filesID },
+          201,
+        );
+      }
+      if (url.pathname.endsWith("/read")) {
+        return jsonResponse({
+          last_read_message_id: incoming.id,
+          last_read_sequence: 1,
+          updated_at: "2026-08-03T09:09:00Z",
+        });
+      }
+      return jsonResponse(page([incoming]));
+    });
+
+    renderMessages(fetchMock);
+    const file = await screen.findByText("de-bai.pdf");
+    const item = file.closest("li[data-message-id]") as HTMLElement;
+    fireEvent.click(within(item).getByRole("button", { name: "Forward" }));
+    const dialog = await screen.findByRole("dialog", { name: "Forward" });
+    expect(dialog).toHaveTextContent("Attachments (1)");
+
+    // A conversation without upload permission is listed but blocked.
+    await within(dialog).findByText("Chỉ nhắn tin");
+    const blocked = within(dialog).getByRole("button", {
+      name: "Send to Chỉ nhắn tin",
+    });
+    expect(blocked).toBeDisabled();
+    expect(blocked).toHaveAccessibleDescription(
+      "Files can't be sent to this conversation",
+    );
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to Nhóm học" }),
+    );
+    const retry = await within(dialog).findByRole("button", {
+      name: "Retry sending to Nhóm học",
+    });
+    expect(retry).toHaveAccessibleDescription("Could not forward. Try again.");
+    expect(uploads).toBe(1);
+
+    fireEvent.click(retry);
+    await within(dialog).findByRole("button", { name: "Sent to Nhóm học" });
+    // The staged file is reused and the retry keeps its idempotency key.
+    expect(downloads).toBe(1);
+    expect(uploads).toBe(1);
+    const [first, second] = (await Promise.all(
+      sends.map((request) => request.json()),
+    )) as {
+      attachment_ids: string[];
+      client_message_id: string;
+      content: string;
+    }[];
+    expect(second).toEqual({
+      attachment_ids: ["30000000-0000-4000-8000-000000000010"],
+      client_message_id: first?.client_message_id,
+      content: "",
+    });
+  });
+
+  it("offers Forward but never Edit on others' messages, and Unsend only to moderators", async () => {
     const incoming = message(1, "Student note");
     const fetchMock = vi
       .fn()
@@ -985,6 +1180,7 @@ describe("ConversationMessages", () => {
       "li",
     ) as HTMLElement;
     expect(within(item).getByRole("button", { name: "Reply" })).toBeVisible();
+    expect(within(item).getByRole("button", { name: "Forward" })).toBeVisible();
     expect(
       within(item).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
@@ -1934,10 +2130,16 @@ describe("ConversationMessages stickers and blue mentions (MSG-STICKER-03, MSG-M
     expect(
       screen.getByText("Sticker is no longer available"),
     ).toBeInTheDocument();
-    // Sticker messages are immutable: no edit action.
-    const own = image.closest("li");
+    // Sticker messages are immutable: no edit action. A live sticker can be
+    // forwarded; a removed one has nothing left to share.
+    const own = image.closest("li") as HTMLElement;
+    expect(within(own).queryByRole("button", { name: /edit/i })).toBeNull();
+    expect(within(own).getByRole("button", { name: "Forward" })).toBeVisible();
+    const removed = screen
+      .getByText("Sticker is no longer available")
+      .closest("li") as HTMLElement;
     expect(
-      own && within(own).queryByRole("button", { name: /edit/i }),
+      within(removed).queryByRole("button", { name: "Forward" }),
     ).toBeNull();
   });
 
@@ -2223,7 +2425,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     const item = (await screen.findByText("Bài 3")).closest(
       "li",
     ) as HTMLElement;
-    // Quick round buttons: Reply, Edit, More (Copy and Unsend moved).
+    // Quick round buttons: Reply, Forward, More (Copy and Unsend moved).
     const quick = within(item).getByRole("group", {
       name: "Actions for the message from TutorHub Teacher",
     });
@@ -2231,7 +2433,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       within(quick)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Reply", "Edit", "More"]);
+    ).toEqual(["Reply", "Forward", "More"]);
 
     let menu = await openMessageMenu(item);
     expect(
@@ -2640,11 +2842,14 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(banner).toHaveTextContent(
       "PollTutorHub Teacher: [Poll] Đi tham quan ở đâu?",
     );
-    // A poll is never edited in place.
+    // A poll is never edited in place; forwarding it posts a fresh poll.
     const pollRow = card.closest("li") as HTMLElement;
     expect(
       within(pollRow).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
+    expect(
+      within(pollRow).getByRole("button", { name: "Forward" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(within(card).getByRole("button", { name: "Vote" }));
     const choice = within(card).getByRole("checkbox", { name: "Đà Lạt" });

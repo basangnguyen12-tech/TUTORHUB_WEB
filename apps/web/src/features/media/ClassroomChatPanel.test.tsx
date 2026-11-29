@@ -122,7 +122,7 @@ function renderPanel(overrides: Partial<ClassroomChatPanelProps> = {}) {
     loadingOlder: false,
     messages: [],
     onDelete: vi.fn(async () => undefined),
-    onEdit: vi.fn(async () => undefined),
+    onForward: vi.fn(),
     onLoadOlder: vi.fn(),
     onSend: vi.fn(async () => undefined),
     onToggleParticipantChat: vi.fn(async () => undefined),
@@ -742,34 +742,29 @@ describe("ClassroomChatPanel", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 
-  it("edits inline with Enter, cancels with Escape and deletes own messages", async () => {
+  it("offers Forward on every readable message and deletes own messages", async () => {
     const own = message("Bài 3 làm xong", {
       author: { display_name: "Thu Hà", user_id: actorID },
     });
     const peer = message("Cảm ơn cô");
     const { props } = renderPanel({ messages: [peer, own] });
 
-    expect(screen.getAllByRole("button", { name: "Sửa" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
-    const editor = screen.getByRole("textbox", { name: "Sửa tin nhắn" });
-    await waitFor(() => expect(editor).toHaveFocus());
-    fireEvent.keyDown(editor, { key: "Escape" });
+    // MSG-FORWARD-01: Forward replaces inline editing, for anyone's message.
+    expect(screen.queryByRole("button", { name: "Sửa" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Sửa tin nhắn" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Sửa tin nhắn" }), {
-      target: { value: "Bài 3 và 4 làm xong" },
-    });
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "Sửa tin nhắn" }), {
-      key: "Enter",
-    });
-    await waitFor(() =>
-      expect(props.onEdit).toHaveBeenCalledWith(own, "Bài 3 và 4 làm xong"),
-    );
+    const forward = screen.getAllByRole("button", { name: "Chuyển tiếp" });
+    expect(forward).toHaveLength(2);
+    fireEvent.click(forward[0] as HTMLElement);
+    expect(props.onForward).toHaveBeenCalledWith(peer, forward[0]);
 
     fireEvent.click(screen.getByRole("button", { name: "Xóa" }));
     await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith(own));
     expect(await screen.findByText("Đã thu hồi tin nhắn.")).toBeInTheDocument();
+  });
+
+  it("hides Forward when the room offers no forwarding", () => {
+    renderPanel({ messages: [message("Cảm ơn cô")], onForward: undefined });
+    expect(screen.queryByRole("button", { name: "Chuyển tiếp" })).toBeNull();
   });
 
   it("renders recalled messages as a quiet tombstone", () => {
@@ -1392,8 +1387,11 @@ describe("ClassroomChatPanel stickers and blue mentions (MSG-STICKER-03, MSG-MEN
     expect(image).toHaveAttribute("width", "128");
     expect(image.closest(".classroom-chat__sticker")).not.toBeNull();
     expect(image.closest(".classroom-chat__bubble")).toBeNull();
-    // A sticker cannot be edited.
+    // A sticker cannot be edited; a live one can still be forwarded.
     expect(screen.queryByRole("button", { name: "Sửa" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Chuyển tiếp" })).toHaveLength(
+      2,
+    );
     const mentions = document.querySelectorAll(".classroom-chat__mention");
     expect([...mentions].map((node) => node.textContent)).toEqual(["@Cô Mai"]);
   });

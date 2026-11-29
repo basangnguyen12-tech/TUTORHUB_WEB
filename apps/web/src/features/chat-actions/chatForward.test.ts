@@ -1,0 +1,211 @@
+import {
+  APIRequestError,
+  type ActiveMessage,
+  type Conversation,
+} from "@tutorhub/api-client";
+import { describe, expect, it } from "vitest";
+import {
+  chatForwardErrorKey,
+  chatForwardPayload,
+  chatForwardTargets,
+} from "./chatForward";
+
+const base: ActiveMessage = {
+  author: { display_name: "An", user_id: "u-1" },
+  client_message_id: "c-1",
+  content: "Xin chào",
+  conversation_id: "conv-1",
+  created_at: "2026-08-03T09:00:00Z",
+  id: "m-1",
+  sequence: 1,
+  state: "active",
+  updated_at: "2026-08-03T09:00:00Z",
+  version: 1,
+};
+
+const attachment = {
+  conversation_id: "conv-1",
+  created_at: "2026-08-03T09:00:00Z",
+  display_name: "a.pdf",
+  id: "att-1",
+  kind: "file" as const,
+  media_type: "application/pdf",
+  size_bytes: 3,
+};
+
+function conversation(
+  id: string,
+  title: string,
+  access: Conversation["viewer_access"],
+): Conversation {
+  return {
+    created_at: "2026-08-03T09:00:00Z",
+    id,
+    kind: "direct",
+    participants: [],
+    title,
+    unread_count: 0,
+    unread_count_capped: false,
+    updated_at: "2026-08-03T09:00:00Z",
+    viewer_access: access,
+  };
+}
+
+describe("chatForwardPayload", () => {
+  it("copies the body and attachments of a plain message", () => {
+    expect(
+      chatForwardPayload({ ...base, attachments: [attachment] }, "Bài 3"),
+    ).toEqual({ attachments: [attachment], content: "Bài 3" });
+    expect(
+      chatForwardPayload({ ...base, attachments: [attachment] }, "  "),
+    ).toEqual({ attachments: [attachment], content: "" });
+  });
+
+  it("returns null when nothing can be forwarded", () => {
+    expect(chatForwardPayload(base, "   ")).toBeNull();
+    expect(
+      chatForwardPayload(
+        { ...base, content: "", embed: { available: false, kind: "sticker" } },
+        "",
+      ),
+    ).toBeNull();
+    expect(
+      chatForwardPayload(
+        {
+          ...base,
+          content: "",
+          embed: { available: false, kind: "contact_card" },
+        },
+        "",
+      ),
+    ).toBeNull();
+  });
+
+  it("re-shares live cards by reference and never copies an instant class", () => {
+    expect(
+      chatForwardPayload(
+        {
+          ...base,
+          content: "",
+          embed: {
+            available: true,
+            kind: "sticker",
+            sticker_id: "noto_animated:1f602",
+          },
+        },
+        "",
+      ),
+    ).toEqual({
+      attachments: [],
+      content: "",
+      embed: { kind: "sticker", sticker_id: "noto_animated:1f602" },
+    });
+    expect(
+      chatForwardPayload(
+        {
+          ...base,
+          content: "",
+          embed: {
+            available: true,
+            display_name: "Bình",
+            kind: "contact_card",
+            user_id: "u-2",
+          },
+        },
+        "",
+      ),
+    ).toEqual({
+      attachments: [],
+      content: "",
+      embed: { kind: "contact_card", user_id: "u-2" },
+    });
+    expect(
+      chatForwardPayload(
+        {
+          ...base,
+          content: "",
+          embed: {
+            ends_at: "2026-08-03T10:00:00Z",
+            kind: "instant_class",
+            media_space_id: "ms-1",
+            remaining_seconds: 600,
+            status: "open",
+            title: "Ôn tập",
+            viewer_can_join: true,
+          },
+        },
+        "",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("chatForwardTargets", () => {
+  const conversations = [
+    conversation("c-1", "Lớp Toán 9", {
+      can_post_messages: true,
+      can_upload_attachments: true,
+    }),
+    conversation("c-2", "Phòng chỉ xem", { can_post_messages: false }),
+    conversation("c-3", "Nhóm Văn", { can_post_messages: true }),
+    conversation("c-1", "Lớp Toán 9", { can_post_messages: true }),
+  ];
+
+  it("keeps postable conversations once, in order, matching the folded search", () => {
+    const text = { attachments: [], content: "Hi" };
+    expect(
+      chatForwardTargets(conversations, text, "").map(
+        (target) => target.conversation.id,
+      ),
+    ).toEqual(["c-1", "c-3"]);
+    expect(
+      chatForwardTargets(conversations, text, "toan").map(
+        (target) => target.conversation.id,
+      ),
+    ).toEqual(["c-1"]);
+  });
+
+  it("blocks targets that cannot take files when the message has some", () => {
+    const files = { attachments: [attachment], content: "" };
+    expect(
+      chatForwardTargets(conversations, files, "").map((target) => [
+        target.conversation.id,
+        target.blocked,
+      ]),
+    ).toEqual([
+      ["c-1", null],
+      ["c-3", "attachments"],
+    ]);
+  });
+});
+
+describe("chatForwardErrorKey", () => {
+  const problem = (status: number, code?: string) =>
+    new APIRequestError(status, {
+      code,
+      status,
+      title: "x",
+      type: "about:blank",
+    });
+
+  it("maps server answers to forward messages", () => {
+    expect(chatForwardErrorKey(problem(403, "feature_disabled"))).toBe(
+      "chatActions.forwardErrorFeatureOff",
+    );
+    expect(chatForwardErrorKey(problem(409, "message_embed_unavailable"))).toBe(
+      "chatActions.forwardErrorUnavailable",
+    );
+    expect(chatForwardErrorKey(problem(404))).toBe(
+      "chatActions.forwardErrorUnavailable",
+    );
+    expect(chatForwardErrorKey(problem(403))).toBe(
+      "chatActions.forwardErrorForbidden",
+    );
+    expect(chatForwardErrorKey(problem(429))).toBe(
+      "chatActions.forwardErrorRateLimited",
+    );
+    expect(chatForwardErrorKey(new Error("offline"))).toBe(
+      "chatActions.forwardErrorGeneric",
+    );
+  });
+});
