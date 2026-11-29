@@ -1,6 +1,6 @@
 # ADR 0048: Server-synced message lifecycle, Zalo reactions, full polls, shared pins, and personal marks (v2)
 
-- Status: Proposed (awaiting owner sign-off on product decisions D1–D5 in [MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md) §13)
+- Status: Accepted
 - Date: 2026-11-29
 - Scope:
   - `MSG-SYNC-01` (Slice 1, migration `000061`): `reply_to_message_id` (fixing recalled quote leak), 24h author recall + moderator message removal (`deletion_kind`, `can_moderate_messages`), `activity_seq` / `change_seq` delta sync (`GET .../changes`), deep jump `GET .../context`, and server-projected `Conversation.last_message`
@@ -43,8 +43,8 @@ Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, an
   - Historical `> Name: ...` plain-text replies remain read-only compatible in the web parser; new replies stop prepending `> ` text.
 - **Author Recall vs. Moderator Removal (`deletion_kind`, `deleted_by_user_id`, `can_moderate_messages`)**:
   - `messages` adds `deletion_kind IN ('recalled', 'moderated')` and `deleted_by_user_id`.
-  - **Author recall (`deletion_kind = 'recalled'`)** _(Pending D1 confirmation — recommended: `24 hours` for regular members, unlimited for teachers/moderators on their own messages; `409 message_recall_window_expired` after window)_. Never allowed on another user's message in `direct` chat.
-  - **Moderator removal (`deletion_kind = 'moderated'`)**: Allowed in `class` (class owner, teacher, TA, org admin/owner) and `room` (existing room moderators) via `DELETE .../messages/{id}`, exposed as `Conversation.viewer_access.can_moderate_messages`. Clears `content = NULL`, tombstones attachments, unpins (`unpin_reason = 'message_recalled'`), closes any attached poll (`close_reason = 'message_recalled'`), bumps `activity_seq` / `change_seq`, and emits content-free audit event `message.moderated.v1`.
+  - **Author recall (`deletion_kind = 'recalled'`, `D1`)**: Regular members may recall their own message within **`24 hours`** of `created_at` (matching Zalo; `409 message_recall_window_expired` after `24h`). Teachers/moderators (`can_moderate_messages == true`) may recall their **own** messages without a time limit. Never allowed on another user's message in `direct` chat.
+  - **Moderator removal (`deletion_kind = 'moderated'`, `D5`, `D12`)**: Allowed in `class` (class owner, teacher, TA, org admin/owner) and `room` (existing room moderators) via `DELETE .../messages/{id}`, exposed as `Conversation.viewer_access.can_moderate_messages`. Clears `content = NULL`, tombstones attachments, unpins (`unpin_reason = 'message_recalled'` once Slice 3 lands), closes any attached poll (`close_reason = 'message_recalled'` once Slice 3 lands), and bumps `activity_seq` / `change_seq`. Consistent with the `P4-08` message side-effect boundary (`p408_repository_security_test.go`), message operations never write to `audit_events` or `outbox_events`; durable content-free accountability is recorded directly on the immutable tombstone columns (`deletion_kind`, `deleted_by_user_id`, `deleted_at`) of `tutorhub.messages` (`0` `DELETE` privilege).
 - **Two-level watermark delta sync (`conversations.activity_seq`, `messages.change_seq`, `GET .../changes`)**:
   - `conversations.activity_seq` increments by `1` on every shared state change (send, recall/moderate, reaction, poll vote/option/close, pin/unpin) **without** modifying `conversations.updated_at` or `unread_count` for non-message actions.
   - `messages.change_seq` records the `activity_seq` of the message's latest shared change without bumping `messages.version` on reactions/votes/pins (preserving optimistic concurrency for unsend).
@@ -58,8 +58,19 @@ Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, an
 - **Schema & Runtime ACL**:
   - `tutorhub.message_reactions`: PK `(tenant_id, message_id, user_id, reaction_key)`, `tap_count smallint` (`0..99`), `first_reacted_at`, `last_tapped_at`, `updated_at`. Runtime `UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)`. Viewer's `last` reaction is derived deterministically from `max(last_tapped_at)` among rows with `tap_count > 0`. Total taps across all 6 keys per `(user, message)` capped at `99` (clamped, returning `applied_taps`).
   - `tutorhub.message_reaction_mutations`: insert-only idempotency ledger (`0` `UPDATE` columns) keyed by `(tenant_id, actor_user_id, client_mutation_id)` with `operation IN ('add', 'clear')` and 32-byte `request_fingerprint` (pruned >= 7 days by maintenance `SECURITY DEFINER` function `tutorhub.prune_message_reaction_mutations`). Rate limit: `<= 120` mutations/minute/actor (`429` + `Retry-After`).
-- **Authorization (`authorizeMessageReact`)**:
-  - Requires active read access + conversation not archived/closed + `conversations` feature enabled (`viewer_access.can_react_messages`). Critically, **students can still react when room chat posting (`participant_chat_enabled`) is paused by the teacher** _(Pending D7 confirmation — recommended: Yes, matching Zalo)_.
+- **Authorization (`authorizeMessageReact`, `D7`)**:
+  - Requires active read access + conversation not archived/closed + `conversations` feature enabled (`viewer_access.can_react_messages`). Critically, **students can still react when room chat posting (`participant_chat_enabled`) is paused by the teacher** (matching Zalo).
+
+### 3b. Locked Product Decisions (`D1–D12` Owner Sign-off — 2026-11-29)
+
+- **`D1` Self-recall window**: `24 hours` for regular members/students (`409 message_recall_window_expired`); unlimited for teachers/moderators recalling their own messages.
+- **`D2` Default poll voter visibility**: **`public` by default** (everyone in the conversation can tap `"N người bình chọn ▸"` to see voter names, matching Zalo 100%), with an opt-in `"Ẩn người bình chọn"` (`voter_visibility = 'anonymous'`, immutable after creation) toggle in `⚙️`. (`'moderators'` remains allowed in the DB check constraint for future flexibility, while the UI exposes the clean Zalo toggle).
+- **`D3` Who can create polls**: **All active members** who can post in `class` and `room` conversations (`viewer_access.can_create_polls`); teachers/moderators can close any poll in the class/room.
+- **`D4` Polls in `1-1` direct chat**: **Disabled** (`can_create_polls = false` in `direct` conversations, matching Zalo; composer hides the Poll button in `direct` threads).
+- **`D5` Who can pin messages**: Both participants in `direct`; **only teachers / class owners / TAs / org admins / room moderators** in `class` and `room` (`viewer_access.can_pin_messages`).
+- **`D6` Forwarding polls**: **Blocked** (`ChatForwardDialog` rejects `poll` embeds just like `instant_class`).
+- **`D7` Paused room chat**: Students **may still react and vote on open polls** while `participant_chat_enabled == false`; archived classes and closed rooms remain strictly read-only.
+- **`D8–D12`**: `allow_member_options` defaults to `false`; reaction tap cap stays `99` per `(user, message)`; reactions/votes do not bump `unread_count` or send notifications; legacy `localStorage` pins are not auto-uploaded (one-time notice); moderator removal sets `content = NULL` with `deletion_kind = 'moderated'` + `deleted_by_user_id`.
 - **Endpoints & UX**:
   - `POST .../messages/{id}/reactions` (`add` `{ client_mutation_id, operation: "add", reaction_key, taps }` or `clear` `{ client_mutation_id, operation: "clear" }`), batched `300ms` (max `1s` cap) on client with optimistic `0ms` UI update.
   - `GET .../messages/{id}/reactions` pins the viewer's own entry first, followed by descending total count, `last_tapped_at DESC`, `user_id`. Badge orders up to 3 top emojis by descending count, breaking ties in canonical Zalo order (`like, love, haha, wow, sad, angry`).
@@ -69,11 +80,11 @@ Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, an
 - **Dedicated Poll & Pin Tables**:
   - `tutorhub.message_embeds` adds `'poll'` to `message_embeds_kind_valid` (keeping `message_embeds` insert-only).
   - `tutorhub.message_polls` (`UPDATE (state, closed_at, closed_by_user_id, close_reason, updated_at)`), `tutorhub.message_poll_options` (insert-only, `0..9`, accent/case-folded unique `label_key`), `tutorhub.message_poll_votes` (`UPDATE (option_indexes, updated_at)`), and `tutorhub.message_pins` (`UPDATE (state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at)`, capped at `10` active pins per conversation).
-- **Zalo-Parity Poll Features & Classroom Privacy Defaults** _(Pending D2–D8 confirmation)_:
-  - Scope: Enabled in `class` (and `room`) conversations; disabled in `1-1` `direct` conversations where `availability_poll` already covers scheduling _(D4)_.
-  - `voter_visibility IN ('public', 'moderators', 'anonymous')` (immutable after creation; recommended default in `class`: `'moderators'` so teachers see student choices while peers see only counts _(D2)_).
+- **Zalo-Parity Poll Features (`D2–D8`)**:
+  - Scope: Enabled in `class` and `room` conversations for all members (`D3`); disabled in `1-1` `direct` conversations (`D4`).
+  - `voter_visibility IN ('public', 'moderators', 'anonymous')` (immutable after creation; **defaults to `'public'`** matching Zalo, switched to `'anonymous'` when `"Ẩn người bình chọn"` is toggled on in `⚙️`, `D2`).
   - `hide_results_until_voted boolean`: server omits `tally.counts` (`tally.visible = false`) for non-moderator viewers until they vote or the poll closes.
-  - `allow_member_options boolean` (default `false` _(D8)_), `closes_at` (`5 minutes .. 30 days`, evaluated at read/write via `clock_timestamp()` without background workers), manual `POST .../poll/close` (poll creator or conversation moderator), and atomic `pin_on_create` inside `SendMessage` when `viewer_access.can_pin_messages` is true _(D5: moderators in `class`/`room`, both peers in `direct`)_.
+  - `allow_member_options boolean` (default `false`, `D8`), `closes_at` (`5 minutes .. 30 days`, evaluated at read/write via `clock_timestamp()` without background workers), manual `POST .../poll/close` (poll creator or conversation moderator), and atomic `pin_on_create` inside `SendMessage` when `viewer_access.can_pin_messages` is true (`D5`: moderators in `class`/`room`, both peers in `direct`).
   - Forwarding a `poll` embed is blocked (`D6`), matching `instant_class`. Historical `::: poll` text messages remain read-only.
 - **Restructured `ChatBoardPanel`**:
   - Clearly separates **`Của lớp · Mọi thành viên đều thấy`** (`Tất cả | Tin ghim | Bình chọn`, server-backed via `GET .../pins` and `GET .../polls`) from **`🔒 Của tôi · Chỉ mình bạn thấy`** (`Đã đánh dấu`). Legacy local pins are not auto-uploaded (`D11`, one-time notice).
@@ -82,6 +93,7 @@ Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, an
 
 - `tutorhub.message_user_marks` (`UPDATE (starred, starred_at, hidden, hidden_at, updated_at)`) syncs personal bookmarks and "Xóa chỉ ở phía tôi" across the viewer's devices via batch `PUT /api/v1/conversations/{id}/viewer-marks` and `marks_after` delta cursor, without bumping shared `activity_seq`. Hiding a message automatically clears `starred` and excludes the message from that viewer's `Conversation.last_message` preview and search results. Once Slice 4 lands, `chatThreadActionsStore.ts` in `localStorage` is retired completely.
 
-## Open Product Confirmations (Owner Sign-off before Flipping to `Accepted`)
+## Consequences
 
-See [MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md) §13 (`D1–D12`). Upon owner confirmation of `D1–D5`, this ADR transitions to `Accepted` and implementation starts at **Slice 1 (`MSG-SYNC-01`)**.
+- Slice 1 (`MSG-SYNC-01`) closes both existing privacy/moderation bugs on `main` (recalled quote leak and moderator `404`) while introducing `O(1)` idle delta sync (`GET .../changes`), deep-history jumping (`GET .../context`), and server-projected `last_message` previews.
+- Slices 2–4 (`MSG-SYNC-02..04`) deliver full Zalo-parity reactions, polls, shared pins, and personal marks with zero "half-server half-local" transitional state, zero `DELETE` runtime database privileges, and full `ADR-0040` & `P4-08` compliance.
