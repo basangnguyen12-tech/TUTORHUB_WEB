@@ -1,114 +1,87 @@
-# ADR 0048: Server-synced message reactions, structured polls, shared pins, and per-viewer message marks
+# ADR 0048: Server-synced message lifecycle, Zalo reactions, full polls, shared pins, and personal marks (v2)
 
-- Status: Accepted
+- Status: Proposed (awaiting owner sign-off on product decisions D1–D5 in [MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md) §13)
 - Date: 2026-11-29
-- Scope: `MSG-SYNC-01A` (Zalo tap-accumulating reactions, structured `poll` embeds & votes, visibility-aware live refresh on `/app/messages`, migration `000061`), `MSG-SYNC-01B` (shared conversation pins & `can_pin_messages`, migration `000062`), and `MSG-SYNC-01C` (per-viewer cross-device `starred` & `hidden` marks, migration `000063`)
-- Extends: ADR-0025 (`P3-07A` / `P4-08` persistent messages & zero-`DELETE` runtime ACL), ADR-0042 (`MSG-ACTIONS-ZALO-01`, `MSG-FORWARD-01`, `MSG-REACT-ZALO-02`), ADR-0046 (`tutorhub.message_embeds`), ADR-0047 (`000060_message_embed_stickers`)
+- Scope:
+  - `MSG-SYNC-01` (Slice 1, migration `000061`): `reply_to_message_id` (fixing recalled quote leak), 24h author recall + moderator message removal (`deletion_kind`, `can_moderate_messages`), `activity_seq` / `change_seq` delta sync (`GET .../changes`), deep jump `GET .../context`, and server-projected `Conversation.last_message`
+  - `MSG-SYNC-02` (Slice 2, migration `000062`): Zalo tap-accumulating `message_reactions` + idempotent delta ledger `message_reaction_mutations`, `authorizeMessageReact` (allowing reactions while chat posting is paused), and paginated who-reacted sheet
+  - `MSG-SYNC-03` (Slice 3, migration `000063`): Atomic shared board — full Zalo-style `message_polls`, `message_poll_options`, `message_poll_votes` + `message_pins` (`pin_on_create`, `voter_visibility`, `hide_results_until_voted`, `closes_at`, manual `close`, `ChatBoardPanel` split into shared vs personal)
+  - `MSG-SYNC-04` (Slice 4, migration `000064`): Cross-device personal `message_user_marks` (`starred`, `hidden` "Xóa chỉ ở phía tôi")
+  - `MSG-SYNC-05` (Slice 5, optional): Multi-message forward, poll recreation, reaction indicator, student-pin class setting
+- Extends: ADR-0025 (`P3-07A` / `P4-08`), ADR-0040 (provider data erasure compatibility), ADR-0042, ADR-0046, ADR-0047
+- Reference Research: [MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md)
 
 ## Context
 
-`MSG-ACTIONS-ZALO-01` and `MSG-REACT-ZALO-02` delivered the Zalo × Telegram thread action UX on `/app/messages` (`6` tap-accumulating reactions + `"Biểu cảm"` who-reacted sheet, pins + 4-tab `ChatBoardPanel`, starred notes, hide-for-me, multi-select, and `::: poll` cards) backed initially by device-local `localStorage` (`tutorhub:chat-thread-state:v1:<tenant>:<user>:<conversation>`).
+Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, and personal marks over full-replacement `PUT` endpoints and `refetchInterval` page polling. Before implementation, deep platform benchmarking against **Zalo (PC/Mobile)**, **Telegram**, **Messenger**, and **Microsoft Teams / Google Classroom** ([MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md)) identified two live bugs on `main` and eight architectural/UX gaps in v1:
 
-Testing across two devices/accounts confirmed three architectural gaps that require server persistence and live synchronization:
-
-1. **Shared actions are invisible across members and devices**: Another participant (or the same user on a second device) cannot see message reactions, shared pins, or multi-user poll votes. Polls in particular require server-tallied multi-user votes to be useful in `direct` and `class` conversations.
-2. **Plain-text `::: poll` fences cannot safely enforce server vote validation**: Keeping polls in `ActiveMessage.content` forces the server to parse user-authored Markdown fences and conflicts with `ADR-0046`'s rule that actionable cards must be server-authored structured embeds (`tutorhub.message_embeds`).
-3. **`/app/messages` lacks foreground live refresh**: Unlike classroom room chat (`ADR-0042`: `2.5s` open / `5s` closed), `useConversationMessages` on `/app/messages` runs without a `refetchInterval` and with `refetchOnWindowFocus: false`, so neither new messages nor synced reactions/votes appear automatically on the counterparty's open tab.
-
-At the same time, TutorHub's `conversation` database boundary (`ADR-0025`, `postgres_repository_integration_test.go`) enforces a strict **zero-`DELETE`, column-level `UPDATE` only** privilege contract for `tutorhub_runtime`, and TutorHub serves minor students requiring strict PII minimization and zero content/choice logging.
+1. **Live privacy bug — Reply quotes leak recalled messages**: `ConversationQuote.ts` copies `> Name: excerpt` directly into the reply's `content`. Unsending the original message clears the original row's `content` but leaves the quoted text exposed forever in replies.
+2. **Live moderation bug — Moderator unsend returns `404` and `class` teachers cannot remove abusive messages**: `ConversationMessages.tsx` displays `Thu hồi` when `canModerate`, but `DeleteMessage` rejects non-authors with `ErrNotFound`, and `can_moderate_chat` is only populated on `room` conversations.
+3. **Multi-device lost taps under full-replacement `PUT`**: Replacing a viewer's reaction counts via `PUT` overwrites concurrent taps made from a second open device (PC + phone). Zalo's tap-accumulating model requires idempotent **delta** mutations (`add` / `clear`) backed by a `client_mutation_id` ledger.
+4. **Insert-only `message_embeds` cannot model poll lifecycle or `SELECT ... FOR UPDATE`**: Real Zalo polls support deadlines (`closes_at`), manual closing (`state = 'closed'`), member-added options (`allow_member_options`), hiding results until voted (`hide_results_until_voted`), and configurable voter visibility (`public | moderators | anonymous`). Furthermore, PostgreSQL requires `UPDATE` privilege on at least one column to acquire `SELECT ... FOR UPDATE` locks, which insert-only `message_embeds` deliberately forbids.
+5. **Splitting Polls and Pins across releases creates half-server, half-local state**: Shipping server polls before server pins causes `"Ghim lên đầu trò chuyện"` during poll creation to pin a shared server poll into device-local `localStorage`. Polls and Pins must ship together in one slice (`MSG-SYNC-03`).
+6. **Reactions when posting is paused**: On Zalo, members in a post-restricted group can still react with emoji (`authorizeMessageReact` != `authorizeMessageWrite`).
+7. **`refetchInterval` on `useInfiniteQuery` refetches all loaded pages**: Blind 4-second refetching scales poorly (`~200 queries/s` for 100 idle students). A two-level watermark (`conversations.activity_seq` + `messages.change_seq`) with `GET .../changes?after_seq=` reduces idle checks to ~3 indexed lookups (`< 100 B` payload).
+8. **Missing server `last_message` preview & deep-history jump**: Sidebar previews currently depend on client query cache, and clicking a pinned/quoted message older than loaded pages fails without a `GET .../messages/{id}/context` window endpoint.
 
 ## Decision
 
-### 1. State classification and zero-`DELETE` runtime ACL invariant
+### 1. Zero-`DELETE` runtime ACL, `FOR UPDATE` locking, and `ADR-0040` compliance
 
-Message actions are split by visibility boundary across three incremental slices, while preserving `SELECT, INSERT` + explicit column-level `UPDATE` (**`0` `DELETE`, `0` table-level `UPDATE`, `0` `PUBLIC` grants**) on every table:
+- Every new/altered table preserves TutorHub's conversation runtime boundary: `REVOKE ALL FROM PUBLIC`, `GRANT SELECT, INSERT`, explicit **column-level `GRANT UPDATE`**, and **`0` `DELETE` / `TRUNCATE` / `REFERENCES` / `TRIGGER`** privileges for `tutorhub_runtime`. Every schema change updates the SQL migration (without hardcoded role names), `docs/DATABASE.md`, and `postgres_repository_integration_test.go` in lockstep.
+- Because PostgreSQL requires `UPDATE` privilege on at least one column to run `SELECT ... FOR UPDATE`, row serialization locks are acquired only on parent tables with updatable columns (`conversations`, `messages`, `message_polls`, `message_reactions`), never on insert-only tables (`message_embeds`, `message_reaction_mutations`, `message_poll_options`).
+- **`ADR-0040` compatibility**: Foreign keys to `(tenant_id, user_id)` reference TutorHub's internal `memberships`/`users` identifiers, which `ADR-0040` §7 explicitly retains during external provider identity erasure (`identities.subject`). Read projections expose `user_id` and `display_name` **only** while both `memberships.status = 'active'` and `users.status = 'active'` (`active_member: false` otherwise).
+- **`logsafe`**: Never log `reaction_key`, `taps`, `option_indexes`, `question`, `label`, or hidden/starred message IDs.
 
-1. **Shared across all authorized conversation readers**:
-   - **Reactions (`MSG-SYNC-01A` — `tutorhub.message_reactions`)**: Zalo-style tap-accumulating counts (`tap_count` in `0..99`, `reaction_key` in `like | love | haha | wow | sad | angry`, `is_last boolean`). Clearing a reaction sets `tap_count = 0, is_last = false` via column-level `UPDATE (tap_count, is_last, updated_at)`.
-   - **Polls & Poll Votes (`MSG-SYNC-01A` — `tutorhub.message_embeds` `kind = 'poll'` + `tutorhub.message_poll_votes`)**: `tutorhub.message_embeds` remains strictly `SELECT, INSERT`. `tutorhub.message_poll_votes` stores `option_indexes smallint[]` (`'{}'` when a voter withdraws their vote) via column-level `UPDATE (option_indexes, updated_at)`.
-   - **Shared Pins (`MSG-SYNC-01B` — `tutorhub.message_pins`)**: keyed by `(tenant_id, conversation_id, message_id)` with `state IN ('pinned', 'unpinned')`, updated via column-level `UPDATE (state, pinned_by_user_id, pinned_at, updated_at)`.
-2. **Per-viewer private cross-device state (`MSG-SYNC-01C` — `tutorhub.message_user_marks`)**:
-   - Keyed by `(tenant_id, user_id, message_id)` with `starred boolean` and `hidden boolean` ("Xóa chỉ ở phía tôi"), updated via column-level `UPDATE (starred, hidden, updated_at)`.
-3. **Tombstone lifecycle without child-row `DELETE`s**:
-   - Unsending a message (`DELETE .../messages/{message_id}`) transitions `tutorhub.messages.state` to `'deleted'` as usual. Read projections (`ListMessages`, who-reacted pagination, poll tallies, pinned lists) filter `messages.state = 'active'`, so tombstones never expose reactions, embeds, tallies, or pins. Action mutations against a tombstoned message return `409 message_deleted` (and `404 message_not_found` for unknown message IDs in the conversation).
+### 2. Slice 1 (`MSG-SYNC-01`, migration `000061`): Reply-by-ID, Recall vs. Moderation, Delta Sync, Context Jump, and `last_message`
 
-### 2. Structured `poll` message embed (`000061_message_reactions_and_polls`)
+- **Reply-by-ID (`messages.reply_to_message_id`)**:
+  - Immutable after `INSERT` (not included in `GRANT UPDATE` on `messages`), referencing `tutorhub.messages (tenant_id, conversation_id, id)` (`reply_to_message_id <> id`). Domain-separated in `sendRequestFingerprint` (`\x00reply\x00` + 16-byte UUID) when non-null.
+  - Projected dynamically at read time as `ActiveMessage.reply_to: MessageReplyReference`:
+    - When target is `active` (and not hidden by viewer): `{ message_id, state: "active", author, kind, excerpt (<= 240 runes), attachment_count }`.
+    - When target is `deleted`: `{ message_id, state: "recalled" | "moderated" }` with **zero** content/author characters exposed.
+  - Historical `> Name: ...` plain-text replies remain read-only compatible in the web parser; new replies stop prepending `> ` text.
+- **Author Recall vs. Moderator Removal (`deletion_kind`, `deleted_by_user_id`, `can_moderate_messages`)**:
+  - `messages` adds `deletion_kind IN ('recalled', 'moderated')` and `deleted_by_user_id`.
+  - **Author recall (`deletion_kind = 'recalled'`)** _(Pending D1 confirmation — recommended: `24 hours` for regular members, unlimited for teachers/moderators on their own messages; `409 message_recall_window_expired` after window)_. Never allowed on another user's message in `direct` chat.
+  - **Moderator removal (`deletion_kind = 'moderated'`)**: Allowed in `class` (class owner, teacher, TA, org admin/owner) and `room` (existing room moderators) via `DELETE .../messages/{id}`, exposed as `Conversation.viewer_access.can_moderate_messages`. Clears `content = NULL`, tombstones attachments, unpins (`unpin_reason = 'message_recalled'`), closes any attached poll (`close_reason = 'message_recalled'`), bumps `activity_seq` / `change_seq`, and emits content-free audit event `message.moderated.v1`.
+- **Two-level watermark delta sync (`conversations.activity_seq`, `messages.change_seq`, `GET .../changes`)**:
+  - `conversations.activity_seq` increments by `1` on every shared state change (send, recall/moderate, reaction, poll vote/option/close, pin/unpin) **without** modifying `conversations.updated_at` or `unread_count` for non-message actions.
+  - `messages.change_seq` records the `activity_seq` of the message's latest shared change without bumping `messages.version` on reactions/votes/pins (preserving optimistic concurrency for unsend).
+  - `GET /api/v1/conversations/{conversation_id}/changes?after_seq=&marks_after=&limit=100` returns changed `Message` items in `(after_seq, activity_seq]`, viewer mark deltas (from Slice 4), `reset_required` (when `after_seq > activity_seq` or `> 500` changes behind), and server-tunable `poll_after_ms`. Adaptive foreground cadence on `/app/messages`: `4s` when active -> `8s` -> `15s` when idle; paused while `document.visibilityState !== "visible"`, immediate single check on `hidden -> visible`.
+- **Deep-history context window & `Conversation.last_message`**:
+  - `GET /api/v1/conversations/{conversation_id}/messages/{message_id}/context?before=20&after=20` loads a bounded window around a target message so clicking pinned items, reply quotes, or search hits works even across unloaded history, paired with `ChatScrollLatestButton` (`↓`) to return to live tail.
+  - `Conversation` projects `last_message` (`{ message_id, sequence, author, state, deletion_kind?, kind, excerpt?, created_at }`) from the server so the conversation sidebar always shows accurate previews even before opening a thread.
 
-- Forward migration `000061_message_reactions_and_polls` extends `tutorhub.message_embeds` with:
-  - `poll_question text`
-  - `poll_options text[]`
-  - `poll_multiple boolean`
-- `message_embeds_poll_valid` and `message_embeds_kind_valid` enforce the 4-way discriminated union (`contact_card | instant_class | sticker | poll`):
-  - When `kind = 'poll'`: `target_user_id IS NULL AND media_space_id IS NULL AND sticker_id IS NULL`, `poll_question` is single-line (`1..200` characters, no `\r` or `\n`), `poll_options` is a 1D array of `2..10` non-null, non-empty strings, and `poll_multiple IS NOT NULL`.
-  - Send-time Go validation normalizes whitespace (`normalizeChatPollText` rules), enforces `1..200` Unicode runes for `question`, `2..10` options of `1..120` Unicode runes each, and rejects accent-/case-insensitively duplicate options with `400 invalid_input`.
-- Inherits all `ADR-0046` invariants: `content` must be `""`, `attachment_ids` must be empty, `PATCH` editing returns `409 message_not_editable`, and `sendRequestFingerprint` domain-separates `poll` cards via `\x00embed:poll\x00` + `multiple` byte (`0` or `1`) + big-endian `uint16` byte length & UTF-8 bytes of `question` + `uint16` option count + `uint16` byte length & UTF-8 bytes of each option.
-- Down migration `000061.down` drops `tutorhub.message_poll_votes` and `tutorhub.message_reactions`, then locks `tutorhub.message_embeds` and refuses rollback (`ERRCODE = 'restrict_violation'`) if any `kind = 'poll'` row exists before restoring the 3-way `message_embeds_kind_valid` constraint.
-- **Forwarding & legacy `::: poll` handling**:
-  - Forwarding an active `poll` embed via `ChatForwardDialog` (`MSG-FORWARD-01`) sends a fresh `PollEmbedInput { kind: "poll", question, options, multiple }` so the target conversation receives an independent new poll with `0` votes.
-  - Historical plain-text `::: poll` messages sent before `MSG-SYNC-01A` are rendered by the web client as **read-only legacy poll cards** (options disabled, localized read-only hint, zero server parsing of `content`).
+### 3. Slice 2 (`MSG-SYNC-02`, migration `000062`): Zalo Tap-Accumulating Reactions & Idempotent Delta Ledger
 
-### 3. Privacy, minor-student protection, and zero-PII logging
+- **Schema & Runtime ACL**:
+  - `tutorhub.message_reactions`: PK `(tenant_id, message_id, user_id, reaction_key)`, `tap_count smallint` (`0..99`), `first_reacted_at`, `last_tapped_at`, `updated_at`. Runtime `UPDATE (tap_count, first_reacted_at, last_tapped_at, updated_at)`. Viewer's `last` reaction is derived deterministically from `max(last_tapped_at)` among rows with `tap_count > 0`. Total taps across all 6 keys per `(user, message)` capped at `99` (clamped, returning `applied_taps`).
+  - `tutorhub.message_reaction_mutations`: insert-only idempotency ledger (`0` `UPDATE` columns) keyed by `(tenant_id, actor_user_id, client_mutation_id)` with `operation IN ('add', 'clear')` and 32-byte `request_fingerprint` (pruned >= 7 days by maintenance `SECURITY DEFINER` function `tutorhub.prune_message_reaction_mutations`). Rate limit: `<= 120` mutations/minute/actor (`429` + `Retry-After`).
+- **Authorization (`authorizeMessageReact`)**:
+  - Requires active read access + conversation not archived/closed + `conversations` feature enabled (`viewer_access.can_react_messages`). Critically, **students can still react when room chat posting (`participant_chat_enabled`) is paused by the teacher** _(Pending D7 confirmation — recommended: Yes, matching Zalo)_.
+- **Endpoints & UX**:
+  - `POST .../messages/{id}/reactions` (`add` `{ client_mutation_id, operation: "add", reaction_key, taps }` or `clear` `{ client_mutation_id, operation: "clear" }`), batched `300ms` (max `1s` cap) on client with optimistic `0ms` UI update.
+  - `GET .../messages/{id}/reactions` pins the viewer's own entry first, followed by descending total count, `last_tapped_at DESC`, `user_id`. Badge orders up to 3 top emojis by descending count, breaking ties in canonical Zalo order (`like, love, haha, wow, sad, angry`).
 
-- **Inline reaction summary (`ActiveMessage.reactions`)**:
-  - Projected on `ActiveMessage` when `total > 0` (optional field omitted when `total == 0` so existing message fixtures remain backward-compatible):
-    - `counts`: map of `ReactionKey -> integer` (`>= 1`, sum across all reactors on this active message).
-    - `total`: total tap count across all reactors (`>= 1`).
-    - `mine`: `{ counts: Partial<Record<ReactionKey, 1..99>>, last?: ReactionKey }` for the authenticated viewer.
-- **Paginated who-reacted sheet (`GET /api/v1/conversations/{conversation_id}/messages/{message_id}/reactions`)**:
-  - Enforces `authorizeMessageRead` (concealing foreign/non-member conversations as `404 conversation_not_found`, and missing/tombstoned messages as `404 message_not_found`).
-  - Supports optional `?reaction_key=<key>`, `limit` (`1..100`, default `30`), and opaque tenant/message-bound `cursor`.
-  - Joins `tutorhub.memberships` and `tutorhub.users`:
-    - While both `memberships.status = 'active'` and `users.status = 'active'`, projects `{ active_member: true, user_id, display_name, reactions: [{ key, count }], total_count, updated_at }` — **never** email, phone, or avatar external URLs.
-    - When a reactor has left the workspace or been deactivated, projects `{ active_member: false, reactions: [{ key, count }], total_count, updated_at }` and omits `user_id` and `display_name` (matching `ADR-0046` §3).
-- **Poll voter privacy (`PollEmbed.tally`)**:
-  - In `MSG-SYNC-01A`, `PollEmbed` projects aggregate `tally: { counts: integer[], voters: integer, mine: integer[] }` only. No individual voter-choice breakdown endpoint is exposed in Phase 1, protecting minor students' individual poll choices in class conversations by default.
-- **Logging (`logsafe`)**:
-  - Server logs must never record `reaction_key`, `tap_count`, `option_indexes`, `poll_question`, or `poll_options`.
+### 4. Slice 3 (`MSG-SYNC-03`, migration `000063`): Atomic Shared Board — Polls & Pins
 
-### 4. Idempotent `PUT` action endpoints, authorization, and rate limiting (`MSG-SYNC-01A`)
+- **Dedicated Poll & Pin Tables**:
+  - `tutorhub.message_embeds` adds `'poll'` to `message_embeds_kind_valid` (keeping `message_embeds` insert-only).
+  - `tutorhub.message_polls` (`UPDATE (state, closed_at, closed_by_user_id, close_reason, updated_at)`), `tutorhub.message_poll_options` (insert-only, `0..9`, accent/case-folded unique `label_key`), `tutorhub.message_poll_votes` (`UPDATE (option_indexes, updated_at)`), and `tutorhub.message_pins` (`UPDATE (state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at)`, capped at `10` active pins per conversation).
+- **Zalo-Parity Poll Features & Classroom Privacy Defaults** _(Pending D2–D8 confirmation)_:
+  - Scope: Enabled in `class` (and `room`) conversations; disabled in `1-1` `direct` conversations where `availability_poll` already covers scheduling _(D4)_.
+  - `voter_visibility IN ('public', 'moderators', 'anonymous')` (immutable after creation; recommended default in `class`: `'moderators'` so teachers see student choices while peers see only counts _(D2)_).
+  - `hide_results_until_voted boolean`: server omits `tally.counts` (`tally.visible = false`) for non-moderator viewers until they vote or the poll closes.
+  - `allow_member_options boolean` (default `false` _(D8)_), `closes_at` (`5 minutes .. 30 days`, evaluated at read/write via `clock_timestamp()` without background workers), manual `POST .../poll/close` (poll creator or conversation moderator), and atomic `pin_on_create` inside `SendMessage` when `viewer_access.can_pin_messages` is true _(D5: moderators in `class`/`room`, both peers in `direct`)_.
+  - Forwarding a `poll` embed is blocked (`D6`), matching `instant_class`. Historical `::: poll` text messages remain read-only.
+- **Restructured `ChatBoardPanel`**:
+  - Clearly separates **`Của lớp · Mọi thành viên đều thấy`** (`Tất cả | Tin ghim | Bình chọn`, server-backed via `GET .../pins` and `GET .../polls`) from **`🔒 Của tôi · Chỉ mình bạn thấy`** (`Đã đánh dấu`). Legacy local pins are not auto-uploaded (`D11`, one-time notice).
 
-To eliminate double-counting under network retries and collapse multi-tap bursts + reaction removal into a single endpoint, viewer-owned state uses full-replacement `PUT` semantics:
+### 5. Slice 4 (`MSG-SYNC-04`, migration `000064`): Cross-Device Personal Marks (`starred` & `hidden`)
 
-1. **`PUT /api/v1/conversations/{conversation_id}/messages/{message_id}/reactions/mine`**:
-   - Requires session authentication, `X-CSRF-Token`, `X-TutorHub-Expected-Tenant-ID` guard, `conversations` feature enabled, and `authorizeMessageWrite` (`404 conversation_not_found` for non-members; `409 conversation_read_only` for archived classes, inactive direct peers, or closed/paused room chat).
-   - Verifies the target message belongs to `(tenant_id, conversation_id)` (`404 message_not_found` if absent) and has `state = 'active'` (`409 message_deleted` if tombstoned).
-   - Request body: `{ counts: { [key in ReactionKey]?: 1..99 }, last?: ReactionKey }`:
-     - `counts: {}` (with `last` omitted) clears all of the viewer's reactions on the message (`tap_count = 0, is_last = false`).
-     - Non-empty `counts` requires `1..6` valid keys with integer values `1..99`; `last` must be one of the keys present in `counts` (or may be omitted when `counts` has exactly `1` key, defaulting to that key).
-   - Per-actor rate limit: at most **`60` distinct messages** updated in `tutorhub.message_reactions` per actor within a sliding `1 minute` window (`429` with `Retry-After`), so rapid taps coalesced onto the same message never trip rate limits while automated spam across threads is blocked.
-   - Returns `200 OK` with `MessageReactionsSummary` (`{ counts, total, mine }`; `total` may be `0` right after clearing).
-2. **`PUT /api/v1/conversations/{conversation_id}/messages/{message_id}/poll-vote`**:
-   - Same CSRF, tenant, `authorizeMessageWrite`, and active-message checks; additionally verifies the message carries a `kind = 'poll'` embed (`409 message_not_a_poll` otherwise).
-   - Request body: `{ option_indexes: integer[] }`:
-     - `[]` withdraws the viewer's vote (`option_indexes = '{}'`).
-     - Non-empty `option_indexes` must contain sorted/distinct integers in `0 .. len(poll_options)-1`, with `len <= 1` when `poll_multiple == false`.
-   - Per-actor rate limit: at most **`60` distinct poll messages** voted/updated per actor per sliding `1 minute` window (`429` with `Retry-After`).
-   - Returns `200 OK` with `MessagePollTally` (`{ counts, voters, mine }`).
-3. **Client optimistic updates & `300ms` reaction batching**:
-   - Tapping a reaction updates the cached `Message` in `conversationQueryKeys.messages(tenantID, conversationID)` synchronously (`0ms` UI feedback) and schedules a `300ms` debounced flush per `(conversationID, messageID)` that sends the viewer's latest `{ counts, last }` via `PUT .../reactions/mine` (flushing immediately on conversation switch or unmount, and rolling back on mutation failure with a localized retry/error notice).
+- `tutorhub.message_user_marks` (`UPDATE (starred, starred_at, hidden, hidden_at, updated_at)`) syncs personal bookmarks and "Xóa chỉ ở phía tôi" across the viewer's devices via batch `PUT /api/v1/conversations/{id}/viewer-marks` and `marks_after` delta cursor, without bumping shared `activity_seq`. Hiding a message automatically clears `starred` and excludes the message from that viewer's `Conversation.last_message` preview and search results. Once Slice 4 lands, `chatThreadActionsStore.ts` in `localStorage` is retired completely.
 
-### 5. Pin authority (`MSG-SYNC-01B`) and per-viewer marks (`MSG-SYNC-01C`)
+## Open Product Confirmations (Owner Sign-off before Flipping to `Accepted`)
 
-- **`MSG-SYNC-01B` (Phase 2 — Shared Pins)**:
-  - In `direct` conversations, both active participants with `can_post_messages` may pin/unpin.
-  - In `class` and `room` conversations, only moderators (`class` owner/teacher/TA, org admin/owner, or `can_moderate_chat`) may pin/unpin; `Conversation.viewer_access` exposes `can_pin_messages: boolean`.
-  - Capped at `10` active pinned messages per conversation (`409 conversation_pin_limit_reached`).
-- **`MSG-SYNC-01C` (Phase 3 — Per-Viewer Marks)**:
-  - Syncs `starred` and `hidden` ("Xóa chỉ ở phía tôi") per `(tenant_id, user_id, message_id)` via `PUT .../messages/{message_id}/viewer-marks` and inline `ActiveMessage.viewer_marks` (`{ starred, hidden }`, omitted when both `false`).
-
-### 6. Visibility-aware live refresh, unread rules, and legacy `localStorage` transition
-
-- **Foreground polling on `/app/messages` (`MSG-SYNC-01A`)**:
-  - Reuses `ConversationLiveOptions` (`refetchIntervalInBackground: false`) coupled with a `document.visibilityState === "visible"` listener:
-    - Open conversation thread (`useConversationMessages` & `useConversation` in `/app/messages`): polls every **`4_000 ms` (`4s`)** while visible and `loadedPages <= 2` (**`15_000 ms`** when `loadedPages > 2` to bound historical scrollback cost), and invalidates immediately once when returning from `hidden -> visible` if stale.
-    - Conversation sidebar (`useConversations` in `ConversationsPage`): polls every **`12_000 ms` (`12s`)** while visible.
-- **No unread or notification noise**:
-  - Reaction updates, poll votes, pins, stars, and hides **never** increment `unread_count`, **never** bump `conversations.updated_at`, and **never** emit in-app/email notifications. (Creating a new `poll` message via `SendMessage` increments `unread_count` and `conversations.updated_at` like any message.)
-- **Legacy `localStorage` (`tutorhub:chat-thread-state:v1:...`)**:
-  - Device-local `reactions` and `pollVotes` are **never** auto-uploaded to the server so single-device historical clicks cannot falsify shared thread state. Starting in `MSG-SYNC-01A`, the web client reads/writes reactions and structured poll votes exclusively via the server and ignores legacy `reactions`/`pollVotes` entries in `chatThreadActionsStore.ts` (keeping `pinned`, `starred`, and `hidden` in `chatThreadActionsStore.ts` until `MSG-SYNC-01B` and `MSG-SYNC-01C`, with `boardDeviceNote` updated accordingly).
-
-## Consequences
-
-- Reactions and polls on `/app/messages` synchronize across accounts and devices within `<= 4s` while the tab is visible, with `0ms` optimistic tap feedback, zero double-count risk on network retries, and bounded DB load via `300ms` client coalescing.
-- Polls gain authoritative server validation and anti-spoofing guarantees via `tutorhub.message_embeds` (`kind = 'poll'`), while minor students' individual poll choices remain private by default.
-- All new conversation tables preserve TutorHub's zero-`DELETE`, column-level `UPDATE` runtime database security boundary.
+See [MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md) §13 (`D1–D12`). Upon owner confirmation of `D1–D5`, this ADR transitions to `Accepted` and implementation starts at **Slice 1 (`MSG-SYNC-01`)**.
