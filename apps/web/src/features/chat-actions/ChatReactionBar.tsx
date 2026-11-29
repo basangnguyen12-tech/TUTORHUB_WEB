@@ -1,5 +1,12 @@
-import { ThumbsUp } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ThumbsUp, X } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useI18n } from "../../app/i18n";
 import {
   CHAT_REACTIONS,
@@ -12,36 +19,56 @@ import "./chatActions.css";
 
 const OPEN_DELAY_MS = 250;
 const CLOSE_DELAY_MS = 300;
+/** Zalo mobile: press and hold the reaction button to pick another one. */
+const LONG_PRESS_MS = 450;
+
+function badgeEmojis(summary: ChatReactionSummary) {
+  return summary.keys.slice(0, 3).map(chatReactionEmoji).join("");
+}
 
 /**
- * MSG-ACTIONS-ZALO-01 (Zalo ref cc684e97 / c2ba7152): a round 👍 button on the
- * bubble's bottom-right edge opens a floating bar of six reactions on hover,
- * click or Enter; the badge beside it sums the reactions and toggles the
- * viewer's own one. The picker sits next to the reactions box so it can be
- * anchored to the bubble edge (`align`).
+ * MSG-REACT-ZALO-02 (Zalo PC): the round button on the bubble's bottom-right
+ * edge sends one more of the viewer's last reaction on every click (👍 until
+ * they react) and then shows that emoji. Hovering it (or Arrow Up, or a long
+ * press on touch) opens the six-reaction bar, whose ✕ takes the viewer's
+ * reactions back. The badge beside it sums every tap and opens "who reacted".
  */
 export function ChatReactionBar({
   align,
+  onClear,
   onReact,
+  onShowDetails,
   summary,
 }: {
   /** "end" for own (right-aligned) bubbles. */
   align: "start" | "end";
+  onClear: () => void;
   onReact: (key: ChatReactionKey) => void;
+  onShowDetails: (trigger: HTMLButtonElement) => void;
   summary: ChatReactionSummary;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [pops, setPops] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLDivElement>(null);
   const timer = useRef<number | null>(null);
+  const pressTimer = useRef<number | null>(null);
+  const suppressClick = useRef(false);
   const focusPicker = useRef(false);
   const pickerID = useId();
+  const hintID = useId();
 
   const clearTimer = () => {
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
       timer.current = null;
+    }
+  };
+  const clearPress = () => {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
     }
   };
   const schedule = (next: boolean, delay: number) => {
@@ -51,17 +78,22 @@ export function ChatReactionBar({
       setOpen(next);
     }, delay);
   };
-  useEffect(() => clearTimer, []);
+  useEffect(
+    () => () => {
+      clearTimer();
+      clearPress();
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!open) return undefined;
     if (focusPicker.current) {
       focusPicker.current = false;
-      const buttons = picker.current?.querySelectorAll("button");
-      const selected = picker.current?.querySelector<HTMLButtonElement>(
-        'button[aria-pressed="true"]',
+      const quick = picker.current?.querySelector<HTMLButtonElement>(
+        `button[data-reaction="${summary.quick}"]`,
       );
-      (selected ?? buttons?.[0])?.focus();
+      (quick ?? picker.current?.querySelector("button"))?.focus();
     }
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
@@ -75,7 +107,13 @@ export function ChatReactionBar({
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
+  }, [open, summary.quick]);
+
+  const openPicker = () => {
+    clearTimer();
+    focusPicker.current = true;
+    setOpen(true);
+  };
 
   const close = (returnFocus: boolean) => {
     clearTimer();
@@ -83,9 +121,9 @@ export function ChatReactionBar({
     if (returnFocus) trigger.current?.focus();
   };
 
-  const choose = (key: ChatReactionKey) => {
+  const send = (key: ChatReactionKey) => {
     onReact(key);
-    close(true);
+    setPops((count) => count + 1);
   };
 
   const onPickerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -114,8 +152,25 @@ export function ChatReactionBar({
     }
   };
 
-  const emojis = summary.keys.slice(0, 3).map(chatReactionEmoji).join("");
-  const quickKey = summary.mine ?? summary.keys[0] ?? "like";
+  const onTriggerPointerDown = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    // A long press that ended without a click must not eat the next tap.
+    suppressClick.current = false;
+    if (event.pointerType === "mouse") return;
+    clearPress();
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      suppressClick.current = true;
+      openPicker();
+    }, LONG_PRESS_MS);
+  };
+
+  const emojis = badgeEmojis(summary);
+  const quickLabel = t(chatReactionLabelKeys[summary.quick]);
+  const mineByKey = new Map(
+    summary.mine?.counts.map((item) => [item.key, item.count]) ?? [],
+  );
 
   return (
     <>
@@ -136,10 +191,14 @@ export function ChatReactionBar({
             return (
               <button
                 aria-label={label}
-                aria-pressed={summary.mine === reaction.key}
                 className="conversation-reaction-picker__option"
+                data-mine={mineByKey.has(reaction.key) ? "true" : undefined}
+                data-reaction={reaction.key}
                 key={reaction.key}
-                onClick={() => choose(reaction.key)}
+                onClick={() => {
+                  send(reaction.key);
+                  close(true);
+                }}
                 title={label}
                 type="button"
               >
@@ -147,6 +206,20 @@ export function ChatReactionBar({
               </button>
             );
           })}
+          {summary.reacted && (
+            <button
+              aria-label={t("chatActions.reactionRemove")}
+              className="conversation-reaction-picker__remove"
+              onClick={() => {
+                onClear();
+                close(true);
+              }}
+              title={t("chatActions.reactionRemove")}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
       <div
@@ -157,21 +230,13 @@ export function ChatReactionBar({
       >
         {summary.total > 0 && (
           <button
-            aria-label={
-              summary.mine
-                ? t("chatActions.reactionSummaryMine", {
-                    count: summary.total,
-                    emojis,
-                  })
-                : t("chatActions.reactionSummaryAdd", {
-                    count: summary.total,
-                    emojis,
-                    reaction: t(chatReactionLabelKeys[quickKey]),
-                  })
-            }
+            aria-haspopup="dialog"
+            aria-label={t("chatActions.reactionSummaryOpen", {
+              count: summary.total,
+              emojis,
+            })}
             className="conversation-reaction-summary"
-            data-reacted={summary.mine ? "true" : undefined}
-            onClick={() => onReact(quickKey)}
+            onClick={(event) => onShowDetails(event.currentTarget)}
             type="button"
           >
             <span aria-hidden="true" className="conversation-reaction-emoji">
@@ -182,21 +247,30 @@ export function ChatReactionBar({
         )}
         <button
           aria-controls={open ? pickerID : undefined}
+          aria-describedby={hintID}
           aria-expanded={open}
-          aria-label={t("chatActions.react")}
+          aria-keyshortcuts="ArrowUp"
+          aria-label={t("chatActions.reactQuick", { reaction: quickLabel })}
           className="conversation-reaction-trigger"
-          data-reacted={summary.mine ? "true" : undefined}
+          data-reacted={summary.reacted ? "true" : undefined}
           onClick={() => {
-            clearTimer();
-            if (open) {
-              setOpen(false);
-            } else {
-              focusPicker.current = true;
-              setOpen(true);
+            if (suppressClick.current) {
+              suppressClick.current = false;
+              return;
+            }
+            send(summary.quick);
+          }}
+          onContextMenu={(event) => {
+            // A long press on touch opens the bar, not the system menu.
+            if (pressTimer.current !== null || suppressClick.current) {
+              event.preventDefault();
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && open) {
+            if (event.key === "ArrowUp" && !open) {
+              event.preventDefault();
+              openPicker();
+            } else if (event.key === "Escape" && open) {
               event.preventDefault();
               event.stopPropagation();
               close(false);
@@ -207,20 +281,39 @@ export function ChatReactionBar({
             else clearTimer();
           }}
           onMouseLeave={() => schedule(false, CLOSE_DELAY_MS)}
+          onPointerCancel={clearPress}
+          onPointerDown={onTriggerPointerDown}
+          onPointerLeave={clearPress}
+          onPointerUp={clearPress}
           ref={trigger}
+          title={quickLabel}
           type="button"
         >
-          {/* Zalo keeps the outline thumb; the badge shows what was sent. */}
-          <ThumbsUp aria-hidden="true" />
+          {summary.reacted ? (
+            <span
+              aria-hidden="true"
+              className="conversation-reaction-emoji"
+              data-pop={pops > 0 ? "true" : undefined}
+              key={pops}
+            >
+              {chatReactionEmoji(summary.quick)}
+            </span>
+          ) : (
+            // Zalo's outline thumb until the viewer has reacted.
+            <ThumbsUp aria-hidden="true" />
+          )}
         </button>
+        <span className="visually-hidden" id={hintID}>
+          {t("chatActions.reactHint")}
+        </span>
       </div>
     </>
   );
 }
 
 /**
- * The reaction badge without controls, while the row is being edited or
- * selected (Zalo keeps it visible in "Select messages").
+ * The reaction badge without controls, while the row is being selected
+ * (Zalo keeps it visible in "Select messages").
  */
 export function ChatReactionBadge({
   summary,
@@ -229,17 +322,14 @@ export function ChatReactionBadge({
 }) {
   const { t } = useI18n();
   if (summary.total === 0) return null;
-  const emojis = summary.keys.slice(0, 3).map(chatReactionEmoji).join("");
+  const emojis = badgeEmojis(summary);
   return (
     <div
       className="conversation-reactions"
       data-has-reactions="true"
       data-readonly="true"
     >
-      <span
-        className="conversation-reaction-summary"
-        data-reacted={summary.mine ? "true" : undefined}
-      >
+      <span className="conversation-reaction-summary">
         <span aria-hidden="true" className="conversation-reaction-emoji">
           {emojis}
         </span>

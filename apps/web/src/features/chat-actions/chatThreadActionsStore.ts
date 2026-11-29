@@ -5,7 +5,12 @@ import {
   registerPrivateSessionMemoryCleanup,
 } from "../../app/session";
 import { CHAT_POLL_MAX_OPTIONS } from "./chatPoll";
-import { isChatReactionKey, type ChatReactionKey } from "./chatReactions";
+import {
+  CHAT_REACTION_MAX_TAPS,
+  isChatReactionKey,
+  type ChatMessageReaction,
+  type ChatReactionKey,
+} from "./chatReactions";
 
 export { CHAT_THREAD_STATE_STORAGE_PREFIX };
 
@@ -32,8 +37,8 @@ export const CHAT_THREAD_LIMITS = Object.freeze({
 const idPattern = /^[A-Za-z0-9-]{1,64}$/;
 
 export interface ChatThreadState {
-  /** The viewer's own reaction per message. */
-  readonly reactions: Readonly<Record<string, ChatReactionKey>>;
+  /** The viewer's own reactions per message (Zalo: every tap counts). */
+  readonly reactions: Readonly<Record<string, ChatMessageReaction>>;
   /** Pinned message IDs, most recently pinned first. */
   readonly pinned: readonly string[];
   /** Starred message IDs, most recently starred first. */
@@ -86,6 +91,31 @@ function cleanVotes(value: unknown): number[] | null {
   return votes.length > 0 ? votes : null;
 }
 
+/**
+ * One message's stored reactions. Before MSG-REACT-ZALO-02 a message kept a
+ * single reaction key; that reads back as one tap of it.
+ */
+function cleanReaction(value: unknown): ChatMessageReaction | null {
+  if (isChatReactionKey(value)) return { counts: { [value]: 1 }, last: value };
+  if (!isRecord(value) || !isRecord(value.counts)) return null;
+  const counts: Partial<Record<ChatReactionKey, number>> = {};
+  let total = 0;
+  for (const [key, raw] of Object.entries(value.counts)) {
+    if (!isChatReactionKey(key) || !Number.isInteger(raw)) continue;
+    const count = Math.min(raw as number, CHAT_REACTION_MAX_TAPS - total);
+    if (count <= 0) continue;
+    counts[key] = count;
+    total += count;
+  }
+  const kept = Object.keys(counts).filter(isChatReactionKey);
+  if (kept.length === 0) return null;
+  const last =
+    isChatReactionKey(value.last) && value.last in counts
+      ? value.last
+      : (kept[0] as ChatReactionKey);
+  return { counts, last };
+}
+
 /** Parses stored state defensively; anything malformed is dropped. */
 export function parseChatThreadState(raw: string | null): ChatThreadState {
   if (!raw) return emptyChatThreadState;
@@ -96,11 +126,12 @@ export function parseChatThreadState(raw: string | null): ChatThreadState {
     return emptyChatThreadState;
   }
   if (!isRecord(value)) return emptyChatThreadState;
-  const reactions: Record<string, ChatReactionKey> = {};
+  const reactions: Record<string, ChatMessageReaction> = {};
   if (isRecord(value.reactions)) {
-    for (const [id, key] of Object.entries(value.reactions)) {
+    for (const [id, raw] of Object.entries(value.reactions)) {
       if (Object.keys(reactions).length >= CHAT_THREAD_LIMITS.reactions) break;
-      if (isChatMessageID(id) && isChatReactionKey(key)) reactions[id] = key;
+      const reaction = cleanReaction(raw);
+      if (isChatMessageID(id) && reaction) reactions[id] = reaction;
     }
   }
   const pollVotes: Record<string, number[]> = {};
@@ -136,25 +167,55 @@ function front(list: readonly string[], id: string, limit: number) {
   return [id, ...list.filter((item) => item !== id)].slice(0, limit);
 }
 
-/** Sets, changes or (same key again) removes the viewer's reaction. */
-export function toggleChatReaction(
+export function chatReactionTaps(reaction: ChatMessageReaction | undefined) {
+  if (!reaction) return 0;
+  return Object.values(reaction.counts).reduce(
+    (sum, count) => sum + (count ?? 0),
+    0,
+  );
+}
+
+/**
+ * Zalo: every tap adds one more of that reaction, and the last one sent is
+ * what the quick button sends next. Taps past the cap are ignored.
+ */
+export function addChatReaction(
   state: ChatThreadState,
   messageID: string,
   key: ChatReactionKey,
 ): ChatThreadState {
   if (!isChatMessageID(messageID) || !isChatReactionKey(key)) return state;
-  const reactions = { ...state.reactions };
-  if (reactions[messageID] === key) {
-    delete reactions[messageID];
-  } else {
-    if (
-      !(messageID in reactions) &&
-      Object.keys(reactions).length >= CHAT_THREAD_LIMITS.reactions
-    ) {
-      return state;
-    }
-    reactions[messageID] = key;
+  const current = state.reactions[messageID];
+  if (
+    !current &&
+    Object.keys(state.reactions).length >= CHAT_THREAD_LIMITS.reactions
+  ) {
+    return state;
   }
+  if (chatReactionTaps(current) >= CHAT_REACTION_MAX_TAPS) return state;
+  return {
+    ...state,
+    reactions: {
+      ...state.reactions,
+      [messageID]: {
+        counts: {
+          ...current?.counts,
+          [key]: (current?.counts[key] ?? 0) + 1,
+        },
+        last: key,
+      },
+    },
+  };
+}
+
+/** Zalo's ✕ in the reaction bar: takes back every reaction of the viewer. */
+export function clearChatReaction(
+  state: ChatThreadState,
+  messageID: string,
+): ChatThreadState {
+  if (!(messageID in state.reactions)) return state;
+  const reactions = { ...state.reactions };
+  delete reactions[messageID];
   return { ...state, reactions };
 }
 
@@ -447,7 +508,9 @@ export function useChatThreadActions(
       isPinned: (id: string) => state.pinned.includes(id),
       isStarred: (id: string) => state.starred.includes(id),
       react: (id: string, reaction: ChatReactionKey) =>
-        update((current) => toggleChatReaction(current, id, reaction)),
+        update((current) => addChatReaction(current, id, reaction)),
+      unreact: (id: string) =>
+        update((current) => clearChatReaction(current, id)),
       setPinned: (id: string, pinned: boolean) =>
         update((current) => setChatPinned(current, id, pinned)),
       star: (ids: readonly string[]) =>

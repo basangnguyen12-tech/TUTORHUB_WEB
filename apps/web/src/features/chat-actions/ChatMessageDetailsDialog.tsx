@@ -10,7 +10,7 @@ import { useI18n } from "../../app/i18n";
 import {
   chatReactionEmoji,
   chatReactionLabelKeys,
-  type ChatReactionKey,
+  type ChatReactionCount,
 } from "./chatReactions";
 import "./chatActions.css";
 
@@ -26,7 +26,7 @@ export function ChatMessageDetailsDialog({
   formatter,
   onClose,
   pinned,
-  reaction,
+  reactions,
   returnFocus,
   starred,
 }: {
@@ -38,7 +38,8 @@ export function ChatMessageDetailsDialog({
   formatter: Intl.DateTimeFormat;
   onClose: () => void;
   pinned: boolean;
-  reaction: ChatReactionKey | null;
+  /** The viewer's own reactions, most taps first (Zalo counts each tap). */
+  reactions: readonly ChatReactionCount[];
   /** Where focus goes when the dialog closes (it has no Radix trigger). */
   returnFocus?: () => void;
   starred: boolean;
@@ -99,19 +100,23 @@ export function ChatMessageDetailsDialog({
           <div>
             <dt>{t("chatActions.detailsReaction")}</dt>
             <dd>
-              {reaction ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="conversation-reaction-emoji"
-                  >
-                    {chatReactionEmoji(reaction)}
-                  </span>{" "}
-                  {t(chatReactionLabelKeys[reaction])}
-                </>
-              ) : (
-                t("chatActions.detailsNone")
-              )}
+              {reactions.length > 0
+                ? reactions.map((item, index) => (
+                    <span key={item.key}>
+                      {index > 0 && " · "}
+                      <span
+                        aria-hidden="true"
+                        className="conversation-reaction-emoji"
+                      >
+                        {chatReactionEmoji(item.key)}
+                      </span>{" "}
+                      {t("chatActions.reactionItem", {
+                        count: item.count,
+                        reaction: t(chatReactionLabelKeys[item.key]),
+                      })}
+                    </span>
+                  ))
+                : t("chatActions.detailsNone")}
             </dd>
           </div>
           <div>

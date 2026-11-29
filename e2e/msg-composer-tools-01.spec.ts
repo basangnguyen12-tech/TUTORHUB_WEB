@@ -1006,9 +1006,11 @@ const zaloHistory = [
 
 const zaloCopy = {
   vi: {
-    react: "Bày tỏ cảm xúc",
+    reactInitial: "Thả Thích",
+    reactLove: "Thả Yêu thích",
     picker: "Chọn cảm xúc",
     love: "Yêu thích",
+    reactionDetails: "Biểu cảm",
     more: "Thêm",
     pin: "Ghim tin nhắn",
     selectMany: "Chọn nhiều tin nhắn",
@@ -1029,9 +1031,11 @@ const zaloCopy = {
     pollCard: (question: string) => `Bình chọn: ${question}`,
   },
   en: {
-    react: "React to message",
+    reactInitial: "React with Like",
+    reactLove: "React with Love",
     picker: "Choose a reaction",
     love: "Love",
+    reactionDetails: "Reactions",
     more: "More",
     pin: "Pin message",
     selectMany: "Select messages",
@@ -1144,11 +1148,26 @@ for (const variant of zaloVariants) {
         has: page.getByText(content, { exact: true }),
       });
 
-    // 3.1 Reactions: round 👍 on the bubble edge, six Zalo reactions, badge.
+    // 3.1 MSG-TEXT-SIZE-01 + MSG-REACT-ZALO-02: 15px message text (16px
+    // mobile composer), Zalo tap-counted reactions, picker via ArrowUp, and
+    // the "Biểu cảm" / "Reactions" who-reacted dialog.
     const target = row("Pro giá sao Shop");
     await target.scrollIntoViewIfNeeded();
+    await expect(target.locator(".conversation-message__content")).toHaveCSS(
+      "font-size",
+      "15px",
+    );
+    await expect(page.locator(".conversation-composer textarea")).toHaveCSS(
+      "font-size",
+      variant.width <= 680 ? "16px" : "15px",
+    );
     await target.hover();
-    await target.getByRole("button", { name: text.react, exact: true }).click();
+    const quickTrigger = target.getByRole("button", {
+      name: text.reactInitial,
+      exact: true,
+    });
+    await quickTrigger.focus();
+    await quickTrigger.press("ArrowUp");
     const picker = target.getByRole("group", { name: text.picker });
     await expect(picker.getByRole("button")).toHaveCount(6);
     await expect(picker.getByRole("button").first()).toHaveCSS(
@@ -1158,9 +1177,26 @@ for (const variant of zaloVariants) {
     await actionsEvidence(page, `reaction-picker-${variant.name}`, target);
     await expectNoAxeViolations(page, `reaction picker ${variant.name}`);
     await picker.getByRole("button", { name: text.love, exact: true }).click();
+    // Zalo tap accumulation: tapping the corner trigger again sends +1 ❤️.
+    const loveTrigger = target.getByRole("button", {
+      name: text.reactLove,
+      exact: true,
+    });
+    await expect(loveTrigger).toHaveAttribute("data-reacted", "true");
+    await loveTrigger.click();
     const badge = target.locator(".conversation-reaction-summary");
-    await expect(badge).toHaveAttribute("data-reacted", "true");
-    await expect(badge).toContainText("1");
+    await expect(badge).toContainText("2");
+    await badge.click();
+    const reactionSheet = page.getByRole("dialog", {
+      name: text.reactionDetails,
+    });
+    await expect(reactionSheet).toBeVisible();
+    await expectInsideViewport(page, reactionSheet);
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `reaction details ${variant.name}`);
+    await page.keyboard.press("Escape");
+    await expect(reactionSheet).toBeHidden();
+    await expect(badge).toBeFocused();
     await page.mouse.move(1, 1);
     await actionsEvidence(page, `reaction-badge-${variant.name}`, target);
 

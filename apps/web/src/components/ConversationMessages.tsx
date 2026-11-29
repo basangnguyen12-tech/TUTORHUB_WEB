@@ -93,6 +93,7 @@ import { ChatForwardDialog } from "../features/chat-actions/ChatForwardDialog";
 import { chatForwardPayload } from "../features/chat-actions/chatForward";
 import { ChatMessageDetailsDialog } from "../features/chat-actions/ChatMessageDetailsDialog";
 import { ChatMessageMoreMenu } from "../features/chat-actions/ChatMessageMoreMenu";
+import { ChatReactionDetailsDialog } from "../features/chat-actions/ChatReactionDetailsDialog";
 import { ChatMultiSelectBar } from "../features/chat-actions/ChatMultiSelectBar";
 import {
   ChatPinnedBanner,
@@ -113,6 +114,7 @@ import {
   type ChatPoll,
 } from "../features/chat-actions/chatPoll";
 import {
+  chatReactionEntries,
   chatReactionLabelKeys,
   summarizeChatReactions,
   type ChatReactionKey,
@@ -995,6 +997,9 @@ export function ConversationMessages({
   const [bulkRecallPending, setBulkRecallPending] = useState(false);
   const [detailsID, setDetailsID] = useState<string | null>(null);
   const detailsReturn = useRef<HTMLElement | null>(null);
+  // MSG-REACT-ZALO-02: the "who reacted" sheet behind a reaction badge.
+  const [reactionsID, setReactionsID] = useState<string | null>(null);
+  const reactionsReturn = useRef<HTMLElement | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
   const boardButton = useRef<HTMLButtonElement>(null);
   const [pollDialogOpen, setPollDialogOpen] = useState(false);
@@ -1067,14 +1072,26 @@ export function ConversationMessages({
     return kinds.length > 0 ? kinds : [t("chatActions.typeText")];
   };
 
+  /** MSG-REACT-ZALO-02: Zalo counts every tap; ✕ takes them all back. */
+  const reactionSummary = (messageID: string) => {
+    const mine = thread.state.reactions[messageID];
+    return summarizeChatReactions(
+      chatReactionEntries(actorID, mine),
+      actorID,
+      mine?.last ?? null,
+    );
+  };
+
   const react = (messageID: string, key: ChatReactionKey) => {
-    const removing = thread.state.reactions[messageID] === key;
     thread.react(messageID, key);
     setActionFeedback(
-      removing
-        ? t("chatActions.reactionRemoved")
-        : t("chatActions.reacted", { reaction: t(chatReactionLabelKeys[key]) }),
+      t("chatActions.reacted", { reaction: t(chatReactionLabelKeys[key]) }),
     );
+  };
+
+  const clearReaction = (messageID: string) => {
+    thread.unreact(messageID);
+    setActionFeedback(t("chatActions.reactionRemoved"));
   };
 
   const togglePin = (messageID: string) => {
@@ -1396,6 +1413,10 @@ export function ConversationMessages({
     : [];
 
   const detailsRow = detailsID ? activeRows.get(detailsID) : undefined;
+  const reactionsRow = reactionsID ? activeRows.get(reactionsID) : undefined;
+  const reactionsSummary = reactionsRow
+    ? reactionSummary(reactionsRow.message.id)
+    : null;
   const forwardRow = forwardID ? activeRows.get(forwardID) : undefined;
   const forwardPayload = useMemo(
     () =>
@@ -1695,13 +1716,7 @@ export function ConversationMessages({
                 const created = new Date(message.created_at);
                 const pinned = active !== null && pinnedSet.has(message.id);
                 const starred = active !== null && starredSet.has(message.id);
-                const reaction = active
-                  ? (thread.state.reactions[message.id] ?? null)
-                  : null;
-                const reactions = summarizeChatReactions(
-                  reaction ? [{ key: reaction, userID: actorID }] : [],
-                  actorID,
-                );
+                const reactions = reactionSummary(active ? message.id : "");
                 const selectable = selectMode && active !== null;
                 const selected = selectable && selectedIDs.has(message.id);
                 return (
@@ -1867,7 +1882,12 @@ export function ConversationMessages({
                             (!selectMode ? (
                               <ChatReactionBar
                                 align={own ? "end" : "start"}
+                                onClear={() => clearReaction(active.id)}
                                 onReact={(key) => react(active.id, key)}
+                                onShowDetails={(trigger) => {
+                                  reactionsReturn.current = trigger;
+                                  setReactionsID(active.id);
+                                }}
                                 summary={reactions}
                               />
                             ) : (
@@ -2550,13 +2570,45 @@ export function ConversationMessages({
           formatter={formatter}
           onClose={() => setDetailsID(null)}
           pinned={pinnedSet.has(detailsRow.message.id)}
-          reaction={thread.state.reactions[detailsRow.message.id] ?? null}
+          reactions={reactionSummary(detailsRow.message.id).mine?.counts ?? []}
           returnFocus={() => {
             const target = detailsReturn.current;
             detailsReturn.current = null;
             if (target?.isConnected) target.focus();
           }}
           starred={starredSet.has(detailsRow.message.id)}
+        />
+      )}
+      {reactionsRow && reactionsSummary && reactionsSummary.total > 0 && (
+        <ChatReactionDetailsDialog
+          authorName={reactionsRow.message.author.display_name}
+          avatar={() => <PersonAvatar size="sm" />}
+          nameFor={(userID) =>
+            userID === actorID
+              ? t("chatActions.reactionYou")
+              : (conversation?.participants.find(
+                  (person) => person.user_id === userID,
+                )?.display_name ?? t("chatActions.reactionSomeone"))
+          }
+          onClear={() => {
+            const id = reactionsRow.message.id;
+            // The badge goes away with the last reaction; land on the
+            // message's reaction button instead.
+            const trigger = scroller.current?.querySelector<HTMLElement>(
+              `li[data-message-id="${id}"] .conversation-reaction-trigger`,
+            );
+            reactionsReturn.current = null;
+            clearReaction(id);
+            setReactionsID(null);
+            focusLater(trigger ?? scroller.current);
+          }}
+          onClose={() => setReactionsID(null)}
+          returnFocus={() => {
+            const target = reactionsReturn.current;
+            reactionsReturn.current = null;
+            if (target?.isConnected) target.focus();
+          }}
+          summary={reactionsSummary}
         />
       )}
       {forwardRow && forwardPayload && (

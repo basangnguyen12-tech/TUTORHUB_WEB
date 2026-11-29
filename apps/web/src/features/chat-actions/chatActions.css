@@ -123,6 +123,25 @@
   font-size: 13px;
 }
 
+/* MSG-REACT-ZALO-02: each tap gives the sent emoji a short Zalo-style pop. */
+.conversation-reaction-trigger .conversation-reaction-emoji[data-pop="true"] {
+  animation: chat-reaction-pop 260ms ease-out;
+}
+
+@keyframes chat-reaction-pop {
+  0% {
+    transform: scale(1);
+  }
+
+  45% {
+    transform: scale(1.45);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
 .conversation-message:is(:hover, :focus-within) .conversation-reaction-trigger,
 .conversation-reactions:is([data-has-reactions], [data-open])
   .conversation-reaction-trigger {
@@ -144,8 +163,11 @@
   letter-spacing: -2px;
 }
 
-.conversation-reaction-summary[data-reacted="true"] {
-  border-color: var(--chat-blue);
+.conversation-reaction-summary:focus-visible,
+.conversation-reaction-trigger:focus-visible,
+.conversation-reaction-picker__remove:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
 }
 
 /* No tooltip over the "…" menu it opened. */
@@ -217,8 +239,47 @@
   transform: scale(1.22) translateY(-2px);
 }
 
-.conversation-reaction-picker__option[aria-pressed="true"] {
-  background: var(--chat-blue-soft);
+/* Reactions the viewer already sent get a small dot, as in Zalo. */
+.conversation-reaction-picker__option[data-mine="true"] {
+  position: relative;
+}
+
+.conversation-reaction-picker__option[data-mine="true"]::after {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--chat-blue);
+  content: "";
+  transform: translateX(-50%);
+}
+
+/* Zalo's ✕ at the end of the bar takes the viewer's reactions back. */
+.conversation-reaction-picker__remove {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  align-self: center;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--msg-fill);
+  color: var(--msg-muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+.conversation-reaction-picker__remove:hover {
+  background: var(--msg-hover);
+  color: var(--msg-ink);
+}
+
+.conversation-reaction-picker__remove svg {
+  width: 14px;
+  height: 14px;
 }
 
 .conversations-page .conversation-reaction-picker__option:focus-visible {
@@ -1299,6 +1360,146 @@
   }
 }
 
+/* ---------- MSG-REACT-ZALO-02: "Biểu cảm" (who reacted) ---------- */
+.th-dialog-content.conversations-dialog.chat-reaction-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.chat-reaction-dialog__body {
+  display: grid;
+  min-height: 12rem;
+  max-height: min(24rem, 60dvh);
+  margin-top: 16px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.chat-reaction-dialog__tabs {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+  border-right: 1px solid var(--neutral-line);
+  background: var(--neutral-field);
+}
+
+.chat-reaction-dialog__tab {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--neutral-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.chat-reaction-dialog__tab .conversation-reaction-emoji {
+  font-size: 16px;
+}
+
+.chat-reaction-dialog__tab:hover {
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
+}
+
+.chat-reaction-dialog__tab[aria-selected="true"] {
+  background: var(--neutral-selected);
+  color: var(--neutral-ink);
+  font-weight: 600;
+}
+
+.chat-reaction-dialog__tab:focus-visible {
+  outline: 2px solid var(--neutral-ink);
+  outline-offset: -2px;
+}
+
+.chat-reaction-dialog__panel {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chat-reaction-dialog__people {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+
+.chat-reaction-person {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+
+.chat-reaction-person__name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--neutral-ink);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-reaction-person__counts {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+  color: var(--neutral-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-reaction-person__counts .conversation-reaction-emoji {
+  margin-right: 2px;
+  font-size: 15px;
+}
+
+/* Narrow screens: the emoji tabs run across the top, as in Zalo mobile. */
+@media (max-width: 420px) {
+  .chat-reaction-dialog__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .chat-reaction-dialog__tabs {
+    display: flex;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--neutral-line);
+  }
+
+  .chat-reaction-dialog__tab {
+    flex: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .chat-reaction-dialog__tab[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .conversation-reaction-picker__option[data-mine="true"]::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
 /* ---------- Details dialog ---------- */
 .chat-details-dialog__list {
   display: grid;
@@ -1692,6 +1893,7 @@
 
   .conversation-reaction-trigger,
   .conversation-reaction-picker__option,
+  .conversation-reaction-trigger .conversation-reaction-emoji[data-pop="true"],
   .conversation-pinned__more svg,
   .chat-poll-card__voters svg,
   .chat-poll-option__bar,
@@ -1704,6 +1906,10 @@
     transform: none;
   }
 
+  .conversation-reaction-trigger .conversation-reaction-emoji[data-pop="true"] {
+    animation: none;
+  }
+
   .conversation-message[data-highlighted="true"] .conversation-message__bubble {
     animation: none;
     box-shadow: 0 0 0 3px var(--chat-blue);
@@ -1714,6 +1920,8 @@
   .conversation-reaction-trigger,
   .conversation-reaction-summary,
   .conversation-reaction-picker,
+  .conversation-reaction-picker__remove,
+  .chat-reaction-dialog__body,
   .conversation-pinned,
   .conversation-scroll-latest,
   .conversation-select-bar__button,

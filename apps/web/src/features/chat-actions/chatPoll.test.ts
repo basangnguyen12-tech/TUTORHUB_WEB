@@ -111,21 +111,56 @@ describe("chat polls (MSG-ACTIONS-ZALO-01)", () => {
     ).toEqual({ counts: [0, 1, 0], mine: [1], voters: 1 });
   });
 
-  it("sums reactions per person, most used first", () => {
-    expect(
-      summarizeChatReactions(
-        [
-          { key: "like", userID: "a" },
-          { key: "love", userID: "b" },
-          { key: "love", userID: "c" },
-          { key: "haha", userID: "a" },
+  it("sums every reaction tap, most used first, with the viewer first", () => {
+    // MSG-REACT-ZALO-02: Zalo counts taps, so one person can add many.
+    const summary = summarizeChatReactions(
+      [
+        { count: 2, key: "like", userID: "a" },
+        { key: "love", userID: "b" },
+        { count: 3, key: "love", userID: "c" },
+        { key: "haha", userID: "a" },
+        { count: 0, key: "wow", userID: "d" },
+      ],
+      "a",
+      "haha",
+    );
+    expect(summary).toEqual({
+      counts: [
+        { count: 4, key: "love" },
+        { count: 2, key: "like" },
+        { count: 1, key: "haha" },
+      ],
+      keys: ["love", "like", "haha"],
+      mine: {
+        counts: [
+          { count: 2, key: "like" },
+          { count: 1, key: "haha" },
         ],
-        "a",
-      ),
-    ).toEqual({ keys: ["love", "haha"], mine: "haha", total: 3 });
-    expect(summarizeChatReactions([], "a")).toEqual({
+        total: 3,
+        userID: "a",
+      },
+      people: [
+        {
+          counts: [
+            { count: 2, key: "like" },
+            { count: 1, key: "haha" },
+          ],
+          total: 3,
+          userID: "a",
+        },
+        { counts: [{ count: 3, key: "love" }], total: 3, userID: "c" },
+        { counts: [{ count: 1, key: "love" }], total: 1, userID: "b" },
+      ],
+      quick: "haha",
+      reacted: true,
+      total: 7,
+    });
+    // Before reacting, the quick button sends Zalo's 👍.
+    expect(summarizeChatReactions([], "a")).toMatchObject({
       keys: [],
       mine: null,
+      quick: "like",
+      reacted: false,
       total: 0,
     });
   });

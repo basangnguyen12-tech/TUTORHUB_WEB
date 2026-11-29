@@ -2248,7 +2248,10 @@ function storedThreadState() {
     hidden?: string[];
     pinned?: string[];
     pollVotes?: Record<string, number[]>;
-    reactions?: Record<string, string>;
+    reactions?: Record<
+      string,
+      { counts: Record<string, number>; last: string }
+    >;
     starred?: string[];
   };
 }
@@ -2334,19 +2337,40 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     return writeText;
   }
 
-  it("reacts with the six Zalo reactions and toggles the viewer's own one", async () => {
+  it("reacts like Zalo: quick taps add up, the bar picks another and ✕ takes them back", async () => {
     const note = message(1, "Pro giá sao Shop");
     renderMessages(threadFetch([note]));
     const item = await rowOf("Pro giá sao Shop");
     const trigger = within(item).getByRole("button", {
-      name: "React to message",
+      name: "React with Like",
     });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveAccessibleDescription(
+      "Hover, press and hold, or press Arrow Up to pick another reaction.",
+    );
 
+    // MSG-REACT-ZALO-02: a click sends Zalo's quick 👍; every click adds one.
     fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(
+      within(item).queryByRole("group", { name: "Choose a reaction" }),
+    ).not.toBeInTheDocument();
+    let badge = within(item).getByRole("button", {
+      name: "2 reactions 👍. See who reacted",
+    });
+    expect(badge).toHaveTextContent("👍2");
+    expect(trigger).toHaveTextContent("👍");
+    expect(screen.getByText("Reacted with Like.")).toBeInTheDocument();
+    expect(storedThreadState().reactions).toEqual({
+      [note.id]: { counts: { like: 2 }, last: "like" },
+    });
+
+    // Arrow Up opens the six-reaction bar on the quick reaction.
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
     const picker = within(item).getByRole("group", {
       name: "Choose a reaction",
     });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
     const options = within(picker).getAllByRole("button");
     expect(options.map((option) => option.getAttribute("aria-label"))).toEqual([
       "Like",
@@ -2355,8 +2379,9 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       "Wow",
       "Sad",
       "Angry",
+      "Remove reaction",
     ]);
-    expect(options.map((option) => option.textContent)).toEqual([
+    expect(options.slice(0, 6).map((option) => option.textContent)).toEqual([
       "👍",
       "❤️",
       "🤣",
@@ -2369,50 +2394,113 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(options[1]).toHaveFocus();
 
     fireEvent.click(within(picker).getByRole("button", { name: "Love" }));
-    expect(
-      within(item).queryByRole("group", { name: "Choose a reaction" }),
-    ).not.toBeInTheDocument();
+    expect(picker).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-    const badge = within(item).getByRole("button", {
-      name: "1 reactions ❤️. Press to remove your reaction",
+    // The round button now sends and shows the last reaction.
+    expect(trigger).toHaveAccessibleName("React with Love");
+    expect(trigger).toHaveTextContent("❤️");
+    fireEvent.click(trigger);
+    badge = within(item).getByRole("button", {
+      name: "4 reactions 👍❤️. See who reacted",
     });
-    expect(badge).toHaveAttribute("data-reacted", "true");
-    expect(badge).toHaveTextContent("❤️1");
-    expect(screen.getByText("Reacted with Love.")).toBeInTheDocument();
-    expect(storedThreadState().reactions).toEqual({ [note.id]: "love" });
+    expect(badge).toHaveTextContent("👍❤️4");
+    expect(storedThreadState().reactions).toEqual({
+      [note.id]: { counts: { like: 2, love: 2 }, last: "love" },
+    });
 
-    // Choosing the same reaction again removes it.
-    fireEvent.click(trigger);
-    expect(within(item).getByRole("button", { name: "Love" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    fireEvent.click(within(item).getByRole("button", { name: "Love" }));
-    expect(
-      within(item).queryByRole("button", { name: /reactions/ }),
-    ).not.toBeInTheDocument();
-    expect(localStorage.getItem(threadStateKey)).toBeNull();
-
-    // The badge toggles the viewer's reaction off in one press.
-    fireEvent.click(trigger);
-    fireEvent.click(within(item).getByRole("button", { name: "Haha" }));
-    fireEvent.click(
-      within(item).getByRole("button", {
-        name: "1 reactions 🤣. Press to remove your reaction",
-      }),
-    );
-    expect(
-      within(item).queryByRole("button", { name: /reactions/ }),
-    ).not.toBeInTheDocument();
-
-    // Escape closes the picker and returns focus to the round button.
-    fireEvent.click(trigger);
+    // Escape closes the bar and returns focus to the round button.
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
     const reopened = within(item).getByRole("group", {
       name: "Choose a reaction",
     });
     fireEvent.keyDown(reopened, { key: "Escape" });
     expect(reopened).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+
+    // Zalo's ✕ at the end of the bar takes every reaction back.
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    fireEvent.click(
+      within(item).getByRole("button", { name: "Remove reaction" }),
+    );
+    expect(
+      within(item).queryByRole("button", { name: /See who reacted/ }),
+    ).not.toBeInTheDocument();
+    expect(trigger).toHaveAccessibleName("React with Like");
+    expect(trigger).toHaveFocus();
+    expect(screen.getByText("Reaction removed.")).toBeInTheDocument();
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
+  });
+
+  it("opens Zalo's who-reacted sheet from the badge, by emoji tab", async () => {
+    renderMessages(threadFetch([message(1, "Ai đi học thêm?")]));
+    const item = await rowOf("Ai đi học thêm?");
+    const trigger = within(item).getByRole("button", {
+      name: "React with Like",
+    });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    fireEvent.click(within(item).getByRole("button", { name: "Love" }));
+    fireEvent.click(trigger);
+
+    const badge = within(item).getByRole("button", {
+      name: "3 reactions ❤️👍. See who reacted",
+    });
+    expect(badge).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(badge);
+    let dialog = await screen.findByRole("dialog", { name: "Reactions" });
+    const tabs = within(dialog).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "All, 3 reactions",
+      "Love 2",
+      "Like 1",
+    ]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    const panel = within(dialog).getByRole("tabpanel");
+    expect(within(panel).getByText("You")).toBeVisible();
+    expect(
+      within(panel).getByRole("img", { name: "Love 2, Like 1" }),
+    ).toBeInTheDocument();
+
+    // Arrow keys move between tabs and filter the list.
+    act(() => (tabs[0] as HTMLElement).focus());
+    fireEvent.keyDown(tabs[0] as HTMLElement, { key: "ArrowDown" });
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(tabs[1]).toHaveFocus();
+    expect(
+      within(panel).getByRole("img", { name: "Love 2" }),
+    ).toBeInTheDocument();
+
+    // Closing returns to the badge that opened the sheet.
+    const closeButtons = within(dialog).getAllByRole("button", {
+      name: "Close",
+    });
+    fireEvent.click(closeButtons[closeButtons.length - 1] as HTMLElement);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Reactions" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(badge).toHaveFocus());
+
+    // Taking the reactions back from the sheet lands on the round button.
+    fireEvent.click(badge);
+    dialog = await screen.findByRole("dialog", { name: "Reactions" });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Remove your reactions" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Reactions" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      within(item).queryByRole("button", { name: /See who reacted/ }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(item).getByRole("button", { name: "React with Like" }),
+      ).toHaveFocus(),
+    );
   });
 
   it("opens the … menu in Zalo order, copies clean text and shows details", async () => {
@@ -2709,17 +2797,18 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   it("keeps reaction badges visible but inert while selecting messages", async () => {
     renderMessages(threadFetch([message(1, "Có ai nộp chưa?")]));
     const item = await rowOf("Có ai nộp chưa?");
-    fireEvent.click(
-      within(item).getByRole("button", { name: "React to message" }),
+    fireEvent.keyDown(
+      within(item).getByRole("button", { name: "React with Like" }),
+      { key: "ArrowUp" },
     );
     fireEvent.click(within(item).getByRole("button", { name: "Wow" }));
     await chooseMenuItem(item, "Select messages");
     await screen.findByRole("group", { name: "Selected message actions" });
     expect(
-      within(item).queryByRole("button", { name: /reactions/ }),
+      within(item).queryByRole("button", { name: /See who reacted/ }),
     ).not.toBeInTheDocument();
     expect(
-      within(item).queryByRole("button", { name: "React to message" }),
+      within(item).queryByRole("button", { name: /^React with/ }),
     ).not.toBeInTheDocument();
     expect(
       item.querySelector(".conversation-reaction-summary"),
