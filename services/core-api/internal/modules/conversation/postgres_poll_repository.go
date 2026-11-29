@@ -963,7 +963,8 @@ LIMIT $7`,
 	return result, nil
 }
 
-// ListPolls pages the polls of active messages newest-first for the board.
+// ListPolls pages the polls of active messages newest-first for the board;
+// polls the viewer deleted for themselves (MSG-SYNC-04) are left out.
 func (repository *PostgresRepository) ListPolls(
 	ctx context.Context,
 	access AccessContext,
@@ -1000,9 +1001,10 @@ WHERE poll.tenant_id = $1
   AND poll.conversation_id = $2
   AND message.state = 'active'
   AND ($3::bigint = 0 OR message.sequence < $3)
+  AND `+notHiddenByViewer("message", "$5")+`
 ORDER BY message.sequence DESC
 LIMIT $4`,
-		access.TenantID, conversationID, cursor.BeforeSequence, input.Limit+1,
+		access.TenantID, conversationID, cursor.BeforeSequence, input.Limit+1, access.ActorID,
 	)
 	if err != nil {
 		return pollListResult{}, fmt.Errorf("query poll list: %w", err)

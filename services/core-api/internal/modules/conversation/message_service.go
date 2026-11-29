@@ -56,6 +56,12 @@ func (service *Service) ListMessages(
 	if page.Items == nil {
 		page.Items = []Message{}
 	}
+	// MSG-SYNC-04: the viewer's private marks position for GET /changes.
+	if page.MarksCursor, err = encodeMarksCursor(
+		access.TenantID, conversationID, result.MarksPosition,
+	); err != nil {
+		return MessagePage{}, err
+	}
 	if result.HasMore && len(page.Items) > 0 {
 		page.NextCursor, err = encodeMessageCursor(
 			access.TenantID,

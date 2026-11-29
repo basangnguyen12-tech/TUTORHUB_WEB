@@ -42,18 +42,28 @@ func (repository *PostgresRepository) ListMessages(
 	if err != nil {
 		return messageRepositoryPage{}, err
 	}
+	// MSG-SYNC-04: the viewer's marks position is read before the page too,
+	// and messages the viewer deleted for themselves never fill a page.
+	marks, err := loadViewerMarksPosition(
+		queryContext, transaction, access.TenantID, access.ActorID, conversationID,
+	)
+	if err != nil {
+		return messageRepositoryPage{}, err
+	}
 	rows, err := transaction.Query(
 		queryContext,
 		messageSelect+`
 WHERE message.tenant_id = $1
   AND message.conversation_id = $2
   AND ($3::bigint = 0 OR message.sequence < $3)
+  AND `+notHiddenByViewer("message", "$5")+`
 ORDER BY message.sequence DESC
 LIMIT $4`,
 		access.TenantID,
 		conversationID,
 		cursor.BeforeSequence,
 		input.Limit+1,
+		access.ActorID,
 	)
 	if err != nil {
 		return messageRepositoryPage{}, fmt.Errorf("query message list: %w", err)
@@ -95,6 +105,7 @@ LIMIT $4`,
 		UnreadCountCapped: unread.Capped,
 		ReadState:         unread.ReadState,
 		ActivitySeq:       authorized.ActivitySeq,
+		MarksPosition:     marks,
 	}, nil
 }
 

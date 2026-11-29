@@ -158,6 +158,9 @@ type ServiceAPI interface {
 	ListPolls(context.Context, AccessContext, uuid.UUID, ListPollsInput) (ConversationPollsPage, error)
 	SetMessagePin(context.Context, AccessContext, uuid.UUID, uuid.UUID, PinMessageInput) (MessagePinResult, error)
 	ListPins(context.Context, AccessContext, uuid.UUID) (ConversationPins, error)
+	// MSG-SYNC-04 personal marks.
+	UpdateViewerMarks(context.Context, AccessContext, uuid.UUID, UpdateViewerMarksInput) (ViewerMarksUpdate, error)
+	ListStarredMessages(context.Context, AccessContext, uuid.UUID, ListStarredMessagesInput) (StarredMessagesPage, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
 	UploadAttachment(context.Context, AccessContext, uuid.UUID, UploadAttachmentInput) (AttachmentUploadResult, error)
 	ReadAttachmentContent(context.Context, AccessContext, uuid.UUID, uuid.UUID) (AttachmentContent, error)

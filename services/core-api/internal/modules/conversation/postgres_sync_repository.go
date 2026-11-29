@@ -99,11 +99,13 @@ func messageContentKind(embedKind sql.NullString, excerpt string, attachments in
 // loadMessageReplies batches the reply_to projection for one page of
 // messages in a single query. Content, author and card kind are selected
 // only while the original is active, so a recalled or moderated original
-// never leaves the database through a reply.
+// never leaves the database through a reply. MSG-SYNC-04: an original the
+// viewer deleted for themselves is projected as hidden only (zero
+// characters of author or content), whatever its state.
 func loadMessageReplies(
 	ctx context.Context,
 	transaction pgx.Tx,
-	tenantID, conversationID uuid.UUID,
+	tenantID, conversationID, viewerID uuid.UUID,
 	items []Message,
 ) error {
 	targetIDs := make([]uuid.UUID, 0, len(items))
@@ -122,6 +124,7 @@ func loadMessageReplies(
     target.id,
     target.state,
     target.deletion_kind,
+    viewer_mark.message_id IS NOT NULL,
     CASE WHEN target.state = 'active' THEN target.author_user_id END,
     CASE WHEN target.state = 'active' THEN author.display_name END,
     CASE WHEN target.state = 'active' THEN left(target.content, $4) END,
@@ -143,10 +146,16 @@ LEFT JOIN tutorhub.message_embeds AS embed
 LEFT JOIN tutorhub.message_polls AS poll
   ON poll.tenant_id = target.tenant_id
  AND poll.message_id = target.id
+LEFT JOIN tutorhub.message_user_marks AS viewer_mark
+  ON viewer_mark.tenant_id = target.tenant_id
+ AND viewer_mark.user_id = $5
+ AND viewer_mark.message_id = target.id
+ AND viewer_mark.conversation_id = target.conversation_id
+ AND viewer_mark.hidden
 WHERE target.tenant_id = $1
   AND target.conversation_id = $2
   AND target.id = ANY($3::uuid[])`,
-		tenantID, conversationID, targetIDs, maximumMessageExcerptRunes,
+		tenantID, conversationID, targetIDs, maximumMessageExcerptRunes, viewerID,
 	)
 	if err != nil {
 		return fmt.Errorf("query message reply targets: %w", err)
@@ -156,11 +165,12 @@ WHERE target.tenant_id = $1
 	for rows.Next() {
 		var targetID uuid.UUID
 		var state MessageState
+		var hiddenByViewer bool
 		var deletionKind, displayName, excerpt, embedKind, question sql.NullString
 		var authorID uuid.NullUUID
 		var attachments sql.NullInt32
 		if err := rows.Scan(
-			&targetID, &state, &deletionKind, &authorID, &displayName,
+			&targetID, &state, &deletionKind, &hiddenByViewer, &authorID, &displayName,
 			&excerpt, &attachments, &embedKind, &question,
 		); err != nil {
 			return safeMessageStoreError("scan message reply target", err)
@@ -168,6 +178,8 @@ WHERE target.tenant_id = $1
 		excerpt = pollExcerpt(excerpt, embedKind, question)
 		reference := &MessageReplyReference{MessageID: targetID}
 		switch {
+		case hiddenByViewer:
+			reference.State = ReplyReferenceHidden
 		case state == MessageStateActive:
 			if !authorID.Valid || !displayName.Valid {
 				continue
@@ -209,7 +221,8 @@ type viewerUnreadState struct {
 }
 
 // loadViewerUnreadState reads the viewer marker and the bounded count of
-// unread active messages authored by others.
+// unread active messages authored by others that the viewer did not
+// delete for themselves (MSG-SYNC-04).
 func loadViewerUnreadState(
 	ctx context.Context,
 	transaction pgx.Tx,
@@ -232,13 +245,14 @@ func loadViewerUnreadState(
 		`SELECT count(*)
 FROM (
     SELECT 1
-    FROM tutorhub.messages
-    WHERE tenant_id = $1
-      AND conversation_id = $2
-      AND author_user_id <> $3
-      AND state <> 'deleted'
-      AND sequence > $4
-    ORDER BY sequence
+    FROM tutorhub.messages AS message
+    WHERE message.tenant_id = $1
+      AND message.conversation_id = $2
+      AND message.author_user_id <> $3
+      AND message.state <> 'deleted'
+      AND message.sequence > $4
+      AND `+notHiddenByViewer("message", "$3")+`
+    ORDER BY message.sequence
     LIMIT $5
 ) AS bounded_unread`,
 		access.TenantID,
@@ -337,11 +351,12 @@ WHERE class.tenant_id = $1 AND class.id = $2`,
 
 // applyLastMessages projects the newest message of each conversation on one
 // page in a single indexed query. Tombstones expose only state and kind of
-// deletion.
+// deletion. MSG-SYNC-04: messages the viewer deleted for themselves are
+// skipped, so the preview is the newest message this viewer still sees.
 func applyLastMessages(
 	ctx context.Context,
 	transaction pgx.Tx,
-	tenantID uuid.UUID,
+	access AccessContext,
 	items []Conversation,
 ) error {
 	if len(items) == 0 {
@@ -389,6 +404,7 @@ JOIN LATERAL (
     FROM tutorhub.messages AS message
     WHERE message.tenant_id = $1
       AND message.conversation_id = target.conversation_id
+      AND `+notHiddenByViewer("message", "$4")+`
     ORDER BY message.sequence DESC
     LIMIT 1
 ) AS latest ON true
@@ -399,7 +415,7 @@ LEFT JOIN tutorhub.message_embeds AS embed
 LEFT JOIN tutorhub.message_polls AS poll
   ON poll.tenant_id = latest.tenant_id
  AND poll.message_id = latest.id`,
-		tenantID, ids, maximumMessageExcerptRunes,
+		access.TenantID, ids, maximumMessageExcerptRunes, access.ActorID,
 	)
 	if err != nil {
 		return fmt.Errorf("query conversation last messages: %w", err)
@@ -443,8 +459,8 @@ LEFT JOIN tutorhub.message_polls AS poll
 	return nil
 }
 
-// loadMessagePageExtras projects attachments, cards, polls, pins, replies
-// and reactions for items.
+// loadMessagePageExtras projects attachments, cards, polls, pins, replies,
+// reactions and the viewer's own stars for items.
 func (repository *PostgresRepository) loadMessagePageExtras(
 	ctx context.Context,
 	transaction pgx.Tx,
@@ -467,7 +483,15 @@ func (repository *PostgresRepository) loadMessagePageExtras(
 	if err := loadMessagePins(ctx, transaction, access.TenantID, conversationID, items); err != nil {
 		return err
 	}
-	if err := loadMessageReplies(ctx, transaction, access.TenantID, conversationID, items); err != nil {
+	if err := loadMessageReplies(
+		ctx, transaction, access.TenantID, conversationID, access.ActorID, items,
+	); err != nil {
+		return err
+	}
+	// MSG-SYNC-04: the reader's own stars.
+	if err := loadMessageViewerMarks(
+		ctx, transaction, access.TenantID, conversationID, access.ActorID, items,
+	); err != nil {
 		return err
 	}
 	return loadMessageReactions(
@@ -493,7 +517,10 @@ func collectMessages(rows pgx.Rows, capacity int, operation string) ([]Message, 
 
 // ListChanges returns messages whose change_seq lies in (after_seq,
 // activity_seq]. Read access is rechecked first on every call; an idle call
-// reads no message rows.
+// reads no message rows. MSG-SYNC-04: the viewer's own mark changes after
+// marks_after come from one range scan of message_user_marks_sync_idx even
+// when no shared change happened (marks never move the watermark), and
+// messages the viewer hid are never returned as items.
 func (repository *PostgresRepository) ListChanges(
 	ctx context.Context,
 	access AccessContext,
@@ -515,6 +542,19 @@ func (repository *PostgresRepository) ListChanges(
 	}
 	current := row.ActivitySeq
 	page := ChangesPage{ActivitySeq: current, Items: []Message{}}
+	if input.marksAfter != nil {
+		marks, position, more, err := loadViewerMarkChanges(
+			queryContext, transaction, access.TenantID, access.ActorID, conversationID, *input.marksAfter,
+		)
+		if err != nil {
+			return ChangesPage{}, err
+		}
+		page.ViewerMarks, page.marksPosition, page.HasMore = marks, position, more
+	} else if page.marksPosition, err = loadViewerMarksPosition(
+		queryContext, transaction, access.TenantID, access.ActorID, conversationID,
+	); err != nil {
+		return ChangesPage{}, err
+	}
 	if input.AfterSeq == current ||
 		input.AfterSeq > current || current-input.AfterSeq > maximumChangesBehind {
 		page.ResetRequired = input.AfterSeq != current
@@ -530,6 +570,7 @@ WHERE message.tenant_id = $1
   AND message.conversation_id = $2
   AND message.change_seq > $3
   AND message.change_seq <= $4
+  AND `+notHiddenByViewer("message", "$6")+`
 ORDER BY message.change_seq, message.id
 LIMIT $5`,
 		access.TenantID,
@@ -537,6 +578,7 @@ LIMIT $5`,
 		input.AfterSeq,
 		current,
 		input.Limit+1,
+		access.ActorID,
 	)
 	if err != nil {
 		return ChangesPage{}, fmt.Errorf("query conversation changes: %w", err)
@@ -575,6 +617,8 @@ LIMIT $5`,
 
 // GetMessageContext loads up to input.Before older and input.After newer
 // messages around a message of the readable conversation, newest-first.
+// MSG-SYNC-04: a target the viewer deleted for themselves is not found and
+// hidden neighbours are skipped.
 func (repository *PostgresRepository) GetMessageContext(
 	ctx context.Context,
 	access AccessContext,
@@ -597,10 +641,11 @@ func (repository *PostgresRepository) GetMessageContext(
 	var targetSequence int64
 	if err := transaction.QueryRow(
 		queryContext,
-		`SELECT sequence
-FROM tutorhub.messages
-WHERE tenant_id = $1 AND conversation_id = $2 AND id = $3`,
-		access.TenantID, conversationID, messageID,
+		`SELECT message.sequence
+FROM tutorhub.messages AS message
+WHERE message.tenant_id = $1 AND message.conversation_id = $2 AND message.id = $3
+  AND `+notHiddenByViewer("message", "$4"),
+		access.TenantID, conversationID, messageID, access.ActorID,
 	).Scan(&targetSequence); errors.Is(err, pgx.ErrNoRows) {
 		return messageContextResult{}, ErrMessageNotFound
 	} else if err != nil {
@@ -612,9 +657,10 @@ WHERE tenant_id = $1 AND conversation_id = $2 AND id = $3`,
 WHERE message.tenant_id = $1
   AND message.conversation_id = $2
   AND message.sequence >= $3
+  AND `+notHiddenByViewer("message", "$5")+`
 ORDER BY message.sequence ASC
 LIMIT $4`,
-		access.TenantID, conversationID, targetSequence, input.After+2,
+		access.TenantID, conversationID, targetSequence, input.After+2, access.ActorID,
 	)
 	if err != nil {
 		return messageContextResult{}, fmt.Errorf("query newer context messages: %w", err)
@@ -629,9 +675,10 @@ LIMIT $4`,
 WHERE message.tenant_id = $1
   AND message.conversation_id = $2
   AND message.sequence < $3
+  AND `+notHiddenByViewer("message", "$5")+`
 ORDER BY message.sequence DESC
 LIMIT $4`,
-		access.TenantID, conversationID, targetSequence, input.Before+1,
+		access.TenantID, conversationID, targetSequence, input.Before+1, access.ActorID,
 	)
 	if err != nil {
 		return messageContextResult{}, fmt.Errorf("query older context messages: %w", err)

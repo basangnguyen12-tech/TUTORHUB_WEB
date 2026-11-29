@@ -238,10 +238,12 @@ export function clearConversationPreferencesStorage(
 }
 
 /**
- * MSG-ACTIONS-ZALO-01: the viewer's reactions, pinned / starred / "deleted for
- * me" message IDs and poll votes live in localStorage under
- * `tutorhub:chat-thread-state:v1:<tenant>:<user>:<conversation>` (IDs only, no
- * message content). Sign-out wipes them all.
+ * MSG-ACTIONS-ZALO-01 kept reactions, pins, stars, "deleted for me" IDs and
+ * poll votes in localStorage under
+ * `tutorhub:chat-thread-state:v1:<tenant>:<user>:<conversation>`. Since
+ * MSG-SYNC-04 (ADR-0048 v2 §5) all of it is server state, so nothing writes
+ * these keys any more: any left by an older build are swept once a session
+ * is signed in and again on sign-out, and never uploaded.
  */
 export const CHAT_THREAD_STATE_STORAGE_PREFIX = "tutorhub:chat-thread-state:";
 
@@ -276,6 +278,16 @@ export function registerPrivateSessionMemoryCleanup(
   return () => {
     privateSessionMemoryCleanups.delete(cleanup);
   };
+}
+
+/**
+ * MSG-SYNC-04: sweeps legacy chat thread keys once per signed-in principal
+ * (a light storage scan; nothing is read back or uploaded).
+ */
+function useLegacyChatThreadStateSweep(principalID: string | null) {
+  useEffect(() => {
+    if (principalID) clearChatThreadStateStorage();
+  }, [principalID]);
 }
 
 function clearPrivateSessionMemory() {
@@ -328,6 +340,7 @@ function StaticSessionProvider({
   initialCurrentUser,
 }: PropsWithChildren<{ initialCurrentUser: CurrentUser | null }>) {
   const [currentUser, setCurrentUser] = useState(initialCurrentUser);
+  useLegacyChatThreadStateSweep(currentUser?.user.id ?? null);
   const replaceCurrentUser = useCallback((nextCurrentUser: CurrentUser) => {
     clearMediaRoomEscrow();
     setCurrentUser(nextCurrentUser);
@@ -505,6 +518,9 @@ function RemoteSessionProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (sessionLost) clearCodeDraftStorage();
   }, [sessionLost]);
+  useLegacyChatThreadStateSweep(
+    sessionQuery.isSuccess ? (sessionQuery.data?.user.id ?? null) : null,
+  );
 
   return (
     <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

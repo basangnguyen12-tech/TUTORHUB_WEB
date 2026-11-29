@@ -305,7 +305,8 @@ func loadMessagePins(
 }
 
 // ListPins returns the active pinned messages of a readable conversation,
-// newest pin first, with author, kind and excerpt for the banner.
+// newest pin first, with author, kind and excerpt for the banner. A pin the
+// viewer deleted for themselves (MSG-SYNC-04) is left out for that viewer.
 func (repository *PostgresRepository) ListPins(
 	ctx context.Context,
 	access AccessContext,
@@ -366,9 +367,11 @@ WHERE pin.tenant_id = $1
   AND pin.conversation_id = $2
   AND pin.state = 'pinned'
   AND message.state = 'active'
+  AND `+notHiddenByViewer("message", "$5")+`
 ORDER BY pin.pinned_at DESC, pin.message_id
 LIMIT $4`,
 		access.TenantID, conversationID, maximumMessageExcerptRunes, maximumConversationPins,
+		access.ActorID,
 	)
 	if err != nil {
 		return ConversationPins{}, fmt.Errorf("query conversation pins: %w", err)

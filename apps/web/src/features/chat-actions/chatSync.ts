@@ -2,8 +2,10 @@ import type { InfiniteData } from "@tanstack/react-query";
 import type {
   ConversationChangesPage,
   Message,
+  MessageContentKind,
   MessageContextWindow,
   MessagePage,
+  MessageReplyReference,
 } from "@tutorhub/api-client";
 
 /**
@@ -75,6 +77,8 @@ export function reprojectReply(
   changed: ReadonlyMap<string, Message>,
 ): Message {
   if (item.state !== "active" || !item.reply_to) return item;
+  // MSG-SYNC-04: an original the viewer deleted for themselves stays hidden.
+  if (item.reply_to.state === "hidden") return item;
   const original = changed.get(item.reply_to.message_id);
   if (!original) return item;
   if (original.state === "deleted") {
@@ -118,9 +122,15 @@ function newestSequence(data: InfiniteData<MessagePage>): number {
 export function mergeConversationChanges(
   data: InfiniteData<MessagePage>,
   changes: ConversationChangesPage,
+  /** MSG-SYNC-04: messages this viewer deleted for themselves here. */
+  hidden: ReadonlySet<string> = new Set(),
 ): InfiniteData<MessagePage> {
   if (data.pages.length === 0) return data;
-  const byID = new Map(changes.items.map((item) => [item.id, item]));
+  const byID = new Map(
+    changes.items
+      .filter((item) => !hidden.has(item.id))
+      .map((item) => [item.id, item]),
+  );
   const newest = newestSequence(data);
   const known = new Set<string>();
   let pages = data.pages.map((page) => ({
@@ -132,7 +142,7 @@ export function mergeConversationChanges(
       return changed;
     }),
   }));
-  const fresh = changes.items
+  const fresh = [...byID.values()]
     .filter((item) => !known.has(item.id) && item.sequence > newest)
     .sort((left, right) => right.sequence - left.sequence);
   const unread =
@@ -149,6 +159,10 @@ export function mergeConversationChanges(
       ? {
           activity_seq: Math.max(page.activity_seq ?? 0, changes.activity_seq),
           items: [...fresh, ...page.items],
+          // MSG-SYNC-04: the viewer's private marks position moves with it.
+          ...(changes.marks_cursor
+            ? { marks_cursor: changes.marks_cursor }
+            : {}),
         }
       : {}),
     ...(unread ?? {}),
@@ -178,4 +192,185 @@ export function upsertContextWindowMessage(
   message: Message,
 ): MessageContextWindow {
   return mergeContextWindowChanges(window, [message]);
+}
+
+/* ---------- MSG-SYNC-04: the viewer's own stars and "delete for me" ---------- */
+
+/**
+ * The reply projection the server would give an original at read time: an
+ * active original carries its current author, kind and excerpt; a recalled
+ * or moderated one only its state.
+ */
+export function replyReferenceFor(original: Message): MessageReplyReference {
+  if (original.state === "deleted") {
+    return {
+      message_id: original.id,
+      state: original.deletion_kind === "moderated" ? "moderated" : "recalled",
+    };
+  }
+  const kind: MessageContentKind = original.poll
+    ? "poll"
+    : original.embed
+      ? original.embed.kind
+      : !original.content.trim() && (original.attachments?.length ?? 0) > 0
+        ? "attachment"
+        : "text";
+  return {
+    attachment_count: original.attachments?.length ?? 0,
+    author: original.author,
+    excerpt: [...(original.poll?.question ?? original.content)]
+      .slice(0, REPLY_EXCERPT_CHARACTERS)
+      .join(""),
+    kind,
+    message_id: original.id,
+    state: "active",
+  };
+}
+
+/** Sets (an ISO time) or clears (null) the viewer's star on an active message. */
+export function projectViewerStar(
+  item: Message,
+  starredAt: string | null,
+): Message {
+  if (item.state !== "active") return item;
+  const { viewer_marks: previous, ...rest } = item;
+  if (starredAt === null) return previous ? rest : item;
+  if (previous?.starred_at === starredAt) return item;
+  return { ...rest, viewer_marks: { starred: true, starred_at: starredAt } };
+}
+
+/** A reply quoting a message the viewer deleted for themselves shows only that. */
+function hideReplyTo(item: Message, ids: ReadonlySet<string>): Message {
+  if (
+    item.state !== "active" ||
+    !item.reply_to ||
+    !ids.has(item.reply_to.message_id) ||
+    item.reply_to.state === "hidden"
+  ) {
+    return item;
+  }
+  return {
+    ...item,
+    reply_to: { message_id: item.reply_to.message_id, state: "hidden" },
+  };
+}
+
+/** A reply whose original came back gets the original's projection again. */
+function unhideReplyTo(
+  item: Message,
+  originals: ReadonlyMap<string, Message>,
+): Message {
+  if (item.state !== "active" || item.reply_to?.state !== "hidden") return item;
+  const original = originals.get(item.reply_to.message_id);
+  return original ? { ...item, reply_to: replyReferenceFor(original) } : item;
+}
+
+/**
+ * Removes messages the viewer deleted for themselves from the loaded pages
+ * and re-projects the replies quoting them; returns what was removed so an
+ * Undo can put it back without reloading the thread.
+ */
+export function hideMessagesInPages(
+  data: InfiniteData<MessagePage>,
+  ids: ReadonlySet<string>,
+): { data: InfiniteData<MessagePage>; removed: Message[] } {
+  const removed: Message[] = [];
+  const pages = data.pages.map((page) => ({
+    ...page,
+    items: page.items.flatMap((item) => {
+      if (ids.has(item.id)) {
+        removed.push(item);
+        return [];
+      }
+      return [hideReplyTo(item, ids)];
+    }),
+  }));
+  return { data: { ...data, pages }, removed };
+}
+
+/** The same for a deep-history context window. */
+export function hideMessagesInWindow(
+  window: MessageContextWindow,
+  ids: ReadonlySet<string>,
+): MessageContextWindow {
+  return {
+    ...window,
+    items: window.items.flatMap((item) =>
+      ids.has(item.id) ? [] : [hideReplyTo(item, ids)],
+    ),
+  };
+}
+
+function insertBySequence(
+  items: readonly Message[],
+  message: Message,
+): Message[] {
+  const next = [...items];
+  const index = next.findIndex((item) => item.sequence < message.sequence);
+  next.splice(index < 0 ? next.length : index, 0, message);
+  return next;
+}
+
+/**
+ * Undo of "delete for me": puts messages back at their sequence in the
+ * loaded newest-first pages (newer than everything goes to the first page;
+ * older than the oldest loaded page while more history exists is left to
+ * that later page load) and restores the replies quoting them. Messages
+ * already listed are left alone.
+ */
+export function restoreMessagesInPages(
+  data: InfiniteData<MessagePage>,
+  messages: readonly Message[],
+): InfiniteData<MessagePage> {
+  if (data.pages.length === 0 || messages.length === 0) return data;
+  const listed = new Set(
+    data.pages.flatMap((page) => page.items.map((item) => item.id)),
+  );
+  const originals = new Map(messages.map((item) => [item.id, item]));
+  const pages = data.pages.map((page) => ({
+    ...page,
+    items: page.items.map((item) => unhideReplyTo(item, originals)),
+  }));
+  const last = pages.length - 1;
+  for (const message of messages) {
+    if (listed.has(message.id)) continue;
+    let target = pages.findIndex((page) =>
+      page.items.some((item) => item.sequence < message.sequence),
+    );
+    if (target < 0) {
+      // Older than everything loaded: only the last page may take it, and
+      // only when no older history remains to be loaded.
+      if (pages[last]?.next_cursor) continue;
+      target = last;
+    }
+    const page = pages[target];
+    if (!page) continue;
+    pages[target] = { ...page, items: insertBySequence(page.items, message) };
+  }
+  return { ...data, pages };
+}
+
+/** Undo inside a context window: only messages within its range return. */
+export function restoreMessagesInWindow(
+  window: MessageContextWindow,
+  messages: readonly Message[],
+): MessageContextWindow {
+  if (window.items.length === 0 || messages.length === 0) return window;
+  const sequences = window.items.map((item) => item.sequence);
+  const newest = Math.max(...sequences);
+  const oldest = Math.min(...sequences);
+  const listed = new Set(window.items.map((item) => item.id));
+  const originals = new Map(messages.map((item) => [item.id, item]));
+  let items = window.items.map((item) => unhideReplyTo(item, originals));
+  for (const message of messages) {
+    if (
+      listed.has(message.id) ||
+      message.sequence > newest ||
+      message.sequence < oldest
+    ) {
+      continue;
+    }
+    items = insertBySequence(items, message);
+  }
+  return { ...window, items };
 }

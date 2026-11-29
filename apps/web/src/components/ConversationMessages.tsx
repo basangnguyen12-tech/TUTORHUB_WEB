@@ -46,6 +46,7 @@ import {
   Search,
   SendHorizontal,
   Star,
+  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -72,6 +73,7 @@ import {
 } from "../app/classroomPreferences";
 import { foldSearchText } from "../app/conversationPreferences";
 import {
+  conversationViewerMarkBatchSize,
   fetchConversationAttachmentBlob,
   useAddConversationPollOption,
   useCloseConversationPoll,
@@ -80,12 +82,15 @@ import {
   useConversationMessages,
   useConversationPins,
   useConversationPolls,
+  useConversationStarredMessages,
   useDeleteConversationMessage,
   useMarkConversationRead,
   useSendConversationMessage,
   useSetConversationMessagePin,
+  useUpdateConversationViewerMarks,
   useUploadConversationAttachment,
   useVoteConversationPoll,
+  viewerHiddenMessageIDs,
 } from "../app/conversations";
 import { useI18n } from "../app/i18n";
 import { useTenantCapabilities } from "../app/tenantCapabilities";
@@ -142,7 +147,6 @@ import {
 } from "../features/chat-actions/chatReactions";
 import { useChatReactionSync } from "../features/chat-actions/chatReactionSync";
 import { messageRemovalKind } from "../features/chat-actions/chatSync";
-import { useChatThreadActions } from "../features/chat-actions/chatThreadActionsStore";
 import { ChatExpressionPicker } from "../features/media/ChatExpressionPicker";
 import {
   CHAT_FILE_ACCEPT,
@@ -286,7 +290,12 @@ export function ConversationMessages({
   const votePoll = useVoteConversationPoll(tenantID, conversationID);
   const addPollOption = useAddConversationPollOption(tenantID, conversationID);
   const closePoll = useCloseConversationPoll(tenantID, conversationID);
-  const thread = useChatThreadActions(tenantID, actorID, conversationID);
+  // MSG-SYNC-04 (ADR-0048 v2 §5): stars and "delete for me" are the
+  // viewer's own server-synced marks, shared by every device of the viewer.
+  const viewerMarks = useUpdateConversationViewerMarks(
+    tenantID,
+    conversationID,
+  );
   const uploadAttachment = useUploadConversationAttachment(
     tenantID,
     conversationID,
@@ -445,16 +454,10 @@ export function ConversationMessages({
     );
   }, [contextTargetID, messageContext.data]);
   const listItems = contextItems ?? items;
-  // MSG-ACTIONS-ZALO-01: "Delete for me" hides a message from this viewer's
-  // thread, search, Board and list preview only.
-  const hiddenIDs = useMemo(
-    () => new Set(thread.state.hidden),
-    [thread.state.hidden],
-  );
-  const visibleItems = useMemo(
-    () => listItems.filter((item) => !hiddenIDs.has(item.id)),
-    [hiddenIDs, listItems],
-  );
+  // MSG-SYNC-04: messages the viewer deleted for themselves never reach
+  // these pages (the server leaves them out and the cache drops them at
+  // once), so the thread, its search and the Board show every loaded item.
+  const visibleItems = listItems;
   // MSG-SYNC-01 (ADR-0048 v2 §2): shared changes (sends, edits, recalls,
   // moderation) reach an open thread without a manual refresh.
   useConversationChangesSync(tenantID, conversationID, {
@@ -1116,7 +1119,6 @@ export function ConversationMessages({
           }),
         onSuccess: () => {
           setConfirmDeleteID(null);
-          thread.forget([message.id]);
           if (replyTarget?.messageID === message.id) {
             setReplyTarget(null);
           }
@@ -1137,8 +1139,15 @@ export function ConversationMessages({
 
   /* ---------- MSG-ACTIONS-ZALO-01: Zalo × Telegram message actions ---------- */
   const starredSet = useMemo(
-    () => new Set(thread.state.starred),
-    [thread.state.starred],
+    () =>
+      new Set(
+        listItems.flatMap((item) =>
+          item.state === "active" && item.viewer_marks?.starred
+            ? [item.id]
+            : [],
+        ),
+      ),
+    [listItems],
   );
   const activeRows = useMemo(() => {
     const byID = new Map<string, { message: ActiveMessage; row: MessageRow }>();
@@ -1189,6 +1198,12 @@ export function ConversationMessages({
   const polls = useConversationPolls(tenantID, conversationID, {
     enabled: boardOpen && !isDirect,
   });
+  // MSG-SYNC-04: the Board's private "My stars" region.
+  const starredMessages = useConversationStarredMessages(
+    tenantID,
+    conversationID,
+    { enabled: boardOpen },
+  );
   const [awayFromLatest, setAwayFromLatest] = useState(false);
 
   useEffect(() => {
@@ -1339,12 +1354,57 @@ export function ConversationMessages({
     setMessagePin(messageID, !isPinned(messageID));
   const unpin = (messageID: string) => setMessagePin(messageID, false);
 
+  /** MSG-SYNC-04: why a mark change failed (the cache already rolled back). */
+  const marksErrorText = (
+    error: unknown,
+    fallback:
+      | "chatActions.hideError"
+      | "chatActions.restoreError"
+      | "chatActions.starError",
+  ) =>
+    t(
+      error instanceof APIRequestError && error.status === 429
+        ? "chatActions.marksRateLimited"
+        : fallback,
+    );
+
+  /** Sends one mark change per batch of at most 100 messages, in order. */
+  const updateMarks = async (
+    ids: readonly string[],
+    change: { hidden?: boolean; starred?: boolean },
+  ) => {
+    for (
+      let start = 0;
+      start < ids.length;
+      start += conversationViewerMarkBatchSize
+    ) {
+      await viewerMarks.mutateAsync({
+        ...change,
+        messageIDs: ids.slice(start, start + conversationViewerMarkBatchSize),
+      });
+    }
+  };
+
+  const setStarred = (ids: readonly string[], starred: boolean) => {
+    if (ids.length === 0) return;
+    setActionError(null);
+    updateMarks(ids, { starred }).catch((error: unknown) =>
+      setActionError(marksErrorText(error, "chatActions.starError")),
+    );
+  };
+
   const toggleStar = (messageID: string) => {
     const starring = !starredSet.has(messageID);
-    thread.toggleStarred(messageID);
+    setStarred([messageID], starring);
     setActionFeedback(
       t(starring ? "chatActions.starred" : "chatActions.unstarred"),
     );
+  };
+
+  /** The Board's Unstar works for messages that are not loaded too. */
+  const unstar = (messageID: string) => {
+    setStarred([messageID], false);
+    setActionFeedback(t("chatActions.unstarred"));
   };
 
   /**
@@ -1391,7 +1451,11 @@ export function ConversationMessages({
   /** "Delete for me": hide now, offer Undo, keep focus on that Undo. */
   const hideForMe = (ids: string[]) => {
     if (ids.length === 0) return;
-    thread.hide(ids);
+    setActionError(null);
+    updateMarks(ids, { hidden: true }).catch((error: unknown) => {
+      setThreadNotice(null);
+      setActionError(marksErrorText(error, "chatActions.hideError"));
+    });
     if (replyTarget && ids.includes(replyTarget.messageID)) {
       setReplyTarget(null);
     }
@@ -1405,7 +1469,10 @@ export function ConversationMessages({
   };
 
   const undoHide = (ids: string[]) => {
-    thread.unhide(ids);
+    setActionError(null);
+    updateMarks(ids, { hidden: false }).catch((error: unknown) =>
+      setActionError(marksErrorText(error, "chatActions.restoreError")),
+    );
     setThreadNotice(null);
     setActionFeedback(t("chatActions.undone"));
     focusLater(
@@ -1462,7 +1529,7 @@ export function ConversationMessages({
       });
       return;
     }
-    if (hiddenIDs.has(messageID)) {
+    if (viewerHiddenMessageIDs(tenantID, conversationID).has(messageID)) {
       setActionError(t("chatActions.jumpUnavailable"));
       return;
     }
@@ -1575,7 +1642,7 @@ export function ConversationMessages({
 
   const starSelected = () => {
     const ids = selectedRows.map((row) => row.message.id);
-    thread.star(ids);
+    setStarred(ids, true);
     exitSelect();
     setActionFeedback(t("chatActions.bulkStarred", { count: ids.length }));
   };
@@ -1607,7 +1674,6 @@ export function ConversationMessages({
         reason ??= removalProblemText(error, t);
       }
     }
-    thread.forget(done);
     setBulkRecallPending(false);
     setBulkRecallConfirm(false);
     if (replyTarget && done.includes(replyTarget.messageID)) {
@@ -1675,7 +1741,9 @@ export function ConversationMessages({
   };
 
   /** A server excerpt as one line ("[Poll] Question" for a poll). */
-  const pinnedItemText = (item: PinnedMessageItem) => {
+  const pinnedItemText = (
+    item: Pick<PinnedMessageItem, "excerpt" | "kind" | "message_id">,
+  ) => {
     const loaded = activeRows.get(item.message_id);
     if (loaded) return messageExcerpt(loaded.message, loaded.row);
     const placeholder = contentKindPlaceholderKey(item.kind);
@@ -1699,7 +1767,7 @@ export function ConversationMessages({
 
   // MSG-SYNC-03: GET …/pins is the source of truth; until it answers (or if
   // it fails) the loaded messages that carry `pinned` stand in.
-  const sharedPins: readonly PinnedMessageItem[] = (
+  const sharedPins: readonly PinnedMessageItem[] =
     pins.data?.items ??
     [...activeRows.values()]
       .flatMap(({ message }) =>
@@ -1707,8 +1775,7 @@ export function ConversationMessages({
           ? [{ ...pinPreview(message), pinned_at: message.pinned.pinned_at }]
           : [],
       )
-      .sort((left, right) => right.pinned_at.localeCompare(left.pinned_at))
-  ).filter((item) => !hiddenIDs.has(item.message_id));
+      .sort((left, right) => right.pinned_at.localeCompare(left.pinned_at));
 
   const pinnedEntries: ChatPinnedEntry[] = sharedPins.map((item) => ({
     authorName: item.author.display_name,
@@ -1721,9 +1788,6 @@ export function ConversationMessages({
         : ("message" as const),
     messageID: item.message_id,
   }));
-
-  const loadedIDs = new Set(items.map((item) => item.id));
-  const unresolvedStars = thread.state.starred.some((id) => !loadedIDs.has(id));
 
   const boardDateFormatter = new Intl.DateTimeFormat(locale, {
     day: "2-digit",
@@ -1746,9 +1810,7 @@ export function ConversationMessages({
     const seen = new Set<string>();
     for (const page of polls.data?.pages ?? []) {
       for (const item of page.items) {
-        if (seen.has(item.message_id) || hiddenIDs.has(item.message_id)) {
-          continue;
-        }
+        if (seen.has(item.message_id)) continue;
         seen.add(item.message_id);
         // A loaded message carries the freshest (delta-synced) projection.
         const live = activeRows.get(item.message_id)?.message.poll;
@@ -1761,22 +1823,30 @@ export function ConversationMessages({
       }
     }
   }
-  const boardStars: ChatBoardStarEntry[] = boardOpen
-    ? thread.state.starred.flatMap((id) => {
-        const found = activeRows.get(id);
-        return found
-          ? [
-              {
-                authorName: found.message.author.display_name,
-                createdAt: found.message.created_at,
-                excerpt: messageExcerpt(found.message, found.row),
-                messageID: id,
-                poll: renderPoll(found.message, found.row),
-              },
-            ]
-          : [];
-      })
-    : [];
+  // MSG-SYNC-04: "My stars" comes from the server (every device), most
+  // recently starred first; a loaded message carries the freshest poll.
+  const boardStars: ChatBoardStarEntry[] = [];
+  if (boardOpen) {
+    const seen = new Set<string>();
+    for (const page of starredMessages.data?.pages ?? []) {
+      for (const item of page.items) {
+        if (seen.has(item.message_id)) continue;
+        seen.add(item.message_id);
+        const loaded = activeRows.get(item.message_id);
+        boardStars.push({
+          authorName: item.author.display_name,
+          createdAt: item.created_at,
+          excerpt: pinnedItemText(item),
+          messageID: item.message_id,
+          poll: loaded
+            ? renderPoll(loaded.message, loaded.row)
+            : item.poll
+              ? renderServerPoll(item.message_id, item.poll)
+              : null,
+        });
+      }
+    }
+  }
   const sharedForbidden = (error: unknown) =>
     error instanceof APIRequestError && error.status === 403;
   const votersRow = votersID ? activeRows.get(votersID) : undefined;
@@ -2231,7 +2301,7 @@ export function ConversationMessages({
                                     }
                                     view={replyQuoteView(
                                       active.reply_to,
-                                      hiddenIDs,
+                                      noHiddenReplyOriginal,
                                       (markup) =>
                                         chatMarkupToPlainText(markup, {
                                           pollPrefix,
@@ -2375,6 +2445,25 @@ export function ConversationMessages({
                           </div>
                         )}
                       </div>
+                      {!active && !selectMode && (
+                        // MSG-SYNC-04: a recalled or removed message can be
+                        // deleted for the viewer too.
+                        <div
+                          aria-label={t("conversations.messageActions", {
+                            name: message.author.display_name,
+                          })}
+                          className="conversation-message__actions"
+                          role="group"
+                        >
+                          <MessageActionButton
+                            danger
+                            label={t("chatActions.deleteForMe")}
+                            onClick={() => hideForMe([message.id])}
+                          >
+                            <Trash2 />
+                          </MessageActionButton>
+                        </div>
+                      )}
                       {active && !selectMode && (
                         <div
                           aria-label={t("conversations.messageActions", {
@@ -2483,27 +2572,6 @@ export function ConversationMessages({
             className="conversation-composer__chip-close"
             onClick={() => {
               setThreadNotice(null);
-              focusLater(
-                (richMode ? richField.current : composer.current) ??
-                  scroller.current,
-              );
-            }}
-            type="button"
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      {thread.legacyPinsRemoved && !initialError && (
-        // MSG-SYNC-03 (D11): device-only pins of an older build are gone;
-        // say so once instead of uploading them.
-        <div className="conversation-thread-notice" role="status">
-          <span>{t("chatActions.legacyPinsRemoved")}</span>
-          <button
-            aria-label={t("chatActions.dismiss")}
-            className="conversation-composer__chip-close"
-            onClick={() => {
-              thread.dismissLegacyPinsNotice();
               focusLater(
                 (richMode ? richField.current : composer.current) ??
                   scroller.current,
@@ -3142,7 +3210,7 @@ export function ConversationMessages({
           onCreatePoll={canCreatePolls ? openPollDialog : undefined}
           onOpenChange={setBoardOpen}
           onUnpin={canPinMessages ? unpin : undefined}
-          onUnstar={toggleStar}
+          onUnstar={unstar}
           onViewOriginal={jumpToMessage}
           open={boardOpen}
           pins={{
@@ -3178,11 +3246,19 @@ export function ConversationMessages({
           returnFocus={() => boardButton.current?.focus()}
           starred={{
             entries: boardStars,
-            loadingOlder: messages.isFetchingNextPage,
-            onLoadOlder: messages.hasNextPage
-              ? () => void messages.fetchNextPage()
-              : undefined,
-            unresolved: unresolvedStars,
+            forbidden: sharedForbidden(starredMessages.error),
+            hasMore: starredMessages.hasNextPage,
+            loadingMore: starredMessages.isFetchingNextPage,
+            onLoadMore: () => void starredMessages.fetchNextPage(),
+            onRetry: () =>
+              void (starredMessages.data && starredMessages.hasNextPage
+                ? starredMessages.fetchNextPage()
+                : starredMessages.refetch()),
+            status: starredMessages.isPending
+              ? "pending"
+              : starredMessages.isError
+                ? "error"
+                : "success",
           }}
         />
       )}
@@ -3237,6 +3313,8 @@ function replyFallbackExcerpt(
   }
   return "";
 }
+
+const noHiddenReplyOriginal: ReadonlySet<string> = new Set();
 
 const replyStateLabelKeys = {
   hidden: "conversations.replyHiddenForYou",

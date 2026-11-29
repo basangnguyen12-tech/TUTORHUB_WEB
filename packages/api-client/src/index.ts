@@ -294,6 +294,16 @@ export type MessagePinResult = components["schemas"]["MessagePinResult"];
 export type PinnedMessageItem = components["schemas"]["PinnedMessageItem"];
 export type ConversationPinsPage =
   components["schemas"]["ConversationPinsPage"];
+/** MSG-SYNC-04 (ADR-0048 v2 §5): the viewer's cross-device personal marks. */
+export type MessageViewerMarks = components["schemas"]["MessageViewerMarks"];
+export type ViewerMessageMarkItem =
+  components["schemas"]["ViewerMessageMarkItem"];
+export type UpdateConversationViewerMarksRequest =
+  components["schemas"]["UpdateConversationViewerMarksRequest"];
+export type UpdateConversationViewerMarksResponse =
+  components["schemas"]["UpdateConversationViewerMarksResponse"];
+export type StarredMessageItem = components["schemas"]["StarredMessageItem"];
+export type StarredMessagesPage = components["schemas"]["StarredMessagesPage"];
 export type SendMessageRequest = components["schemas"]["SendMessageRequest"];
 export type EditMessageRequest = components["schemas"]["EditMessageRequest"];
 export type DeleteMessageRequest =
@@ -835,10 +845,14 @@ export interface ListConversationMessagesInput {
   cursor?: string;
   limit?: number;
 }
-/** MSG-SYNC-01: `after_seq` is the last covered `activity_seq`. */
+/**
+ * MSG-SYNC-01: `after_seq` is the last covered `activity_seq`. MSG-SYNC-04:
+ * `marks_after` is the viewer's private marks cursor (`marks_cursor`).
+ */
 export interface ListConversationChangesInput {
   after_seq: number;
   limit?: number;
+  marks_after?: string;
 }
 /** MSG-SYNC-01: older/newer neighbours around a target message (0..50). */
 export interface GetConversationMessageContextInput {
@@ -859,6 +873,11 @@ export interface ListConversationPollVotersInput {
 }
 /** MSG-SYNC-03: one page of the board polls tab (limit 1..50). */
 export interface ListConversationPollsInput {
+  cursor?: string;
+  limit?: number;
+}
+/** MSG-SYNC-04: one page of the viewer's starred messages (limit 1..50). */
+export interface ListConversationViewerMarksInput {
   cursor?: string;
   limit?: number;
 }
@@ -3397,6 +3416,69 @@ export async function setConversationMessagePin(
 
   return requireData<MessagePinResult>(
     data as MessagePinResult | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-SYNC-04: stars, unstars, hides ("delete for me") or restores 1..100
+ * messages for the viewer only; never visible to other members.
+ */
+export async function updateConversationViewerMarks(
+  tenantID: string,
+  conversationID: string,
+  input: UpdateConversationViewerMarksRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<UpdateConversationViewerMarksResponse> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/conversations/{conversation_id}/viewer-marks",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<UpdateConversationViewerMarksResponse>(
+    data as UpdateConversationViewerMarksResponse | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-SYNC-04: the viewer's starred messages, most recently starred first. */
+export async function listConversationViewerMarks(
+  tenantID: string,
+  conversationID: string,
+  input: ListConversationViewerMarksInput = {},
+  options: APIRequestOptions = {},
+): Promise<StarredMessagesPage> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/conversations/{conversation_id}/viewer-marks",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        query: { ...input, starred: true },
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<StarredMessagesPage>(
+    data as StarredMessagesPage | undefined,
     error,
     response,
   );

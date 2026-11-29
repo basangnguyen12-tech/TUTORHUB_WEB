@@ -178,6 +178,7 @@ ngoài UI thread ở các client native về sau.
 | `message_poll_options`             | Phương án bình chọn insert-only `0..9`, `label_key` đã gập dấu/hoa chống trùng                                           |
 | `message_poll_votes`               | Phiếu bầu một hàng mỗi (bình chọn, thành viên); `option_indexes {}` = rút phiếu, không `DELETE`                          |
 | `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                                  |
+| `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`                  |
 | `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                          |
 | `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof         |
 | `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                         |
@@ -1224,7 +1225,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_polls,
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
-    tutorhub.message_pins
+    tutorhub.message_pins,
+    tutorhub.message_user_marks
 FROM tutorhub_runtime;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -1241,7 +1243,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_polls,
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
-    tutorhub.message_pins
+    tutorhub.message_pins,
+    tutorhub.message_user_marks
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -1258,7 +1261,8 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_polls,
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
-    tutorhub.message_pins
+    tutorhub.message_pins,
+    tutorhub.message_user_marks
 TO tutorhub_runtime;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -1304,6 +1308,10 @@ GRANT UPDATE (
     state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at
 )
 ON TABLE tutorhub.message_pins
+TO tutorhub_runtime;
+
+GRANT UPDATE (starred, starred_at, hidden, hidden_at, updated_at)
+ON TABLE tutorhub.message_user_marks
 TO tutorhub_runtime;
 
 COMMIT;
@@ -1954,6 +1962,57 @@ runtime; quyền trên `message_embeds` giữ nguyên `SELECT, INSERT`. `SELECT 
 Rollback `000063.down` khóa năm bảng, chặn hạ cấp bằng `restrict_violation` nếu còn `message_embeds.kind = 'poll'` hoặc
 `message_pins.state = 'pinned'`, rồi xóa index/bảng theo thứ tự ngược (`message_pins`, `message_poll_votes`,
 `message_poll_options`, `message_polls`) và khôi phục ràng buộc ba loại thẻ của `000060`.
+
+## MSG-SYNC-04 — Personal message marks (000064)
+
+Migration `000064_message_user_marks` (ADR-0048 v2 §5) thêm bảng dấu cá nhân đồng bộ đa thiết bị:
+
+- `tutorhub.message_user_marks` — PK `(tenant_id, user_id, message_id)`; FK `message_user_marks_message_fk` →
+  `messages (tenant_id, conversation_id, id) ON DELETE CASCADE`, `message_user_marks_member_fk` → `memberships (tenant_id, user_id)`.
+  `starred`/`starred_at` ("Đánh dấu") và `hidden`/`hidden_at` ("Xóa chỉ ở phía tôi") luôn đi theo cặp
+  (`message_user_marks_starred_valid`, `message_user_marks_hidden_valid`); `message_user_marks_exclusive_hidden`
+  cấm `hidden AND starred` (ẩn tin luôn bỏ đánh dấu); `created_at <= updated_at`. Bỏ dấu = đặt cờ `false`,
+  runtime không cần `DELETE`.
+- Index `message_user_marks_sync_idx (tenant_id, user_id, conversation_id, updated_at, message_id)` phục vụ con trỏ
+  `marks_after` của `GET .../changes`; `message_user_marks_starred_idx (..., starred_at DESC, message_id DESC) WHERE starred`
+  phục vụ vùng "🔒 Của tôi" (`GET .../viewer-marks?starred=true`); `message_user_marks_hidden_idx (tenant_id, user_id,
+conversation_id, message_id) WHERE hidden` phục vụ mọi phép `NOT EXISTS` lọc tin đã ẩn.
+
+Core API: `PUT .../viewer-marks` (batch `1..100` tin) và `GET .../viewer-marks` dùng cổng đọc `authorizeConversationRead`
+cùng feature `conversations` (vẫn dùng được khi phòng tạm khóa chat, lớp `archived` hoặc phòng đã đóng). Ghi tuần tự theo
+  `(tenant, user, conversation)` bằng `pg_advisory_xact_lock` rồi mới đọc `clock_timestamp()`, nên `(updated_at, message_id)`
+  của cùng người xem luôn đơn điệu và con trỏ không bỏ sót lần ghi đồng thời từ thiết bị khác. Đánh dấu tombstone →
+  `409 message_deleted`; ẩn được cả tin `active` lẫn tombstone. Dấu **không bao giờ** tăng `conversations.activity_seq`,
+  `conversations.updated_at`, `messages.change_seq`, `messages.version` hay `unread_count`, không ghi
+  `audit_events`/`outbox_events` (P4-08) và Core API không log `message_id`/`user_id` của thao tác. Tin bị chính người xem
+  ẩn được lọc khỏi trang tin, cửa sổ `context`, `changes`, ghim, bình chọn, `last_message`, `unread_count`; trích dẫn trả
+  lời chiếu `reply_to.state = "hidden"` (0 ký tự tác giả/nội dung). Không bao giờ chiếu dấu của người khác. Rate limit
+  `<= 120` yêu cầu/60 giây/actor là cửa sổ trượt trong tiến trình Core API.
+
+Sau khi chạy forward `000064` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền runtime (thay
+`tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm bảng này):
+
+```sql
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON TABLE tutorhub.message_user_marks FROM tutorhub_runtime;
+
+GRANT SELECT, INSERT ON TABLE tutorhub.message_user_marks TO tutorhub_runtime;
+
+GRANT UPDATE (starred, starred_at, hidden, hidden_at, updated_at)
+ON TABLE tutorhub.message_user_marks
+TO tutorhub_runtime;
+
+COMMIT;
+```
+
+Runtime có **0** quyền `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` hay table-level `UPDATE` trên bảng này; cột định danh
+(`tenant_id`, `user_id`, `conversation_id`, `message_id`, `created_at`) bất biến sau `INSERT`. Không có `SELECT ... FOR UPDATE`
+trên bảng; tuần tự hóa bằng advisory lock giao dịch.
+
+Rollback `000064.down` khóa bảng, chặn hạ cấp bằng `restrict_violation` nếu còn hàng `starred OR hidden`, rồi `DROP TABLE`.
+Khi rollback hợp lệ, Web cũ không còn đọc được dấu; bản Web mới không bao giờ tự tải dấu `localStorage` cũ
+(`tutorhub:chat-thread-state:*`) lên server mà chỉ quét bỏ chúng.
 
 ## Quy tắc thay đổi schema
 

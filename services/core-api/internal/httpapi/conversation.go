@@ -43,6 +43,11 @@ const (
 	conversationMessagePinPattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}/pin"
 	conversationPinsPattern        = "/api/v1/conversations/{conversation_id}/pins"
 	maximumPollActionBodySize      = 2 * 1024
+	// MSG-SYNC-04 (ADR-0048 v2 §5): the viewer's own stars and "delete for
+	// me" marks (100 IDs at most per batch).
+	conversationViewerMarksPattern = "/api/v1/conversations/{conversation_id}/viewer-marks"
+	maximumViewerMarksBodySize     = 8 * 1024
+	maximumMarksCursorQueryLength  = 512
 	// MSG-STICKER-01 (ADR-0047): GET /api/v1/conversations/sticker-packs is
 	// served through conversationResourcePattern (a literal first segment).
 	conversationStickerPacksSegment = "sticker-packs"
@@ -1128,6 +1133,81 @@ func (handlers conversationHandlers) pins(w http.ResponseWriter, r *http.Request
 	writeJSON(handlers.logger, w, http.StatusOK, pins)
 }
 
+type viewerMarksRequest struct {
+	MessageIDs []string `json:"message_ids"`
+	Starred    *bool    `json:"starred"`
+	Hidden     *bool    `json:"hidden"`
+}
+
+// viewerMarks serves GET (starred list) and PUT (batch update) of
+// /conversations/{id}/viewer-marks (MSG-SYNC-04). Message IDs and marks are
+// never logged.
+func (handlers conversationHandlers) viewerMarks(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(
+		w, r, "GET, HEAD, PUT", "Viewer marks support GET, HEAD and PUT requests.",
+		http.MethodGet, http.MethodHead, http.MethodPut,
+	) {
+		return
+	}
+	mutation := r.Method == http.MethodPut
+	access, conversationID, _, ok := handlers.messageActionTarget(w, r, mutation)
+	if !ok {
+		return
+	}
+	if !mutation {
+		query := r.URL.Query()
+		if raw := strings.TrimSpace(query.Get("starred")); raw != "" {
+			starred, err := strconv.ParseBool(raw)
+			if err != nil || !starred {
+				handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+				return
+			}
+		}
+		cursor := strings.TrimSpace(query.Get("cursor"))
+		limit, err := parsePositiveLimit(query.Get("limit"))
+		if err != nil || len(cursor) > maximumMarksCursorQueryLength {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		page, err := handlers.service.ListStarredMessages(
+			r.Context(), access, conversationID,
+			conversation.ListStarredMessagesInput{Limit: limit, Cursor: cursor},
+		)
+		if err != nil {
+			handlers.writeProblem(w, r, err)
+			return
+		}
+		writeJSON(handlers.logger, w, http.StatusOK, page)
+		return
+	}
+	var request viewerMarksRequest
+	if err := decodeJSONRequest(w, r, &request, maximumViewerMarksBodySize); err != nil ||
+		request.MessageIDs == nil || (request.Starred == nil && request.Hidden == nil) {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	ids := make([]uuid.UUID, 0, len(request.MessageIDs))
+	for _, raw := range request.MessageIDs {
+		id, ok := parseResourceUUID(raw)
+		if !ok {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		ids = append(ids, id)
+	}
+	result, err := handlers.service.UpdateViewerMarks(
+		r.Context(), access, conversationID,
+		conversation.UpdateViewerMarksInput{
+			MessageIDs: ids, Starred: request.Starred, Hidden: request.Hidden,
+		},
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, result)
+}
+
 // parsePositiveLimit returns 0 (service default) for an absent limit.
 func parsePositiveLimit(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
@@ -1172,6 +1252,13 @@ func parseConversationChangesInput(r *http.Request) (conversation.ChangesInput, 
 		return conversation.ChangesInput{}, conversation.ErrInvalidInput
 	}
 	input := conversation.ChangesInput{AfterSeq: afterSeq}
+	// MSG-SYNC-04: the viewer's private marks cursor (optional).
+	if _, present := query["marks_after"]; present {
+		input.MarksAfter = strings.TrimSpace(query.Get("marks_after"))
+		if input.MarksAfter == "" || len(input.MarksAfter) > maximumMarksCursorQueryLength {
+			return conversation.ChangesInput{}, conversation.ErrInvalidInput
+		}
+	}
 	if raw := strings.TrimSpace(query.Get("limit")); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 {

@@ -447,6 +447,8 @@ func TestConversationMessageHandlersRequireCSRFAndMapConflictsAndRateLimit(t *te
 }
 
 type fakeConversationService struct {
+	// MSG-SYNC-04.
+	marks fakeMarksService
 	// MSG-SYNC-03.
 	polls fakePollService
 

@@ -95,7 +95,6 @@ import {
 import { chatPollSummary } from "../features/chat-actions/chatPoll";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
-import { useChatHiddenMessages } from "../features/chat-actions/chatThreadActionsStore";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
 import "./ConversationsPage.css";
 
@@ -150,13 +149,10 @@ const CONVERSATION_LIST_REFRESH_MS = 15_000;
 
 function cachedNewestMessage(
   data: InfiniteData<MessagePage> | undefined,
-  hidden: ReadonlySet<string> = new Set(),
 ): Message | undefined {
   return data?.pages[0]?.items.reduce<Message | undefined>(
     (newest, item) =>
-      !hidden.has(item.id) && (!newest || item.sequence > newest.sequence)
-        ? item
-        : newest,
+      !newest || item.sequence > newest.sequence ? item : newest,
     undefined,
   );
 }
@@ -182,12 +178,6 @@ export function ConversationsPage() {
     actorID || undefined,
   );
   const classroomPreferences = useClassroomPreferences(
-    tenantID,
-    actorID || undefined,
-  );
-  // MSG-ACTIONS-ZALO-01: "Delete for me" also drops a message from the
-  // list preview of this viewer.
-  const hiddenMessagesOf = useChatHiddenMessages(
     tenantID,
     actorID || undefined,
   );
@@ -412,19 +402,19 @@ export function ConversationsPage() {
     if (!tenantID) {
       return null;
     }
-    const hidden = hiddenMessagesOf(item.id);
+    // MSG-SYNC-04: the server projects last_message per viewer (messages
+    // deleted for this viewer are skipped) and the cached pages never hold
+    // them, so both sources are already this viewer's view.
     const newest = cachedNewestMessage(
       queryClient.getQueryData<InfiniteData<MessagePage>>(
         conversationQueryKeys.messages(tenantID, item.id),
       ),
-      hidden,
     );
-    // MSG-SYNC-01: the server's last_message wins unless this viewer deleted
-    // it for themselves or the open thread already holds something newer
-    // (a just-sent message or a recall the list has not refetched yet).
+    // MSG-SYNC-01: the server's last_message wins unless the open thread
+    // already holds something newer (a just-sent message or a recall the
+    // list has not refetched yet).
     const last =
       item.last_message &&
-      !hidden.has(item.last_message.message_id) &&
       (!newest || item.last_message.sequence > newest.sequence)
         ? item.last_message
         : null;

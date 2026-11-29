@@ -13,9 +13,19 @@ import {
   type ChatBoardPinEntry,
   type ChatBoardPollEntry,
   type ChatBoardSource,
+  type ChatBoardStarEntry,
 } from "./ChatBoardPanel";
 
 // MSG-SYNC-03 (ADR-0048 v2 §4, research §5.2): shared vs. private regions.
+// MSG-SYNC-04 (ADR-0048 v2 §5): "My stars" is a paged server source too.
+
+const star: ChatBoardStarEntry = {
+  authorName: "Trần Minh Anh",
+  createdAt: "2026-11-28T08:00:00Z",
+  excerpt: "Công thức nghiệm",
+  messageID: "m-star",
+  poll: null,
+};
 
 const pin: ChatBoardPinEntry = {
   authorName: "Cô Mai",
@@ -59,19 +69,7 @@ function renderBoard(
     open: true,
     pins: source([pin]),
     polls: source([poll]),
-    starred: {
-      entries: [
-        {
-          authorName: "Trần Minh Anh",
-          createdAt: "2026-11-28T08:00:00Z",
-          excerpt: "Công thức nghiệm",
-          messageID: "m-star",
-          poll: null,
-        },
-      ],
-      loadingOlder: false,
-      unresolved: false,
-    },
+    starred: source([star]),
     ...props,
   };
   render(
@@ -112,9 +110,8 @@ describe("ChatBoardPanel (MSG-SYNC-03)", () => {
     expect(within(mine).getByRole("article")).toHaveTextContent(
       "Công thức nghiệm",
     );
-    expect(mine).toHaveTextContent(
-      "Stars and messages deleted for you are kept on this device only for now.",
-    );
+    // MSG-SYNC-04: stars are server-synced, so no device-only note remains.
+    expect(mine).not.toHaveTextContent(/this device/i);
     fireEvent.click(within(mine).getByRole("button", { name: "Unstar" }));
     expect(props.onUnstar).toHaveBeenCalledWith("m-star");
     const toggle = within(mine).getByRole("button", {
@@ -166,6 +163,65 @@ describe("ChatBoardPanel (MSG-SYNC-03)", () => {
     expect(
       screen.getByRole("region", { name: "Đánh dấu của tôi" }),
     ).toHaveTextContent("Chỉ mình bạn thấy");
+  });
+
+  it("pages My stars from the server with loading, empty, error and Show more (MSG-SYNC-04)", () => {
+    renderBoard({
+      starred: source<ChatBoardStarEntry>([], { status: "pending" }),
+    });
+    expect(
+      within(screen.getByRole("region", { name: "My stars" })).getByRole(
+        "status",
+      ),
+    ).toHaveTextContent("Loading…");
+    cleanup();
+
+    const retry = vi.fn();
+    renderBoard({
+      starred: source<ChatBoardStarEntry>([], {
+        onRetry: retry,
+        status: "error",
+      }),
+    });
+    const alert = within(
+      screen.getByRole("region", { name: "My stars" }),
+    ).getByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load your starred messages.");
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalled();
+    cleanup();
+
+    renderBoard({
+      starred: source<ChatBoardStarEntry>([], {
+        forbidden: true,
+        status: "error",
+      }),
+    });
+    const denied = within(
+      screen.getByRole("region", { name: "My stars" }),
+    ).getByRole("alert");
+    expect(denied).toHaveTextContent(
+      "You no longer have access to this part of the conversation.",
+    );
+    expect(within(denied).queryByRole("button")).toBeNull();
+    cleanup();
+
+    const more = vi.fn();
+    renderBoard({
+      starred: source([star], { hasMore: true, onLoadMore: more }),
+    });
+    const mine = screen.getByRole("region", { name: "My stars" });
+    fireEvent.click(
+      within(mine).getByRole("button", { name: "Show more starred messages" }),
+    );
+    expect(more).toHaveBeenCalled();
+    cleanup();
+
+    renderBoard({ starred: source<ChatBoardStarEntry>([]) }, "vi");
+    const empty = screen.getByRole("region", { name: "Đánh dấu của tôi" });
+    expect(empty).toHaveTextContent("Chưa có tin nhắn nào được đánh dấu.");
+    expect(empty).not.toHaveTextContent("Chỉ lưu trên thiết bị này");
+    expect(empty).not.toHaveTextContent("trên thiết bị này");
   });
 
   it("says when the viewer lost access instead of offering Try again", () => {

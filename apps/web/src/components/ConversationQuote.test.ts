@@ -114,7 +114,7 @@ describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
         "",
       ),
     ).toEqual({ kind: "hidden", messageID });
-    for (const state of ["recalled", "moderated"] as const) {
+    for (const state of ["recalled", "moderated", "hidden"] as const) {
       const view = replyQuoteView(
         { message_id: messageID, state },
         new Set(),

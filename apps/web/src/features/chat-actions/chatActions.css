@@ -2114,10 +2114,6 @@
   display: none;
 }
 
-.chat-board__panel > .chat-board__note {
-  margin: 12px -12px -12px;
-}
-
 .chat-board__list {
   display: grid;
   gap: 12px;
@@ -2301,14 +2297,6 @@
 
 .chat-board__older p {
   margin: 0;
-}
-
-.chat-board__note {
-  margin: 0;
-  padding: 10px 14px;
-  border-top: 1px solid var(--msg-line);
-  color: var(--msg-muted);
-  font-size: 12px;
 }
 
 /* ---------- Responsive ---------- */

@@ -968,11 +968,14 @@ const messages = {
     "chatActions.boardViewOriginal": "Xem tin nhắn gốc",
     "chatActions.boardUnpin": "Bỏ ghim",
     "chatActions.boardUnstar": "Bỏ đánh dấu",
-    "chatActions.boardOlder":
-      "Một số mục nằm trong phần lịch sử cũ chưa được tải.",
-    "chatActions.boardLoadOlder": "Tải tin nhắn cũ hơn",
-    "chatActions.boardDeviceNote":
-      "Đánh dấu và tin đã xóa ở phía tôi hiện chỉ lưu trên thiết bị này.",
+    "chatActions.boardStarredError": "Không tải được tin đã đánh dấu.",
+    "chatActions.boardMoreStarred": "Xem thêm tin đã đánh dấu",
+    "chatActions.starError": "Không lưu được đánh dấu. Hãy thử lại.",
+    "chatActions.hideError":
+      "Không xóa được tin nhắn ở phía bạn. Tin vẫn hiển thị, hãy thử lại.",
+    "chatActions.restoreError": "Không khôi phục được tin nhắn. Hãy thử lại.",
+    "chatActions.marksRateLimited":
+      "Bạn thao tác quá nhanh. Hãy đợi một chút rồi thử lại.",
     "chatActions.boardTime": "{date} lúc {time}",
     "chatActions.selectMessage": "Chọn tin nhắn của {name}: {excerpt}",
     "chatActions.selectionBar": "Thao tác với tin nhắn đã chọn",
@@ -1115,8 +1118,6 @@ const messages = {
     "chatActions.pinUnavailable": "Tin nhắn này không còn ghim được.",
     "chatActions.pinFailed": "Không ghim được tin nhắn. Hãy thử lại.",
     "chatActions.unpinFailed": "Không bỏ ghim được. Hãy thử lại.",
-    "chatActions.legacyPinsRemoved":
-      "Tin ghim trước đây chỉ lưu trên thiết bị này đã được gỡ.",
     "chatActions.boardSharedTitle": "Bảng tin chung",
     "chatActions.boardSharedNote": "Mọi thành viên đều thấy",
     "chatActions.boardPrivateTitle": "Đánh dấu của tôi",
@@ -5743,10 +5744,14 @@ const messages = {
     "chatActions.boardViewOriginal": "View original message",
     "chatActions.boardUnpin": "Unpin",
     "chatActions.boardUnstar": "Unstar",
-    "chatActions.boardOlder": "Some items are in older history not loaded yet.",
-    "chatActions.boardLoadOlder": "Load older messages",
-    "chatActions.boardDeviceNote":
-      "Stars and messages deleted for you are kept on this device only for now.",
+    "chatActions.boardStarredError": "Couldn't load your starred messages.",
+    "chatActions.boardMoreStarred": "Show more starred messages",
+    "chatActions.starError": "Couldn't save the star. Try again.",
+    "chatActions.hideError":
+      "Couldn't delete the message for you. It is still shown; try again.",
+    "chatActions.restoreError": "Couldn't restore the message. Try again.",
+    "chatActions.marksRateLimited":
+      "You're going a bit fast. Wait a moment and try again.",
     "chatActions.boardTime": "{date} at {time}",
     "chatActions.selectMessage": "Select {name}'s message: {excerpt}",
     "chatActions.selectionBar": "Selected message actions",
@@ -5887,8 +5892,6 @@ const messages = {
     "chatActions.pinUnavailable": "This message can no longer be pinned.",
     "chatActions.pinFailed": "Couldn't pin the message. Try again.",
     "chatActions.unpinFailed": "Couldn't unpin. Try again.",
-    "chatActions.legacyPinsRemoved":
-      "Pins that were kept only on this device were removed.",
     "chatActions.boardSharedTitle": "Shared board",
     "chatActions.boardSharedNote": "Everyone in the chat sees this",
     "chatActions.boardPrivateTitle": "My stars",

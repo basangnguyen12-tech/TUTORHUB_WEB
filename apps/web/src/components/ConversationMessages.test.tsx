@@ -28,9 +28,11 @@ import type {
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultCoverTheme } from "../app/classroomPreferences";
-import { conversationQueryKeys } from "../app/conversations";
+import {
+  conversationQueryKeys,
+  resetViewerHiddenSnapshotsForTests,
+} from "../app/conversations";
 import { I18nProvider } from "../app/i18n";
-import { resetChatThreadMemoryForTests } from "../features/chat-actions/chatThreadActionsStore";
 import {
   ConversationAvatar,
   ConversationMessages,
@@ -190,7 +192,9 @@ function renderMessages(
           const url = new URL(request.url);
           if (
             request.method === "GET" &&
-            /\/conversations\/[^/]+\/(pins|polls)$/.test(url.pathname)
+            /\/conversations\/[^/]+\/(pins|polls|viewer-marks)$/.test(
+              url.pathname,
+            )
           ) {
             return Promise.resolve(jsonResponse({ items: [] }));
           }
@@ -228,7 +232,7 @@ describe("ConversationMessages", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     localStorage.clear();
-    resetChatThreadMemoryForTests();
+    resetViewerHiddenSnapshotsForTests();
   });
 
   it("orders newest-first pages chronologically, loads older history, and marks the visible newest message read", async () => {
@@ -956,11 +960,12 @@ describe("ConversationMessages", () => {
       document.querySelector(`li[data-message-id="${kept.id}"]`) as HTMLElement,
       "Delete for me",
     );
-    const hiddenQuote = keptRow.querySelector(
-      ".conversation-message__quote",
-    ) as HTMLElement;
-    expect(hiddenQuote).toHaveTextContent(
-      "You deleted this message for yourself",
+    // MSG-SYNC-04: the cache re-projects the quote as soon as the
+    // optimistic mark applies (the server answers the same on reload).
+    await waitFor(() =>
+      expect(
+        keptRow.querySelector(".conversation-message__quote"),
+      ).toHaveTextContent("You deleted this message for yourself"),
     );
     expect(
       within(keptRow).queryByRole("button", { name: /View original/ }),
@@ -2566,16 +2571,6 @@ describe("ConversationMessages stickers and blue mentions (MSG-STICKER-03, MSG-M
 
 const threadStateKey = `tutorhub:chat-thread-state:v1:${tenantID}:${teacherID}:${conversationID}`;
 
-function storedThreadState() {
-  return JSON.parse(localStorage.getItem(threadStateKey) ?? "{}") as {
-    hidden?: string[];
-    pinned?: string[];
-    pollVotes?: Record<string, number[]>;
-    reactions?: unknown;
-    starred?: string[];
-  };
-}
-
 /** A small Core API: list, send, unsend and read, with every request kept. */
 function threadFetch(
   initial: readonly Message[],
@@ -2598,11 +2593,43 @@ function threadFetch(
     pinProblem?: (
       body: Record<string, unknown>,
     ) => (Record<string, unknown> & { status: number }) | null;
+    /** MSG-SYNC-04: a problem body to fail one viewer-marks PUT with. */
+    marksProblem?: (
+      body: Record<string, unknown>,
+    ) => (Record<string, unknown> & { status: number }) | null;
     unreadCount?: number;
   } = {},
 ) {
   let current = [...initial];
   let pinClock = 0;
+  // MSG-SYNC-04: the viewer's own marks, projected on reads like the server
+  // (hidden messages are left out, a reply to one says only "hidden").
+  const marks = new Map<string, { hidden: boolean; starredAt?: string }>();
+  let markClock = 0;
+  const projectMarks = (item: Message): Message => {
+    if (item.state !== "active") return item;
+    const starredAt = marks.get(item.id)?.starredAt;
+    const replyHidden =
+      item.reply_to && marks.get(item.reply_to.message_id)?.hidden;
+    return {
+      ...item,
+      ...(starredAt
+        ? { viewer_marks: { starred: true, starred_at: starredAt } }
+        : {}),
+      ...(replyHidden && item.reply_to
+        ? {
+            reply_to: {
+              message_id: item.reply_to.message_id,
+              state: "hidden" as const,
+            },
+          }
+        : {}),
+    };
+  };
+  const visible = () =>
+    current
+      .filter((item) => !marks.get(item.id)?.hidden)
+      .map((item) => projectMarks(item));
   const teacher = { display_name: "TutorHub Teacher", user_id: teacherID };
   const replacePoll = (id: string, poll: PollEmbed) => {
     current = current.map((item) =>
@@ -2616,12 +2643,74 @@ function threadFetch(
     if (url.pathname.endsWith("/api/v1/auth/csrf")) {
       return jsonResponse({ csrf_token: "zalo-csrf" });
     }
+    // MSG-SYNC-04: the viewer's stars and "delete for me" marks.
+    if (
+      url.pathname.endsWith(`/conversations/${conversationID}/viewer-marks`)
+    ) {
+      if (request.method === "GET") {
+        return jsonResponse({
+          items: visible()
+            .flatMap((item) =>
+              item.state === "active" && item.viewer_marks
+                ? [
+                    {
+                      attachment_count: item.attachments?.length ?? 0,
+                      author: item.author,
+                      created_at: item.created_at,
+                      excerpt: item.poll?.question ?? item.content,
+                      kind: item.poll ? ("poll" as const) : ("text" as const),
+                      message_id: item.id,
+                      ...(item.poll ? { poll: item.poll } : {}),
+                      sequence: item.sequence,
+                      starred_at: item.viewer_marks.starred_at,
+                    },
+                  ]
+                : [],
+            )
+            .sort((left, right) =>
+              right.starred_at.localeCompare(left.starred_at),
+            ),
+        });
+      }
+      const body = (await request.clone().json()) as {
+        hidden?: boolean;
+        message_ids: string[];
+        starred?: boolean;
+      };
+      const problem = options.marksProblem?.(body);
+      if (problem) return jsonResponse(problem, problem.status);
+      markClock += 1;
+      const items = body.message_ids.map((id) => {
+        const previous = marks.get(id) ?? { hidden: false };
+        const hidden = body.hidden ?? previous.hidden;
+        const starred =
+          !hidden && (body.starred ?? Boolean(previous.starredAt));
+        const next = {
+          hidden,
+          ...(starred
+            ? {
+                starredAt:
+                  previous.starredAt ??
+                  `2026-08-03T11:00:${String(markClock).padStart(2, "0")}Z`,
+              }
+            : {}),
+        };
+        marks.set(id, next);
+        return {
+          hidden,
+          message_id: id,
+          starred,
+          ...(next.starredAt ? { starred_at: next.starredAt } : {}),
+        };
+      });
+      return jsonResponse({ items, marks_cursor: `thmarksv1_${markClock}` });
+    }
     // MSG-SYNC-03: shared pins (10 at most, newest first) and server polls.
     if (
       request.method === "GET" &&
       url.pathname.endsWith(`/conversations/${conversationID}/pins`)
     ) {
-      const items: PinnedMessageItem[] = current
+      const items: PinnedMessageItem[] = visible()
         .flatMap((item) =>
           item.state === "active" && item.pinned
             ? [
@@ -2649,7 +2738,7 @@ function threadFetch(
       url.pathname.endsWith(`/conversations/${conversationID}/polls`)
     ) {
       return jsonResponse({
-        items: current
+        items: visible()
           .flatMap((item) =>
             item.state === "active" && item.poll
               ? [
@@ -2921,10 +3010,12 @@ function threadFetch(
       return jsonResponse(deleted);
     }
     return jsonResponse(
-      page([...current].reverse(), { unreadCount: options.unreadCount ?? 0 }),
+      page([...visible()].reverse(), {
+        unreadCount: options.unreadCount ?? 0,
+      }),
     );
   });
-  // renderMessages leaves /pins and /polls to this mock.
+  // renderMessages leaves /pins, /polls and /viewer-marks to this mock.
   return Object.assign(mock, { servesSharedBoard: true });
 }
 
@@ -2987,7 +3078,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     localStorage.clear();
-    resetChatThreadMemoryForTests();
+    resetViewerHiddenSnapshotsForTests();
   });
 
   function stubClipboard() {
@@ -3565,9 +3656,8 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       "TutorHub Student: Thầy ơi bài 3",
     ]);
     expect(pinnedPanel).toHaveTextContent("Pinned by TutorHub Teacher");
-    expect(board).toHaveTextContent(
-      "Stars and messages deleted for you are kept on this device only for now.",
-    );
+    // MSG-SYNC-04: stars are server-synced; no device-only note remains.
+    expect(board).not.toHaveTextContent(/this device/i);
     fireEvent.click(
       within(pinnedPanel).getAllByRole("button", { name: "Unpin" })[0]!,
     );
@@ -3664,52 +3754,57 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("removes device-only pins of an older build once, with a notice (D11)", async () => {
-    const old = message(1, "Tin ghim cũ");
+  it("never reads or uploads stars and hidden IDs an older build kept on this device (MSG-SYNC-04)", async () => {
+    const requests: Request[] = [];
+    const old = message(1, "Tin cũ trên máy này");
     localStorage.setItem(
       threadStateKey,
       JSON.stringify({
+        hidden: [old.id],
         pinned: [old.id],
-        pollVotes: { [old.id]: [0] },
         starred: [old.id],
       }),
     );
-    renderMessages(threadFetch([old]));
-    const notice = await screen.findByText(
-      "Pins that were kept only on this device were removed.",
-    );
+    renderMessages(threadFetch([old], { requests }));
+    const item = await rowOf("Tin cũ trên máy này");
+    // The server decides: the message is shown, unstarred and unpinned.
+    expect(item.querySelector(".conversation-message__star")).toBeNull();
     expect(
       screen.queryByRole("region", { name: "Pinned messages" }),
     ).not.toBeInTheDocument();
-    // Only the star is kept, and nothing is uploaded.
-    expect(storedThreadState()).toEqual({ hidden: [], starred: [old.id] });
-    fireEvent.click(
-      within(notice.parentElement as HTMLElement).getByRole("button", {
-        name: "Dismiss notice",
-      }),
-    );
     expect(
-      screen.queryByText(
-        "Pins that were kept only on this device were removed.",
-      ),
+      screen.queryByText(/kept only on this device/i),
     ).not.toBeInTheDocument();
+    expect(
+      requests.some((request) =>
+        new URL(request.url).pathname.endsWith("/viewer-marks"),
+      ),
+    ).toBe(false);
   });
 
-  it("stars a message with a star mark and an entry in My stars", async () => {
+  it("stars a message on the server with a star mark and an entry in My stars (MSG-SYNC-04)", async () => {
+    const requests: Request[] = [];
     const note = message(1, "Ghi nhớ công thức");
-    renderMessages(threadFetch([note]));
+    renderMessages(threadFetch([note], { requests }));
     const item = await rowOf("Ghi nhớ công thức");
     await chooseMenuItem(item, "Star message");
+    // 0 ms: the star shows before the server answers.
     expect(item.querySelector(".conversation-message__star")).toHaveTextContent(
       "Starred",
     );
-    expect(storedThreadState().starred).toEqual([note.id]);
+    await waitFor(async () =>
+      expect(await requestBodies(requests, "PUT", "/viewer-marks")).toEqual([
+        { message_ids: [note.id], starred: true },
+      ]),
+    );
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     const board = await screen.findByRole("dialog", { name: "Board" });
     const mine = within(board).getByRole("region", { name: "My stars" });
     expect(mine).toHaveTextContent("Only you see this");
-    expect(within(mine).getByRole("article")).toHaveTextContent(
+    expect(mine).not.toHaveTextContent(/this device/i);
+    expect(await within(mine).findByRole("article")).toHaveTextContent(
       "Ghi nhớ công thức",
     );
     // Stars never show in the shared region.
@@ -3719,11 +3814,18 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       ).queryByText("Ghi nhớ công thức"),
     ).toBeNull();
     fireEvent.click(within(mine).getByRole("button", { name: "Unstar" }));
-    expect(mine).toHaveTextContent("No starred messages yet.");
+    await waitFor(() =>
+      expect(mine).toHaveTextContent("No starred messages yet."),
+    );
     expect(item.querySelector(".conversation-message__star")).toBeNull();
+    await waitFor(async () =>
+      expect(
+        (await requestBodies(requests, "PUT", "/viewer-marks")).at(-1),
+      ).toEqual({ message_ids: [note.id], starred: false }),
+    );
   });
 
-  it("deletes a message for me only, keeps the server untouched and offers Undo", async () => {
+  it("deletes a message for me only through viewer-marks and offers Undo (MSG-SYNC-04)", async () => {
     const requests: Request[] = [];
     const hidden = message(2, "Tin cần ẩn");
     renderMessages(threadFetch([message(1, "Tin cũ"), hidden], { requests }));
@@ -3739,7 +3841,12 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       screen.getAllByText("Deleted for you: 1 message(s).").length,
     ).toBeGreaterThan(0);
     expect(requests.some((request) => request.method === "DELETE")).toBe(false);
-    expect(storedThreadState().hidden).toEqual([hidden.id]);
+    await waitFor(async () =>
+      expect(await requestBodies(requests, "PUT", "/viewer-marks")).toEqual([
+        { hidden: true, message_ids: [hidden.id] },
+      ]),
+    );
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
 
     // Hidden messages stay out of in-thread search too.
     fireEvent.click(
@@ -3755,8 +3862,91 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // Undo puts the message back at once, at its place, without a reload.
     expect(await screen.findByText("Tin cần ẩn")).toBeInTheDocument();
+    const rows = screen
+      .getAllByRole("listitem")
+      .filter((row) => row.hasAttribute("data-message-id"));
+    expect(rows.map((row) => row.getAttribute("data-message-id"))).toEqual([
+      message(1, "Tin cũ").id,
+      hidden.id,
+    ]);
+    await waitFor(async () =>
+      expect(
+        (await requestBodies(requests, "PUT", "/viewer-marks")).at(-1),
+      ).toEqual({ hidden: false, message_ids: [hidden.id] }),
+    );
     expect(localStorage.getItem(threadStateKey)).toBeNull();
+  });
+
+  it("rolls a refused delete-for-me back and says why (MSG-SYNC-04)", async () => {
+    const kept = message(2, "Tin vẫn còn");
+    renderMessages(
+      threadFetch([message(1, "Tin cũ"), kept], {
+        marksProblem: () => ({ code: "message_not_found", status: 404 }),
+      }),
+    );
+    const item = await rowOf("Tin vẫn còn");
+    await chooseMenuItem(item, "Delete for me");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't delete the message for you. It is still shown; try again.",
+    );
+    expect(await screen.findByText("Tin vẫn còn")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("quotes a reply whose original the viewer deleted as deleted for you, also on tombstones (MSG-SYNC-04)", async () => {
+    const original = message(1, "Câu hỏi gốc");
+    const base = message(2, "Em trả lời");
+    if (base.state !== "active") throw new Error("reply must be active");
+    const reply: Message = {
+      ...base,
+      reply_to: {
+        author: original.author,
+        excerpt: "Câu hỏi gốc",
+        kind: "text",
+        message_id: original.id,
+        state: "active",
+      },
+    };
+    const recalled = message(3, null, { deleted: true });
+    renderMessages(threadFetch([original, reply, recalled]));
+    const item = document.querySelector(
+      `li[data-message-id="${original.id}"]`,
+    ) as HTMLElement | null;
+    await waitFor(() =>
+      expect(
+        document.querySelector(`li[data-message-id="${original.id}"]`),
+      ).not.toBeNull(),
+    );
+    await chooseMenuItem(
+      item ??
+        (document.querySelector(
+          `li[data-message-id="${original.id}"]`,
+        ) as HTMLElement),
+      "Delete for me",
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Câu hỏi gốc")).not.toBeInTheDocument(),
+    );
+    const replyRow = await rowOf("Em trả lời");
+    expect(
+      replyRow.querySelector('[data-reply-state="hidden"]'),
+    ).toHaveTextContent("You deleted this message for yourself");
+    expect(replyRow).not.toHaveTextContent("Câu hỏi gốc");
+
+    // A recalled message can be deleted for the viewer too.
+    const tombstone = document.querySelector(
+      `li[data-message-id="${recalled.id}"]`,
+    ) as HTMLElement;
+    fireEvent.click(
+      within(tombstone).getByRole("button", { name: "Delete for me" }),
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector(`li[data-message-id="${recalled.id}"]`),
+      ).toBeNull(),
+    );
   });
 
   it("selects several messages, copies them as [Name - HH:mm] blocks and unsends only when allowed", async () => {

@@ -2094,7 +2094,7 @@ export type paths = {
     };
     /**
      * Delta of shared message changes after a watermark
-     * @description MSG-SYNC-01 (ADR-0048 v2 §2). Read access is rechecked on every call, so a member who lost access receives 404 at once. When after_seq equals the conversation activity_seq the response is empty and no message rows are read. When after_seq is ahead of the conversation or more than 500 changes behind, reset_required is true and items is empty. Clients poll it adaptively in the foreground (about 4 s while active, then 8 s, then 15 s when idle, never while hidden) and never faster than poll_after_ms.
+     * @description MSG-SYNC-01 (ADR-0048 v2 §2). Read access is rechecked on every call, so a member who lost access receives 404 at once. When after_seq equals the conversation activity_seq the response is empty and no message rows are read. When after_seq is ahead of the conversation or more than 500 changes behind, reset_required is true and items is empty. Clients poll it adaptively in the foreground (about 4 s while active, then 8 s, then 15 s when idle, never while hidden) and never faster than poll_after_ms. MSG-SYNC-04 (ADR-0048 v2 §5) adds the viewer's own mark deltas from other devices through the private marks_after cursor (one small indexed lookup, even when no shared change happened); marks never advance activity_seq, and messages the viewer hid are never returned in items.
      */
     readonly get: operations["listConversationChanges"];
     readonly put?: never;
@@ -2372,6 +2372,30 @@ export type paths = {
      * @description ADR-0042 host posting switch. Only the class teacher/owner/organization admin, the StudyMeeting owner, or a live host/co-host of the active RoomInstance may change it while the MediaSpace is open. When participant chat is disabled, moderators keep posting and every other participant receives 409 for message or attachment writes.
      */
     readonly patch: operations["updateRoomConversationSettings"];
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/viewer-marks": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * The viewer's starred messages of a conversation
+     * @description MSG-SYNC-04 (ADR-0048 v2 §5) Board region "My stars" (Của tôi). Active messages the viewer starred, most recently starred first, with author, kind and excerpt so clients can render them even when the message is not loaded in the thread; a starred poll carries its live poll projection so it can be voted on from the Board. Only the viewer's own marks are ever returned. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. starred=false returns 400.
+     */
+    readonly get: operations["listConversationViewerMarks"];
+    /**
+     * Star, unstar, hide or unhide messages for the viewer only
+     * @description MSG-SYNC-04 (ADR-0048 v2 §5). Batch of 1..100 message_ids (duplicates are collapsed) with starred and/or hidden; at least one of them is required and starred true together with hidden true returns 400. Every id must belong to the conversation (404 message_not_found otherwise). Starring a recalled or moderated message returns 409 message_deleted; hiding (delete for me) works on active messages and tombstones and always clears the star; hidden false is the Undo. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. Marks are private to the viewer and synced to the viewer's other devices through marks_cursor; they never advance activity_seq, change updated_at, the message version or unread counts, and are never written to audit or outbox records. More than 120 requests per actor per minute return 429 with Retry-After.
+     */
+    readonly put: operations["updateConversationViewerMarks"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
     readonly trace?: never;
   };
   readonly "/api/v1/conversations/direct": {
@@ -4774,6 +4798,8 @@ export type components = {
       readonly updated_at: string;
       /** Format: int64 */
       readonly version: number;
+      /** @description MSG-SYNC-04. Present while the viewer starred this message. Messages the viewer hid are never returned on read pages, so no hidden flag is projected here; another member's marks are never projected. */
+      readonly viewer_marks?: components["schemas"]["MessageViewerMarks"];
     };
     readonly AddMessageReactionRequest: {
       /**
@@ -6102,6 +6128,8 @@ export type components = {
       /** @description More changes exist after activity_seq; ask again at once. */
       readonly has_more: boolean;
       readonly items: readonly components["schemas"]["Message"][];
+      /** @description MSG-SYNC-04. The viewer's marks position this response covers; pass it as the next marks_after. When more mark changes remain, has_more is true. */
+      readonly marks_cursor?: string;
       /** @description Server-tunable minimum delay before the next foreground check. */
       readonly poll_after_ms: number;
       /** @description Present (object or null) whenever unread_count is present. */
@@ -6112,6 +6140,8 @@ export type components = {
       readonly unread_count?: number;
       /** @description Present whenever unread_count is present. */
       readonly unread_count_capped?: boolean;
+      /** @description MSG-SYNC-04. The viewer's own mark changes after marks_after, oldest first; empty when marks_after was not sent. hidden true removes the message from the viewer's thread; hidden false restores it. */
+      readonly viewer_marks?: readonly components["schemas"]["ViewerMessageMarkItem"][];
     };
     /** @enum {string} */
     readonly ConversationKind: "direct" | "class" | "room";
@@ -7434,6 +7464,8 @@ export type components = {
       readonly activity_seq?: number;
       /** @description Newest-first persistent message page. */
       readonly items: readonly components["schemas"]["Message"][];
+      /** @description MSG-SYNC-04. The viewer's private marks position read before this page; pass it as marks_after to GET /changes to receive star and hide changes made on the viewer's other devices. Messages the viewer hid are never included in items. */
+      readonly marks_cursor?: string;
       readonly next_cursor?: string;
       /** @description Current viewer marker, or null before the viewer has marked any message read. */
       readonly read_state: components["schemas"]["MessageReadState"] | null;
@@ -7504,7 +7536,7 @@ export type components = {
       /** Format: date-time */
       readonly updated_at: string;
     };
-    /** @description MSG-SYNC-01 reply-by-ID projection resolved at read time. While the original is active it carries the original's current author, kind, excerpt and attachment count. Once the original is recalled or moderated it carries only message_id and state, with zero characters of the former content or author. */
+    /** @description MSG-SYNC-01 reply-by-ID projection resolved at read time. While the original is active it carries the original's current author, kind, excerpt and attachment count. Once the original is recalled or moderated it carries only message_id and state, with zero characters of the former content or author. MSG-SYNC-04 state hidden means the viewer deleted the original for themselves; it too carries only message_id and state. */
     readonly MessageReplyReference: {
       readonly attachment_count?: number;
       readonly author?: components["schemas"]["MessageAuthor"];
@@ -7514,10 +7546,17 @@ export type components = {
       /** Format: uuid */
       readonly message_id: string;
       /** @enum {string} */
-      readonly state: "active" | "recalled" | "moderated";
+      readonly state: "active" | "recalled" | "moderated" | "hidden";
     };
     /** @enum {string} */
     readonly MessageState: "active" | "deleted";
+    /** @description MSG-SYNC-04. The viewer's own mark on an active message, projected only while it is starred. */
+    readonly MessageViewerMarks: {
+      /** @constant */
+      readonly starred: true;
+      /** Format: date-time */
+      readonly starred_at: string;
+    };
     /** @description One member's taps per reaction key (at most 99 in total across keys); only keys with at least one tap are present. */
     readonly MessageViewerReactionCounts: {
       readonly angry?: number;
@@ -8583,6 +8622,28 @@ export type components = {
     readonly SSODomainList: {
       readonly items: readonly components["schemas"]["SSODomain"][];
     };
+    readonly StarredMessageItem: {
+      readonly attachment_count: number;
+      readonly author: components["schemas"]["MessageAuthor"];
+      /** Format: date-time */
+      readonly created_at: string;
+      /** @description First 240 characters of the message's chat markup (the question for a poll); clients strip markup before display. */
+      readonly excerpt: string;
+      readonly kind: components["schemas"]["MessageContentKind"];
+      /** Format: uuid */
+      readonly message_id: string;
+      /** @description Present for a poll message, projected for the viewer exactly as on the message. */
+      readonly poll?: components["schemas"]["PollEmbed"];
+      /** Format: int64 */
+      readonly sequence: number;
+      /** Format: date-time */
+      readonly starred_at: string;
+    };
+    readonly StarredMessagesPage: {
+      /** @description Most recently starred first. */
+      readonly items: readonly components["schemas"]["StarredMessageItem"][];
+      readonly next_cursor?: string;
+    };
     readonly Sticker: {
       readonly animated: boolean;
       readonly asset: components["schemas"]["StickerAsset"];
@@ -8979,6 +9040,18 @@ export type components = {
       readonly language?: components["schemas"]["CodeLanguage"];
       readonly title?: string;
     };
+    /** @description MSG-SYNC-04. At least one of starred or hidden; starred true with hidden true is rejected. hidden true also clears the star. */
+    readonly UpdateConversationViewerMarksRequest: {
+      readonly hidden?: boolean;
+      readonly message_ids: readonly string[];
+      readonly starred?: boolean;
+    };
+    readonly UpdateConversationViewerMarksResponse: {
+      /** @description One item per distinct requested message, in request order. */
+      readonly items: readonly components["schemas"]["ViewerMessageMarkItem"][];
+      /** @description The viewer's marks position after this change; GET /changes with this marks_after does not return the change again. */
+      readonly marks_cursor: string;
+    };
     readonly UpdateNotificationPreferenceRequest: {
       readonly email_enabled: boolean;
       /** Format: int64 */
@@ -9058,6 +9131,15 @@ export type components = {
       readonly id: string;
       readonly locale: string;
       readonly timezone: string;
+    };
+    /** @description MSG-SYNC-04. The viewer's current mark of one message. hidden and starred are never both true; starred_at is present only while starred. */
+    readonly ViewerMessageMarkItem: {
+      readonly hidden: boolean;
+      /** Format: uuid */
+      readonly message_id: string;
+      readonly starred: boolean;
+      /** Format: date-time */
+      readonly starred_at?: string;
     };
     /** @description Unpadded base64url encoding of binary WebAuthn data. */
     readonly WebAuthnBase64URL: string;
@@ -13751,6 +13833,8 @@ export interface operations {
       readonly query: {
         readonly after_seq: number;
         readonly limit?: number;
+        /** @description MSG-SYNC-04. Opaque cursor from MessagePage.marks_cursor or a previous marks_cursor. When present, the response carries the viewer's mark changes after it (at most 100; has_more when more remain). When absent, viewer_marks is empty and marks_cursor names the current position. A malformed cursor or one of another conversation returns 400. */
+        readonly marks_after?: string;
       };
       readonly header: {
         /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
@@ -14393,6 +14477,91 @@ export interface operations {
       readonly 403: components["responses"]["ForbiddenResponse"];
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listConversationViewerMarks: {
+    readonly parameters: {
+      readonly query?: {
+        /** @description Opaque next_cursor of a previous page; it never carries a user identifier. */
+        readonly cursor?: string;
+        readonly limit?: number;
+        readonly starred?: boolean;
+      };
+      readonly header: {
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description One page of the viewer's starred messages */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["StarredMessagesPage"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly updateConversationViewerMarks: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["UpdateConversationViewerMarksRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description The viewer's marks of the requested messages after the change */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["UpdateConversationViewerMarksResponse"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      /** @description The actor viewer mark rate limit was reached */
+      readonly 429: {
+        headers: {
+          readonly "Retry-After": number;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };

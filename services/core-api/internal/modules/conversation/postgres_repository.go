@@ -217,7 +217,7 @@ LIMIT $7`,
 	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
 		return nil, false, err
 	}
-	if err := applyLastMessages(queryContext, transaction, access.TenantID, items); err != nil {
+	if err := applyLastMessages(queryContext, transaction, access, items); err != nil {
 		return nil, false, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {
@@ -259,7 +259,7 @@ func (repository *PostgresRepository) Get(
 	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
 		return Conversation{}, err
 	}
-	if err := applyLastMessages(queryContext, transaction, access.TenantID, items); err != nil {
+	if err := applyLastMessages(queryContext, transaction, access, items); err != nil {
 		return Conversation{}, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {
@@ -1061,6 +1061,16 @@ const conversationSelect = `SELECT
               AND unread_message.conversation_id = conversation.id
               AND unread_message.author_user_id <> $5
               AND unread_message.state <> 'deleted'
+              -- MSG-SYNC-04: messages the viewer deleted for themselves.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tutorhub.message_user_marks AS viewer_mark
+                  WHERE viewer_mark.tenant_id = unread_message.tenant_id
+                    AND viewer_mark.user_id = $5
+                    AND viewer_mark.conversation_id = unread_message.conversation_id
+                    AND viewer_mark.message_id = unread_message.id
+                    AND viewer_mark.hidden
+              )
               AND unread_message.sequence > COALESCE((
                   SELECT receipt.last_read_sequence
                   FROM tutorhub.message_receipts AS receipt
@@ -1150,6 +1160,16 @@ const conversationGetSelect = `SELECT
               AND unread_message.conversation_id = conversation.id
               AND unread_message.author_user_id <> $2
               AND unread_message.state <> 'deleted'
+              -- MSG-SYNC-04: messages the viewer deleted for themselves.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM tutorhub.message_user_marks AS viewer_mark
+                  WHERE viewer_mark.tenant_id = unread_message.tenant_id
+                    AND viewer_mark.user_id = $2
+                    AND viewer_mark.conversation_id = unread_message.conversation_id
+                    AND viewer_mark.message_id = unread_message.id
+                    AND viewer_mark.hidden
+              )
               AND unread_message.sequence > COALESCE((
                   SELECT receipt.last_read_sequence
                   FROM tutorhub.message_receipts AS receipt

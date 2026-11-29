@@ -30,12 +30,21 @@ func (service *Service) ListChanges(
 	if input.AfterSeq < 0 || input.Limit < 1 || input.Limit > maximumChangesLimit {
 		return ChangesPage{}, ErrInvalidInput
 	}
+	if err := decodeChangesMarksAfter(access, conversationID, &input); err != nil {
+		return ChangesPage{}, err
+	}
 	page, err := service.repository.ListChanges(ctx, access, conversationID, input)
 	if err != nil {
 		return ChangesPage{}, err
 	}
 	if page.Items == nil {
 		page.Items = []Message{}
+	}
+	// MSG-SYNC-04: the viewer's marks position this page covers.
+	if page.MarksCursor, err = encodeMarksCursor(
+		access.TenantID, conversationID, page.marksPosition,
+	); err != nil {
+		return ChangesPage{}, err
 	}
 	page.PollAfterMS = changesPollAfterMS
 	return page, nil

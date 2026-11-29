@@ -13,9 +13,15 @@ import {
   CHAT_SYNC_WARM_MS,
   RECALL_WINDOW_MS,
   chatSyncDelay,
+  hideMessagesInPages,
+  hideMessagesInWindow,
   mergeContextWindowChanges,
   mergeConversationChanges,
   messageRemovalKind,
+  projectViewerStar,
+  replyReferenceFor,
+  restoreMessagesInPages,
+  restoreMessagesInWindow,
   upsertContextWindowMessage,
 } from "./chatSync";
 
@@ -396,5 +402,142 @@ describe("mergeContextWindowChanges (MSG-SYNC-01)", () => {
       deletion_kind: "recalled",
       state: "deleted",
     });
+  });
+});
+
+describe("viewer marks in the cache (MSG-SYNC-04)", () => {
+  const replyTo = (sequence: number, target: ActiveMessage): ActiveMessage => ({
+    ...active(sequence, `reply ${sequence}`),
+    reply_to: {
+      author: target.author,
+      excerpt: target.content,
+      kind: "text",
+      message_id: target.id,
+      state: "active",
+    },
+  });
+
+  it("hides messages from every page and re-projects replies as hidden", () => {
+    const original = active(2, "câu hỏi gốc");
+    const reply = replyTo(5, original);
+    const data = pages([reply, active(4, "d")], [active(3, "c"), original]);
+    const result = hideMessagesInPages(data, new Set([original.id]));
+    expect(result.removed.map((item) => item.id)).toEqual([original.id]);
+    expect(ids(result.data.pages[1])).toEqual([3]);
+    const projected = result.data.pages[0]?.items[0];
+    expect(projected?.state === "active" && projected.reply_to).toEqual({
+      message_id: original.id,
+      state: "hidden",
+    });
+    // Zero characters of the hidden original remain in the cache.
+    expect(JSON.stringify(result.data)).not.toContain("câu hỏi gốc");
+  });
+
+  it("restores hidden messages at their sequence and their replies (Undo)", () => {
+    const original = active(2, "câu hỏi gốc");
+    const reply = replyTo(5, original);
+    const data = pages([reply, active(4, "d")], [active(3, "c"), original]);
+    const hidden = hideMessagesInPages(data, new Set([original.id]));
+    const restored = restoreMessagesInPages(hidden.data, hidden.removed);
+    expect(ids(restored.pages[0])).toEqual([5, 4]);
+    expect(ids(restored.pages[1])).toEqual([3, 2]);
+    const projected = restored.pages[0]?.items[0];
+    expect(projected?.state === "active" && projected.reply_to).toMatchObject({
+      excerpt: "câu hỏi gốc",
+      message_id: original.id,
+      state: "active",
+    });
+    // Restoring twice changes nothing.
+    expect(
+      ids(restoreMessagesInPages(restored, hidden.removed).pages[1]),
+    ).toEqual([3, 2]);
+  });
+
+  it("puts the newest message back on the first page and leaves unloaded history alone", () => {
+    const newest = active(6, "f");
+    const data = pages([active(5, "e")], [active(4, "d")]);
+    expect(ids(restoreMessagesInPages(data, [newest]).pages[0])).toEqual([
+      6, 5,
+    ]);
+    // Older than the oldest loaded page while more history exists.
+    const older = pages([active(5, "e")], [active(4, "d")]);
+    older.pages[1] = { ...older.pages[1]!, next_cursor: "cursor-2" };
+    const kept = restoreMessagesInPages(older, [active(1, "a")]);
+    expect(
+      kept.pages.flatMap((page) => page.items.map((item) => item.sequence)),
+    ).toEqual([5, 4]);
+    // Without more history the last page takes it.
+    expect(
+      ids(restoreMessagesInPages(data, [active(1, "a")]).pages[1]),
+    ).toEqual([4, 1]);
+  });
+
+  it("hides and restores inside a context window within its range only", () => {
+    const window: MessageContextWindow = {
+      has_newer: true,
+      items: [active(9, "i"), active(8, "h"), active(7, "g")],
+      target_message_id: active(8, "h").id,
+    };
+    const hidden = hideMessagesInWindow(window, new Set([active(8, "h").id]));
+    expect(hidden.items.map((item) => item.sequence)).toEqual([9, 7]);
+    const restored = restoreMessagesInWindow(hidden, [
+      active(8, "h"),
+      active(2, "b"),
+    ]);
+    expect(restored.items.map((item) => item.sequence)).toEqual([9, 8, 7]);
+  });
+
+  it("projects and clears the viewer's own star on active messages only", () => {
+    const starred = projectViewerStar(active(1, "a"), "2026-11-29T08:00:00Z");
+    expect(starred.state === "active" && starred.viewer_marks).toEqual({
+      starred: true,
+      starred_at: "2026-11-29T08:00:00Z",
+    });
+    expect(projectViewerStar(starred, "2026-11-29T08:00:00Z")).toBe(starred);
+    expect(projectViewerStar(starred, null)).not.toHaveProperty("viewer_marks");
+    const tombstone = recalled(active(1, "a"), 2);
+    expect(projectViewerStar(tombstone, "2026-11-29T08:00:00Z")).toBe(
+      tombstone,
+    );
+  });
+
+  it("builds the reply projection the server would send", () => {
+    const original = active(1, "x".repeat(300));
+    const reference = replyReferenceFor(original);
+    expect(reference).toMatchObject({ kind: "text", state: "active" });
+    expect([...(reference.excerpt ?? "")]).toHaveLength(240);
+    expect(replyReferenceFor(recalled(original, 3))).toEqual({
+      message_id: original.id,
+      state: "recalled",
+    });
+  });
+
+  it("never re-inserts a message hidden here and carries the marks cursor", () => {
+    const hiddenHere = active(11, "đã xóa ở phía tôi");
+    const merged = mergeConversationChanges(
+      pages([active(10, "j")]),
+      changes([hiddenHere, active(12, "l")], {
+        marks_cursor: "thmarksv1_next",
+      }),
+      new Set([hiddenHere.id]),
+    );
+    expect(ids(merged.pages[0])).toEqual([12, 10]);
+    expect(merged.pages[0]?.marks_cursor).toBe("thmarksv1_next");
+  });
+
+  it("keeps a hidden reply hidden when its original changes elsewhere", () => {
+    const original = active(1, "gốc");
+    const reply: ActiveMessage = {
+      ...active(2, "trả lời"),
+      reply_to: { message_id: original.id, state: "hidden" },
+    };
+    const merged = mergeConversationChanges(
+      pages([reply]),
+      changes([recalled(original, 12)]),
+    );
+    const projected = merged.pages[0]?.items[0];
+    expect(projected?.state === "active" && projected.reply_to?.state).toBe(
+      "hidden",
+    );
   });
 });

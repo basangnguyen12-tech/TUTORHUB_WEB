@@ -14,6 +14,8 @@ type Service struct {
 	storage    AttachmentStorage
 	// pollVotes bounds vote changes per actor (MSG-SYNC-03).
 	pollVotes *actorRateLimiter
+	// viewerMarks bounds personal mark batches per actor (MSG-SYNC-04).
+	viewerMarks *actorRateLimiter
 }
 
 // ServiceOption configures optional conversation capabilities.
@@ -34,6 +36,9 @@ func NewService(repository Repository, options ...ServiceOption) (*Service, erro
 	service := &Service{
 		repository: repository,
 		pollVotes:  newActorRateLimiter(pollVoteRateLimit, pollVoteRateWindow, actorPollVoteRateQuota),
+		viewerMarks: newActorRateLimiter(
+			viewerMarkRateLimit, viewerMarkRateWindow, actorViewerMarkRateQuota,
+		),
 	}
 	for _, option := range options {
 		if option != nil {

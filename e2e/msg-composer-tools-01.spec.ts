@@ -170,6 +170,8 @@ interface Sent {
   polls?: { action: string; body: Record<string, unknown> }[];
   /** MSG-SYNC-02: reaction deltas the thread posted, in order. */
   reactions?: Record<string, unknown>[];
+  /** MSG-SYNC-04: viewer-marks PUT bodies, in order. */
+  marks?: Record<string, unknown>[];
   spaces: Record<string, unknown>[];
   starts: Record<string, unknown>[];
 }
@@ -246,6 +248,17 @@ async function coreApi(
       : { ...poll, close_reason: "deadline", state: "closed" };
   };
   let pinClock = 0;
+  // MSG-SYNC-04 (ADR-0048 v2 §5): the viewer's own stars and "delete for
+  // me" marks. They never move the shared activity watermark; another
+  // device of the viewer catches up through marks_cursor / marks_after.
+  const viewerMarks = new Map<
+    string,
+    { at: number; hidden: boolean; starred_at?: string }
+  >();
+  let marksClock = 0;
+  const marksCursor = () => `thmarksv1_${marksClock}`;
+  const hiddenForViewer = (id: unknown) =>
+    viewerMarks.get(String(id))?.hidden === true;
   const changeLog: { id: string; seq: number }[] = [];
   let activity = 0;
   const thread = () => [...items, ...(sent.echo ?? [])];
@@ -262,6 +275,11 @@ async function coreApi(
     if (tombstone) return tombstone;
     const targetID = replyTargets.get(id);
     if (!targetID) return item;
+    // MSG-SYNC-04: an original the viewer deleted for themselves shows
+    // zero characters of its author or content.
+    if (hiddenForViewer(targetID)) {
+      return { ...item, reply_to: { message_id: targetID, state: "hidden" } };
+    }
     const removed = tombstones.get(targetID);
     if (removed) {
       return {
@@ -288,11 +306,15 @@ async function coreApi(
     const reactions = reactionSummary(id);
     const poll = pollProjection(id);
     const pinned = pins.get(id);
+    const starredAt = viewerMarks.get(id)?.starred_at;
     return {
       ...projected,
       ...(reactions.total > 0 ? { reactions } : {}),
       ...(poll ? { poll } : {}),
       ...(pinned ? { pinned } : {}),
+      ...(starredAt
+        ? { viewer_marks: { starred: true, starred_at: starredAt } }
+        : {}),
     };
   };
   const problem = (status: number, code: string) => ({
@@ -304,7 +326,9 @@ async function coreApi(
   const ordered = () =>
     thread()
       .map(project)
-      .sort((left, right) => Number(left.sequence) - Number(right.sequence));
+      .sort((left, right) => Number(left.sequence) - Number(right.sequence))
+      // MSG-SYNC-04: every read leaves out what the viewer hid.
+      .filter((entry) => !hiddenForViewer(entry.id));
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.split("/api/v1/").pop() ?? "";
@@ -532,6 +556,78 @@ async function coreApi(
         applied === undefined ? summary : { ...summary, applied_taps: applied },
       );
     }
+    // MSG-SYNC-04: the viewer's own marks (batch PUT, starred list GET).
+    if (path === `conversations/${conversationID}/viewer-marks`) {
+      if (method === "GET") {
+        return json({
+          items: ordered()
+            .filter((entry) => entry.state === "active" && entry.viewer_marks)
+            .map((entry) => {
+              const poll = polls.get(String(entry.id));
+              return {
+                attachment_count: 0,
+                author: entry.author,
+                created_at: entry.created_at,
+                excerpt: poll
+                  ? poll.question
+                  : [...String(entry.content ?? "")].slice(0, 240).join(""),
+                kind: poll ? "poll" : entry.embed ? "sticker" : "text",
+                message_id: entry.id,
+                ...(poll ? { poll: pollProjection(String(entry.id)) } : {}),
+                sequence: entry.sequence,
+                starred_at: viewerMarks.get(String(entry.id))?.starred_at,
+              };
+            })
+            .sort((left, right) =>
+              String(right.starred_at).localeCompare(String(left.starred_at)),
+            ),
+        });
+      }
+      const body = request.postDataJSON() as {
+        hidden?: boolean;
+        message_ids: string[];
+        starred?: boolean;
+      };
+      sent.marks?.push(body);
+      if (body.starred && body.hidden) {
+        return json(problem(400, "conversation_invalid"), 400);
+      }
+      const ids = [...new Set(body.message_ids)];
+      if (ids.some((id) => !thread().some((entry) => entry.id === id))) {
+        return json(problem(404, "message_not_found"), 404);
+      }
+      if (body.starred && ids.some((id) => tombstones.has(id))) {
+        return json(problem(409, "message_deleted"), 409);
+      }
+      const items = ids.map((id) => {
+        const previous = viewerMarks.get(id);
+        const hidden = body.hidden ?? previous?.hidden ?? false;
+        const starred =
+          !hidden && (body.starred ?? Boolean(previous?.starred_at));
+        const next = {
+          at: previous?.at ?? 0,
+          hidden,
+          ...(starred
+            ? { starred_at: previous?.starred_at ?? new Date().toISOString() }
+            : {}),
+        };
+        if (
+          next.hidden !== (previous?.hidden ?? false) ||
+          next.starred_at !== previous?.starred_at
+        ) {
+          marksClock += 1;
+          next.at = marksClock;
+        }
+        viewerMarks.set(id, next);
+        return {
+          hidden,
+          message_id: id,
+          starred,
+          ...(next.starred_at ? { starred_at: next.starred_at } : {}),
+        };
+      });
+      return json({ items, marks_cursor: marksCursor() });
+    }
     // MSG-SYNC-03: the shared pinned strip, newest pin first.
     if (path === `conversations/${conversationID}/pins` && method === "GET") {
       return json({
@@ -694,9 +790,26 @@ async function coreApi(
       return json(tombstone);
     }
     if (path === `conversations/${conversationID}/changes`) {
-      const after = Number(
-        new URL(request.url()).searchParams.get("after_seq"),
-      );
+      const search = new URL(request.url()).searchParams;
+      const after = Number(search.get("after_seq"));
+      // MSG-SYNC-04: the viewer's own mark changes after marks_after.
+      const marksAfter = search.get("marks_after");
+      const marksSince =
+        marksAfter === null
+          ? null
+          : Number(marksAfter.replace("thmarksv1_", ""));
+      const markChanges =
+        marksSince === null
+          ? []
+          : [...viewerMarks.entries()]
+              .filter(([, mark]) => mark.at > marksSince)
+              .sort(([, left], [, right]) => left.at - right.at)
+              .map(([id, mark]) => ({
+                hidden: mark.hidden,
+                message_id: id,
+                starred: Boolean(mark.starred_at),
+                ...(mark.starred_at ? { starred_at: mark.starred_at } : {}),
+              }));
       const changedIDs = [
         ...new Set(
           changeLog
@@ -714,6 +827,8 @@ async function coreApi(
           ),
         poll_after_ms: 0,
         reset_required: after > activity,
+        marks_cursor: marksCursor(),
+        ...(markChanges.length > 0 ? { viewer_marks: markChanges } : {}),
       });
     }
     if (path.startsWith(messagePath) && path.endsWith("/context")) {
@@ -735,6 +850,7 @@ async function coreApi(
     if (path.endsWith("/messages")) {
       return json({
         activity_seq: activity,
+        marks_cursor: marksCursor(),
         items: ordered().reverse(),
         read_state: null,
         unread_count: 0,
@@ -2063,6 +2179,196 @@ for (const variant of syncVariants) {
     await expect(page.getByText("Cô gửi gợi ý bài 3 ở đây")).toHaveCount(0);
     await noHorizontalScroll(page);
     await expectNoAxeViolations(page, `recalled reply quote ${variant.name}`);
+
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+// ---- MSG-SYNC-04 (ADR-0048 v2 §5): server-synced personal marks ----------
+
+const marksCopy = {
+  vi: {
+    reply: "Trả lời",
+    send: "Gửi tin nhắn",
+    composer: "Tin nhắn mới",
+    more: "Thêm",
+    star: "Đánh dấu tin nhắn",
+    starred: "Đã đánh dấu",
+    board: "Bảng tin",
+    myStars: "Đánh dấu của tôi",
+    unstar: "Bỏ đánh dấu",
+    noStars: "Chưa có tin nhắn nào được đánh dấu.",
+    deleteForMe: "Xóa chỉ ở phía tôi",
+    undo: "Hoàn tác",
+    hiddenQuote: "Bạn đã xóa tin này ở phía bạn",
+    quoteOpen: "Xem tin gốc của Cô Mai: Cô gửi gợi ý bài 3 ở đây",
+  },
+  en: {
+    reply: "Reply",
+    send: "Send message",
+    composer: "New message",
+    more: "More",
+    star: "Star message",
+    starred: "Starred",
+    board: "Board",
+    myStars: "My stars",
+    unstar: "Unstar",
+    noStars: "No starred messages yet.",
+    deleteForMe: "Delete for me",
+    undo: "Undo",
+    hiddenQuote: "You deleted this message for yourself",
+    quoteOpen: "View original from Cô Mai: Cô gửi gợi ý bài 3 ở đây",
+  },
+} as const;
+
+const marksVariants = [
+  {
+    name: "1440-light-vi",
+    width: 1440,
+    height: 900,
+    theme: "light",
+    language: "vi",
+  },
+  {
+    name: "375-dark-en",
+    width: 375,
+    height: 812,
+    theme: "dark",
+    language: "en",
+  },
+] as const;
+
+for (const variant of marksVariants) {
+  test(`stars and delete-for-me sync through the server (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: variant.width, height: variant.height },
+      colorScheme: variant.theme,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent: Sent = { ...emptySent(), echo: [], marks: [] };
+    const text = marksCopy[variant.language];
+    await openComposer(page, sent, {
+      history: syncHistory,
+      language: variant.language,
+      theme: variant.theme,
+    });
+    const byID = (id: unknown) =>
+      page.locator(`li.conversation-message[data-message-id="${String(id)}"]`);
+    const question = byID(syncHistory[0]?.id);
+    const original = byID(syncHistory[1]?.id);
+    const openMenu = async (row: Locator) => {
+      await row.scrollIntoViewIfNeeded();
+      await row.hover();
+      await row.getByRole("button", { name: text.more, exact: true }).click();
+      return page.getByRole("menu");
+    };
+
+    // A reply to the teacher's hint, so the quote can follow its original.
+    await original.hover();
+    await original
+      .getByRole("button", { name: text.reply, exact: true })
+      .click();
+    await page
+      .getByRole("textbox", { name: text.composer })
+      .fill("Mọi người xem kỹ phần b nhé");
+    await page.getByRole("button", { name: text.send }).click();
+    await expect.poll(() => sent.messages.length).toBe(1);
+    const reply = page.locator("li.conversation-message", {
+      has: page.getByText("Mọi người xem kỹ phần b nhé", { exact: true }),
+    });
+    await expect(
+      reply.getByRole("button", { name: text.quoteOpen }),
+    ).toBeVisible();
+
+    // Star: shown at once, saved on the server, listed in "My stars".
+    const menu = await openMenu(question);
+    await menu.getByRole("menuitem", { name: text.star }).click();
+    await expect(question.locator(".conversation-message__star")).toContainText(
+      text.starred,
+    );
+    await expect
+      .poll(() => sent.marks)
+      .toEqual([{ message_ids: [syncHistory[0]?.id], starred: true }]);
+    await page.getByRole("button", { name: text.board, exact: true }).click();
+    const board = page.getByRole("dialog", { name: text.board });
+    const mine = board.getByRole("region", { name: text.myStars });
+    await expect(mine.getByRole("article")).toContainText(
+      "Thầy ơi bài 3 phần b làm thế nào ạ?",
+    );
+    await expect(mine).not.toContainText("Chỉ lưu trên thiết bị này");
+    await expect(mine).not.toContainText(/this device/i);
+    await board.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    await expectInsideViewport(page, board);
+    await expectNoAxeViolations(page, `my stars ${variant.name}`);
+    await mine.getByRole("button", { name: text.unstar, exact: true }).click();
+    await expect(mine).toContainText(text.noStars);
+    await expect
+      .poll(() => sent.marks?.at(-1))
+      .toEqual({ message_ids: [syncHistory[0]?.id], starred: false });
+    await page.keyboard.press("Escape");
+    await expect(board).toBeHidden();
+    await expect(question.locator(".conversation-message__star")).toHaveCount(
+      0,
+    );
+
+    // Delete for me, then Undo: the original comes back in place.
+    const hideOriginal = async () => {
+      const actions = await openMenu(original);
+      await actions.getByRole("menuitem", { name: text.deleteForMe }).click();
+      await expect(original).toHaveCount(0);
+    };
+    await hideOriginal();
+    const undo = page.getByRole("button", { name: text.undo, exact: true });
+    await expect(undo).toBeFocused();
+    await expect
+      .poll(() => sent.marks?.at(-1))
+      .toEqual({ hidden: true, message_ids: [syncHistory[1]?.id] });
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `undo bar ${variant.name}`);
+    await undo.click();
+    await expect(original).toBeVisible();
+    await expect(
+      reply.getByRole("button", { name: text.quoteOpen }),
+    ).toBeVisible();
+    await expect
+      .poll(() => sent.marks?.at(-1))
+      .toEqual({ hidden: false, message_ids: [syncHistory[1]?.id] });
+
+    // Delete it again: the reply's quote shows only that it was deleted for
+    // this viewer, now and after a reload (server projection).
+    await hideOriginal();
+    const quote = reply.locator(".conversation-message__quote");
+    await expect(quote).toContainText(text.hiddenQuote);
+    await expect(
+      reply.getByRole("button", { name: text.quoteOpen }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Cô gửi gợi ý bài 3 ở đây")).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("textbox", { name: text.composer }),
+    ).toBeVisible();
+    await expect(reply.locator(".conversation-message__quote")).toContainText(
+      text.hiddenQuote,
+    );
+    await expect(original).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        Object.keys(localStorage).filter((key) =>
+          key.startsWith("tutorhub:chat-thread-state:"),
+        ),
+      ),
+    ).toEqual([]);
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `hidden reply quote ${variant.name}`);
 
     expect(errors).toEqual([]);
     await context.close();

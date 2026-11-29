@@ -188,7 +188,11 @@ export function replyQuoteView(
   pollPrefix?: string,
 ): ReplyQuoteView {
   const messageID = reference.message_id;
-  if (reference.state === "recalled" || reference.state === "moderated") {
+  if (
+    reference.state === "recalled" ||
+    reference.state === "moderated" ||
+    reference.state === "hidden"
+  ) {
     return { kind: reference.state, messageID };
   }
   if (hidden.has(messageID)) {

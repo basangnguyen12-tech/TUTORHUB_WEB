@@ -145,6 +145,14 @@ SELECT
 				"unpin_reason", "updated_at",
 			},
 		},
+		{
+			// MSG-SYNC-04: personal marks are cleared by flag, never deleted;
+			// identity columns stay immutable after INSERT.
+			relation: "tutorhub.message_user_marks",
+			updateColumns: []string{
+				"starred", "starred_at", "hidden", "hidden_at", "updated_at",
+			},
+		},
 	} {
 		var selected, inserted, updated, deleted, truncated, referenced, triggered bool
 		var columnSelected, columnInserted, columnUpdated bool
@@ -180,6 +188,7 @@ SELECT
 		"room_conversation_settings", "message_attachments", "message_embeds",
 		"message_reactions", "message_reaction_mutations",
 		"message_polls", "message_poll_options", "message_poll_votes", "message_pins",
+		"message_user_marks",
 	}
 	var publicTableGrants, publicColumnGrants int
 	if err := migrationPool.QueryRow(ctx, `
@@ -305,7 +314,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_polls,
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
-    tutorhub.message_pins
+    tutorhub.message_pins,
+    tutorhub.message_user_marks
 FROM tutorhub_conversation_runtime_ci;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -322,7 +332,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_polls,
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
-    tutorhub.message_pins
+    tutorhub.message_pins,
+    tutorhub.message_user_marks
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -339,7 +350,8 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_polls,
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
-    tutorhub.message_pins
+    tutorhub.message_pins,
+    tutorhub.message_user_marks
 TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -385,6 +397,10 @@ GRANT UPDATE (
     state, pinned_by_user_id, pinned_at, unpinned_by_user_id, unpin_reason, updated_at
 )
 ON TABLE tutorhub.message_pins
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (starred, starred_at, hidden, hidden_at, updated_at)
+ON TABLE tutorhub.message_user_marks
 TO tutorhub_conversation_runtime_ci;
 `); err != nil {
 		t.Fatalf("provision isolated CI conversation ACL role: %v", err)

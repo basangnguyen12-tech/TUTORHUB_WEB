@@ -22,10 +22,6 @@ import { conversationQueryKeys } from "../app/conversations";
 import { I18nProvider } from "../app/i18n";
 import { SessionProvider } from "../app/session";
 import { tenantCapabilityQueryKeys } from "../app/tenantCapabilities";
-import {
-  chatThreadStateKey,
-  resetChatThreadMemoryForTests,
-} from "../features/chat-actions/chatThreadActionsStore";
 import { availableTenantCapabilities } from "../test/tenantCapabilities";
 import { ConversationsPage } from "./ConversationsPage";
 
@@ -38,6 +34,9 @@ const roomConversationID = "6a8b229d-b4ee-4464-bb94-b0c0af8828a6";
 const activeClassID = "f3b8c2a1-5d6e-4f70-8a9b-0c1d2e3f4a5b";
 const activeClassConversationID = "9e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b";
 const preferencesKey = `tutorhub.conversation-prefs:${tenantID}:${teacherID}`;
+/** MSG-SYNC-04: the key an older build kept device-only marks under. */
+const legacyThreadStateKey = (conversationID: string) =>
+  `tutorhub:chat-thread-state:v1:${tenantID}:${teacherID}:${conversationID}`;
 
 const session: CurrentUser = {
   user: {
@@ -206,7 +205,6 @@ describe("ConversationsPage", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     localStorage.clear();
-    resetChatThreadMemoryForTests();
   });
 
   it("renders class history as read-only and focuses the selected heading", async () => {
@@ -1289,7 +1287,7 @@ describe("ConversationsPage", () => {
       screen.getByText("Bạn: Sticker không còn khả dụng"),
     ).toBeInTheDocument();
   });
-  it("previews polls as [Bình chọn] and skips messages deleted for me (MSG-ACTIONS-ZALO-01)", async () => {
+  it("previews polls as [Bình chọn] and ignores device-only hidden IDs of an older build (MSG-SYNC-04)", async () => {
     const text = (id: string, sequence: number, content: string) =>
       ({
         id,
@@ -1309,11 +1307,6 @@ describe("ConversationsPage", () => {
       1,
       "Hẹn mai nhé",
     );
-    const hidden = text(
-      "10000000-0000-4000-8000-000000000052",
-      2,
-      "Tin đã xóa ở phía tôi",
-    );
     const poll = {
       ...text(
         "10000000-0000-4000-8000-000000000053",
@@ -1322,9 +1315,11 @@ describe("ConversationsPage", () => {
       ),
       conversation_id: activeClassConversationID,
     } as Message;
+    // The server leaves messages deleted for me out of every page, so the
+    // cache never holds them; a stale local list changes nothing.
     localStorage.setItem(
-      chatThreadStateKey(tenantID, teacherID, directID),
-      JSON.stringify({ hidden: [hidden.id] }),
+      legacyThreadStateKey(directID),
+      JSON.stringify({ hidden: [older.id] }),
     );
     const seed = (
       queryClient: QueryClient,
@@ -1356,23 +1351,21 @@ describe("ConversationsPage", () => {
         ),
       availableTenantCapabilities(tenantID),
       (queryClient) => {
-        seed(queryClient, directID, [hidden, older]);
+        seed(queryClient, directID, [older]);
         seed(queryClient, activeClassConversationID, [poll]);
       },
     );
 
     expect(await screen.findByText("Hẹn mai nhé")).toBeInTheDocument();
-    expect(screen.queryByText(/Tin đã xóa ở phía tôi/)).not.toBeInTheDocument();
     expect(
       screen.getByText("TutorHub Student: [Bình chọn] Đi tham quan ở đâu?"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/::: poll/)).not.toBeInTheDocument();
   });
 
-  it("previews the server's last_message, its tombstone kind, and skips one deleted for me (MSG-SYNC-01)", async () => {
+  it("previews the server's per-viewer last_message and its tombstone kind (MSG-SYNC-01/04)", async () => {
     const student = { user_id: studentID, display_name: "TutorHub Student" };
     const teacher = { user_id: teacherID, display_name: "TutorHub Teacher" };
-    const hiddenID = "10000000-0000-4000-8000-000000000064";
     const cachedOlder = {
       id: "10000000-0000-4000-8000-000000000063",
       conversation_id: roomConversationID,
@@ -1386,9 +1379,10 @@ describe("ConversationsPage", () => {
       created_at: "2026-08-03T11:03:00Z",
       updated_at: "2026-08-03T11:03:00Z",
     } as Message;
+    // A stale device-only list of an older build is never consulted.
     localStorage.setItem(
-      chatThreadStateKey(tenantID, teacherID, roomConversationID),
-      JSON.stringify({ hidden: [hiddenID] }),
+      legacyThreadStateKey(roomConversationID),
+      JSON.stringify({ hidden: [cachedOlder.id] }),
     );
     const items: Conversation[] = [
       {
@@ -1427,14 +1421,16 @@ describe("ConversationsPage", () => {
         },
       },
       {
+        // MSG-SYNC-04: the server already skipped the newer message this
+        // viewer deleted for themselves.
         ...endedRoomConversation,
         last_message: {
           author: student,
-          created_at: "2026-08-03T11:05:00Z",
-          excerpt: "Tin đã xóa ở phía tôi",
+          created_at: "2026-08-03T11:03:00Z",
+          excerpt: "Tin cũ còn thấy",
           kind: "text",
-          message_id: hiddenID,
-          sequence: 4,
+          message_id: cachedOlder.id,
+          sequence: 3,
           state: "active",
         },
       },
@@ -1469,11 +1465,10 @@ describe("ConversationsPage", () => {
     ).toBeInTheDocument();
     // Card kinds read as cards.
     expect(screen.getByText("Bạn: [Sticker]")).toBeInTheDocument();
-    // "Delete for me" falls back to the newest visible cached message.
+    // The preview is the newest message this viewer still sees.
     expect(
       screen.getByText("TutorHub Student: Tin cũ còn thấy"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Tin đã xóa ở phía tôi/)).not.toBeInTheDocument();
   });
 
   it("previews a server poll as [Bình chọn] question (MSG-SYNC-03)", async () => {

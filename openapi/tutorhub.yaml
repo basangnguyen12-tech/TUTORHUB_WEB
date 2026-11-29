@@ -4313,7 +4313,7 @@ paths:
     get:
       operationId: listConversationChanges
       summary: Delta of shared message changes after a watermark
-      description: MSG-SYNC-01 (ADR-0048 v2 §2). Read access is rechecked on every call, so a member who lost access receives 404 at once. When after_seq equals the conversation activity_seq the response is empty and no message rows are read. When after_seq is ahead of the conversation or more than 500 changes behind, reset_required is true and items is empty. Clients poll it adaptively in the foreground (about 4 s while active, then 8 s, then 15 s when idle, never while hidden) and never faster than poll_after_ms.
+      description: MSG-SYNC-01 (ADR-0048 v2 §2). Read access is rechecked on every call, so a member who lost access receives 404 at once. When after_seq equals the conversation activity_seq the response is empty and no message rows are read. When after_seq is ahead of the conversation or more than 500 changes behind, reset_required is true and items is empty. Clients poll it adaptively in the foreground (about 4 s while active, then 8 s, then 15 s when idle, never while hidden) and never faster than poll_after_ms. MSG-SYNC-04 (ADR-0048 v2 §5) adds the viewer's own mark deltas from other devices through the private marks_after cursor (one small indexed lookup, even when no shared change happened); marks never advance activity_seq, and messages the viewer hid are never returned in items.
       security:
         - SessionCookie: []
       parameters:
@@ -4337,6 +4337,14 @@ paths:
             type: integer
             format: int64
             minimum: 0
+        - name: marks_after
+          in: query
+          required: false
+          description: MSG-SYNC-04. Opaque cursor from MessagePage.marks_cursor or a previous marks_cursor. When present, the response carries the viewer's mark changes after it (at most 100; has_more when more remain). When absent, viewer_marks is empty and marks_cursor names the current position. A malformed cursor or one of another conversation returns 400.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
         - name: limit
           in: query
           required: false
@@ -4884,6 +4892,116 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/viewer-marks:
+    get:
+      operationId: listConversationViewerMarks
+      summary: The viewer's starred messages of a conversation
+      description: MSG-SYNC-04 (ADR-0048 v2 §5) Board region "My stars" (Của tôi). Active messages the viewer starred, most recently starred first, with author, kind and excerpt so clients can render them even when the message is not loaded in the thread; a starred poll carries its live poll projection so it can be voted on from the Board. Only the viewer's own marks are ever returned. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. starred=false returns 400.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+        - name: starred
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque next_cursor of a previous page; it never carries a user identifier.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: One page of the viewer's starred messages
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StarredMessagesPage"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+    put:
+      operationId: updateConversationViewerMarks
+      summary: Star, unstar, hide or unhide messages for the viewer only
+      description: MSG-SYNC-04 (ADR-0048 v2 §5). Batch of 1..100 message_ids (duplicates are collapsed) with starred and/or hidden; at least one of them is required and starred true together with hidden true returns 400. Every id must belong to the conversation (404 message_not_found otherwise). Starring a recalled or moderated message returns 409 message_deleted; hiding (delete for me) works on active messages and tombstones and always clears the star; hidden false is the Undo. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. Marks are private to the viewer and synced to the viewer's other devices through marks_cursor; they never advance activity_seq, change updated_at, the message version or unread counts, and are never written to audit or outbox records. More than 120 requests per actor per minute return 429 with Retry-After.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConversationViewerMarksRequest"
+      responses:
+        "200":
+          description: The viewer's marks of the requested messages after the change
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateConversationViewerMarksResponse"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "429":
+          description: The actor viewer mark rate limit was reached
+          headers:
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "503":
           $ref: "#/components/responses/ProblemResponse"
         default:
@@ -15004,14 +15122,14 @@ components:
       type: object
       additionalProperties: false
       required: [message_id, state]
-      description: MSG-SYNC-01 reply-by-ID projection resolved at read time. While the original is active it carries the original's current author, kind, excerpt and attachment count. Once the original is recalled or moderated it carries only message_id and state, with zero characters of the former content or author.
+      description: MSG-SYNC-01 reply-by-ID projection resolved at read time. While the original is active it carries the original's current author, kind, excerpt and attachment count. Once the original is recalled or moderated it carries only message_id and state, with zero characters of the former content or author. MSG-SYNC-04 state hidden means the viewer deleted the original for themselves; it too carries only message_id and state.
       properties:
         message_id:
           type: string
           format: uuid
         state:
           type: string
-          enum: [active, recalled, moderated]
+          enum: [active, recalled, moderated, hidden]
         author:
           $ref: "#/components/schemas/MessageAuthor"
         kind:
@@ -15258,6 +15376,10 @@ components:
           allOf:
             - $ref: "#/components/schemas/MessagePinInfo"
           description: MSG-SYNC-03. Present while the active message is pinned for everyone in the conversation.
+        viewer_marks:
+          allOf:
+            - $ref: "#/components/schemas/MessageViewerMarks"
+          description: MSG-SYNC-04. Present while the viewer starred this message. Messages the viewer hid are never returned on read pages, so no hidden flag is projected here; another member's marks are never projected.
         change_seq:
           type: integer
           format: int64
@@ -15397,6 +15519,11 @@ components:
           format: int64
           minimum: 0
           description: MSG-SYNC-01. The conversation watermark read before this page; pass it as after_seq to GET /changes. A change committed while the page was read may appear both here and in the next delta, which clients upsert by id.
+        marks_cursor:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: MSG-SYNC-04. The viewer's private marks position read before this page; pass it as marks_after to GET /changes to receive star and hide changes made on the viewer's other devices. Messages the viewer hid are never included in items.
     ConversationChangesPage:
       type: object
       additionalProperties: false
@@ -15432,6 +15559,17 @@ components:
           oneOf:
             - $ref: "#/components/schemas/MessageReadState"
             - type: "null"
+        viewer_marks:
+          type: array
+          maxItems: 100
+          description: MSG-SYNC-04. The viewer's own mark changes after marks_after, oldest first; empty when marks_after was not sent. hidden true removes the message from the viewer's thread; hidden false restores it.
+          items:
+            $ref: "#/components/schemas/ViewerMessageMarkItem"
+        marks_cursor:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: MSG-SYNC-04. The viewer's marks position this response covers; pass it as the next marks_after. When more mark changes remain, has_more is true.
         poll_after_ms:
           type: integer
           minimum: 1000
@@ -16045,6 +16183,128 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/PinnedMessageItem"
+    MessageViewerMarks:
+      type: object
+      additionalProperties: false
+      required: [starred, starred_at]
+      description: MSG-SYNC-04. The viewer's own mark on an active message, projected only while it is starred.
+      properties:
+        starred:
+          type: boolean
+          const: true
+        starred_at:
+          type: string
+          format: date-time
+    ViewerMessageMarkItem:
+      type: object
+      additionalProperties: false
+      required: [message_id, starred, hidden]
+      description: MSG-SYNC-04. The viewer's current mark of one message. hidden and starred are never both true; starred_at is present only while starred.
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        starred:
+          type: boolean
+        starred_at:
+          type: string
+          format: date-time
+        hidden:
+          type: boolean
+    UpdateConversationViewerMarksRequest:
+      type: object
+      additionalProperties: false
+      required: [message_ids]
+      minProperties: 2
+      description: MSG-SYNC-04. At least one of starred or hidden; starred true with hidden true is rejected. hidden true also clears the star.
+      properties:
+        message_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+        starred:
+          type: boolean
+        hidden:
+          type: boolean
+    UpdateConversationViewerMarksResponse:
+      type: object
+      additionalProperties: false
+      required: [items, marks_cursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          description: One item per distinct requested message, in request order.
+          items:
+            $ref: "#/components/schemas/ViewerMessageMarkItem"
+        marks_cursor:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The viewer's marks position after this change; GET /changes with this marks_after does not return the change again.
+    StarredMessageItem:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          message_id,
+          sequence,
+          author,
+          created_at,
+          starred_at,
+          kind,
+          excerpt,
+          attachment_count,
+        ]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        author:
+          $ref: "#/components/schemas/MessageAuthor"
+        created_at:
+          type: string
+          format: date-time
+        starred_at:
+          type: string
+          format: date-time
+        kind:
+          $ref: "#/components/schemas/MessageContentKind"
+        excerpt:
+          type: string
+          minLength: 0
+          maxLength: 240
+          description: First 240 characters of the message's chat markup (the question for a poll); clients strip markup before display.
+        attachment_count:
+          type: integer
+          minimum: 0
+          maximum: 4
+        poll:
+          allOf:
+            - $ref: "#/components/schemas/PollEmbed"
+          description: Present for a poll message, projected for the viewer exactly as on the message.
+    StarredMessagesPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          description: Most recently starred first.
+          items:
+            $ref: "#/components/schemas/StarredMessageItem"
+        next_cursor:
+          type: string
+          minLength: 1
+          maxLength: 512
     MessageEmbed:
       description: MSG-COMPOSER-TOOLS-01. The server resolves the card for each reader at read time; clients render actionable cards only from this field, never from message text. Card messages cannot be edited (409 message_not_editable) and tombstones never expose an embed.
       oneOf:

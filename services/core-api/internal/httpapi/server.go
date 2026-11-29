@@ -505,6 +505,8 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 		conversationPollsPattern:       conversations.polls,
 		conversationMessagePinPattern:  conversations.messagePin,
 		conversationPinsPattern:        conversations.pins,
+		// MSG-SYNC-04: the viewer's own stars and "delete for me" marks.
+		conversationViewerMarksPattern: conversations.viewerMarks,
 	} {
 		mux.Handle(pattern, conversationResponseHeaders(handler))
 	}

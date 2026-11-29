@@ -33,6 +33,9 @@ type Repository interface {
 	ListPolls(context.Context, AccessContext, uuid.UUID, ListPollsInput, pollListCursor) (pollListResult, error)
 	SetMessagePin(context.Context, AccessContext, uuid.UUID, uuid.UUID, PinMessageInput) (MessagePinResult, error)
 	ListPins(context.Context, AccessContext, uuid.UUID) (ConversationPins, error)
+	// MSG-SYNC-04 personal marks.
+	UpdateViewerMarks(context.Context, AccessContext, uuid.UUID, UpdateViewerMarksInput) (viewerMarksResult, error)
+	ListStarredMessages(context.Context, AccessContext, uuid.UUID, ListStarredMessagesInput, *starredCursor) (starredListResult, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
 	FindAttachmentReplay(context.Context, AccessContext, uuid.UUID, uuid.UUID, []byte) (MessageAttachment, bool, error)
 	CreateAttachment(context.Context, AccessContext, uuid.UUID, attachmentRecord) (MessageAttachment, bool, []string, error)

@@ -120,6 +120,9 @@ type Message struct {
 	Poll *PollEmbed `json:"poll,omitempty"`
 	// Pinned is set while an active message is pinned (MSG-SYNC-03).
 	Pinned *MessagePinInfo `json:"pinned,omitempty"`
+	// ViewerMarks is set while the reader starred an active message
+	// (MSG-SYNC-04); another member's marks are never projected.
+	ViewerMarks *MessageViewerMarks `json:"viewer_marks,omitempty"`
 	// DeletionKind is set only on tombstones.
 	DeletionKind *DeletionKind `json:"deletion_kind,omitempty"`
 	// ChangeSeq is the activity_seq of the message's latest shared change.
@@ -197,12 +200,20 @@ type MessagePage struct {
 	// ActivitySeq is read before the page, so GET /changes after it misses
 	// nothing (a concurrent change may arrive twice and is upserted).
 	ActivitySeq int64 `json:"activity_seq"`
+	// MarksCursor is the viewer's private marks position read before the
+	// page (MSG-SYNC-04); pass it as marks_after.
+	MarksCursor string `json:"marks_cursor,omitempty"`
 }
 
-// ChangesInput asks for shared changes after a watermark.
+// ChangesInput asks for shared changes after a watermark and, with
+// MarksAfter (MSG-SYNC-04), the viewer's own mark changes after a cursor.
 type ChangesInput struct {
-	AfterSeq int64
-	Limit    int
+	AfterSeq   int64
+	Limit      int
+	MarksAfter string
+
+	// marksAfter is MarksAfter decoded by the service; nil when absent.
+	marksAfter *marksPosition
 }
 
 // ChangesPage is the delta of messages with change_seq in
@@ -217,6 +228,12 @@ type ChangesPage struct {
 	UnreadCountCapped bool
 	ReadState         *MessageReadState
 	PollAfterMS       int
+	// MSG-SYNC-04: the viewer's mark changes after marks_after (oldest
+	// first) and the encoded position this page covers.
+	ViewerMarks []ViewerMessageMark
+	MarksCursor string
+
+	marksPosition marksPosition
 }
 
 // MarshalJSON omits unread state on idle responses and writes read_state as
@@ -227,15 +244,18 @@ func (page ChangesPage) MarshalJSON() ([]byte, error) {
 		items = []Message{}
 	}
 	type changesBody struct {
-		ActivitySeq   int64     `json:"activity_seq"`
-		Items         []Message `json:"items"`
-		HasMore       bool      `json:"has_more"`
-		ResetRequired bool      `json:"reset_required"`
-		PollAfterMS   int       `json:"poll_after_ms"`
+		ActivitySeq   int64               `json:"activity_seq"`
+		Items         []Message           `json:"items"`
+		HasMore       bool                `json:"has_more"`
+		ResetRequired bool                `json:"reset_required"`
+		PollAfterMS   int                 `json:"poll_after_ms"`
+		ViewerMarks   []ViewerMessageMark `json:"viewer_marks,omitempty"`
+		MarksCursor   string              `json:"marks_cursor,omitempty"`
 	}
 	body := changesBody{
 		ActivitySeq: page.ActivitySeq, Items: items, HasMore: page.HasMore,
 		ResetRequired: page.ResetRequired, PollAfterMS: page.PollAfterMS,
+		ViewerMarks: page.ViewerMarks, MarksCursor: page.MarksCursor,
 	}
 	if !page.UnreadComputed {
 		return json.Marshal(body)
@@ -303,4 +323,6 @@ type messageRepositoryPage struct {
 	UnreadCountCapped bool
 	ReadState         *MessageReadState
 	ActivitySeq       int64
+	// MarksPosition is the viewer's marks position read before the page.
+	MarksPosition marksPosition
 }

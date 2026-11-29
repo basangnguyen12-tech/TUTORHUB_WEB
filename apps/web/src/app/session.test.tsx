@@ -232,6 +232,51 @@ describe("remote session provider", () => {
     ).toBeInTheDocument();
   });
 
+  it("sweeps legacy chat thread keys once the session is signed in, without uploading them (MSG-SYNC-04)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(authenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.setItem(
+      `${CHAT_THREAD_STATE_STORAGE_PREFIX}v1:tenant-a:user-a:conversation-1`,
+      JSON.stringify({ hidden: ["message-7"], starred: ["message-8"] }),
+    );
+    localStorage.setItem("tutorhub:unrelated-preference", "keep");
+
+    renderRemoteSession();
+
+    expect(
+      await screen.findByText("authenticated:student@example.com"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        Object.keys(localStorage).filter((key) =>
+          key.startsWith(CHAT_THREAD_STATE_STORAGE_PREFIX),
+        ),
+      ).toEqual([]),
+    );
+    expect(localStorage.getItem("tutorhub:unrelated-preference")).toBe("keep");
+    // Only /me was called: nothing was uploaded.
+    expect(
+      fetchMock.mock.calls.every(([request]) =>
+        new URL((request as Request).url).pathname.endsWith("/me"),
+      ),
+    ).toBe(true);
+    localStorage.clear();
+  });
+
+  it("keeps legacy chat thread keys untouched while signed out (MSG-SYNC-04)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(problemResponse(401)));
+    const key = `${CHAT_THREAD_STATE_STORAGE_PREFIX}v1:tenant-a:user-a:conversation-1`;
+    localStorage.setItem(key, JSON.stringify({ hidden: ["message-7"] }));
+
+    renderRemoteSession();
+
+    expect(
+      await screen.findByText("unauthenticated:anonymous"),
+    ).toBeInTheDocument();
+    expect(localStorage.getItem(key)).not.toBeNull();
+    localStorage.clear();
+  });
+
   it("maps HTTP 401 to an unauthenticated browser state", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(problemResponse(401)));
 

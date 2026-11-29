@@ -13,7 +13,6 @@ import {
 import {
   ChevronDown,
   ChevronLeft,
-  ChevronUp,
   Lock,
   MessageSquareText,
   Pin,
@@ -45,7 +44,7 @@ export interface ChatBoardPollEntry {
   readonly sequence: number;
 }
 
-/** A message the viewer starred (device-only until MSG-SYNC-04). */
+/** MSG-SYNC-04: one of the viewer's starred messages (GET …/viewer-marks). */
 export interface ChatBoardStarEntry {
   readonly authorName: string;
   readonly createdAt: string;
@@ -96,7 +95,8 @@ const sharedTabs: readonly {
  * separate regions. "Shared board · Everyone sees this" holds the server's
  * pins and polls (All | Pinned | Polls; no Polls tab in a direct chat, D4),
  * each with loading, empty and error + Try again. "🔒 My stars · Only you
- * see this" holds the viewer's starred messages, still kept on this device.
+ * see this" holds the viewer's starred messages, server-synced across the
+ * viewer's devices since MSG-SYNC-04 and paged the same way.
  */
 export function ChatBoardPanel({
   avatar,
@@ -129,13 +129,8 @@ export function ChatBoardPanel({
   polls: ChatBoardSource<ChatBoardPollEntry> | null;
   /** Where focus goes when the Board closes (it has no Radix trigger). */
   returnFocus?: () => void;
-  starred: {
-    entries: readonly ChatBoardStarEntry[];
-    loadingOlder: boolean;
-    onLoadOlder?: () => void;
-    /** Stars that point into history that is not loaded yet. */
-    unresolved: boolean;
-  };
+  /** MSG-SYNC-04: the viewer's own stars (server, every device). */
+  starred: ChatBoardSource<ChatBoardStarEntry>;
 }) {
   const { t } = useI18n();
   const tabs = polls
@@ -476,11 +471,7 @@ export function ChatBoardPanel({
               </button>
             </div>
             <div className="chat-board__panel" hidden={!starsOpen} id={starsID}>
-              {starred.entries.length === 0 ? (
-                <p className="chat-board__empty">
-                  {t("chatActions.boardEmptyStarred")}
-                </p>
-              ) : (
+              {starred.entries.length > 0 && (
                 <ul
                   aria-label={t("chatActions.boardStarred")}
                   className="chat-board__list"
@@ -540,25 +531,49 @@ export function ChatBoardPanel({
                   ))}
                 </ul>
               )}
-              {starred.unresolved && (
-                <div className="chat-board__older">
-                  <p>{t("chatActions.boardOlder")}</p>
-                  {starred.onLoadOlder && (
+              {starred.status === "pending" && starred.entries.length === 0 && (
+                <p className="chat-board__state" role="status">
+                  {t("chatActions.boardLoading")}
+                </p>
+              )}
+              {starred.status === "error" && (
+                <div className="chat-board__state" role="alert">
+                  <p>
+                    {t(
+                      starred.forbidden
+                        ? "chatActions.boardForbidden"
+                        : "chatActions.boardStarredError",
+                    )}
+                  </p>
+                  {!starred.forbidden && (
                     <Button
-                      leadingIcon={<ChevronUp />}
-                      loading={starred.loadingOlder}
-                      onClick={starred.onLoadOlder}
+                      onClick={starred.onRetry}
                       size="sm"
                       variant="secondary"
                     >
-                      {t("chatActions.boardLoadOlder")}
+                      {t("chatActions.boardRetry")}
                     </Button>
                   )}
                 </div>
               )}
-              <p className="chat-board__note">
-                {t("chatActions.boardDeviceNote")}
-              </p>
+              {starred.status === "success" && starred.entries.length === 0 && (
+                <p className="chat-board__empty">
+                  {t("chatActions.boardEmptyStarred")}
+                </p>
+              )}
+              {starred.hasMore && starred.status === "success" && (
+                <div className="chat-board__older">
+                  <Button
+                    leadingIcon={<ChevronDown />}
+                    loading={starred.loadingMore}
+                    onClick={starred.onLoadMore}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {t("chatActions.boardMoreStarred")}
+                  </Button>
+                </div>
+              )}
             </div>
           </section>
         </div>

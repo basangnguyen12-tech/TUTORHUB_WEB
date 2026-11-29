@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
@@ -25,11 +26,13 @@ import {
   listConversationPolls,
   listConversationPollVoters,
   listConversations,
+  listConversationViewerMarks,
   markConversationRead,
   mutateConversationMessageReactions,
   rotateCSRFToken,
   sendConversationMessage,
   setConversationMessagePin,
+  updateConversationViewerMarks,
   updateRoomConversationSettings,
   uploadConversationAttachment,
   voteConversationPoll,
@@ -51,18 +54,27 @@ import {
   type PollEmbed,
   type PollVotersPage,
   type SendMessageRequest,
+  type StarredMessagesPage,
   type TenantCapabilities,
+  type UpdateConversationViewerMarksResponse,
   type UploadConversationAttachmentInput,
+  type ViewerMessageMarkItem,
 } from "@tutorhub/api-client";
 import {
   CHAT_SYNC_IDLE_MS,
   chatSyncDelay,
+  hideMessagesInPages,
+  hideMessagesInWindow,
   mergeContextWindowChanges,
   mergeConversationChanges,
+  projectViewerStar,
   reprojectReply,
+  restoreMessagesInPages,
+  restoreMessagesInWindow,
   upsertContextWindowMessage,
 } from "../features/chat-actions/chatSync";
 import { invalidateTenantAudit } from "./audit";
+import { registerPrivateSessionMemoryCleanup } from "./session";
 import {
   idempotentMutationRetryDelay,
   shouldRetryIdempotentMutation,
@@ -129,6 +141,9 @@ export const conversationQueryKeys = {
   /** MSG-SYNC-03: the Board's polls tab of one conversation. */
   polls: (tenantID: string, conversationID: string) =>
     ["conversations", tenantID, "polls", conversationID] as const,
+  /** MSG-SYNC-04: the viewer's starred messages of one conversation. */
+  starred: (tenantID: string, conversationID: string) =>
+    ["conversations", tenantID, "starred", conversationID] as const,
   /** MSG-SYNC-03: the "N voted ▸" sheet of one poll (every tab). */
   messagePollVoters: (
     tenantID: string,
@@ -314,7 +329,9 @@ export function useConversationMessageContext(
  * hidden, once at once when it becomes visible again, and only after the
  * newest page carried an activity_seq. Deltas are upserted into the cached
  * pages; reset_required reloads the newest page; 403/404 reconciles the
- * thread with the server and stops.
+ * thread with the server and stops. MSG-SYNC-04: each tick also sends the
+ * viewer's private marks_after cursor and applies the stars and "delete
+ * for me" marks made on the viewer's other devices.
  */
 export function useConversationChangesSync(
   tenantID: string | undefined,
@@ -348,6 +365,7 @@ export function useConversationChangesSync(
       if (stopped || inFlight || !visible()) return;
       const current = queryClient.getQueryData<InfiniteData<MessagePage>>(key);
       const afterSeq = current?.pages[0]?.activity_seq;
+      const marksAfter = current?.pages[0]?.marks_cursor;
       if (afterSeq === undefined || queryClient.isFetching({ queryKey: key })) {
         schedule(nextDelay());
         return;
@@ -358,7 +376,10 @@ export function useConversationChangesSync(
         const changes = await listConversationChanges(
           tenantID,
           conversationID,
-          { after_seq: afterSeq },
+          {
+            after_seq: afterSeq,
+            ...(marksAfter ? { marks_after: marksAfter } : {}),
+          },
           { baseUrl: getApiBaseUrl(), signal: controller.signal },
         );
         if (stopped) return;
@@ -381,8 +402,9 @@ export function useConversationChangesSync(
           changes.activity_seq !== afterSeq
         ) {
           if (changes.items.length > 0) markActivity();
+          const hidden = viewerHiddenMessageIDs(tenantID, conversationID);
           queryClient.setQueryData<InfiniteData<MessagePage>>(key, (data) =>
-            data ? mergeConversationChanges(data, changes) : data,
+            data ? mergeConversationChanges(data, changes, hidden) : data,
           );
           if (changes.items.length > 0) {
             queryClient.setQueriesData<MessageContextWindow>(
@@ -404,6 +426,34 @@ export function useConversationChangesSync(
               conversationID,
               changes.items,
             );
+          }
+        }
+        if (!changes.reset_required) {
+          // MSG-SYNC-04: the viewer's own marks from other devices.
+          const marks = changes.viewer_marks ?? [];
+          if (marks.length > 0) markActivity();
+          const reload = applyViewerMarkChanges(
+            queryClient,
+            tenantID,
+            conversationID,
+            marks,
+          );
+          const cursor = changes.marks_cursor;
+          if (cursor) {
+            queryClient.setQueryData<InfiniteData<MessagePage>>(key, (data) => {
+              const first = data?.pages[0];
+              if (!data || !first || first.marks_cursor === cursor) return data;
+              return {
+                ...data,
+                pages: [
+                  { ...first, marks_cursor: cursor },
+                  ...data.pages.slice(1),
+                ],
+              };
+            });
+          }
+          if (reload) {
+            void queryClient.invalidateQueries({ exact: true, queryKey: key });
           }
         }
         schedule(changes.has_more ? 0 : nextDelay());
@@ -709,6 +759,13 @@ export function syncSharedBoardCaches(
   if (pollsStale) {
     void queryClient.invalidateQueries({ exact: true, queryKey: pollsKey });
   }
+  // MSG-SYNC-04: a recalled or removed message leaves "My stars" at once.
+  const recalled = new Set(
+    items.flatMap((item) => (item.state === "deleted" ? [item.id] : [])),
+  );
+  if (recalled.size > 0) {
+    removeCachedStars(queryClient, tenantID, conversationID, recalled);
+  }
 }
 
 /** MSG-SYNC-03: the shared pinned messages, most recently pinned first. */
@@ -870,6 +927,418 @@ export function useSetConversationMessagePin(
         };
       });
       void queryClient.invalidateQueries({ exact: true, queryKey: pinsKey });
+    },
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/* ---------- MSG-SYNC-04: the viewer's own stars and "delete for me" ---------- */
+
+/** MSG-SYNC-04: starred messages per Board page; ids per PUT (server cap). */
+export const conversationStarredPageSize = 20;
+export const conversationViewerMarkBatchSize = 100;
+
+/**
+ * Messages this viewer deleted for themselves on this device, kept in memory
+ * only (never in storage) so Undo puts them back at their place without
+ * reloading the thread, and so a delta never re-inserts them. Wiped on
+ * sign-out with the rest of the private session memory.
+ */
+const viewerHiddenSnapshots = new Map<string, Map<string, Message>>();
+registerPrivateSessionMemoryCleanup(() => viewerHiddenSnapshots.clear());
+
+function hiddenSnapshotsOf(tenantID: string, conversationID: string) {
+  const key = `${tenantID}:${conversationID}`;
+  let snapshots = viewerHiddenSnapshots.get(key);
+  if (!snapshots) {
+    snapshots = new Map();
+    viewerHiddenSnapshots.set(key, snapshots);
+  }
+  return snapshots;
+}
+
+/** MSG-SYNC-04: IDs this viewer deleted for themselves on this device. */
+export function viewerHiddenMessageIDs(
+  tenantID: string,
+  conversationID: string,
+): ReadonlySet<string> {
+  return new Set(
+    viewerHiddenSnapshots.get(`${tenantID}:${conversationID}`)?.keys() ?? [],
+  );
+}
+
+/** Test helper: forget every in-memory Undo snapshot. */
+export function resetViewerHiddenSnapshotsForTests() {
+  viewerHiddenSnapshots.clear();
+}
+
+function withoutStar(message: Message): Message {
+  return projectViewerStar(message, null);
+}
+
+/**
+ * Removes hidden messages from the thread, every open context window, the
+ * pinned strip, the Board polls and the starred list, keeping one snapshot
+ * of each message for Undo.
+ */
+function hideCachedMessages(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  ids: ReadonlySet<string>,
+) {
+  if (ids.size === 0) return;
+  const snapshots = hiddenSnapshotsOf(tenantID, conversationID);
+  const keep = (message: Message) => {
+    if (!snapshots.has(message.id)) {
+      snapshots.set(message.id, withoutStar(message));
+    }
+  };
+  queryClient.setQueryData<InfiniteData<MessagePage>>(
+    conversationQueryKeys.messages(tenantID, conversationID),
+    (data) => {
+      if (!data) return data;
+      const result = hideMessagesInPages(data, ids);
+      result.removed.forEach(keep);
+      return result.data;
+    },
+  );
+  queryClient.setQueriesData<MessageContextWindow>(
+    { queryKey: conversationQueryKeys.contexts(tenantID, conversationID) },
+    (window) => {
+      if (!window) return window;
+      window.items.filter((item) => ids.has(item.id)).forEach(keep);
+      return hideMessagesInWindow(window, ids);
+    },
+  );
+  queryClient.setQueryData<ConversationPinsPage>(
+    conversationQueryKeys.pins(tenantID, conversationID),
+    (data) =>
+      data
+        ? {
+            ...data,
+            items: data.items.filter((item) => !ids.has(item.message_id)),
+          }
+        : data,
+  );
+  queryClient.setQueryData<InfiniteData<ConversationPollsPage>>(
+    conversationQueryKeys.polls(tenantID, conversationID),
+    (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => !ids.has(item.message_id)),
+            })),
+          }
+        : data,
+  );
+  removeCachedStars(queryClient, tenantID, conversationID, ids);
+}
+
+/**
+ * Undo: puts the snapshots back where they were. Returns the IDs that had
+ * no snapshot here (hidden on another device or before a reload).
+ */
+function restoreCachedMessages(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  ids: ReadonlySet<string>,
+): string[] {
+  const snapshots = hiddenSnapshotsOf(tenantID, conversationID);
+  const restored: Message[] = [];
+  const missing: string[] = [];
+  for (const id of ids) {
+    const snapshot = snapshots.get(id);
+    if (snapshot) {
+      restored.push(snapshot);
+      snapshots.delete(id);
+    } else {
+      missing.push(id);
+    }
+  }
+  if (restored.length > 0) {
+    queryClient.setQueryData<InfiniteData<MessagePage>>(
+      conversationQueryKeys.messages(tenantID, conversationID),
+      (data) => (data ? restoreMessagesInPages(data, restored) : data),
+    );
+    queryClient.setQueriesData<MessageContextWindow>(
+      { queryKey: conversationQueryKeys.contexts(tenantID, conversationID) },
+      (window) => (window ? restoreMessagesInWindow(window, restored) : window),
+    );
+  }
+  void invalidateSharedBoard(queryClient, tenantID, conversationID);
+  return missing;
+}
+
+function removeCachedStars(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  ids: ReadonlySet<string>,
+) {
+  queryClient.setQueryData<InfiniteData<StarredMessagesPage>>(
+    conversationQueryKeys.starred(tenantID, conversationID),
+    (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((item) => !ids.has(item.message_id)),
+            })),
+          }
+        : data,
+  );
+}
+
+/** Writes the viewer's star (or its removal) into the thread caches. */
+function starCachedMessages(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  stars: ReadonlyMap<string, string | null>,
+) {
+  if (stars.size === 0) return;
+  mapCachedMessages(queryClient, tenantID, conversationID, (item) =>
+    stars.has(item.id)
+      ? projectViewerStar(item, stars.get(item.id) ?? null)
+      : item,
+  );
+  const unstarred = new Set(
+    [...stars].flatMap(([id, at]) => (at === null ? [id] : [])),
+  );
+  if (unstarred.size > 0) {
+    removeCachedStars(queryClient, tenantID, conversationID, unstarred);
+  }
+}
+
+function cachedMessageIDs(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+): Set<string> {
+  const ids = new Set<string>();
+  const data = queryClient.getQueryData<InfiniteData<MessagePage>>(
+    conversationQueryKeys.messages(tenantID, conversationID),
+  );
+  for (const page of data?.pages ?? []) {
+    for (const item of page.items) ids.add(item.id);
+  }
+  return ids;
+}
+
+/**
+ * MSG-SYNC-04: applies the viewer's mark changes from another device (or
+ * the echo of this one): hides or restores messages, moves stars, and keeps
+ * the Board, pins, polls and list previews in step. Returns true when a
+ * restored message is not cached here, so the thread must reload.
+ */
+export function applyViewerMarkChanges(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  marks: readonly ViewerMessageMarkItem[],
+): boolean {
+  if (marks.length === 0) return false;
+  const snapshots = hiddenSnapshotsOf(tenantID, conversationID);
+  const cached = cachedMessageIDs(queryClient, tenantID, conversationID);
+  const hide = new Set<string>();
+  const restore = new Set<string>();
+  const stars = new Map<string, string | null>();
+  let reload = false;
+  for (const mark of marks) {
+    if (mark.hidden) {
+      hide.add(mark.message_id);
+      continue;
+    }
+    if (snapshots.has(mark.message_id)) {
+      restore.add(mark.message_id);
+    } else if (!cached.has(mark.message_id) && !mark.starred) {
+      // Hidden somewhere this device never saw it and restored since.
+      reload = true;
+    }
+    stars.set(
+      mark.message_id,
+      mark.starred ? (mark.starred_at ?? new Date().toISOString()) : null,
+    );
+  }
+  hideCachedMessages(queryClient, tenantID, conversationID, hide);
+  if (restore.size > 0) {
+    restoreCachedMessages(queryClient, tenantID, conversationID, restore);
+  }
+  starCachedMessages(queryClient, tenantID, conversationID, stars);
+  void queryClient.invalidateQueries({
+    exact: true,
+    queryKey: conversationQueryKeys.starred(tenantID, conversationID),
+  });
+  if (hide.size > 0 || restore.size > 0 || reload) {
+    void queryClient.invalidateQueries({
+      queryKey: conversationQueryKeys.lists(tenantID),
+    });
+  }
+  return reload;
+}
+
+/** MSG-SYNC-04: the viewer's starred messages, most recently starred first. */
+export function useConversationStarredMessages(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  return useInfiniteQuery({
+    queryKey: conversationQueryKeys.starred(
+      tenantID ?? "inactive",
+      conversationID ?? "invalid",
+    ),
+    queryFn: ({ pageParam, signal }): Promise<StarredMessagesPage> =>
+      listConversationViewerMarks(
+        tenantID ?? "",
+        conversationID ?? "",
+        { cursor: pageParam ?? undefined, limit: conversationStarredPageSize },
+        { baseUrl: getApiBaseUrl(), signal },
+      ),
+    enabled: (options.enabled ?? true) && Boolean(tenantID && conversationID),
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    retry: shouldRetryConversationQuery,
+    staleTime: 15_000,
+  });
+}
+
+/** MSG-SYNC-04: one batch of the viewer's own marks (1..100 messages). */
+export interface UpdateConversationViewerMarksInput {
+  hidden?: boolean;
+  messageIDs: readonly string[];
+  starred?: boolean;
+}
+
+interface ViewerMarksRollback {
+  hidden: Map<string, Message>;
+  /** Restored IDs that had no Undo snapshot on this device. */
+  missing: string[];
+  queries: [QueryKey, unknown][];
+}
+
+/**
+ * MSG-SYNC-04: stars, unstars, hides ("delete for me") or restores (Undo)
+ * messages for this viewer only. The caches change at once (0 ms) and roll
+ * back if the server refuses; other devices of the viewer catch up through
+ * the marks_after cursor of GET /changes.
+ */
+export function useUpdateConversationViewerMarks(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation<
+    UpdateConversationViewerMarksResponse,
+    Error,
+    UpdateConversationViewerMarksInput,
+    ViewerMarksRollback | undefined
+  >({
+    mutationFn: async (input) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return updateConversationViewerMarks(
+        tenantID ?? "",
+        conversationID ?? "",
+        {
+          message_ids: [...input.messageIDs],
+          ...(input.starred !== undefined ? { starred: input.starred } : {}),
+          ...(input.hidden !== undefined ? { hidden: input.hidden } : {}),
+        },
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onMutate: async (input) => {
+      if (!tenantID || !conversationID) return undefined;
+      const keys: QueryKey[] = [
+        conversationQueryKeys.messages(tenantID, conversationID),
+        conversationQueryKeys.contexts(tenantID, conversationID),
+        conversationQueryKeys.pins(tenantID, conversationID),
+        conversationQueryKeys.polls(tenantID, conversationID),
+        conversationQueryKeys.starred(tenantID, conversationID),
+      ];
+      await Promise.all(
+        keys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      );
+      const rollback: ViewerMarksRollback = {
+        hidden: new Map(hiddenSnapshotsOf(tenantID, conversationID)),
+        missing: [],
+        queries: keys.flatMap((queryKey) =>
+          queryClient.getQueriesData({ queryKey }),
+        ),
+      };
+      const ids = new Set(input.messageIDs);
+      if (input.hidden === true) {
+        hideCachedMessages(queryClient, tenantID, conversationID, ids);
+      } else {
+        if (input.hidden === false) {
+          rollback.missing = restoreCachedMessages(
+            queryClient,
+            tenantID,
+            conversationID,
+            ids,
+          );
+        }
+        if (input.starred !== undefined) {
+          const at = input.starred ? new Date().toISOString() : null;
+          starCachedMessages(
+            queryClient,
+            tenantID,
+            conversationID,
+            new Map([...ids].map((id) => [id, at])),
+          );
+        }
+      }
+      return rollback;
+    },
+    onError: (_error, _input, rollback) => {
+      if (!tenantID || !conversationID || !rollback) return;
+      const snapshots = hiddenSnapshotsOf(tenantID, conversationID);
+      snapshots.clear();
+      for (const [id, message] of rollback.hidden) snapshots.set(id, message);
+      for (const [queryKey, data] of rollback.queries) {
+        queryClient.setQueryData(queryKey, data);
+      }
+    },
+    onSuccess: (result, input, rollback) => {
+      if (!tenantID || !conversationID) return;
+      // The server's starred_at wins over the optimistic one.
+      starCachedMessages(
+        queryClient,
+        tenantID,
+        conversationID,
+        new Map(
+          result.items
+            .filter((item) => !item.hidden)
+            .map((item) => [
+              item.message_id,
+              item.starred ? (item.starred_at ?? null) : null,
+            ]),
+        ),
+      );
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: conversationQueryKeys.starred(tenantID, conversationID),
+      });
+      if (input.hidden !== undefined) {
+        void queryClient.invalidateQueries({
+          queryKey: conversationQueryKeys.lists(tenantID),
+        });
+      }
+      if (input.hidden === false && (rollback?.missing.length ?? 0) > 0) {
+        // An Undo for a message with no snapshot here reloads the thread.
+        void queryClient.invalidateQueries({
+          exact: true,
+          queryKey: conversationQueryKeys.messages(tenantID, conversationID),
+        });
+      }
     },
     retry: shouldRetryIdempotentMutation,
     retryDelay: idempotentMutationRetryDelay,
