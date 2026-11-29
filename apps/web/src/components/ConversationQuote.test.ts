@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   QUOTE_EXCERPT_MAX_CHARACTERS,
+  contentKindExcerpt,
+  contentKindPlaceholderKey,
   parseQuotedMessage,
   quoteExcerpt,
   rebuildQuotedContent,
@@ -122,5 +124,40 @@ describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
       expect(view).toEqual({ kind: state, messageID });
       expect(JSON.stringify(view)).not.toContain("excerpt");
     }
+  });
+
+  it("reads a server poll as [Poll] question in quotes and previews (MSG-SYNC-03)", () => {
+    const messageID = "a7f4b0f5-1a4b-4d76-8a3f-2c0f6a9f8f30";
+    expect(contentKindPlaceholderKey("poll")).toBe(
+      "conversations.lastMessagePoll",
+    );
+    expect(
+      contentKindExcerpt("poll", "  Đi tham\nquan ở đâu? ", "[Bình chọn]"),
+    ).toBe("[Bình chọn] Đi tham quan ở đâu?");
+    expect(contentKindExcerpt("poll", "  ", "[Poll]")).toBe("");
+    // Other kinds pass through untouched (a legacy quote is dropped later).
+    expect(contentKindExcerpt("text", "> A: b\n\nc", "[Poll]")).toBe(
+      "> A: b\n\nc",
+    );
+    expect(
+      replyQuoteView(
+        {
+          author: { display_name: "Cô Mai", user_id: "u1" },
+          excerpt: "Đi tham quan ở đâu?",
+          kind: "poll",
+          message_id: messageID,
+          state: "active",
+        },
+        new Set(),
+        (markup) => markup,
+        "Bình chọn",
+        "[Bình chọn]",
+      ),
+    ).toEqual({
+      author: "Cô Mai",
+      excerpt: "[Bình chọn] Đi tham quan ở đâu?",
+      kind: "active",
+      messageID,
+    });
   });
 });

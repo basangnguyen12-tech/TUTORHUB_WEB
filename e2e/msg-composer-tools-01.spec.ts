@@ -32,6 +32,10 @@ const classConversation = {
     can_post_messages: true,
     can_upload_attachments: true,
     can_moderate_chat: false,
+    // MSG-SYNC-03 (D3/D5): the teacher viewer creates polls and pins.
+    can_create_polls: true,
+    can_pin_messages: true,
+    can_react_messages: true,
   },
   participant_chat_enabled: true,
   unread_count: 0,
@@ -160,10 +164,38 @@ interface Sent {
   /** MSG-ACTIONS-ZALO-01: when set, sent messages join the history. */
   echo?: Record<string, unknown>[];
   messages: Record<string, unknown>[];
+  /** MSG-SYNC-03: pin PUT bodies, in order. */
+  pins?: Record<string, unknown>[];
+  /** MSG-SYNC-03: poll votes, options and closes, in order. */
+  polls?: { action: string; body: Record<string, unknown> }[];
   /** MSG-SYNC-02: reaction deltas the thread posted, in order. */
   reactions?: Record<string, unknown>[];
   spaces: Record<string, unknown>[];
   starts: Record<string, unknown>[];
+}
+
+/** MSG-SYNC-03: the reader projection of a poll embed (one viewer). */
+interface FixturePoll {
+  allow_member_options: boolean;
+  allow_multiple: boolean;
+  available: true;
+  hide_results_until_voted: boolean;
+  kind: "poll";
+  options: { added_by_member: boolean; index: number; label: string }[];
+  question: string;
+  state: "open" | "closed";
+  close_reason?: string;
+  closes_at?: string;
+  remaining_seconds?: number;
+  tally: { counts: number[]; mine: number[]; visible: boolean; voters: number };
+  viewer: {
+    can_add_option: boolean;
+    can_close: boolean;
+    can_view_voters: boolean;
+    can_vote: boolean;
+    has_voted: boolean;
+  };
+  voter_visibility: string;
 }
 
 async function coreApi(
@@ -196,6 +228,24 @@ async function coreApi(
       total,
     };
   };
+  // MSG-SYNC-03 (ADR-0048 v2 §4): shared pins (10 at most) and server polls,
+  // projected on reads and delivered through /changes like the Core API.
+  const pins = new Map<
+    string,
+    { pinned_at: string; pinned_by: { user_id: string; display_name: string } }
+  >();
+  const polls = new Map<string, FixturePoll>();
+  // Like the server: the countdown is measured at read time, and a passed
+  // deadline closes the poll without any worker.
+  const pollProjection = (id: string): FixturePoll | undefined => {
+    const poll = polls.get(id);
+    if (!poll?.closes_at || poll.state !== "open") return poll;
+    const left = Math.round((Date.parse(poll.closes_at) - Date.now()) / 1000);
+    return left > 0
+      ? { ...poll, remaining_seconds: left }
+      : { ...poll, close_reason: "deadline", state: "closed" };
+  };
+  let pinClock = 0;
   const changeLog: { id: string; seq: number }[] = [];
   let activity = 0;
   const thread = () => [...items, ...(sent.echo ?? [])];
@@ -234,9 +284,23 @@ async function coreApi(
   const project = (item: Record<string, unknown>): Record<string, unknown> => {
     const projected = projectReply(item);
     if (projected.state !== "active") return projected;
-    const reactions = reactionSummary(String(item.id));
-    return reactions.total > 0 ? { ...projected, reactions } : projected;
+    const id = String(item.id);
+    const reactions = reactionSummary(id);
+    const poll = pollProjection(id);
+    const pinned = pins.get(id);
+    return {
+      ...projected,
+      ...(reactions.total > 0 ? { reactions } : {}),
+      ...(poll ? { poll } : {}),
+      ...(pinned ? { pinned } : {}),
+    };
   };
+  const problem = (status: number, code: string) => ({
+    code,
+    status,
+    title: code,
+    type: "about:blank",
+  });
   const ordered = () =>
     thread()
       .map(project)
@@ -351,7 +415,22 @@ async function coreApi(
       }
       sent.messages.push(body);
       const embed = body.embed as
-        { kind?: string; sticker_id?: string } | undefined;
+        | {
+            kind?: string;
+            sticker_id?: string;
+            question?: string;
+            options?: string[];
+            allow_multiple?: boolean;
+            voter_visibility?: string;
+            hide_results_until_voted?: boolean;
+            allow_member_options?: boolean;
+            closes_at?: string;
+            pin_on_create?: boolean;
+          }
+        | undefined;
+      if (embed?.kind === "poll" && embed.pin_on_create && pins.size >= 10) {
+        return json(problem(409, "conversation_pin_limit_reached"), 409);
+      }
       const created = message(100 + items.length + sent.messages.length, {
         author: { user_id: teacherID, display_name: "Cô Mai" },
         client_message_id: body.client_message_id,
@@ -360,6 +439,47 @@ async function coreApi(
           ? { embed: stickerEmbed(embed.sticker_id ?? "") }
           : {}),
       });
+      // MSG-SYNC-03: a poll embed becomes a server poll, pinned atomically
+      // when pin_on_create is set.
+      if (embed?.kind === "poll") {
+        const options = embed.options ?? [];
+        polls.set(created.id, {
+          allow_member_options: embed.allow_member_options === true,
+          allow_multiple: embed.allow_multiple !== false,
+          available: true,
+          hide_results_until_voted: embed.hide_results_until_voted === true,
+          kind: "poll",
+          options: options.map((label, index) => ({
+            added_by_member: false,
+            index,
+            label,
+          })),
+          question: embed.question ?? "",
+          state: "open",
+          ...(embed.closes_at ? { closes_at: embed.closes_at } : {}),
+          tally: {
+            counts: options.map(() => 0),
+            mine: [],
+            visible: true,
+            voters: 0,
+          },
+          viewer: {
+            can_add_option: embed.allow_member_options === true,
+            can_close: true,
+            can_view_voters: embed.voter_visibility !== "anonymous",
+            can_vote: true,
+            has_voted: false,
+          },
+          voter_visibility: embed.voter_visibility ?? "public",
+        });
+        if (embed.pin_on_create) {
+          pinClock += 1;
+          pins.set(created.id, {
+            pinned_at: new Date(Date.now() + pinClock).toISOString(),
+            pinned_by: { user_id: teacherID, display_name: "Cô Mai" },
+          });
+        }
+      }
       const createdRecord: Record<string, unknown> = { ...created };
       if (path === `conversations/${conversationID}/messages`) {
         if (replyTo) replyTargets.set(created.id, replyTo);
@@ -412,12 +532,149 @@ async function coreApi(
         applied === undefined ? summary : { ...summary, applied_taps: applied },
       );
     }
+    // MSG-SYNC-03: the shared pinned strip, newest pin first.
+    if (path === `conversations/${conversationID}/pins` && method === "GET") {
+      return json({
+        items: ordered()
+          .filter((entry) => entry.state === "active" && entry.pinned)
+          .map((entry) => {
+            const pinned = pins.get(String(entry.id));
+            const poll = polls.get(String(entry.id));
+            return {
+              attachment_count: 0,
+              author: entry.author,
+              created_at: entry.created_at,
+              excerpt: poll
+                ? poll.question
+                : [...String(entry.content ?? "")].slice(0, 240).join(""),
+              kind: poll ? "poll" : entry.embed ? "sticker" : "text",
+              message_id: entry.id,
+              pinned_at: pinned?.pinned_at,
+              pinned_by: pinned?.pinned_by,
+              sequence: entry.sequence,
+            };
+          })
+          .sort((left, right) =>
+            String(right.pinned_at).localeCompare(String(left.pinned_at)),
+          ),
+      });
+    }
+    if (path === `conversations/${conversationID}/polls` && method === "GET") {
+      return json({
+        items: ordered()
+          .filter((entry) => entry.state === "active" && entry.poll)
+          .reverse()
+          .map((entry) => ({
+            author: entry.author,
+            created_at: entry.created_at,
+            message_id: entry.id,
+            poll: entry.poll,
+            sequence: entry.sequence,
+          })),
+      });
+    }
+    if (path.startsWith(messagePath) && path.endsWith("/pin")) {
+      const id = path.slice(messagePath.length, -"/pin".length);
+      const target = thread().find((entry) => entry.id === id);
+      if (!target || tombstones.has(id)) {
+        return json(problem(404, "message_not_found"), 404);
+      }
+      const body = request.postDataJSON() as { pinned: boolean };
+      sent.pins?.push(body);
+      if (body.pinned && !pins.has(id)) {
+        if (pins.size >= 10) {
+          return json(problem(409, "conversation_pin_limit_reached"), 409);
+        }
+        pinClock += 1;
+        pins.set(id, {
+          pinned_at: new Date(Date.now() + pinClock).toISOString(),
+          pinned_by: { user_id: teacherID, display_name: "Cô Mai" },
+        });
+        bump(id);
+      } else if (!body.pinned && pins.delete(id)) {
+        bump(id);
+      }
+      const pinned = pins.get(id);
+      return json(pinned ? { message_id: id, pinned } : { message_id: id });
+    }
+    const pollAction = /^([^/]+)\/poll\/(vote|options|close|voters)$/.exec(
+      path.startsWith(messagePath) ? path.slice(messagePath.length) : "",
+    );
+    if (pollAction) {
+      const id = pollAction[1] ?? "";
+      const action = pollAction[2] ?? "";
+      const poll = polls.get(id);
+      if (!poll || tombstones.has(id)) {
+        return json(problem(404, "message_not_found"), 404);
+      }
+      if (action === "voters") {
+        // Only the viewer voted in this fixture: "You" comes from `viewer`.
+        return json({
+          items: [],
+          ...(poll.tally.mine.length > 0
+            ? {
+                viewer: {
+                  active_member: true,
+                  display_name: "Cô Mai",
+                  option_indexes: poll.tally.mine,
+                  user_id: teacherID,
+                  voted_at: now,
+                },
+              }
+            : {}),
+        });
+      }
+      const body =
+        action === "close"
+          ? {}
+          : (request.postDataJSON() as Record<string, unknown>);
+      sent.polls?.push({ action, body });
+      if (poll.state === "closed")
+        return json(problem(409, "poll_closed"), 409);
+      if (action === "close") {
+        poll.state = "closed";
+        poll.close_reason = "manual";
+        poll.viewer = { ...poll.viewer, can_close: false, can_vote: false };
+      } else if (action === "options") {
+        const label = String(body.label ?? "");
+        poll.options = [
+          ...poll.options,
+          { added_by_member: true, index: poll.options.length, label },
+        ];
+        poll.tally = { ...poll.tally, counts: [...poll.tally.counts, 0] };
+      } else {
+        const mine = [...((body.option_indexes as number[]) ?? [])].sort(
+          (left, right) => left - right,
+        );
+        const before = poll.tally.mine;
+        poll.tally = {
+          counts: poll.tally.counts.map(
+            (count, index) =>
+              count -
+              (before.includes(index) ? 1 : 0) +
+              (mine.includes(index) ? 1 : 0),
+          ),
+          mine,
+          visible: true,
+          voters:
+            poll.tally.voters -
+            (before.length > 0 ? 1 : 0) +
+            (mine.length > 0 ? 1 : 0),
+        };
+        poll.viewer = { ...poll.viewer, has_voted: mine.length > 0 };
+      }
+      bump(id);
+      return json(pollProjection(id));
+    }
     if (method === "DELETE" && path.startsWith(messagePath)) {
       const id = path.slice(messagePath.length);
       const target = thread().find((entry) => entry.id === id);
       if (!target) return json({ code: "not_found" }, 404);
       const existing = tombstones.get(id);
       if (existing) return json(existing);
+      // MSG-SYNC-03: a recalled message leaves the pins and stops voting.
+      pins.delete(id);
+      polls.delete(id);
       const author = target.author as { user_id: string };
       const tombstone: Record<string, unknown> = {
         id,
@@ -1219,17 +1476,29 @@ const zaloCopy = {
     pinned: "Tin đã ghim",
     morePinned: "+1 ghim",
     board: "Bảng tin",
-    boardTabs: ["Tất cả", "Tin ghim", "Đánh dấu", "Bình chọn"],
+    sharedBoard: "Bảng tin chung",
+    myStars: "Đánh dấu của tôi",
+    boardTabs: ["Tất cả", "Tin ghim 2", "Bình chọn"],
+    pollsTab: "Bình chọn 1",
     selectionBar: "Thao tác với tin nhắn đã chọn",
     cancel: "Hủy",
     latest: "Về tin nhắn mới nhất",
     createPoll: "Tạo bình chọn",
     question: "Chủ đề bình chọn",
     option: (index: number) => `Lựa chọn ${index}`,
+    settings: "Thiết lập",
+    hideVoters: "Ẩn người bình chọn",
+    deadline: "Đặt thời hạn",
+    oneHour: "1 giờ",
+    pinToTop: "Ghim lên đầu trò chuyện",
     pollQuestion: "Đi tham quan ở đâu?",
     vote: "Bình chọn",
     confirm: "Xác nhận",
-    changeVote: "Đổi bình chọn",
+    changeVote: "Đổi lựa chọn",
+    voted: (count: number) => `${count} người bình chọn`,
+    voters: "Người bình chọn",
+    you: "Bạn",
+    endsIn: /Kết thúc sau (59:\d\d|1 giờ 0 phút)/,
     pollCard: (question: string) => `Bình chọn: ${question}`,
   },
   en: {
@@ -1244,17 +1513,29 @@ const zaloCopy = {
     pinned: "Pinned messages",
     morePinned: "+1 pinned",
     board: "Board",
-    boardTabs: ["All", "Pinned", "Starred", "Polls"],
+    sharedBoard: "Shared board",
+    myStars: "My stars",
+    boardTabs: ["All", "Pinned 2", "Polls"],
+    pollsTab: "Polls 1",
     selectionBar: "Selected message actions",
     cancel: "Cancel",
     latest: "Jump to the latest message",
     createPoll: "Create poll",
     question: "Poll question",
     option: (index: number) => `Option ${index}`,
+    settings: "Settings",
+    hideVoters: "Hide voters",
+    deadline: "Set a deadline",
+    oneHour: "1 hour",
+    pinToTop: "Pin to the top of the chat",
     pollQuestion: "Where should we go?",
     vote: "Vote",
     confirm: "Submit vote",
     changeVote: "Change vote",
+    voted: (count: number) => `${count} voted`,
+    voters: "Voters",
+    you: "You",
+    endsIn: /Ends in (59:\d\d|1h 0m)/,
     pollCard: (question: string) => `Poll: ${question}`,
   },
 } as const;
@@ -1338,7 +1619,13 @@ for (const variant of zaloVariants) {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const sent: Sent = { ...emptySent(), echo: [], reactions: [] };
+    const sent: Sent = {
+      ...emptySent(),
+      echo: [],
+      pins: [],
+      polls: [],
+      reactions: [],
+    };
     const text = zaloCopy[variant.language];
     await openComposer(page, sent, {
       history: zaloHistory,
@@ -1471,12 +1758,21 @@ for (const variant of zaloVariants) {
     await banner.getByRole("button", { name: text.morePinned }).click();
     await actionsEvidence(page, `pinned-banner-${variant.name}`, banner);
     await banner.getByRole("button", { name: text.morePinned }).click();
+    // MSG-SYNC-03 (D5): pins are shared server state, never device storage.
+    await expect
+      .poll(() => sent.pins)
+      .toEqual([{ pinned: true }, { pinned: true }]);
 
-    // Board drawer with four tabs.
+    // MSG-SYNC-03: the Board splits the shared pins and polls (server) from
+    // the viewer's own stars, each a labelled region.
     await page.getByRole("button", { name: text.board, exact: true }).click();
     const board = page.getByRole("dialog", { name: text.board });
     await expect(board).toBeVisible();
-    await expect(board.getByRole("tab")).toHaveText([...text.boardTabs]);
+    const shared = board.getByRole("region", { name: text.sharedBoard });
+    await expect(shared.getByRole("tab")).toHaveText([...text.boardTabs]);
+    await expect(
+      board.getByRole("region", { name: text.myStars }),
+    ).toBeVisible();
     // Measure once the drawer has finished sliding in.
     await board.evaluate((element) =>
       Promise.all(
@@ -1521,7 +1817,8 @@ for (const variant of zaloVariants) {
     await latest.click();
     await expect(latest).toBeHidden();
 
-    // 3.8 Create poll, then vote on its card.
+    // 3.8 MSG-SYNC-03: Create poll with Zalo's ⚙️ settings (voters public by
+    // default, a 1-hour deadline, pinned on create), then vote on its card.
     await page
       .locator(".conversation-composer__tools")
       .getByRole("button", { name: text.createPoll })
@@ -1535,19 +1832,41 @@ for (const variant of zaloVariants) {
     await dialog
       .getByRole("textbox", { name: text.option(2) })
       .fill("Vũng Tàu");
+    const settings = dialog.getByRole("group", { name: text.settings });
+    await expect(
+      settings.getByRole("switch", { name: text.hideVoters }),
+    ).not.toBeChecked();
+    await settings.getByRole("switch", { name: text.deadline }).check();
+    await settings.getByRole("radio", { name: text.oneHour }).check();
+    await settings.getByRole("switch", { name: text.pinToTop }).check();
     await expectInsideViewport(page, dialog);
+    await noHorizontalScroll(page);
     await actionsEvidence(page, `poll-dialog-${variant.name}`, dialog);
     await expectNoAxeViolations(page, `poll dialog ${variant.name}`);
     await dialog.getByRole("button", { name: text.createPoll }).click();
     await expect(dialog).toBeHidden();
     await expect.poll(() => sent.messages.length).toBe(2);
     expect(sent.messages[1]).toMatchObject({
-      content: `::: poll multiple\n${text.pollQuestion}\n- Đà Lạt\n- Vũng Tàu\n:::`,
+      content: "",
+      embed: {
+        kind: "poll",
+        question: text.pollQuestion,
+        options: ["Đà Lạt", "Vũng Tàu"],
+        allow_multiple: true,
+        voter_visibility: "public",
+        hide_results_until_voted: false,
+        allow_member_options: false,
+        closes_at: expect.any(String),
+        pin_on_create: true,
+      },
     });
     const card = page.getByRole("group", {
       name: text.pollCard(text.pollQuestion),
     });
     await card.scrollIntoViewIfNeeded();
+    await expect(card).toContainText(text.endsIn);
+    // Pinned on create: the strip leads with the poll.
+    await expect(banner).toContainText(text.pollQuestion);
     await card.getByRole("button", { name: text.vote, exact: true }).click();
     await card.getByRole("checkbox", { name: "Đà Lạt" }).check();
     await card.getByRole("button", { name: text.confirm }).click();
@@ -1557,10 +1876,51 @@ for (const variant of zaloVariants) {
     await expect(card.locator(".chat-poll-option__count").first()).toHaveText(
       "1",
     );
+    expect(sent.polls).toEqual([
+      { action: "vote", body: { option_indexes: [0] } },
+    ]);
     await noHorizontalScroll(page);
     await actionsEvidence(page, `poll-card-${variant.name}`, card);
     await expectNoAxeViolations(page, `poll card ${variant.name}`);
     await actionsEvidence(page, `thread-${variant.name}`);
+
+    // "1 voted ▸": the public voters sheet with You first.
+    const votedButton = card.getByRole("button", { name: text.voted(1) });
+    await votedButton.click();
+    const votersSheet = page.getByRole("dialog", { name: text.voters });
+    await expect(votersSheet).toBeVisible();
+    await expect(
+      votersSheet.getByText(text.you, { exact: true }),
+    ).toBeVisible();
+    await expectInsideViewport(page, votersSheet);
+    await noHorizontalScroll(page);
+    await actionsEvidence(page, `poll-voters-${variant.name}`, votersSheet);
+    await expectNoAxeViolations(page, `poll voters ${variant.name}`);
+    await page.keyboard.press("Escape");
+    await expect(votersSheet).toBeHidden();
+    await expect(votedButton).toBeFocused();
+
+    // The shared Board lists the poll under its Polls tab.
+    await page.getByRole("button", { name: text.board, exact: true }).click();
+    await expect(board).toBeVisible();
+    const pollsTab = shared.getByRole("tab", { name: text.pollsTab });
+    await expect(pollsTab).toBeVisible();
+    await pollsTab.click();
+    await expect(
+      shared
+        .getByRole("tabpanel")
+        .getByRole("group", { name: text.pollCard(text.pollQuestion) }),
+    ).toBeVisible();
+    await board.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    await expectInsideViewport(page, board);
+    await actionsEvidence(page, `board-polls-${variant.name}`);
+    await expectNoAxeViolations(page, `board polls ${variant.name}`);
+    await page.keyboard.press("Escape");
+    await expect(board).toBeHidden();
 
     expect(errors).toEqual([]);
     await context.close();

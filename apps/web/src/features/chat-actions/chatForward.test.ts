@@ -81,6 +81,38 @@ describe("chatForwardPayload", () => {
     ).toBeNull();
   });
 
+  it("never forwards a poll, server or historical (MSG-SYNC-03, D6)", () => {
+    const poll = {
+      allow_member_options: false,
+      allow_multiple: true,
+      available: true as const,
+      hide_results_until_voted: false,
+      kind: "poll" as const,
+      options: [
+        { added_by_member: false, index: 0, label: "Đà Lạt" },
+        { added_by_member: false, index: 1, label: "Vũng Tàu" },
+      ],
+      question: "Đi tham quan ở đâu?",
+      state: "open" as const,
+      tally: { counts: [0, 0], mine: [], visible: true, voters: 0 },
+      viewer: {
+        can_add_option: false,
+        can_close: false,
+        can_view_voters: true,
+        can_vote: true,
+        has_voted: false,
+      },
+      voter_visibility: "public" as const,
+    };
+    expect(chatForwardPayload({ ...base, content: "", poll }, "")).toBeNull();
+    const legacy = "::: poll multiple\nĐi đâu?\n- Đà Lạt\n- Vũng Tàu\n:::";
+    expect(chatForwardPayload({ ...base, content: legacy }, legacy)).toBeNull();
+    // A message that only mentions polls is ordinary text.
+    expect(
+      chatForwardPayload({ ...base, content: "::: poll" }, "::: poll"),
+    ).toEqual({ attachments: [], content: "::: poll" });
+  });
+
   it("re-shares live cards by reference and never copies an instant class", () => {
     expect(
       chatForwardPayload(

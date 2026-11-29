@@ -1512,4 +1512,55 @@ describe("ClassroomChatPanel stickers and blue mentions (MSG-STICKER-03, MSG-MEN
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(composer()).toHaveValue("Em chưa hiểu câu 2");
   });
+
+  it("renders a readable poll summary for server polls in room chat and withholds forwarding", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    renderPanel({
+      messages: [
+        message("", {
+          author: { display_name: "Cô Mai", user_id: actorID },
+          content: "",
+          poll: {
+            allow_member_options: false,
+            allow_multiple: true,
+            available: true,
+            hide_results_until_voted: false,
+            kind: "poll",
+            options: [
+              { added_by_member: false, index: 0, label: "Sáng thứ 7" },
+              { added_by_member: false, index: 1, label: "Chiều Chủ nhật" },
+            ],
+            question: "Lịch học bù tuần này?",
+            state: "open",
+            tally: { counts: [1, 0], mine: [0], visible: true, voters: 1 },
+            viewer: {
+              can_add_option: false,
+              can_close: true,
+              can_view_voters: true,
+              can_vote: true,
+              has_voted: true,
+            },
+            voter_visibility: "public",
+          },
+        }),
+      ],
+      onForward: vi.fn(),
+    });
+    expect(
+      screen.getByText(/\[Bình chọn\] Lịch học bù tuần này\?/),
+    ).toBeVisible();
+    expect(screen.getByText("Sáng thứ 7")).toBeVisible();
+    expect(screen.getByText("Chiều Chủ nhật")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Chuyển tiếp" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sao chép" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        "[Bình chọn] Lịch học bù tuần này?\n- Sáng thứ 7\n- Chiều Chủ nhật",
+      ),
+    );
+  });
 });

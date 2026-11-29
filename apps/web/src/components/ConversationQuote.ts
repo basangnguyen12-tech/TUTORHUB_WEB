@@ -132,9 +132,27 @@ export function contentKindPlaceholderKey(
       return "conversations.lastMessageContactCard" as const;
     case "instant_class":
       return "conversations.lastMessageInstantClass" as const;
+    case "poll":
+      return "conversations.lastMessagePoll" as const;
     default:
       return null;
   }
+}
+
+/**
+ * MSG-SYNC-03: the text of a server excerpt (reply quote, list preview,
+ * pinned strip). A poll's excerpt is its question, which reads as one line
+ * "[Poll] Question"; every other kind is returned as it came, so callers
+ * can still drop a legacy quote block before collapsing it.
+ */
+export function contentKindExcerpt(
+  kind: MessageContentKind | undefined,
+  plainExcerpt: string,
+  pollPrefix: string,
+): string {
+  if (kind !== "poll") return plainExcerpt;
+  const question = singleLine(plainExcerpt);
+  return question ? `${pollPrefix} ${question}` : "";
 }
 
 /** Re-attaches the verbatim quote block after the body was edited. */
@@ -166,6 +184,8 @@ export function replyQuoteView(
   hidden: ReadonlySet<string>,
   toPlainText: (markup: string) => string,
   fallbackExcerpt: string,
+  /** MSG-SYNC-03: a quoted poll reads "[Poll] Question". */
+  pollPrefix?: string,
 ): ReplyQuoteView {
   const messageID = reference.message_id;
   if (reference.state === "recalled" || reference.state === "moderated") {
@@ -174,10 +194,15 @@ export function replyQuoteView(
   if (hidden.has(messageID)) {
     return { kind: "hidden", messageID };
   }
+  const plain = toPlainText(reference.excerpt ?? "");
   return {
     author: reference.author?.display_name ?? "",
     excerpt:
-      quoteExcerpt(toPlainText(reference.excerpt ?? "")) || fallbackExcerpt,
+      quoteExcerpt(
+        pollPrefix !== undefined
+          ? contentKindExcerpt(reference.kind, plain, pollPrefix)
+          : plain,
+      ) || fallbackExcerpt,
     kind: "active",
     messageID,
   };

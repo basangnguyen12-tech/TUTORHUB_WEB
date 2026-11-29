@@ -1,5 +1,5 @@
 import type { ActiveMessage } from "@tutorhub/api-client";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   coverThemeFor,
   useClassroomPreferences,
@@ -45,6 +45,11 @@ export default function RoomChatForwardDialog({
     () => chatForwardPayload(message, body),
     [body, message],
   );
+  // MSG-SYNC-03 (D6): a poll (or an invitation) is never forwarded; if one
+  // reaches here, close instead of leaving an empty layer open.
+  useEffect(() => {
+    if (!payload) onClose();
+  }, [onClose, payload]);
   if (!payload) return null;
   const excerpt =
     chatMarkupToPlainText(body, { pollPrefix: t("chatActions.pollPrefix") })

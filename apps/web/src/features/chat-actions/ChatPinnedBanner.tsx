@@ -23,6 +23,10 @@ export interface ChatPinnedEntry {
  * MSG-ACTIONS-ZALO-01 (Zalo ref f87873d3): the pinned strip under the thread
  * header. It shows the latest pin; "+N pinned ▾" unfolds the others in place
  * and "…" offers Unpin and the Board.
+ *
+ * MSG-SYNC-03 (ADR-0048 v2 D5): pins are shared server state (GET …/pins,
+ * `pinned_at` newest first, at most 10). Everyone sees the strip; Unpin is
+ * there only for members who may pin.
  */
 export function ChatPinnedBanner({
   entries,
@@ -34,7 +38,8 @@ export function ChatPinnedBanner({
   entries: readonly ChatPinnedEntry[];
   onJump: (messageID: string) => void;
   onOpenBoard: () => void;
-  onUnpin: (messageID: string) => void;
+  /** Absent when the viewer may not unpin for everyone. */
+  onUnpin?: (messageID: string) => void;
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
@@ -109,23 +114,25 @@ export function ChatPinnedBanner({
             className="conversation-message-menu"
             onCloseAutoFocus={after.onCloseAutoFocus}
           >
-            <MenuItem
-              className="conversation-message-menu__item"
-              onSelect={() =>
-                after.schedule(() => {
-                  onUnpin(first.messageID);
-                  return false;
-                })
-              }
-            >
-              <span
-                aria-hidden="true"
-                className="conversation-message-menu__icon"
+            {onUnpin && (
+              <MenuItem
+                className="conversation-message-menu__item"
+                onSelect={() =>
+                  after.schedule(() => {
+                    onUnpin(first.messageID);
+                    return false;
+                  })
+                }
               >
-                <PinOff />
-              </span>
-              <span>{t("chatActions.unpin")}</span>
-            </MenuItem>
+                <span
+                  aria-hidden="true"
+                  className="conversation-message-menu__icon"
+                >
+                  <PinOff />
+                </span>
+                <span>{t("chatActions.unpin")}</span>
+              </MenuItem>
+            )}
             <MenuItem
               className="conversation-message-menu__item"
               onSelect={() =>
@@ -168,14 +175,19 @@ export function ChatPinnedBanner({
                   </span>
                 </span>
               </button>
-              <button
-                aria-label={t("chatActions.unpin")}
-                className="conversation-pinned__unpin"
-                onClick={() => onUnpin(entry.messageID)}
-                type="button"
-              >
-                <PinOff aria-hidden="true" />
-              </button>
+              {onUnpin && (
+                <button
+                  aria-label={t("chatActions.unpinFrom", {
+                    name: entry.authorName,
+                  })}
+                  className="conversation-pinned__unpin"
+                  onClick={() => onUnpin(entry.messageID)}
+                  title={t("chatActions.unpin")}
+                  type="button"
+                >
+                  <PinOff aria-hidden="true" />
+                </button>
+              )}
             </li>
           ))}
         </ul>

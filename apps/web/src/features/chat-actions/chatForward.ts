@@ -6,6 +6,7 @@ import {
   type SendMessageRequest,
 } from "@tutorhub/api-client";
 import { foldSearchText } from "../../app/conversationPreferences";
+import { parseChatPoll } from "./chatPoll";
 
 /**
  * MSG-FORWARD-01: what a forward sends. A copy of the message body (without
@@ -21,12 +22,17 @@ export interface ChatForwardPayload {
  * Builds the forward payload, or null when nothing in the message can be
  * forwarded. An instant class is an invitation tied to the conversation it
  * was shared in (its readers become space members), so it is never copied.
- * An unavailable sticker or contact has nothing left to share.
+ * MSG-SYNC-03 (D6): neither is a poll — a server poll belongs to its
+ * conversation's members, and a historical `::: poll` text would arrive as
+ * a dead copy. An unavailable sticker or contact has nothing left to share.
  */
 export function chatForwardPayload(
   message: ActiveMessage,
   body: string,
 ): ChatForwardPayload | null {
+  if (message.poll || parseChatPoll(message.content) || parseChatPoll(body)) {
+    return null;
+  }
   const embed = message.embed;
   if (embed) {
     if (embed.kind === "sticker" && embed.available && embed.sticker_id) {

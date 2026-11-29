@@ -11,37 +11,67 @@ import {
   TabsTrigger,
 } from "@tutorhub/ui";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronUp,
+  Lock,
   MessageSquareText,
   Pin,
   PinOff,
   Plus,
   Star,
   StarOff,
+  Users,
 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import "./chatActions.css";
 
-export interface ChatBoardEntry {
+/** MSG-SYNC-03: one shared pin (GET …/pins). */
+export interface ChatBoardPinEntry {
   readonly authorName: string;
   readonly createdAt: string;
   readonly excerpt: string;
   readonly messageID: string;
-  readonly pinned: boolean;
-  /** Rendered poll card when the message is a poll. */
-  readonly poll: ReactNode | null;
+  readonly pinnedByName?: string;
   readonly sequence: number;
-  readonly starred: boolean;
 }
 
-type BoardTab = "all" | "pinned" | "starred" | "polls";
+/** MSG-SYNC-03: one shared poll (GET …/polls), rendered as its live card. */
+export interface ChatBoardPollEntry {
+  readonly card: ReactNode;
+  readonly createdAt: string;
+  readonly messageID: string;
+  readonly sequence: number;
+}
 
-const tabs: readonly {
+/** A message the viewer starred (device-only until MSG-SYNC-04). */
+export interface ChatBoardStarEntry {
+  readonly authorName: string;
+  readonly createdAt: string;
+  readonly excerpt: string;
+  readonly messageID: string;
+  /** Rendered poll card when the starred message is a poll. */
+  readonly poll: ReactNode | null;
+}
+
+/** A server-backed list: what it holds and how far it got. */
+export interface ChatBoardSource<Entry> {
+  readonly entries: readonly Entry[];
+  readonly forbidden: boolean;
+  readonly hasMore?: boolean;
+  readonly loadingMore?: boolean;
+  readonly onLoadMore?: () => void;
+  readonly onRetry: () => void;
+  readonly status: "pending" | "error" | "success";
+}
+
+type SharedTab = "all" | "pinned" | "polls";
+
+const sharedTabs: readonly {
   empty: TranslationKey;
   label: TranslationKey;
-  value: BoardTab;
+  value: SharedTab;
 }[] = [
   {
     empty: "chatActions.boardEmptyAll",
@@ -54,11 +84,6 @@ const tabs: readonly {
     value: "pinned",
   },
   {
-    empty: "chatActions.boardEmptyStarred",
-    label: "chatActions.boardStarred",
-    value: "starred",
-  },
-  {
     empty: "chatActions.boardEmptyPolls",
     label: "chatActions.boardPolls",
     value: "polls",
@@ -66,149 +91,197 @@ const tabs: readonly {
 ];
 
 /**
- * MSG-ACTIONS-ZALO-01 (Zalo ref 5a6ae253): the conversation Board — a right
- * drawer with All | Pinned | Starred | Polls. Poll cards stay interactive;
- * pinned and starred cards quote the message and lead back to it.
+ * MSG-ACTIONS-ZALO-01 (Zalo ref 5a6ae253) + MSG-SYNC-03 (ADR-0048 v2 §4,
+ * research §5.2): the conversation Board, a right drawer in two clearly
+ * separate regions. "Shared board · Everyone sees this" holds the server's
+ * pins and polls (All | Pinned | Polls; no Polls tab in a direct chat, D4),
+ * each with loading, empty and error + Try again. "🔒 My stars · Only you
+ * see this" holds the viewer's starred messages, still kept on this device.
  */
 export function ChatBoardPanel({
   avatar,
-  entries,
   formatTime,
   initialTab = "all",
-  loadingOlder,
   onCreatePoll,
-  onLoadOlder,
   onOpenChange,
   onUnpin,
   onUnstar,
   onViewOriginal,
   open,
-  pinnedOrder,
+  pins,
+  polls,
   returnFocus,
-  starredOrder,
-  unresolved,
+  starred,
 }: {
   avatar: () => ReactNode;
-  entries: readonly ChatBoardEntry[];
   formatTime: (value: string) => string;
-  initialTab?: BoardTab;
-  loadingOlder: boolean;
+  initialTab?: SharedTab;
   onCreatePoll?: () => void;
-  onLoadOlder?: () => void;
   onOpenChange: (open: boolean) => void;
-  onUnpin: (messageID: string) => void;
+  /** Absent when the viewer may not unpin for everyone (D5). */
+  onUnpin?: (messageID: string) => void;
   onUnstar: (messageID: string) => void;
   /** Close the Board and bring the message into view. */
   onViewOriginal: (messageID: string) => void;
   open: boolean;
-  pinnedOrder: readonly string[];
+  pins: ChatBoardSource<ChatBoardPinEntry>;
+  /** Null in a direct conversation: polls are class and room only (D4). */
+  polls: ChatBoardSource<ChatBoardPollEntry> | null;
   /** Where focus goes when the Board closes (it has no Radix trigger). */
   returnFocus?: () => void;
-  starredOrder: readonly string[];
-  /** Pins or stars that point into history that is not loaded yet. */
-  unresolved: boolean;
+  starred: {
+    entries: readonly ChatBoardStarEntry[];
+    loadingOlder: boolean;
+    onLoadOlder?: () => void;
+    /** Stars that point into history that is not loaded yet. */
+    unresolved: boolean;
+  };
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<BoardTab>(initialTab);
+  const tabs = polls
+    ? sharedTabs
+    : sharedTabs.filter((item) => item.value !== "polls");
+  const [chosenTab, setTab] = useState<SharedTab>(initialTab);
+  const tab = tabs.some((item) => item.value === chosenTab) ? chosenTab : "all";
+  const [starsOpen, setStarsOpen] = useState(true);
   const jumpTarget = useRef<string | null>(null);
-
-  const byID = new Map(entries.map((entry) => [entry.messageID, entry]));
-  const ordered = (ids: readonly string[]) =>
-    ids.flatMap((id) => {
-      const entry = byID.get(id);
-      return entry ? [entry] : [];
-    });
-  const lists: Record<BoardTab, readonly ChatBoardEntry[]> = {
-    all: [...entries].sort((left, right) => right.sequence - left.sequence),
-    pinned: ordered(pinnedOrder),
-    polls: entries
-      .filter((entry) => entry.poll)
-      .sort((left, right) => right.sequence - left.sequence),
-    starred: ordered(starredOrder),
-  };
+  const baseID = useId();
+  const sharedTitleID = `${baseID}-shared`;
+  const privateTitleID = `${baseID}-private`;
+  const starsID = `${baseID}-stars`;
 
   const viewOriginal = (messageID: string) => {
     jumpTarget.current = messageID;
     onOpenChange(false);
   };
 
-  const renderEntry = (entry: ChatBoardEntry) => {
-    const footer = (
-      <p className="chat-board-card__footer">
-        <time dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time>
-        <span aria-hidden="true"> | </span>
-        <button
-          className="chat-board-card__link"
-          onClick={() => viewOriginal(entry.messageID)}
-          type="button"
-        >
-          {t("chatActions.boardViewOriginal")}
-        </button>
-      </p>
-    );
-    if (entry.poll) {
-      return (
-        <article className="chat-board-card chat-board-card--poll">
-          {entry.poll}
-          {footer}
-        </article>
-      );
-    }
-    return (
-      <article
-        aria-label={`${entry.authorName}: ${entry.excerpt}`}
-        className="chat-board-card"
+  const pollIDs = new Set(polls?.entries.map((entry) => entry.messageID));
+  const pinnedIDs = new Set(pins.entries.map((entry) => entry.messageID));
+
+  const footer = (createdAt: string, messageID: string) => (
+    <p className="chat-board-card__footer">
+      <time dateTime={createdAt}>{formatTime(createdAt)}</time>
+      <span aria-hidden="true"> | </span>
+      <button
+        className="chat-board-card__link"
+        onClick={() => viewOriginal(messageID)}
+        type="button"
       >
-        <header className="chat-board-card__header">
-          {avatar()}
-          <span className="chat-board-card__who">
-            <strong>{entry.authorName}</strong>
-            <span className="chat-board-card__labels">
-              {entry.pinned && (
-                <span>
-                  <Pin aria-hidden="true" />
-                  {t("chatActions.boardPinned")}
-                </span>
-              )}
-              {entry.starred && (
-                <span data-tone="star">
-                  <Star aria-hidden="true" />
-                  {t("chatActions.boardStarred")}
-                </span>
-              )}
+        {t("chatActions.boardViewOriginal")}
+      </button>
+    </p>
+  );
+
+  const unpinButton = (messageID: string) =>
+    onUnpin ? (
+      <button
+        className="chat-board-card__action"
+        onClick={() => onUnpin(messageID)}
+        type="button"
+      >
+        <PinOff aria-hidden="true" />
+        {t("chatActions.boardUnpin")}
+      </button>
+    ) : null;
+
+  const renderPin = (entry: ChatBoardPinEntry) => (
+    <article
+      aria-label={`${entry.authorName}: ${entry.excerpt}`}
+      className="chat-board-card"
+    >
+      <header className="chat-board-card__header">
+        {avatar()}
+        <span className="chat-board-card__who">
+          <strong>{entry.authorName}</strong>
+          <span className="chat-board-card__labels">
+            <span>
+              <Pin aria-hidden="true" />
+              {entry.pinnedByName
+                ? t("chatActions.boardPinnedBy", { name: entry.pinnedByName })
+                : t("chatActions.boardPinned")}
             </span>
           </span>
-        </header>
-        <blockquote className="chat-board-card__quote">
-          <MessageSquareText aria-hidden="true" />
-          <span>{entry.excerpt}</span>
-        </blockquote>
-        {footer}
+        </span>
+      </header>
+      <blockquote className="chat-board-card__quote">
+        <MessageSquareText aria-hidden="true" />
+        <span>{entry.excerpt}</span>
+      </blockquote>
+      {footer(entry.createdAt, entry.messageID)}
+      <div className="chat-board-card__actions">
+        {unpinButton(entry.messageID)}
+      </div>
+    </article>
+  );
+
+  const renderPoll = (entry: ChatBoardPollEntry) => (
+    <article className="chat-board-card chat-board-card--poll">
+      {entry.card}
+      {footer(entry.createdAt, entry.messageID)}
+      {pinnedIDs.has(entry.messageID) && (
         <div className="chat-board-card__actions">
-          {entry.pinned && (
-            <button
-              className="chat-board-card__action"
-              onClick={() => onUnpin(entry.messageID)}
-              type="button"
-            >
-              <PinOff aria-hidden="true" />
-              {t("chatActions.boardUnpin")}
-            </button>
-          )}
-          {entry.starred && (
-            <button
-              className="chat-board-card__action"
-              onClick={() => onUnstar(entry.messageID)}
-              type="button"
-            >
-              <StarOff aria-hidden="true" />
-              {t("chatActions.boardUnstar")}
-            </button>
-          )}
+          <span className="chat-board-card__badge">
+            <Pin aria-hidden="true" />
+            {t("chatActions.boardPinned")}
+          </span>
+          {unpinButton(entry.messageID)}
         </div>
-      </article>
+      )}
+    </article>
+  );
+
+  type SharedItem =
+    | { kind: "pin"; entry: ChatBoardPinEntry; sequence: number }
+    | { kind: "poll"; entry: ChatBoardPollEntry; sequence: number };
+
+  const sharedList = (value: SharedTab): SharedItem[] => {
+    const pinItems = pins.entries
+      // A pinned poll shows as its live card under All.
+      .filter((entry) => value !== "all" || !pollIDs.has(entry.messageID))
+      .map((entry) => ({
+        entry,
+        kind: "pin" as const,
+        sequence: entry.sequence,
+      }));
+    const pollItems = (polls?.entries ?? []).map((entry) => ({
+      entry,
+      kind: "poll" as const,
+      sequence: entry.sequence,
+    }));
+    if (value === "pinned") return pinItems; // pinned_at newest first
+    if (value === "polls") return pollItems;
+    return [...pinItems, ...pollItems].sort(
+      (left, right) => right.sequence - left.sequence,
     );
   };
+
+  const sourceState = (value: SharedTab) => {
+    const sources =
+      value === "pinned"
+        ? [pins]
+        : value === "polls"
+          ? polls
+            ? [polls]
+            : []
+          : [pins, ...(polls ? [polls] : [])];
+    return {
+      error: sources.some((source) => source.status === "error"),
+      forbidden: sources.some((source) => source.forbidden),
+      pending: sources.some((source) => source.status === "pending"),
+      retry: () => {
+        for (const source of sources) {
+          if (source.status === "error") source.onRetry();
+        }
+      },
+    };
+  };
+
+  const tabCount = (value: SharedTab) =>
+    value === "pinned"
+      ? pins.entries.length
+      : value === "polls"
+        ? (polls?.entries.length ?? 0)
+        : 0;
 
   return (
     <Drawer onOpenChange={onOpenChange} open={open}>
@@ -241,10 +314,11 @@ export function ChatBoardPanel({
           <DrawerTitle className="chat-board__title">
             {t("chatActions.boardTitle")}
           </DrawerTitle>
-          {onCreatePoll ? (
+          {onCreatePoll && polls ? (
             <button
               aria-label={t("chatActions.pollCreate")}
               className="chat-board__icon-button"
+              data-tooltip={t("chatActions.pollCreate")}
               onClick={onCreatePoll}
               type="button"
             >
@@ -257,66 +331,237 @@ export function ChatBoardPanel({
         <DrawerDescription className="visually-hidden">
           {t("chatActions.boardDescription")}
         </DrawerDescription>
-        <Tabs
-          className="chat-board__tabs"
-          onValueChange={(value) => {
-            const next = tabs.find((item) => item.value === value);
-            if (next) setTab(next.value);
-          }}
-          value={tab}
-        >
-          <TabsList
-            aria-label={t("chatActions.boardTabs")}
-            className="chat-board__tablist"
+        <div className="chat-board__body scroll-autohide">
+          <section
+            aria-labelledby={sharedTitleID}
+            className="chat-board__region"
+            data-region="shared"
           >
-            {tabs.map((item) => (
-              <TabsTrigger
-                className="chat-board__tab"
-                key={item.value}
-                value={item.value}
+            <div className="chat-board__region-header">
+              <Users aria-hidden="true" />
+              <div>
+                <h3 className="chat-board__region-title" id={sharedTitleID}>
+                  {t("chatActions.boardSharedTitle")}
+                </h3>
+                <p className="chat-board__region-note">
+                  {t("chatActions.boardSharedNote")}
+                </p>
+              </div>
+            </div>
+            <Tabs
+              className="chat-board__tabs"
+              onValueChange={(value) => {
+                const next = tabs.find((item) => item.value === value);
+                if (next) setTab(next.value);
+              }}
+              value={tab}
+            >
+              <TabsList
+                aria-label={t("chatActions.boardTabs")}
+                className="chat-board__tablist"
               >
-                {t(item.label)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {tabs.map((item) => {
-            const list = lists[item.value];
-            return (
-              <TabsContent
-                className="chat-board__panel scroll-autohide"
-                key={item.value}
-                value={item.value}
-              >
-                {list.length === 0 ? (
-                  <p className="chat-board__empty">{t(item.empty)}</p>
-                ) : (
-                  <ul className="chat-board__list">
-                    {list.map((entry) => (
-                      <li key={entry.messageID}>{renderEntry(entry)}</li>
-                    ))}
-                  </ul>
-                )}
-                {unresolved && item.value !== "polls" && (
-                  <div className="chat-board__older">
-                    <p>{t("chatActions.boardOlder")}</p>
-                    {onLoadOlder && (
-                      <Button
-                        leadingIcon={<ChevronUp />}
-                        loading={loadingOlder}
-                        onClick={onLoadOlder}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        {t("chatActions.boardLoadOlder")}
-                      </Button>
+                {tabs.map((item) => {
+                  const count = tabCount(item.value);
+                  return (
+                    <TabsTrigger
+                      className="chat-board__tab"
+                      key={item.value}
+                      value={item.value}
+                    >
+                      {t(item.label)}
+                      {count > 0 && (
+                        <>
+                          {" "}
+                          <span className="chat-board__tab-count">{count}</span>
+                        </>
+                      )}
+                    </TabsTrigger>
+                  );
+                })}
+              </TabsList>
+              {tabs.map((item) => {
+                const list = sharedList(item.value);
+                const state = sourceState(item.value);
+                return (
+                  <TabsContent
+                    className="chat-board__panel"
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {list.length > 0 && (
+                      <ul className="chat-board__list">
+                        {list.map((entry) => (
+                          <li key={`${entry.kind}-${entry.entry.messageID}`}>
+                            {entry.kind === "pin"
+                              ? renderPin(entry.entry)
+                              : renderPoll(entry.entry)}
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  </div>
-                )}
-              </TabsContent>
-            );
-          })}
-        </Tabs>
-        <p className="chat-board__note">{t("chatActions.boardDeviceNote")}</p>
+                    {state.pending && list.length === 0 && (
+                      <p className="chat-board__state" role="status">
+                        {t("chatActions.boardLoading")}
+                      </p>
+                    )}
+                    {state.error && (
+                      <div className="chat-board__state" role="alert">
+                        <p>
+                          {t(
+                            state.forbidden
+                              ? "chatActions.boardForbidden"
+                              : "chatActions.boardSharedError",
+                          )}
+                        </p>
+                        {!state.forbidden && (
+                          <Button
+                            onClick={state.retry}
+                            size="sm"
+                            variant="secondary"
+                          >
+                            {t("chatActions.boardRetry")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    {!state.pending && !state.error && list.length === 0 && (
+                      <p className="chat-board__empty">{t(item.empty)}</p>
+                    )}
+                    {item.value !== "pinned" &&
+                      polls?.hasMore &&
+                      polls.status === "success" && (
+                        <div className="chat-board__older">
+                          <Button
+                            leadingIcon={<ChevronDown />}
+                            loading={polls.loadingMore}
+                            onClick={polls.onLoadMore}
+                            size="sm"
+                            variant="secondary"
+                          >
+                            {t("chatActions.boardMorePolls")}
+                          </Button>
+                        </div>
+                      )}
+                  </TabsContent>
+                );
+              })}
+            </Tabs>
+          </section>
+          <section
+            aria-labelledby={privateTitleID}
+            className="chat-board__region"
+            data-region="private"
+          >
+            <div className="chat-board__region-header">
+              <Lock aria-hidden="true" />
+              <div>
+                <h3 className="chat-board__region-title" id={privateTitleID}>
+                  {t("chatActions.boardPrivateTitle")}
+                </h3>
+                <p className="chat-board__region-note">
+                  {t("chatActions.boardPrivateNote")}
+                </p>
+              </div>
+              <button
+                aria-controls={starsID}
+                aria-expanded={starsOpen}
+                aria-label={t("chatActions.boardStarredToggle", {
+                  count: starred.entries.length,
+                })}
+                className="chat-board__icon-button chat-board__collapse"
+                onClick={() => setStarsOpen((value) => !value)}
+                type="button"
+              >
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </div>
+            <div className="chat-board__panel" hidden={!starsOpen} id={starsID}>
+              {starred.entries.length === 0 ? (
+                <p className="chat-board__empty">
+                  {t("chatActions.boardEmptyStarred")}
+                </p>
+              ) : (
+                <ul
+                  aria-label={t("chatActions.boardStarred")}
+                  className="chat-board__list"
+                >
+                  {starred.entries.map((entry) => (
+                    <li key={entry.messageID}>
+                      {entry.poll ? (
+                        <article className="chat-board-card chat-board-card--poll">
+                          {entry.poll}
+                          {footer(entry.createdAt, entry.messageID)}
+                          <div className="chat-board-card__actions">
+                            <button
+                              className="chat-board-card__action"
+                              onClick={() => onUnstar(entry.messageID)}
+                              type="button"
+                            >
+                              <StarOff aria-hidden="true" />
+                              {t("chatActions.boardUnstar")}
+                            </button>
+                          </div>
+                        </article>
+                      ) : (
+                        <article
+                          aria-label={`${entry.authorName}: ${entry.excerpt}`}
+                          className="chat-board-card"
+                        >
+                          <header className="chat-board-card__header">
+                            {avatar()}
+                            <span className="chat-board-card__who">
+                              <strong>{entry.authorName}</strong>
+                              <span className="chat-board-card__labels">
+                                <span data-tone="star">
+                                  <Star aria-hidden="true" />
+                                  {t("chatActions.boardStarred")}
+                                </span>
+                              </span>
+                            </span>
+                          </header>
+                          <blockquote className="chat-board-card__quote">
+                            <MessageSquareText aria-hidden="true" />
+                            <span>{entry.excerpt}</span>
+                          </blockquote>
+                          {footer(entry.createdAt, entry.messageID)}
+                          <div className="chat-board-card__actions">
+                            <button
+                              className="chat-board-card__action"
+                              onClick={() => onUnstar(entry.messageID)}
+                              type="button"
+                            >
+                              <StarOff aria-hidden="true" />
+                              {t("chatActions.boardUnstar")}
+                            </button>
+                          </div>
+                        </article>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {starred.unresolved && (
+                <div className="chat-board__older">
+                  <p>{t("chatActions.boardOlder")}</p>
+                  {starred.onLoadOlder && (
+                    <Button
+                      leadingIcon={<ChevronUp />}
+                      loading={starred.loadingOlder}
+                      onClick={starred.onLoadOlder}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {t("chatActions.boardLoadOlder")}
+                    </Button>
+                  )}
+                </div>
+              )}
+              <p className="chat-board__note">
+                {t("chatActions.boardDeviceNote")}
+              </p>
+            </div>
+          </section>
+        </div>
       </DrawerContent>
     </Drawer>
   );

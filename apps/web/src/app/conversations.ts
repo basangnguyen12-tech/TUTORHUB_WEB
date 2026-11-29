@@ -8,7 +8,9 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
+  addConversationPollOption,
   APIRequestError,
+  closeConversationPoll,
   createDirectConversation,
   deleteConversationMessage,
   downloadConversationAttachmentBlob,
@@ -19,24 +21,35 @@ import {
   listConversationChanges,
   listConversationMessageReactions,
   listConversationMessages,
+  listConversationPins,
+  listConversationPolls,
+  listConversationPollVoters,
   listConversations,
   markConversationRead,
   mutateConversationMessageReactions,
   rotateCSRFToken,
   sendConversationMessage,
+  setConversationMessagePin,
   updateRoomConversationSettings,
   uploadConversationAttachment,
+  voteConversationPoll,
   type Conversation,
   type ConversationPage,
+  type ConversationPinsPage,
+  type ConversationPollsPage,
   type CreateDirectConversationRequest,
   type Message,
   type MessageAttachment,
   type MessageContextWindow,
   type MessagePage,
+  type MessagePinInfo,
   type MessageReactionKey,
   type MessageReactionListPage,
   type MessageReactionMutationRequest,
   type MessageReactionsSummary,
+  type PinnedMessageItem,
+  type PollEmbed,
+  type PollVotersPage,
   type SendMessageRequest,
   type TenantCapabilities,
   type UploadConversationAttachmentInput,
@@ -109,6 +122,39 @@ export const conversationQueryKeys = {
       conversationID,
       messageID,
       reactionKey,
+    ] as const,
+  /** MSG-SYNC-03: the shared pins of one conversation (at most 10). */
+  pins: (tenantID: string, conversationID: string) =>
+    ["conversations", tenantID, "pins", conversationID] as const,
+  /** MSG-SYNC-03: the Board's polls tab of one conversation. */
+  polls: (tenantID: string, conversationID: string) =>
+    ["conversations", tenantID, "polls", conversationID] as const,
+  /** MSG-SYNC-03: the "N voted ▸" sheet of one poll (every tab). */
+  messagePollVoters: (
+    tenantID: string,
+    conversationID: string,
+    messageID: string,
+  ) =>
+    [
+      "conversations",
+      tenantID,
+      "poll-voters",
+      conversationID,
+      messageID,
+    ] as const,
+  pollVoters: (
+    tenantID: string,
+    conversationID: string,
+    messageID: string,
+    optionIndex: number | "all",
+  ) =>
+    [
+      "conversations",
+      tenantID,
+      "poll-voters",
+      conversationID,
+      messageID,
+      optionIndex,
     ] as const,
 };
 
@@ -327,6 +373,8 @@ export function useConversationChangesSync(
                 }
               : data,
           );
+          // MSG-SYNC-03: the shared Board may have moved on too.
+          void invalidateSharedBoard(queryClient, tenantID, conversationID);
           await queryClient.invalidateQueries({ exact: true, queryKey: key });
         } else if (
           changes.items.length > 0 ||
@@ -348,6 +396,13 @@ export function useConversationChangesSync(
                 window
                   ? mergeContextWindowChanges(window, changes.items)
                   : window,
+            );
+            // MSG-SYNC-03: keep the pinned strip and the Board in step.
+            syncSharedBoardCaches(
+              queryClient,
+              tenantID,
+              conversationID,
+              changes.items,
             );
           }
         }
@@ -437,32 +492,13 @@ export function upsertCachedConversationMessage(
 /** MSG-SYNC-02: rows per page of the "who reacted" sheet. */
 export const conversationReactionPageSize = 30;
 
-/**
- * MSG-SYNC-02: writes the server's reaction summary of one message into the
- * cached pages and every open context window. A summary without taps
- * removes the projection, like the server does.
- */
-export function applyCachedMessageReactions(
+/** Rewrites one conversation's cached pages and every open context window. */
+function mapCachedMessages(
   queryClient: QueryClient,
   tenantID: string,
   conversationID: string,
-  messageID: string,
-  summary: MessageReactionsSummary,
+  replace: (item: Message) => Message,
 ) {
-  const replace = (item: Message): Message => {
-    if (item.id !== messageID || item.state !== "active") return item;
-    const { reactions: _previous, ...rest } = item;
-    void _previous;
-    if (summary.total <= 0) return rest;
-    return {
-      ...rest,
-      reactions: {
-        counts: summary.counts,
-        mine: summary.mine,
-        total: summary.total,
-      },
-    };
-  };
   queryClient.setQueryData<InfiniteData<MessagePage>>(
     conversationQueryKeys.messages(tenantID, conversationID),
     (data) =>
@@ -481,6 +517,493 @@ export function applyCachedMessageReactions(
     (window) =>
       window ? { ...window, items: window.items.map(replace) } : window,
   );
+}
+
+/**
+ * MSG-SYNC-02: writes the server's reaction summary of one message into the
+ * cached pages and every open context window. A summary without taps
+ * removes the projection, like the server does.
+ */
+export function applyCachedMessageReactions(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  summary: MessageReactionsSummary,
+) {
+  mapCachedMessages(queryClient, tenantID, conversationID, (item) => {
+    if (item.id !== messageID || item.state !== "active") return item;
+    const { reactions: _previous, ...rest } = item;
+    void _previous;
+    if (summary.total <= 0) return rest;
+    return {
+      ...rest,
+      reactions: {
+        counts: summary.counts,
+        mine: summary.mine,
+        total: summary.total,
+      },
+    };
+  });
+}
+
+/* ---------- MSG-SYNC-03: shared polls and pins ---------- */
+
+/** MSG-SYNC-03: polls per Board page and voters per sheet page. */
+export const conversationPollPageSize = 20;
+export const conversationPollVoterPageSize = 30;
+
+/**
+ * MSG-SYNC-03: writes a message's pin state into the cached pages and every
+ * open context window; `undefined` removes the projection (unpinned).
+ */
+export function applyCachedMessagePin(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  pinned: MessagePinInfo | undefined,
+) {
+  mapCachedMessages(queryClient, tenantID, conversationID, (item) => {
+    if (item.id !== messageID || item.state !== "active") return item;
+    const { pinned: _previous, ...rest } = item;
+    void _previous;
+    return pinned ? { ...rest, pinned } : rest;
+  });
+}
+
+/**
+ * MSG-SYNC-03: writes the poll a vote, a new option or a close returned
+ * (already projected for this viewer) into the cached pages, every open
+ * context window and the Board's polls tab.
+ */
+export function applyCachedMessagePoll(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  messageID: string,
+  poll: PollEmbed,
+) {
+  mapCachedMessages(queryClient, tenantID, conversationID, (item) =>
+    item.id === messageID && item.state === "active" && item.poll
+      ? { ...item, poll }
+      : item,
+  );
+  queryClient.setQueryData<InfiniteData<ConversationPollsPage>>(
+    conversationQueryKeys.polls(tenantID, conversationID),
+    (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.map((entry) =>
+                entry.message_id === messageID ? { ...entry, poll } : entry,
+              ),
+            })),
+          }
+        : data,
+  );
+}
+
+/** Marks the shared pins and polls of a conversation stale (cheap when idle). */
+function invalidateSharedBoard(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+) {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      exact: true,
+      queryKey: conversationQueryKeys.pins(tenantID, conversationID),
+    }),
+    queryClient.invalidateQueries({
+      exact: true,
+      queryKey: conversationQueryKeys.polls(tenantID, conversationID),
+    }),
+  ]);
+}
+
+/**
+ * MSG-SYNC-03: reconciles the cached pinned strip and Board polls with
+ * changed messages (a delta, a send or a recall). A poll that is already
+ * listed takes the reader projection the change carries; a pin that moved,
+ * a new poll, or a recalled pin or poll marks only the query that holds it
+ * stale, and only when that query is cached.
+ */
+export function syncSharedBoardCaches(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  items: readonly Message[],
+) {
+  if (items.length === 0) return;
+  const pinsKey = conversationQueryKeys.pins(tenantID, conversationID);
+  const pollsKey = conversationQueryKeys.polls(tenantID, conversationID);
+  const pins = queryClient.getQueryData<ConversationPinsPage>(pinsKey);
+  const polls =
+    queryClient.getQueryData<InfiniteData<ConversationPollsPage>>(pollsKey);
+  const pinnedAt = new Map(
+    (pins?.items ?? []).map((item) => [item.message_id, item.pinned_at]),
+  );
+  const listedPolls = new Set(
+    (polls?.pages ?? []).flatMap((page) =>
+      page.items.map((item) => item.message_id),
+    ),
+  );
+  let pinsStale = false;
+  let pollsStale = false;
+  for (const item of items) {
+    const active = item.state === "active" ? item : null;
+    if (
+      pins &&
+      (active?.pinned?.pinned_at ?? null) !== (pinnedAt.get(item.id) ?? null)
+    ) {
+      pinsStale = true;
+    }
+    if (active?.poll) {
+      if (listedPolls.has(item.id)) {
+        applyCachedMessagePoll(
+          queryClient,
+          tenantID,
+          conversationID,
+          item.id,
+          active.poll,
+        );
+      } else if (polls) {
+        pollsStale = true;
+      }
+      void queryClient.invalidateQueries({
+        queryKey: conversationQueryKeys.messagePollVoters(
+          tenantID,
+          conversationID,
+          item.id,
+        ),
+      });
+    } else if (listedPolls.has(item.id)) {
+      pollsStale = true;
+    }
+  }
+  if (pinsStale) {
+    if (pins) {
+      // A recalled or unpinned message leaves the strip at once.
+      queryClient.setQueryData<ConversationPinsPage>(pinsKey, (data) =>
+        data
+          ? {
+              ...data,
+              items: data.items.filter((entry) => {
+                const changed = items.find(
+                  (item) => item.id === entry.message_id,
+                );
+                return (
+                  !changed ||
+                  (changed.state === "active" && changed.pinned !== undefined)
+                );
+              }),
+            }
+          : data,
+      );
+    }
+    void queryClient.invalidateQueries({ exact: true, queryKey: pinsKey });
+  }
+  if (pollsStale) {
+    void queryClient.invalidateQueries({ exact: true, queryKey: pollsKey });
+  }
+}
+
+/** MSG-SYNC-03: the shared pinned messages, most recently pinned first. */
+export function useConversationPins(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: conversationQueryKeys.pins(
+      tenantID ?? "inactive",
+      conversationID ?? "invalid",
+    ),
+    queryFn: ({ signal }): Promise<ConversationPinsPage> =>
+      listConversationPins(tenantID ?? "", conversationID ?? "", {
+        baseUrl: getApiBaseUrl(),
+        signal,
+      }),
+    enabled: (options.enabled ?? true) && Boolean(tenantID && conversationID),
+    retry: shouldRetryConversationQuery,
+    staleTime: 15_000,
+  });
+}
+
+/** MSG-SYNC-03: the Board's polls (open and closed), newest first. */
+export function useConversationPolls(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  options: { enabled?: boolean } = {},
+) {
+  return useInfiniteQuery({
+    queryKey: conversationQueryKeys.polls(
+      tenantID ?? "inactive",
+      conversationID ?? "invalid",
+    ),
+    queryFn: ({ pageParam, signal }): Promise<ConversationPollsPage> =>
+      listConversationPolls(
+        tenantID ?? "",
+        conversationID ?? "",
+        { cursor: pageParam ?? undefined, limit: conversationPollPageSize },
+        { baseUrl: getApiBaseUrl(), signal },
+      ),
+    enabled: (options.enabled ?? true) && Boolean(tenantID && conversationID),
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    retry: shouldRetryConversationQuery,
+    staleTime: 15_000,
+  });
+}
+
+/**
+ * MSG-SYNC-03: who voted on a poll, one tab at a time ("all" or one option
+ * index), pages appended. The first page carries the viewer's own vote.
+ */
+export function useConversationPollVoters(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  messageID: string | undefined,
+  optionIndex: number | "all",
+  options: { enabled?: boolean } = {},
+) {
+  return useInfiniteQuery({
+    queryKey: conversationQueryKeys.pollVoters(
+      tenantID ?? "inactive",
+      conversationID ?? "invalid",
+      messageID ?? "none",
+      optionIndex,
+    ),
+    queryFn: ({ pageParam, signal }): Promise<PollVotersPage> =>
+      listConversationPollVoters(
+        tenantID ?? "",
+        conversationID ?? "",
+        messageID ?? "",
+        {
+          cursor: pageParam ?? undefined,
+          limit: conversationPollVoterPageSize,
+          ...(optionIndex === "all" ? {} : { option_index: optionIndex }),
+        },
+        { baseUrl: getApiBaseUrl(), signal },
+      ),
+    enabled:
+      (options.enabled ?? true) &&
+      Boolean(tenantID && conversationID && messageID),
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    initialPageParam: undefined as string | undefined,
+    retry: shouldRetryConversationQuery,
+    staleTime: 5_000,
+  });
+}
+
+/** MSG-SYNC-03: one pin or unpin for everyone in the conversation. */
+export interface SetConversationMessagePinInput {
+  messageID: string;
+  pinned: boolean;
+  /**
+   * What the pinned strip shows until GET /pins reconciles, for a message
+   * the strip does not list yet.
+   */
+  preview?: Omit<PinnedMessageItem, "pinned_at" | "pinned_by">;
+}
+
+export function useSetConversationMessagePin(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: SetConversationMessagePinInput) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return setConversationMessagePin(
+        tenantID ?? "",
+        conversationID ?? "",
+        input.messageID,
+        { pinned: input.pinned },
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onSuccess: (result, input) => {
+      if (!tenantID || !conversationID) return;
+      applyCachedMessagePin(
+        queryClient,
+        tenantID,
+        conversationID,
+        result.message_id,
+        result.pinned,
+      );
+      const pinsKey = conversationQueryKeys.pins(tenantID, conversationID);
+      queryClient.setQueryData<ConversationPinsPage>(pinsKey, (data) => {
+        if (!data) return data;
+        const others = data.items.filter(
+          (item) => item.message_id !== result.message_id,
+        );
+        if (!result.pinned) return { ...data, items: others };
+        const listed = data.items.find(
+          (item) => item.message_id === result.message_id,
+        );
+        let base: Omit<PinnedMessageItem, "pinned_at" | "pinned_by"> | null =
+          input.preview ?? null;
+        if (listed) {
+          const { pinned_at: _at, pinned_by: _by, ...rest } = listed;
+          void _at;
+          void _by;
+          base = rest;
+        }
+        if (!base) return data;
+        return {
+          ...data,
+          items: [
+            {
+              ...base,
+              pinned_at: result.pinned.pinned_at,
+              ...(result.pinned.pinned_by
+                ? { pinned_by: result.pinned.pinned_by }
+                : {}),
+            },
+            ...others,
+          ],
+        };
+      });
+      void queryClient.invalidateQueries({ exact: true, queryKey: pinsKey });
+    },
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/** Writes a returned poll everywhere and refreshes who-voted sheets. */
+function settlePollMutation(
+  queryClient: QueryClient,
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+  messageID: string,
+  poll: PollEmbed,
+) {
+  if (!tenantID || !conversationID) return;
+  applyCachedMessagePoll(
+    queryClient,
+    tenantID,
+    conversationID,
+    messageID,
+    poll,
+  );
+  void Promise.all([
+    queryClient.invalidateQueries({
+      exact: true,
+      queryKey: conversationQueryKeys.polls(tenantID, conversationID),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: conversationQueryKeys.messagePollVoters(
+        tenantID,
+        conversationID,
+        messageID,
+      ),
+    }),
+  ]);
+}
+
+/** MSG-SYNC-03: replaces the viewer's choice (`[]` withdraws the vote). */
+export function useVoteConversationPoll(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      messageID: string;
+      optionIndexes: readonly number[];
+    }) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return voteConversationPoll(
+        tenantID ?? "",
+        conversationID ?? "",
+        input.messageID,
+        { option_indexes: input.optionIndexes },
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onSuccess: (poll, input) =>
+      settlePollMutation(
+        queryClient,
+        tenantID,
+        conversationID,
+        input.messageID,
+        poll,
+      ),
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/** MSG-SYNC-03: adds one option to a poll that allows member options. */
+export function useAddConversationPollOption(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { label: string; messageID: string }) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return addConversationPollOption(
+        tenantID ?? "",
+        conversationID ?? "",
+        input.messageID,
+        { label: input.label },
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onSuccess: (poll, input) =>
+      settlePollMutation(
+        queryClient,
+        tenantID,
+        conversationID,
+        input.messageID,
+        poll,
+      ),
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/** MSG-SYNC-03: closes a poll for good (creator or moderator). */
+export function useCloseConversationPoll(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (messageID: string) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return closeConversationPoll(
+        tenantID ?? "",
+        conversationID ?? "",
+        messageID,
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onSuccess: (poll, messageID) =>
+      settlePollMutation(
+        queryClient,
+        tenantID,
+        conversationID,
+        messageID,
+        poll,
+      ),
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
 }
 
 /** Transient failures are retried with the same client_mutation_id. */
@@ -594,6 +1117,9 @@ export function useSendConversationMessage(
         conversationID,
         message,
       );
+      // MSG-SYNC-03: a new poll (and a poll pinned on create) reaches the
+      // Board and the pinned strip.
+      syncSharedBoardCaches(queryClient, tenantID, conversationID, [message]);
       void Promise.all([
         queryClient.invalidateQueries({
           queryKey: conversationQueryKeys.messages(tenantID, conversationID),
@@ -908,6 +1434,8 @@ export function useDeleteConversationMessage(
         (window) =>
           window ? upsertContextWindowMessage(window, message) : window,
       );
+      // MSG-SYNC-03: a recalled pin or poll leaves the strip and the Board.
+      syncSharedBoardCaches(queryClient, tenantID, conversationID, [message]);
       void Promise.all([
         queryClient.invalidateQueries({
           exact: true,

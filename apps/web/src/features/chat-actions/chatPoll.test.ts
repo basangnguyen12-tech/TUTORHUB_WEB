@@ -1,10 +1,21 @@
+import { APIRequestError, type PollEmbed } from "@tutorhub/api-client";
 import { describe, expect, it } from "vitest";
 import { chatMarkupToPlainText } from "../chat-format/chatMarkup";
 import {
+  buildChatPollEmbed,
+  CHAT_POLL_DEADLINE_MAX_MS,
+  CHAT_POLL_DEADLINE_PRESETS,
   chatPollCopyText,
+  chatPollDeadlineProblem,
+  chatPollLabels,
+  chatPollProblemKey,
+  chatPollRemainingParts,
+  chatServerPollCopyText,
+  isDuplicateChatPollOption,
   parseChatPoll,
+  parseDateTimeLocalValue,
   serializeChatPoll,
-  tallyChatPoll,
+  toDateTimeLocalValue,
   validateChatPollDraft,
 } from "./chatPoll";
 import { summarizeChatReactions } from "./chatReactions";
@@ -101,14 +112,149 @@ describe("chat polls (MSG-ACTIONS-ZALO-01)", () => {
     });
   });
 
-  it("tallies votes per option and the viewer's own choice", () => {
+  it("builds the Zalo-default poll embed: public voters, multiple answers (MSG-SYNC-03)", () => {
+    const base = {
+      allowMemberOptions: false,
+      allowMultiple: true,
+      hideResultsUntilVoted: false,
+      hideVoters: false,
+      pinOnCreate: false,
+    };
     expect(
-      tallyChatPoll(poll, { me: [2, 0], other: [0, 9], idle: [] }, "me"),
-    ).toEqual({ counts: [2, 0, 1], mine: [0, 2], voters: 2 });
-    // A single-answer poll keeps each voter's first choice only.
+      buildChatPollEmbed(
+        { ...poll, question: "  Đi tham\nquan ở đâu? " },
+        base,
+      ),
+    ).toEqual({
+      kind: "poll",
+      question: "Đi tham quan ở đâu?",
+      options: ["Đà Lạt", "Vũng Tàu", "Nha Trang"],
+      allow_multiple: true,
+      voter_visibility: "public",
+      hide_results_until_voted: false,
+      allow_member_options: false,
+      pin_on_create: false,
+    });
     expect(
-      tallyChatPoll({ ...poll, multiple: false }, { me: [1, 2] }, "me"),
-    ).toEqual({ counts: [0, 1, 0], mine: [1], voters: 1 });
+      buildChatPollEmbed(poll, {
+        allowMemberOptions: true,
+        allowMultiple: false,
+        closesAt: "2026-12-01T10:00:00.000Z",
+        hideResultsUntilVoted: true,
+        hideVoters: true,
+        pinOnCreate: true,
+      }),
+    ).toMatchObject({
+      allow_member_options: true,
+      allow_multiple: false,
+      closes_at: "2026-12-01T10:00:00.000Z",
+      hide_results_until_voted: true,
+      pin_on_create: true,
+      voter_visibility: "anonymous",
+    });
+  });
+
+  it("keeps deadlines between 5 minutes and 30 days", () => {
+    const now = Date.UTC(2026, 10, 29, 9, 0);
+    expect(chatPollDeadlineProblem(Number.NaN, now)).toBe("invalid");
+    expect(chatPollDeadlineProblem(now + 4 * 60_000, now)).toBe("too-soon");
+    // One minute of slack for the request itself.
+    expect(chatPollDeadlineProblem(now + 5.5 * 60_000, now)).toBe("too-soon");
+    expect(chatPollDeadlineProblem(now + 15 * 60_000, now)).toBeNull();
+    expect(
+      chatPollDeadlineProblem(now + CHAT_POLL_DEADLINE_MAX_MS, now),
+    ).toBeNull();
+    expect(
+      chatPollDeadlineProblem(now + CHAT_POLL_DEADLINE_MAX_MS + 1, now),
+    ).toBe("too-late");
+    for (const preset of CHAT_POLL_DEADLINE_PRESETS) {
+      expect(chatPollDeadlineProblem(now + preset.ms, now)).toBeNull();
+    }
+    // datetime-local values round-trip in local time.
+    const local = new Date(2026, 11, 3, 18, 30).getTime();
+    expect(toDateTimeLocalValue(local)).toBe("2026-12-03T18:30");
+    expect(parseDateTimeLocalValue("2026-12-03T18:30")).toBe(local);
+    expect(parseDateTimeLocalValue("")).toBeNaN();
+  });
+
+  it("reads server polls in option order, finds duplicates and counts down", () => {
+    const server: PollEmbed = {
+      allow_member_options: true,
+      allow_multiple: true,
+      available: true,
+      hide_results_until_voted: false,
+      kind: "poll",
+      options: [
+        { added_by_member: true, index: 1, label: "Vũng Tàu" },
+        { added_by_member: false, index: 0, label: "Đà Lạt" },
+      ],
+      question: "Đi tham quan ở đâu?",
+      state: "open",
+      tally: { counts: [1, 0], mine: [0], visible: true, voters: 1 },
+      viewer: {
+        can_add_option: true,
+        can_close: false,
+        can_view_voters: true,
+        can_vote: true,
+        has_voted: true,
+      },
+      voter_visibility: "public",
+    };
+    expect(chatPollLabels(server)).toEqual(["Đà Lạt", "Vũng Tàu"]);
+    expect(chatServerPollCopyText(server, "[Poll]")).toBe(
+      "[Poll] Đi tham quan ở đâu?\n- Đà Lạt\n- Vũng Tàu",
+    );
+    expect(isDuplicateChatPollOption(["Đà Lạt"], "  da LAT ")).toBe(true);
+    expect(isDuplicateChatPollOption(["Đà Lạt"], "Đà Nẵng")).toBe(false);
+    expect(chatPollRemainingParts(90_061)).toEqual({
+      days: 1,
+      hours: 1,
+      minutes: 1,
+      seconds: 1,
+    });
+    expect(chatPollRemainingParts(-5)).toEqual({
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+    });
+  });
+
+  it("explains failed votes, new options and closes by problem code", () => {
+    const problem = (status: number, code?: string) =>
+      new APIRequestError(status, {
+        status,
+        title: "Problem",
+        type: "about:blank",
+        ...(code ? { code } : {}),
+      });
+    expect(chatPollProblemKey(problem(409, "poll_closed"), "vote")).toBe(
+      "chatActions.pollClosedError",
+    );
+    expect(
+      chatPollProblemKey(problem(409, "poll_option_duplicate"), "add"),
+    ).toBe("chatActions.pollOptionDuplicate");
+    expect(
+      chatPollProblemKey(problem(409, "poll_option_limit_reached"), "add"),
+    ).toBe("chatActions.pollOptionLimit");
+    expect(chatPollProblemKey(problem(403, "poll_options_locked"), "add")).toBe(
+      "chatActions.pollOptionsLocked",
+    );
+    expect(chatPollProblemKey(problem(403), "close")).toBe(
+      "chatActions.pollCloseForbidden",
+    );
+    expect(chatPollProblemKey(problem(403), "vote")).toBe(
+      "chatActions.pollVoteForbidden",
+    );
+    expect(chatPollProblemKey(problem(404), "vote")).toBe(
+      "chatActions.pollUnavailable",
+    );
+    expect(chatPollProblemKey(problem(429), "vote")).toBe(
+      "chatActions.pollRateLimited",
+    );
+    expect(chatPollProblemKey(new TypeError("offline"), "vote")).toBe(
+      "chatActions.pollActionFailed",
+    );
   });
 
   it("sums every reaction tap, most used first, with the viewer first", () => {

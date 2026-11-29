@@ -1475,4 +1475,48 @@ describe("ConversationsPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Tin đã xóa ở phía tôi/)).not.toBeInTheDocument();
   });
+
+  it("previews a server poll as [Bình chọn] question (MSG-SYNC-03)", async () => {
+    const teacher = { user_id: teacherID, display_name: "TutorHub Teacher" };
+    const student = { user_id: studentID, display_name: "TutorHub Student" };
+    const items: Conversation[] = [
+      {
+        ...activeClassConversation,
+        last_message: {
+          author: student,
+          created_at: "2026-08-03T12:05:00Z",
+          // The server's excerpt of a poll is its question.
+          excerpt: "Đi tham quan\nở đâu?",
+          kind: "poll",
+          message_id: "10000000-0000-4000-8000-000000000071",
+          sequence: 9,
+          state: "active",
+        },
+      },
+      {
+        ...archivedClassConversation,
+        last_message: {
+          author: teacher,
+          created_at: "2026-08-03T10:05:00Z",
+          excerpt: "",
+          kind: "poll",
+          message_id: "10000000-0000-4000-8000-000000000072",
+          sequence: 4,
+          state: "active",
+        },
+      },
+    ];
+    renderPage(
+      "/app/messages",
+      vi.fn().mockImplementation(() => Promise.resolve(listResponse(items))),
+      availableTenantCapabilities(tenantID),
+    );
+    expect(
+      await screen.findByText(
+        "TutorHub Student: [Bình chọn] Đi tham quan ở đâu?",
+      ),
+    ).toBeInTheDocument();
+    // Without a question the kind alone still reads as a poll.
+    expect(screen.getByText("Bạn: [Bình chọn]")).toBeInTheDocument();
+  });
 });

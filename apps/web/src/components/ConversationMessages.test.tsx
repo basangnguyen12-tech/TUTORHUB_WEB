@@ -21,6 +21,9 @@ import type {
   MessageReactionListPage,
   MessageReactionsSummary,
   MessageReplyReference,
+  PinnedMessageItem,
+  PollEmbed,
+  PollEmbedInput,
 } from "@tutorhub/api-client";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -171,7 +174,29 @@ function renderMessages(
       queries: { retry: false },
     },
   });
-  vi.stubGlobal("fetch", fetchMock);
+  // MSG-SYNC-03: every open thread reads the shared pins (and the Board its
+  // polls). A mock that does not model them gets empty lists, so it never
+  // has to know these endpoints exist.
+  const servesSharedBoard =
+    (fetchMock as { servesSharedBoard?: boolean }).servesSharedBoard === true;
+  const forward = fetchMock as unknown as (
+    request: Request,
+  ) => Promise<Response>;
+  vi.stubGlobal(
+    "fetch",
+    servesSharedBoard
+      ? fetchMock
+      : vi.fn((request: Request) => {
+          const url = new URL(request.url);
+          if (
+            request.method === "GET" &&
+            /\/conversations\/[^/]+\/(pins|polls)$/.test(url.pathname)
+          ) {
+            return Promise.resolve(jsonResponse({ items: [] }));
+          }
+          return forward(request);
+        }),
+  );
   render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider initialLanguage="en">
@@ -2569,15 +2594,181 @@ function threadFetch(
     ) =>
       MessageReactionListPage | (Record<string, unknown> & { status: number });
     requests?: Request[];
+    /** MSG-SYNC-03: a problem body to fail one pin PUT with. */
+    pinProblem?: (
+      body: Record<string, unknown>,
+    ) => (Record<string, unknown> & { status: number }) | null;
     unreadCount?: number;
   } = {},
 ) {
   let current = [...initial];
-  return vi.fn().mockImplementation(async (request: Request) => {
+  let pinClock = 0;
+  const teacher = { display_name: "TutorHub Teacher", user_id: teacherID };
+  const replacePoll = (id: string, poll: PollEmbed) => {
+    current = current.map((item) =>
+      item.id === id && item.state === "active" ? { ...item, poll } : item,
+    );
+    return poll;
+  };
+  const mock = vi.fn().mockImplementation(async (request: Request) => {
     options.requests?.push(request.clone());
     const url = new URL(request.url);
     if (url.pathname.endsWith("/api/v1/auth/csrf")) {
       return jsonResponse({ csrf_token: "zalo-csrf" });
+    }
+    // MSG-SYNC-03: shared pins (10 at most, newest first) and server polls.
+    if (
+      request.method === "GET" &&
+      url.pathname.endsWith(`/conversations/${conversationID}/pins`)
+    ) {
+      const items: PinnedMessageItem[] = current
+        .flatMap((item) =>
+          item.state === "active" && item.pinned
+            ? [
+                {
+                  attachment_count: item.attachments?.length ?? 0,
+                  author: item.author,
+                  created_at: item.created_at,
+                  excerpt: item.poll?.question ?? item.content,
+                  kind: item.poll ? ("poll" as const) : ("text" as const),
+                  message_id: item.id,
+                  pinned_at: item.pinned.pinned_at,
+                  ...(item.pinned.pinned_by
+                    ? { pinned_by: item.pinned.pinned_by }
+                    : {}),
+                  sequence: item.sequence,
+                },
+              ]
+            : [],
+        )
+        .sort((left, right) => right.pinned_at.localeCompare(left.pinned_at));
+      return jsonResponse({ items });
+    }
+    if (
+      request.method === "GET" &&
+      url.pathname.endsWith(`/conversations/${conversationID}/polls`)
+    ) {
+      return jsonResponse({
+        items: current
+          .flatMap((item) =>
+            item.state === "active" && item.poll
+              ? [
+                  {
+                    author: item.author,
+                    created_at: item.created_at,
+                    message_id: item.id,
+                    poll: item.poll,
+                    sequence: item.sequence,
+                  },
+                ]
+              : [],
+          )
+          .sort((left, right) => right.sequence - left.sequence),
+      });
+    }
+    const pinPath = /\/messages\/([^/]+)\/pin$/.exec(url.pathname);
+    if (pinPath && request.method === "PUT") {
+      const body = (await request.clone().json()) as { pinned: boolean };
+      const problem = options.pinProblem?.(body);
+      if (problem) return jsonResponse(problem, problem.status);
+      const id = pinPath[1] ?? "";
+      let result: Record<string, unknown> = { message_id: id };
+      current = current.map((item) => {
+        if (item.id !== id || item.state !== "active") return item;
+        const { pinned: previous, ...rest } = item;
+        if (!body.pinned) return rest;
+        pinClock += 1;
+        const pinned = previous ?? {
+          pinned_at: `2026-08-03T10:00:${String(pinClock).padStart(2, "0")}Z`,
+          pinned_by: teacher,
+        };
+        result = { message_id: id, pinned };
+        return { ...rest, pinned };
+      });
+      return jsonResponse(result);
+    }
+    const pollPath =
+      /\/messages\/([^/]+)\/poll\/(vote|options|close|voters)$/.exec(
+        url.pathname,
+      );
+    if (pollPath) {
+      const id = pollPath[1] ?? "";
+      const target = current.find((item) => item.id === id);
+      if (!target || target.state !== "active" || !target.poll) {
+        return jsonResponse({ code: "message_not_found", status: 404 }, 404);
+      }
+      const poll = target.poll;
+      if (pollPath[2] === "voters") {
+        return jsonResponse({
+          items: [],
+          ...(poll.tally.mine.length > 0
+            ? {
+                viewer: {
+                  active_member: true,
+                  display_name: teacher.display_name,
+                  option_indexes: poll.tally.mine,
+                  user_id: teacherID,
+                  voted_at: "2026-08-03T10:00:00Z",
+                },
+              }
+            : {}),
+        });
+      }
+      if (pollPath[2] === "close") {
+        return jsonResponse(
+          replacePoll(id, {
+            ...poll,
+            close_reason: "manual",
+            state: "closed",
+            viewer: { ...poll.viewer, can_close: false, can_vote: false },
+          }),
+        );
+      }
+      const body = (await request.clone().json()) as {
+        label?: string;
+        option_indexes?: number[];
+      };
+      if (pollPath[2] === "options") {
+        const index = poll.options.length;
+        return jsonResponse(
+          replacePoll(id, {
+            ...poll,
+            options: [
+              ...poll.options,
+              { added_by_member: true, index, label: body.label ?? "" },
+            ],
+            tally: {
+              ...poll.tally,
+              ...(poll.tally.counts
+                ? { counts: [...poll.tally.counts, 0] }
+                : {}),
+            },
+          }),
+        );
+      }
+      const mine = [...(body.option_indexes ?? [])].sort((a, b) => a - b);
+      const before = poll.tally.mine;
+      const counts = poll.options.map(
+        (_, index) =>
+          (poll.tally.counts?.[index] ?? 0) -
+          (before.includes(index) ? 1 : 0) +
+          (mine.includes(index) ? 1 : 0),
+      );
+      return jsonResponse(
+        replacePoll(id, {
+          ...poll,
+          tally: {
+            counts,
+            mine,
+            visible: true,
+            voters:
+              poll.tally.voters -
+              (before.length > 0 ? 1 : 0) +
+              (mine.length > 0 ? 1 : 0),
+          },
+          viewer: { ...poll.viewer, has_voted: mine.length > 0 },
+        }),
+      );
     }
     // MSG-SYNC-02: a Core API that accumulates the viewer's taps (99 cap),
     // keeps other members' taps and projects them on the listed messages.
@@ -2653,11 +2844,55 @@ function threadFetch(
       const body = (await request.clone().json()) as {
         client_message_id: string;
         content: string;
+        embed?: PollEmbedInput;
       };
-      const sent = {
+      let sent: Message = {
         ...message(current.length + 1, body.content, { own: true }),
         client_message_id: body.client_message_id,
       };
+      // MSG-SYNC-03: a poll embed becomes the reader's poll projection.
+      const embed = body.embed;
+      if (embed?.kind === "poll" && sent.state === "active") {
+        sent = {
+          ...sent,
+          poll: {
+            allow_member_options: embed.allow_member_options,
+            allow_multiple: embed.allow_multiple,
+            available: true,
+            hide_results_until_voted: embed.hide_results_until_voted,
+            kind: "poll",
+            options: embed.options.map((label, index) => ({
+              added_by_member: false,
+              index,
+              label,
+            })),
+            question: embed.question,
+            state: "open",
+            tally: {
+              counts: embed.options.map(() => 0),
+              mine: [],
+              visible: true,
+              voters: 0,
+            },
+            viewer: {
+              can_add_option: embed.allow_member_options,
+              can_close: true,
+              can_view_voters: embed.voter_visibility !== "anonymous",
+              can_vote: true,
+              has_voted: false,
+            },
+            voter_visibility: embed.voter_visibility,
+          },
+          ...(embed.pin_on_create
+            ? {
+                pinned: {
+                  pinned_at: "2026-08-03T10:00:00Z",
+                  pinned_by: teacher,
+                },
+              }
+            : {}),
+        };
+      }
       current = [...current, sent];
       return jsonResponse(sent, 201);
     }
@@ -2689,6 +2924,27 @@ function threadFetch(
       page([...current].reverse(), { unreadCount: options.unreadCount ?? 0 }),
     );
   });
+  // renderMessages leaves /pins and /polls to this mock.
+  return Object.assign(mock, { servesSharedBoard: true });
+}
+
+/** MSG-SYNC-03: the JSON bodies of requests matching a method and suffix. */
+async function requestBodies(
+  requests: readonly Request[],
+  method: string,
+  suffix: string,
+) {
+  return Promise.all(
+    requests
+      .filter(
+        (request) =>
+          request.method === method &&
+          new URL(request.url).pathname.endsWith(suffix),
+      )
+      .map(
+        (request) => request.clone().json() as Promise<Record<string, unknown>>,
+      ),
+  );
 }
 
 /** MSG-SYNC-02: the reaction deltas the thread posted, in order. */
@@ -3153,10 +3409,12 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   it("opens the … menu in Zalo order, copies clean text and shows details", async () => {
     pinRecallWindowClock();
     const writeText = stubClipboard();
+    // MSG-SYNC-03 (D5): both members of a direct chat may pin.
     renderMessages(
       threadFetch([
         message(1, "**Bài 3** đã xong", { edited: true, own: true }),
       ]),
+      { conversation },
     );
     const item = (await screen.findByText("Bài 3")).closest(
       "li",
@@ -3222,11 +3480,15 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     );
   });
 
-  it("pins messages under the header, jumps to them and lists them on the Board", async () => {
+  it("pins for everyone through the server, jumps to pins and lists them on the shared Board (MSG-SYNC-03)", async () => {
     const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const requests: Request[] = [];
     const question = message(1, "Thầy ơi bài 3");
     const answer = message(2, "Đã nộp bài", { own: true });
-    renderMessages(threadFetch([question, answer]));
+    // D5: both members of a direct chat may pin.
+    renderMessages(threadFetch([question, answer], { requests }), {
+      conversation,
+    });
     const first = await rowOf("Thầy ơi bài 3");
     const second = await rowOf("Đã nộp bài");
 
@@ -3235,18 +3497,28 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       name: "Pinned messages",
     });
     expect(banner).toHaveTextContent("MessageTutorHub Student: Thầy ơi bài 3");
-    expect(first).toHaveAttribute("data-pinned", "true");
+    await waitFor(() => expect(first).toHaveAttribute("data-pinned", "true"));
     expect(
       within(banner).queryByRole("button", { name: /pinned$/ }),
     ).toBeNull();
+    expect(await screen.findByText("Message pinned.")).toBeInTheDocument();
 
     await chooseMenuItem(second, "Pin message");
-    expect(banner).toHaveTextContent("TutorHub Teacher: Đã nộp bài");
-    const more = within(banner).getByRole("button", { name: "+1 pinned" });
+    await waitFor(() =>
+      expect(banner).toHaveTextContent("TutorHub Teacher: Đã nộp bài"),
+    );
+    const more = await within(banner).findByRole("button", {
+      name: "+1 pinned",
+    });
     expect(more).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(more);
     expect(more).toHaveAttribute("aria-expanded", "true");
-    expect(storedThreadState().pinned).toEqual([answer.id, question.id]);
+    // Shared state lives on the server only, never in this device's storage.
+    expect(await requestBodies(requests, "PUT", "/pin")).toEqual([
+      { pinned: true },
+      { pinned: true },
+    ]);
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
 
     // The older pin (unfolded list) jumps to its message and flashes it.
     fireEvent.click(
@@ -3262,16 +3534,28 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     );
     expect(first).toHaveFocus();
 
-    // Board: All | Pinned | Starred | Polls.
+    // Board: a shared region (All | Pinned, no Polls in a direct chat, D4)
+    // and the viewer's own stars.
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     const board = await screen.findByRole("dialog", { name: "Board" });
+    const shared = within(board).getByRole("region", { name: "Shared board" });
     expect(
-      within(board)
-        .getAllByRole("tab")
-        .map((tab) => tab.textContent),
-    ).toEqual(["All", "Pinned", "Starred", "Polls"]);
-    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Pinned" }));
-    const pinnedPanel = within(board).getByRole("tabpanel", { name: "Pinned" });
+      within(board).getByRole("region", { name: "My stars" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        within(shared)
+          .getAllByRole("tab")
+          .map((tab) => tab.textContent),
+      ).toEqual(["All", "Pinned 2"]),
+    );
+    expect(
+      within(board).queryByRole("button", { name: "Create poll" }),
+    ).toBeNull();
+    fireEvent.mouseDown(within(shared).getByRole("tab", { name: "Pinned 2" }));
+    const pinnedPanel = within(shared).getByRole("tabpanel", {
+      name: "Pinned 2",
+    });
     expect(
       within(pinnedPanel)
         .getAllByRole("article")
@@ -3280,18 +3564,25 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       "TutorHub Teacher: Đã nộp bài",
       "TutorHub Student: Thầy ơi bài 3",
     ]);
+    expect(pinnedPanel).toHaveTextContent("Pinned by TutorHub Teacher");
     expect(board).toHaveTextContent(
-      "Pins, stars and votes are kept on this device only for now.",
+      "Stars and messages deleted for you are kept on this device only for now.",
     );
     fireEvent.click(
       within(pinnedPanel).getAllByRole("button", { name: "Unpin" })[0]!,
     );
-    expect(within(pinnedPanel).getAllByRole("article")).toHaveLength(1);
-    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Polls" }));
-    expect(
-      within(board).getByRole("tabpanel", { name: "Polls" }),
-    ).toHaveTextContent("No polls yet.");
-    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Pinned" }));
+    await waitFor(() =>
+      expect(
+        within(
+          within(shared).getByRole("tabpanel", { name: "Pinned 1" }),
+        ).getAllByRole("article"),
+      ).toHaveLength(1),
+    );
+    expect(await requestBodies(requests, "PUT", "/pin")).toEqual([
+      { pinned: true },
+      { pinned: true },
+      { pinned: false },
+    ]);
     fireEvent.click(
       within(board).getByRole("button", { name: "View original message" }),
     );
@@ -3301,10 +3592,110 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
       ).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(first).toHaveFocus());
-    expect(storedThreadState().pinned).toEqual([question.id]);
+    expect(second).not.toHaveAttribute("data-pinned");
   });
 
-  it("stars a message with a star mark and an entry on the Starred tab", async () => {
+  it("shows shared pins to everyone but Pin and Unpin only to members who may pin", async () => {
+    const pinned = message(1, "Lịch kiểm tra tuần sau");
+    if (pinned.state !== "active") throw new Error("pins are active");
+    renderMessages(
+      threadFetch([
+        {
+          ...pinned,
+          pinned: {
+            pinned_at: "2026-08-03T09:30:00Z",
+            pinned_by: { display_name: "Cô Mai", user_id: studentID },
+          },
+        },
+      ]),
+      {
+        conversation: {
+          ...conversation,
+          kind: "class",
+          participants: [],
+          viewer_access: { can_pin_messages: false, can_post_messages: true },
+        },
+      },
+    );
+    const banner = await screen.findByRole("region", {
+      name: "Pinned messages",
+    });
+    expect(banner).toHaveTextContent("Lịch kiểm tra tuần sau");
+    const item = await rowOf("Lịch kiểm tra tuần sau");
+    expect(item).toHaveAttribute("data-pinned", "true");
+    const menu = await openMessageMenu(item);
+    expect(
+      within(menu).queryByRole("menuitem", { name: /pin/i }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+    );
+    fireEvent.keyDown(
+      within(banner).getByRole("button", { name: "Pinned message options" }),
+      { key: "Enter" },
+    );
+    const options = await screen.findByRole("menu");
+    expect(
+      within(options)
+        .getAllByRole("menuitem")
+        .map((entry) => entry.textContent),
+    ).toEqual(["Board"]);
+  });
+
+  it("explains the 10-pin limit instead of replacing an older pin", async () => {
+    renderMessages(
+      threadFetch([message(1, "Tin thứ 11")], {
+        pinProblem: () => ({
+          code: "conversation_pin_limit_reached",
+          status: 409,
+          title: "Conflict",
+          type: "about:blank",
+        }),
+      }),
+      { conversation },
+    );
+    await chooseMenuItem(await rowOf("Tin thứ 11"), "Pin message");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "10 messages are already pinned — unpin one to pin another.",
+    );
+    expect(
+      screen.queryByRole("region", { name: "Pinned messages" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("removes device-only pins of an older build once, with a notice (D11)", async () => {
+    const old = message(1, "Tin ghim cũ");
+    localStorage.setItem(
+      threadStateKey,
+      JSON.stringify({
+        pinned: [old.id],
+        pollVotes: { [old.id]: [0] },
+        starred: [old.id],
+      }),
+    );
+    renderMessages(threadFetch([old]));
+    const notice = await screen.findByText(
+      "Pins that were kept only on this device were removed.",
+    );
+    expect(
+      screen.queryByRole("region", { name: "Pinned messages" }),
+    ).not.toBeInTheDocument();
+    // Only the star is kept, and nothing is uploaded.
+    expect(storedThreadState()).toEqual({ hidden: [], starred: [old.id] });
+    fireEvent.click(
+      within(notice.parentElement as HTMLElement).getByRole("button", {
+        name: "Dismiss notice",
+      }),
+    );
+    expect(
+      screen.queryByText(
+        "Pins that were kept only on this device were removed.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("stars a message with a star mark and an entry in My stars", async () => {
     const note = message(1, "Ghi nhớ công thức");
     renderMessages(threadFetch([note]));
     const item = await rowOf("Ghi nhớ công thức");
@@ -3316,13 +3707,19 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Board" }));
     const board = await screen.findByRole("dialog", { name: "Board" });
-    fireEvent.mouseDown(within(board).getByRole("tab", { name: "Starred" }));
-    const panel = within(board).getByRole("tabpanel", { name: "Starred" });
-    expect(within(panel).getByRole("article")).toHaveTextContent(
+    const mine = within(board).getByRole("region", { name: "My stars" });
+    expect(mine).toHaveTextContent("Only you see this");
+    expect(within(mine).getByRole("article")).toHaveTextContent(
       "Ghi nhớ công thức",
     );
-    fireEvent.click(within(panel).getByRole("button", { name: "Unstar" }));
-    expect(panel).toHaveTextContent("No starred messages yet.");
+    // Stars never show in the shared region.
+    expect(
+      within(
+        within(board).getByRole("region", { name: "Shared board" }),
+      ).queryByText("Ghi nhớ công thức"),
+    ).toBeNull();
+    fireEvent.click(within(mine).getByRole("button", { name: "Unstar" }));
+    expect(mine).toHaveTextContent("No starred messages yet.");
     expect(item.querySelector(".conversation-message__star")).toBeNull();
   });
 
@@ -3509,9 +3906,22 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     );
   });
 
-  it("creates a poll from the composer, pins it and votes on its card", async () => {
+  it("creates a server poll with ⚙️ settings, pins it on create and votes through the Core API (MSG-SYNC-03)", async () => {
     const requests: Request[] = [];
-    renderMessages(threadFetch([message(1, "Chào cả lớp")], { requests }));
+    const classConversation: Conversation = {
+      ...conversation,
+      kind: "class",
+      participants: [],
+      viewer_access: {
+        can_create_polls: true,
+        can_moderate_messages: true,
+        can_pin_messages: true,
+        can_post_messages: true,
+      },
+    };
+    renderMessages(threadFetch([message(1, "Chào cả lớp")], { requests }), {
+      conversation: classConversation,
+    });
     await screen.findByText("Chào cả lớp");
 
     fireEvent.click(screen.getByRole("button", { name: "Create poll" }));
@@ -3552,6 +3962,9 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(
       within(dialog).getByRole("switch", { name: "Allow multiple answers" }),
     ).toBeChecked();
+    expect(
+      within(dialog).getByRole("switch", { name: "Hide voters" }),
+    ).not.toBeChecked();
     const pin = within(dialog).getByRole("switch", {
       name: "Pin to the top of the chat",
     });
@@ -3564,34 +3977,45 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
         screen.queryByRole("dialog", { name: "Create poll" }),
       ).not.toBeInTheDocument(),
     );
-    const posts = requests.filter(
-      (request) =>
-        request.method === "POST" && request.url.endsWith("/messages"),
-    );
-    expect(posts).toHaveLength(1);
-    await expect(posts[0]?.json()).resolves.toEqual({
-      client_message_id: expect.any(String),
-      content:
-        "::: poll multiple\nĐi tham quan ở đâu?\n- Đà Lạt\n- Vũng Tàu\n:::",
-    });
+    const posts = await requestBodies(requests, "POST", "/messages");
+    expect(posts).toEqual([
+      {
+        client_message_id: expect.any(String),
+        content: "",
+        embed: {
+          kind: "poll",
+          question: "Đi tham quan ở đâu?",
+          options: ["Đà Lạt", "Vũng Tàu"],
+          allow_multiple: true,
+          voter_visibility: "public",
+          hide_results_until_voted: false,
+          allow_member_options: false,
+          pin_on_create: true,
+        },
+      },
+    ]);
 
     const card = await screen.findByRole("group", {
       name: "Poll: Đi tham quan ở đâu?",
     });
     expect(card).toHaveTextContent("Allow multiple answers");
     expect(within(card).getByRole("button", { name: "0 voted" })).toBeVisible();
-    const banner = screen.getByRole("region", { name: "Pinned messages" });
-    expect(banner).toHaveTextContent(
-      "PollTutorHub Teacher: [Poll] Đi tham quan ở đâu?",
+    const banner = await screen.findByRole("region", {
+      name: "Pinned messages",
+    });
+    await waitFor(() =>
+      expect(banner).toHaveTextContent(
+        "PollTutorHub Teacher: [Poll] Đi tham quan ở đâu?",
+      ),
     );
-    // A poll is never edited in place; forwarding it posts a fresh poll.
+    // A poll is never edited in place nor forwarded (D6).
     const pollRow = card.closest("li") as HTMLElement;
     expect(
       within(pollRow).queryByRole("button", { name: "Edit" }),
     ).not.toBeInTheDocument();
     expect(
-      within(pollRow).getByRole("button", { name: "Forward" }),
-    ).toBeInTheDocument();
+      within(pollRow).queryByRole("button", { name: "Forward" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(within(card).getByRole("button", { name: "Vote" }));
     const choice = within(card).getByRole("checkbox", { name: "Đà Lạt" });
@@ -3599,14 +4023,81 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     fireEvent.click(choice);
     fireEvent.click(within(card).getByRole("button", { name: "Submit vote" }));
     expect(
-      within(card).getByRole("button", { name: "Change vote" }),
+      await within(card).findByRole("button", { name: "Change vote" }),
     ).toBeVisible();
     expect(within(card).getByRole("button", { name: "1 voted" })).toBeVisible();
-    const sentID = card.closest("li")?.getAttribute("data-message-id") ?? "";
-    expect(storedThreadState()).toMatchObject({
-      pinned: [sentID],
-      pollVotes: { [sentID]: [0] },
-    });
+    expect(await requestBodies(requests, "PUT", "/poll/vote")).toEqual([
+      { option_indexes: [0] },
+    ]);
     expect(screen.getByText("Vote saved.")).toBeInTheDocument();
+    // Votes are server state: nothing about the poll is stored locally.
+    expect(localStorage.getItem(threadStateKey)).toBeNull();
+
+    // "1 voted ▸" lists You first.
+    fireEvent.click(within(card).getByRole("button", { name: "1 voted" }));
+    const voters = await screen.findByRole("dialog", { name: "Voters" });
+    expect(
+      await within(voters).findByText("You", { exact: true }),
+    ).toBeInTheDocument();
+    expect(voters).toHaveTextContent("Chose: Đà Lạt");
+    fireEvent.click(
+      within(voters).getAllByRole("button", { name: "Close" })[0]!,
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Voters" }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(
+        within(card).getByRole("button", { name: "1 voted" }),
+      ).toHaveFocus(),
+    );
+
+    // The creator closes it; the card locks.
+    fireEvent.click(within(card).getByRole("button", { name: "Close poll" }));
+    fireEvent.click(
+      within(
+        within(card).getByRole("group", {
+          name: "Close this poll? It can't be reopened.",
+        }),
+      ).getByRole("button", { name: "Close poll" }),
+    );
+    await waitFor(() => expect(card).toHaveTextContent("Closed"));
+    expect(
+      within(card).queryByRole("button", { name: "Change vote" }),
+    ).toBeNull();
+
+    // The Board lists it under Polls.
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    const board = await screen.findByRole("dialog", { name: "Board" });
+    const shared = within(board).getByRole("region", { name: "Shared board" });
+    const pollsTab = await within(shared).findByRole("tab", {
+      name: "Polls 1",
+    });
+    fireEvent.mouseDown(pollsTab);
+    expect(
+      within(
+        within(shared).getByRole("tabpanel", { name: "Polls 1" }),
+      ).getByRole("group", { name: "Poll: Đi tham quan ở đâu?" }),
+    ).toHaveTextContent("Closed");
+  });
+
+  it("hides Create poll in a direct chat (D4) and renders a historical ::: poll read-only", async () => {
+    const legacy = message(
+      1,
+      "::: poll multiple\nĐi đâu?\n- Đà Lạt\n- Vũng Tàu\n:::",
+    );
+    renderMessages(threadFetch([legacy]), { conversation });
+    const card = await screen.findByRole("group", { name: "Poll: Đi đâu?" });
+    expect(card).toHaveTextContent("Old poll — no longer takes votes");
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create poll" }),
+    ).not.toBeInTheDocument();
+    const row = card.closest("li") as HTMLElement;
+    expect(
+      within(row).queryByRole("button", { name: "Forward" }),
+    ).not.toBeInTheDocument();
   });
 });

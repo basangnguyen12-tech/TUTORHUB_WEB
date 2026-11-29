@@ -4,7 +4,11 @@ import {
   type Conversation,
   type Message,
   type MessageAttachment,
+  type MessageContentKind,
   type MessageReplyReference,
+  type PinnedMessageItem,
+  type PollEmbed,
+  type PollEmbedInput,
   type Sticker,
 } from "@tutorhub/api-client";
 import {
@@ -69,13 +73,19 @@ import {
 import { foldSearchText } from "../app/conversationPreferences";
 import {
   fetchConversationAttachmentBlob,
+  useAddConversationPollOption,
+  useCloseConversationPoll,
   useConversationChangesSync,
   useConversationMessageContext,
   useConversationMessages,
+  useConversationPins,
+  useConversationPolls,
   useDeleteConversationMessage,
   useMarkConversationRead,
   useSendConversationMessage,
+  useSetConversationMessagePin,
   useUploadConversationAttachment,
+  useVoteConversationPoll,
 } from "../app/conversations";
 import { useI18n } from "../app/i18n";
 import { useTenantCapabilities } from "../app/tenantCapabilities";
@@ -91,7 +101,9 @@ import {
 } from "../features/chat-format/chatMarkup";
 import {
   ChatBoardPanel,
-  type ChatBoardEntry,
+  type ChatBoardPinEntry,
+  type ChatBoardPollEntry,
+  type ChatBoardStarEntry,
 } from "../features/chat-actions/ChatBoardPanel";
 import { ChatForwardDialog } from "../features/chat-actions/ChatForwardDialog";
 import { chatForwardPayload } from "../features/chat-actions/chatForward";
@@ -103,8 +115,12 @@ import {
   ChatPinnedBanner,
   type ChatPinnedEntry,
 } from "../features/chat-actions/ChatPinnedBanner";
-import { ChatPollCard } from "../features/chat-actions/ChatPollCard";
+import {
+  ChatLegacyPollCard,
+  ChatPollCard,
+} from "../features/chat-actions/ChatPollCard";
 import { ChatPollDialog } from "../features/chat-actions/ChatPollDialog";
+import { ChatPollVotersDialog } from "../features/chat-actions/ChatPollVotersDialog";
 import {
   ChatReactionBadge,
   ChatReactionBar,
@@ -112,9 +128,10 @@ import {
 import { ChatScrollLatestButton } from "../features/chat-actions/ChatScrollLatestButton";
 import {
   chatPollCopyText,
+  chatPollLabels,
+  chatPollSummary,
+  chatServerPollCopyText,
   parseChatPoll,
-  serializeChatPoll,
-  tallyChatPoll,
   type ChatPoll,
 } from "../features/chat-actions/chatPoll";
 import {
@@ -141,6 +158,7 @@ import {
 } from "../features/media/classroomChatMedia";
 import { ConversationAvatar, PersonAvatar } from "./ConversationAvatar";
 import {
+  contentKindExcerpt,
   contentKindPlaceholderKey,
   parseMessageQuote,
   quoteExcerpt,
@@ -209,8 +227,11 @@ interface MessageRow {
   grouped: boolean;
   message: Message;
   parsed: ParsedQuotedMessage | null;
-  /** MSG-ACTIONS-ZALO-01: the poll an active message carries, if any. */
-  poll: ChatPoll | null;
+  /**
+   * MSG-SYNC-03: a `::: poll` text sent before polls were server state; it
+   * renders read-only. A server poll is `message.poll` instead.
+   */
+  legacyPoll: ChatPoll | null;
 }
 
 function cx(...values: (string | false | null | undefined)[]) {
@@ -260,6 +281,11 @@ export function ConversationMessages({
   // MSG-ACTIONS-ZALO-01: polls use their own mutation so the typed draft and
   // its send state are never touched by a poll.
   const pollSend = useSendConversationMessage(tenantID, conversationID);
+  // MSG-SYNC-03 (ADR-0048 v2 §4): shared pins and server polls.
+  const setPin = useSetConversationMessagePin(tenantID, conversationID);
+  const votePoll = useVoteConversationPoll(tenantID, conversationID);
+  const addPollOption = useAddConversationPollOption(tenantID, conversationID);
+  const closePoll = useCloseConversationPoll(tenantID, conversationID);
   const thread = useChatThreadActions(tenantID, actorID, conversationID);
   const uploadAttachment = useUploadConversationAttachment(
     tenantID,
@@ -349,6 +375,18 @@ export function ConversationMessages({
   // while a room host pauses participant chat; older servers send no flag.
   const canReact =
     conversation?.viewer_access.can_react_messages ?? canPostMessages;
+  // MSG-SYNC-03 (D5): pins are for everyone, so only members who may pin
+  // see Pin / Unpin; older servers fall back to the D5 rule.
+  const canPinMessages = Boolean(
+    conversation?.viewer_access.can_pin_messages ??
+    (conversation?.kind === "direct" ? canPostMessages : canModerate),
+  );
+  // MSG-SYNC-03 (D3/D4): every poster in class and room chats, never 1-1.
+  const isDirect = conversation?.kind === "direct";
+  const canCreatePolls =
+    canPostMessages &&
+    !isDirect &&
+    conversation?.viewer_access.can_create_polls !== false;
   const classID =
     conversation?.kind === "class" ? conversation.class_id : undefined;
   const recentScope = useMemo(
@@ -483,11 +521,15 @@ export function ConversationMessages({
       if (row.message.state !== "active") {
         continue;
       }
+      const serverPoll = row.message.poll;
       const haystack = foldSearchText(
         [
           row.message.author.display_name,
           chatMarkupToPlainText(row.message.content, { pollPrefix }),
-          ...(row.poll?.options ?? []),
+          ...(serverPoll ? [chatPollSummary(serverPoll, pollPrefix)] : []),
+          ...(serverPoll
+            ? chatPollLabels(serverPoll)
+            : (row.legacyPoll?.options ?? [])),
           ...(row.message.attachments ?? []).map(
             (attachment) => attachment.display_name,
           ),
@@ -989,7 +1031,11 @@ export function ConversationMessages({
   const startReply = (message: ActiveMessage) => {
     const excerpt =
       quoteExcerpt(
-        chatMarkupToPlainText(parseMessageQuote(message).body, { pollPrefix }),
+        message.poll
+          ? chatPollSummary(message.poll, pollPrefix)
+          : chatMarkupToPlainText(parseMessageQuote(message).body, {
+              pollPrefix,
+            }),
       ) ||
       message.attachments?.map((item) => item.display_name).join(", ") ||
       cardPreviewText(message.embed, t, language) ||
@@ -1090,10 +1136,6 @@ export function ConversationMessages({
   };
 
   /* ---------- MSG-ACTIONS-ZALO-01: Zalo × Telegram message actions ---------- */
-  const pinnedSet = useMemo(
-    () => new Set(thread.state.pinned),
-    [thread.state.pinned],
-  );
   const starredSet = useMemo(
     () => new Set(thread.state.starred),
     [thread.state.starred],
@@ -1131,8 +1173,22 @@ export function ConversationMessages({
   const pollReturn = useRef<HTMLElement | null>(null);
   const pollAttempt = useRef<{
     clientMessageID: string;
-    content: string;
+    fingerprint: string;
   } | null>(null);
+  // MSG-SYNC-03: the "N voted ▸" sheet of one poll, and where focus returns.
+  const [voters, setVoters] = useState<{
+    messageID: string;
+    trigger: HTMLElement;
+  } | null>(null);
+  const votersID = voters?.messageID ?? null;
+  // MSG-SYNC-03: the shared pinned strip, and the Board's polls tab while
+  // the Board is open (D4: never in a direct chat).
+  const pins = useConversationPins(tenantID, conversationID, {
+    enabled: messages.isSuccess,
+  });
+  const polls = useConversationPolls(tenantID, conversationID, {
+    enabled: boardOpen && !isDirect,
+  });
   const [awayFromLatest, setAwayFromLatest] = useState(false);
 
   useEffect(() => {
@@ -1149,6 +1205,7 @@ export function ConversationMessages({
   }, [highlightedID]);
 
   const messageExcerpt = (message: ActiveMessage, row?: MessageRow) => {
+    if (message.poll) return chatPollSummary(message.poll, pollPrefix);
     const body = row?.parsed?.body ?? parseMessageQuote(message).body;
     return (
       chatMarkupToPlainText(body, { pollPrefix }).replace(/\s+/g, " ").trim() ||
@@ -1159,7 +1216,8 @@ export function ConversationMessages({
   };
 
   const messageCopyText = (message: ActiveMessage, row: MessageRow) => {
-    if (row.poll) return chatPollCopyText(row.poll, pollPrefix);
+    if (message.poll) return chatServerPollCopyText(message.poll, pollPrefix);
+    if (row.legacyPoll) return chatPollCopyText(row.legacyPoll, pollPrefix);
     const body = row.parsed?.body ?? "";
     if (body.trim()) return chatMarkupToPlainText(body, { pollPrefix });
     return (
@@ -1174,7 +1232,7 @@ export function ConversationMessages({
     if (row.parsed?.quote || message.reply_to) {
       kinds.push(t("chatActions.typeQuote"));
     }
-    if (row.poll) {
+    if (message.poll || row.legacyPoll) {
       kinds.push(t("chatActions.typePoll"));
     } else if (message.embed?.kind === "contact_card") {
       kinds.push(t("chatActions.typeContact"));
@@ -1231,13 +1289,55 @@ export function ConversationMessages({
     setActionFeedback(t("chatActions.reactionRemoved"));
   };
 
-  const togglePin = (messageID: string) => {
-    const pinning = !pinnedSet.has(messageID);
-    thread.togglePinned(messageID);
-    setActionFeedback(
-      t(pinning ? "chatActions.pinned" : "chatActions.unpinned"),
+  /**
+   * MSG-SYNC-03 (D5): pins and unpins for everyone. The strip shows a new
+   * pin at once (from the loaded message) and reconciles with GET …/pins;
+   * the 10-pin limit and a missing right explain themselves.
+   */
+  const setMessagePin = (messageID: string, pinned: boolean) => {
+    if (!canPinMessages) return;
+    setActionError(null);
+    const found = activeRows.get(messageID);
+    setPin.mutate(
+      {
+        messageID,
+        pinned,
+        preview: found ? pinPreview(found.message) : undefined,
+      },
+      {
+        onError: (error) => {
+          const code =
+            error instanceof APIRequestError ? error.problem?.code : undefined;
+          setActionError(
+            t(
+              code === "conversation_pin_limit_reached"
+                ? "chatActions.pinLimitReached"
+                : code === "pin_forbidden" ||
+                    (error instanceof APIRequestError && error.status === 403)
+                  ? "chatActions.pinForbidden"
+                  : code === "message_deleted" || code === "message_not_found"
+                    ? "chatActions.pinUnavailable"
+                    : pinned
+                      ? "chatActions.pinFailed"
+                      : "chatActions.unpinFailed",
+            ),
+          );
+        },
+        onSuccess: (result) =>
+          setActionFeedback(
+            t(result.pinned ? "chatActions.pinned" : "chatActions.unpinned"),
+          ),
+      },
     );
   };
+
+  const isPinned = (messageID: string) =>
+    activeRows.get(messageID)?.message.pinned !== undefined ||
+    (pins.data?.items.some((item) => item.message_id === messageID) ?? false);
+
+  const togglePin = (messageID: string) =>
+    setMessagePin(messageID, !isPinned(messageID));
+  const unpin = (messageID: string) => setMessagePin(messageID, false);
 
   const toggleStar = (messageID: string) => {
     const starring = !starredSet.has(messageID);
@@ -1247,27 +1347,46 @@ export function ConversationMessages({
     );
   };
 
-  const vote = (messageID: string, options: number[]) => {
-    thread.vote(messageID, options);
-    setActionFeedback(
-      t(
-        options.length > 0
-          ? "chatActions.pollVoted"
-          : "chatActions.pollVoteWithdrawn",
-      ),
-    );
-  };
+  /**
+   * MSG-SYNC-03 (ADR-0048 v2 §4): a server poll card. Votes, new options and
+   * closing go to the Core API; the card shows what the server returns (a
+   * vote may reveal results hidden until voting). Each rejects so the card
+   * can say what went wrong in place.
+   */
+  const renderServerPoll = (messageID: string, poll: PollEmbed) => (
+    <ChatPollCard
+      actions={{
+        onAddOption: async (label) => {
+          await addPollOption.mutateAsync({ label, messageID });
+          setActionFeedback(t("chatActions.pollOptionAdded"));
+        },
+        onClose: async () => {
+          await closePoll.mutateAsync(messageID);
+          setActionFeedback(t("chatActions.pollClosedFeedback"));
+        },
+        // State, not a ref: the card's handlers are props of a render.
+        onShowVoters: (trigger) => setVoters({ messageID, trigger }),
+        onVote: async (optionIndexes) => {
+          await votePoll.mutateAsync({ messageID, optionIndexes });
+          setActionFeedback(
+            t(
+              optionIndexes.length > 0
+                ? "chatActions.pollVoted"
+                : "chatActions.pollVoteWithdrawn",
+            ),
+          );
+        },
+      }}
+      poll={poll}
+    />
+  );
 
-  const renderPoll = (message: ActiveMessage, poll: ChatPoll) => {
-    const mine = thread.state.pollVotes[message.id];
-    return (
-      <ChatPollCard
-        onVote={(options) => vote(message.id, options)}
-        poll={poll}
-        tally={tallyChatPoll(poll, mine ? { [actorID]: mine } : {}, actorID)}
-      />
-    );
-  };
+  const renderPoll = (message: ActiveMessage, row: MessageRow) =>
+    message.poll ? (
+      renderServerPoll(message.id, message.poll)
+    ) : row.legacyPoll ? (
+      <ChatLegacyPollCard poll={row.legacyPoll} />
+    ) : null;
 
   /** "Delete for me": hide now, offer Undo, keep focus on that Undo. */
   const hideForMe = (ids: string[]) => {
@@ -1530,41 +1649,81 @@ export function ConversationMessages({
     setPollDialogOpen(true);
   };
 
-  const createPoll = async (poll: ChatPoll, options: { pin: boolean }) => {
-    const content = serializeChatPoll(poll);
-    if (pollAttempt.current?.content !== content) {
-      pollAttempt.current = { clientMessageID: crypto.randomUUID(), content };
+  /**
+   * MSG-SYNC-03 (D2–D8): one `poll` embed per attempt. A retry of the same
+   * draft (the dialog freezes its deadline) reuses the client message ID, so
+   * the server replays instead of posting twice; a 409 pin limit keeps the
+   * dialog filled.
+   */
+  const createPoll = async (embed: PollEmbedInput) => {
+    const fingerprint = JSON.stringify(embed);
+    if (pollAttempt.current?.fingerprint !== fingerprint) {
+      pollAttempt.current = {
+        clientMessageID: crypto.randomUUID(),
+        fingerprint,
+      };
     }
     stickToBottom.current = true;
-    const sent = await pollSend.mutateAsync({
+    await pollSend.mutateAsync({
       client_message_id: pollAttempt.current.clientMessageID,
-      content,
+      content: "",
+      embed,
     });
     pollAttempt.current = null;
-    if (options.pin) thread.setPinned(sent.id, true);
     setPollDialogOpen(false);
     setActionFeedback(t("chatActions.pollCreated"));
   };
 
-  const pinnedEntries: ChatPinnedEntry[] = thread.state.pinned.flatMap((id) => {
-    const found = activeRows.get(id);
-    return found
-      ? [
+  /** A server excerpt as one line ("[Poll] Question" for a poll). */
+  const pinnedItemText = (item: PinnedMessageItem) => {
+    const loaded = activeRows.get(item.message_id);
+    if (loaded) return messageExcerpt(loaded.message, loaded.row);
+    const placeholder = contentKindPlaceholderKey(item.kind);
+    return (
+      contentKindExcerpt(
+        item.kind,
+        chatMarkupToPlainText(
+          parseMessageQuote({ content: item.excerpt }).body,
           {
-            authorName: found.message.author.display_name,
-            excerpt: messageExcerpt(found.message, found.row),
-            kind: found.row.poll ? ("poll" as const) : ("message" as const),
-            messageID: id,
+            pollPrefix,
           },
-        ]
-      : [];
-  });
+        ),
+        pollPrefix,
+      )
+        .replace(/\s+/g, " ")
+        .trim() ||
+      (placeholder ? t(placeholder) : "") ||
+      t("conversations.attachmentPreview")
+    );
+  };
+
+  // MSG-SYNC-03: GET …/pins is the source of truth; until it answers (or if
+  // it fails) the loaded messages that carry `pinned` stand in.
+  const sharedPins: readonly PinnedMessageItem[] = (
+    pins.data?.items ??
+    [...activeRows.values()]
+      .flatMap(({ message }) =>
+        message.pinned
+          ? [{ ...pinPreview(message), pinned_at: message.pinned.pinned_at }]
+          : [],
+      )
+      .sort((left, right) => right.pinned_at.localeCompare(left.pinned_at))
+  ).filter((item) => !hiddenIDs.has(item.message_id));
+
+  const pinnedEntries: ChatPinnedEntry[] = sharedPins.map((item) => ({
+    authorName: item.author.display_name,
+    excerpt: pinnedItemText(item),
+    kind:
+      item.kind === "poll" ||
+      activeRows.get(item.message_id)?.row.legacyPoll ||
+      parseChatPoll(item.excerpt)
+        ? ("poll" as const)
+        : ("message" as const),
+    messageID: item.message_id,
+  }));
 
   const loadedIDs = new Set(items.map((item) => item.id));
-  const unresolvedMarks = [
-    ...thread.state.pinned,
-    ...thread.state.starred,
-  ].some((id) => !loadedIDs.has(id));
+  const unresolvedStars = thread.state.starred.some((id) => !loadedIDs.has(id));
 
   const boardDateFormatter = new Intl.DateTimeFormat(locale, {
     day: "2-digit",
@@ -1572,25 +1731,60 @@ export function ConversationMessages({
     timeZone,
     year: "numeric",
   });
-  const boardEntries: ChatBoardEntry[] = boardOpen
-    ? [...activeRows.values()].flatMap(({ message, row }) => {
-        const pinned = pinnedSet.has(message.id);
-        const starred = starredSet.has(message.id);
-        if (!pinned && !starred && !row.poll) return [];
-        return [
-          {
-            authorName: message.author.display_name,
-            createdAt: message.created_at,
-            excerpt: messageExcerpt(message, row),
-            messageID: message.id,
-            pinned,
-            poll: row.poll ? renderPoll(message, row.poll) : null,
-            sequence: message.sequence,
-            starred,
-          },
-        ];
+  const boardPins: ChatBoardPinEntry[] = boardOpen
+    ? sharedPins.map((item) => ({
+        authorName: item.author.display_name,
+        createdAt: item.created_at,
+        excerpt: pinnedItemText(item),
+        messageID: item.message_id,
+        pinnedByName: item.pinned_by?.display_name,
+        sequence: item.sequence,
+      }))
+    : [];
+  const boardPolls: ChatBoardPollEntry[] = [];
+  if (boardOpen && !isDirect) {
+    const seen = new Set<string>();
+    for (const page of polls.data?.pages ?? []) {
+      for (const item of page.items) {
+        if (seen.has(item.message_id) || hiddenIDs.has(item.message_id)) {
+          continue;
+        }
+        seen.add(item.message_id);
+        // A loaded message carries the freshest (delta-synced) projection.
+        const live = activeRows.get(item.message_id)?.message.poll;
+        boardPolls.push({
+          card: renderServerPoll(item.message_id, live ?? item.poll),
+          createdAt: item.created_at,
+          messageID: item.message_id,
+          sequence: item.sequence,
+        });
+      }
+    }
+  }
+  const boardStars: ChatBoardStarEntry[] = boardOpen
+    ? thread.state.starred.flatMap((id) => {
+        const found = activeRows.get(id);
+        return found
+          ? [
+              {
+                authorName: found.message.author.display_name,
+                createdAt: found.message.created_at,
+                excerpt: messageExcerpt(found.message, found.row),
+                messageID: id,
+                poll: renderPoll(found.message, found.row),
+              },
+            ]
+          : [];
       })
     : [];
+  const sharedForbidden = (error: unknown) =>
+    error instanceof APIRequestError && error.status === 403;
+  const votersRow = votersID ? activeRows.get(votersID) : undefined;
+  const votersPoll =
+    votersRow?.message.poll ??
+    polls.data?.pages
+      .flatMap((page) => page.items)
+      .find((item) => item.message_id === votersID)?.poll;
 
   const detailsRow = detailsID ? activeRows.get(detailsID) : undefined;
   const reactionsRow = reactionsID ? activeRows.get(reactionsID) : undefined;
@@ -1698,7 +1892,7 @@ export function ConversationMessages({
           entries={pinnedEntries}
           onJump={jumpToMessage}
           onOpenBoard={openBoard}
-          onUnpin={togglePin}
+          onUnpin={canPinMessages ? unpin : undefined}
         />
       )}
 
@@ -1911,7 +2105,8 @@ export function ConversationMessages({
                 const active = message.state === "active" ? message : null;
                 const parsed = row.parsed;
                 const body = parsed?.body ?? "";
-                const poll = row.poll;
+                const hasPoll =
+                  Boolean(active?.poll) || row.legacyPoll !== null;
                 const canReply = Boolean(active) && canPostMessages;
                 const copyText = active ? messageCopyText(active, row) : "";
                 // MSG-FORWARD-01: anything readable that still has content or
@@ -1922,7 +2117,7 @@ export function ConversationMessages({
                 const confirming =
                   active !== null && confirmDeleteID === message.id;
                 const created = new Date(message.created_at);
-                const pinned = active !== null && pinnedSet.has(message.id);
+                const pinned = active?.pinned !== undefined;
                 const starred = active !== null && starredSet.has(message.id);
                 const reactions = reactionSummary(active);
                 const selectable = selectMode && active !== null;
@@ -2015,7 +2210,7 @@ export function ConversationMessages({
                               "conversation-message__bubble",
                               active?.embed?.kind === "sticker" &&
                                 "conversation-message__bubble--sticker",
-                              poll && "conversation-message__bubble--poll",
+                              hasPoll && "conversation-message__bubble--poll",
                             )}
                           >
                             {!active ? (
@@ -2042,6 +2237,7 @@ export function ConversationMessages({
                                           pollPrefix,
                                         }),
                                       replyFallbackExcerpt(active.reply_to, t),
+                                      pollPrefix,
                                     )}
                                   />
                                 ) : (
@@ -2066,8 +2262,8 @@ export function ConversationMessages({
                                     tenantID={tenantID}
                                   />
                                 )}
-                                {poll
-                                  ? renderPoll(active, poll)
+                                {hasPoll
+                                  ? renderPoll(active, row)
                                   : (body ||
                                       (!active.attachments?.length &&
                                         !active.embed)) && (
@@ -2218,7 +2414,9 @@ export function ConversationMessages({
                                   : undefined,
                               recallKind: removalKind ?? undefined,
                               onSelectMany: () => startSelect(message.id),
-                              onTogglePin: () => togglePin(message.id),
+                              onTogglePin: canPinMessages
+                                ? () => togglePin(message.id)
+                                : undefined,
                               onToggleStar: () => toggleStar(message.id),
                             }}
                             pinned={pinned}
@@ -2285,6 +2483,27 @@ export function ConversationMessages({
             className="conversation-composer__chip-close"
             onClick={() => {
               setThreadNotice(null);
+              focusLater(
+                (richMode ? richField.current : composer.current) ??
+                  scroller.current,
+              );
+            }}
+            type="button"
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {thread.legacyPinsRemoved && !initialError && (
+        // MSG-SYNC-03 (D11): device-only pins of an older build are gone;
+        // say so once instead of uploading them.
+        <div className="conversation-thread-notice" role="status">
+          <span>{t("chatActions.legacyPinsRemoved")}</span>
+          <button
+            aria-label={t("chatActions.dismiss")}
+            className="conversation-composer__chip-close"
+            onClick={() => {
+              thread.dismissLegacyPinsNotice();
               focusLater(
                 (richMode ? richField.current : composer.current) ??
                   scroller.current,
@@ -2721,16 +2940,19 @@ export function ConversationMessages({
                   <Presentation aria-hidden="true" />
                 </button>
               )}
-              <button
-                aria-label={t("chatActions.pollCreate")}
-                className="conversation-composer__tool"
-                data-tooltip={t("chatActions.pollCreate")}
-                disabled={sendMessage.isPending}
-                onClick={openPollDialog}
-                type="button"
-              >
-                <BarChart3 aria-hidden="true" />
-              </button>
+              {canCreatePolls && (
+                // MSG-SYNC-03 (D3/D4): class and room chats only.
+                <button
+                  aria-label={t("chatActions.pollCreate")}
+                  className="conversation-composer__tool"
+                  data-tooltip={t("chatActions.pollCreate")}
+                  disabled={sendMessage.isPending}
+                  onClick={openPollDialog}
+                  type="button"
+                >
+                  <BarChart3 aria-hidden="true" />
+                </button>
+              )}
             </div>
             <div className="conversation-composer__end">
               <span
@@ -2797,8 +3019,9 @@ export function ConversationMessages({
           onCreate={createInstantClass}
         />
       )}
-      {pollDialogOpen && (
+      {pollDialogOpen && canCreatePolls && (
         <ChatPollDialog
+          canPin={canPinMessages}
           describeError={(error) =>
             error instanceof Error
               ? messageMutationError(error, t)
@@ -2821,7 +3044,7 @@ export function ConversationMessages({
           editedAt={detailsRow.message.edited_at}
           formatter={formatter}
           onClose={() => setDetailsID(null)}
-          pinned={pinnedSet.has(detailsRow.message.id)}
+          pinned={detailsRow.message.pinned !== undefined}
           reactions={reactionSummary(detailsRow.message).mine?.counts ?? []}
           returnFocus={() => {
             const target = detailsReturn.current;
@@ -2892,10 +3115,23 @@ export function ConversationMessages({
           tenantID={tenantID}
         />
       )}
+      {votersID && votersPoll && (
+        <ChatPollVotersDialog
+          avatar={() => <PersonAvatar size="sm" />}
+          conversationID={conversationID}
+          key={votersID}
+          messageID={votersID}
+          onClose={() => setVoters(null)}
+          poll={votersPoll}
+          returnFocus={() => {
+            if (voters?.trigger.isConnected) voters.trigger.focus();
+          }}
+          tenantID={tenantID}
+        />
+      )}
       {!initialError && (
         <ChatBoardPanel
           avatar={() => <PersonAvatar size="sm" />}
-          entries={boardEntries}
           formatTime={(value) => {
             const date = new Date(value);
             return t("chatActions.boardTime", {
@@ -2903,26 +3139,87 @@ export function ConversationMessages({
               time: timeFormatter.format(date),
             });
           }}
-          loadingOlder={messages.isFetchingNextPage}
-          onCreatePoll={canPostMessages ? openPollDialog : undefined}
-          onLoadOlder={
-            messages.hasNextPage
-              ? () => void messages.fetchNextPage()
-              : undefined
-          }
+          onCreatePoll={canCreatePolls ? openPollDialog : undefined}
           onOpenChange={setBoardOpen}
-          onUnpin={togglePin}
+          onUnpin={canPinMessages ? unpin : undefined}
           onUnstar={toggleStar}
           onViewOriginal={jumpToMessage}
           open={boardOpen}
-          pinnedOrder={thread.state.pinned}
+          pins={{
+            entries: boardPins,
+            forbidden: sharedForbidden(pins.error),
+            onRetry: () => void pins.refetch(),
+            status: pins.isPending
+              ? "pending"
+              : pins.isError
+                ? "error"
+                : "success",
+          }}
+          polls={
+            isDirect
+              ? null
+              : {
+                  entries: boardPolls,
+                  forbidden: sharedForbidden(polls.error),
+                  hasMore: polls.hasNextPage,
+                  loadingMore: polls.isFetchingNextPage,
+                  onLoadMore: () => void polls.fetchNextPage(),
+                  onRetry: () =>
+                    void (polls.data && polls.hasNextPage
+                      ? polls.fetchNextPage()
+                      : polls.refetch()),
+                  status: polls.isPending
+                    ? "pending"
+                    : polls.isError
+                      ? "error"
+                      : "success",
+                }
+          }
           returnFocus={() => boardButton.current?.focus()}
-          starredOrder={thread.state.starred}
-          unresolved={unresolvedMarks}
+          starred={{
+            entries: boardStars,
+            loadingOlder: messages.isFetchingNextPage,
+            onLoadOlder: messages.hasNextPage
+              ? () => void messages.fetchNextPage()
+              : undefined,
+            unresolved: unresolvedStars,
+          }}
         />
       )}
     </section>
   );
+}
+
+/** The server's content kind of an active message. */
+function messageContentKind(message: ActiveMessage): MessageContentKind {
+  if (message.poll) return "poll";
+  if (message.embed) return message.embed.kind;
+  return !message.content.trim() && (message.attachments?.length ?? 0) > 0
+    ? "attachment"
+    : "text";
+}
+
+/** The server's excerpt is the first 240 characters (a poll's question). */
+const PIN_EXCERPT_CHARACTERS = 240;
+
+/**
+ * MSG-SYNC-03: what the pinned strip shows for a message it does not list
+ * yet, shaped like a GET …/pins item.
+ */
+function pinPreview(
+  message: ActiveMessage,
+): Omit<PinnedMessageItem, "pinned_at" | "pinned_by"> {
+  return {
+    attachment_count: message.attachments?.length ?? 0,
+    author: message.author,
+    created_at: message.created_at,
+    excerpt: [...(message.poll?.question ?? message.content)]
+      .slice(0, PIN_EXCERPT_CHARACTERS)
+      .join(""),
+    kind: messageContentKind(message),
+    message_id: message.id,
+    sequence: message.sequence,
+  };
 }
 
 /** MSG-SYNC-01: what an original without text of its own reads as. */
@@ -3304,7 +3601,10 @@ function buildMessageRows(
       grouped,
       message,
       parsed: message.state === "active" ? parseMessageQuote(message) : null,
-      poll: message.state === "active" ? parseChatPoll(message.content) : null,
+      legacyPoll:
+        message.state === "active" && !message.poll
+          ? parseChatPoll(message.content)
+          : null,
     });
     previous = { key, message, time };
   }

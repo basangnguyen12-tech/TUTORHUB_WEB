@@ -35,14 +35,18 @@ export interface ChatMessageMenuActions {
   recallKind?: "recall" | "remove";
   onHide: () => void;
   onSelectMany: () => void;
-  onTogglePin: () => void;
+  /**
+   * MSG-SYNC-03 (D5): pins are shared, so Pin / Unpin is offered only to
+   * members who may pin for everyone (viewer_access.can_pin_messages).
+   */
+  onTogglePin?: () => void;
   onToggleStar: () => void;
 }
 
 /**
  * MSG-ACTIONS-ZALO-01 (Zalo ref 9bfdf9c3): the "…" menu of a message, in Zalo
- * order — Copy, Pin, Star, Select messages, Details, a rule, then Unsend and
- * Delete for me in red.
+ * order — Copy, Pin (when allowed), Star, Select messages, Details, a rule,
+ * then Unsend and Delete for me in red.
  */
 export function ChatMessageMoreMenu({
   actions,
@@ -102,14 +106,15 @@ export function ChatMessageMoreMenu({
             actions.onCopy?.();
             return false;
           })}
-        {item(
-          t(pinned ? "chatActions.unpin" : "chatActions.pin"),
-          pinned ? <PinOff /> : <Pin />,
-          () => {
-            actions.onTogglePin();
-            return false;
-          },
-        )}
+        {actions.onTogglePin &&
+          item(
+            t(pinned ? "chatActions.unpin" : "chatActions.pin"),
+            pinned ? <PinOff /> : <Pin />,
+            () => {
+              actions.onTogglePin?.();
+              return false;
+            },
+          )}
         {item(
           t(starred ? "chatActions.unstar" : "chatActions.star"),
           starred ? <StarOff /> : <Star />,

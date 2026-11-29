@@ -1,7 +1,13 @@
+import {
+  APIRequestError,
+  type PollEmbed,
+  type PollEmbedInput,
+} from "@tutorhub/api-client";
+import type { TranslationKey } from "../../app/i18n";
+
 /**
- * MSG-ACTIONS-ZALO-01: polls without a schema change. A poll travels inside
- * the plain `content` of an ordinary message as a small fenced block, so
- * notifications and older clients still read it as text:
+ * MSG-ACTIONS-ZALO-01: polls without a schema change. A poll travelled
+ * inside the plain `content` of an ordinary message as a small fenced block:
  *
  *     ::: poll multiple            (or "::: poll single")
  *     Đi tham quan ở đâu?          one-line question, ≤ 200 characters
@@ -9,8 +15,11 @@
  *     - Vũng Tàu
  *     :::
  *
- * The poll's identity is its message ID. Anything that does not match this
- * shape exactly is not a poll and renders as ordinary text.
+ * MSG-SYNC-03 (ADR-0048 v2 §4): polls are server state now
+ * (`ActiveMessage.poll`, sent as a `poll` embed). The parser below stays for
+ * history only: such a message renders as a read-only card that no longer
+ * takes votes, and it is never forwarded (D6). Anything that does not match
+ * this shape exactly is not a poll and renders as ordinary text.
  */
 
 export const CHAT_POLL_QUESTION_MAX = 200;
@@ -136,43 +145,8 @@ export function validateChatPollDraft(draft: {
   return { ok: true, poll: { multiple: draft.multiple, options, question } };
 }
 
-export interface ChatPollTally {
-  /** Votes per option, in option order. */
-  readonly counts: readonly number[];
-  /** People who voted at least once. */
-  readonly voters: number;
-  /** The viewer's chosen option indexes. */
-  readonly mine: readonly number[];
-}
-
-/**
- * Counts votes per option. `votesByUser` maps a voter to their option
- * indexes; out-of-range or repeated indexes are ignored, and a single-choice
- * poll keeps only each voter's first choice.
- */
-export function tallyChatPoll(
-  poll: ChatPoll,
-  votesByUser: Readonly<Record<string, readonly number[]>>,
-  viewerID: string,
-): ChatPollTally {
-  const counts = poll.options.map(() => 0);
-  let voters = 0;
-  let mine: number[] = [];
-  for (const [userID, raw] of Object.entries(votesByUser)) {
-    let choice = [...new Set(raw)].filter(
-      (index) => Number.isInteger(index) && index >= 0 && index < counts.length,
-    );
-    if (!poll.multiple) choice = choice.slice(0, 1);
-    if (choice.length === 0) continue;
-    voters += 1;
-    for (const index of choice) counts[index] = (counts[index] ?? 0) + 1;
-    if (userID === viewerID) mine = [...choice].sort((a, b) => a - b);
-  }
-  return { counts, mine, voters };
-}
-
 /** Preview / search / quote text: "[Poll] Question". */
-export function chatPollSummary(poll: ChatPoll, prefix: string) {
+export function chatPollSummary(poll: { question: string }, prefix: string) {
   return `${prefix} ${poll.question}`;
 }
 
@@ -182,4 +156,153 @@ export function chatPollCopyText(poll: ChatPoll, prefix: string) {
     chatPollSummary(poll, prefix),
     ...poll.options.map((option) => `- ${option}`),
   ].join("\n");
+}
+
+/* ---------- MSG-SYNC-03: server polls ---------- */
+
+/** The option labels of a server poll, in index order. */
+export function chatPollLabels(poll: PollEmbed): string[] {
+  return [...poll.options]
+    .sort((left, right) => left.index - right.index)
+    .map((option) => option.label);
+}
+
+/** Copy text of a server poll: the summary plus one line per option. */
+export function chatServerPollCopyText(poll: PollEmbed, prefix: string) {
+  return [
+    chatPollSummary(poll, prefix),
+    ...chatPollLabels(poll).map((label) => `- ${label}`),
+  ].join("\n");
+}
+
+/** Poll deadlines run from 5 minutes to 30 days after sending (server). */
+export const CHAT_POLL_DEADLINE_MIN_MS = 5 * 60 * 1000;
+export const CHAT_POLL_DEADLINE_MAX_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Quick deadline choices of the ⚙️ settings, Zalo-style. */
+export const CHAT_POLL_DEADLINE_PRESETS = Object.freeze([
+  { id: "15m", ms: 15 * 60 * 1000 },
+  { id: "1h", ms: 60 * 60 * 1000 },
+  { id: "1d", ms: 24 * 60 * 60 * 1000 },
+  { id: "7d", ms: 7 * 24 * 60 * 60 * 1000 },
+] as const);
+
+export type ChatPollDeadlinePreset =
+  (typeof CHAT_POLL_DEADLINE_PRESETS)[number]["id"];
+
+/**
+ * A deadline the server would accept, with one minute of slack on the
+ * near side for the time the request takes.
+ */
+export function chatPollDeadlineProblem(
+  deadline: number,
+  now: number,
+): "invalid" | "too-soon" | "too-late" | null {
+  if (!Number.isFinite(deadline)) return "invalid";
+  if (deadline - now < CHAT_POLL_DEADLINE_MIN_MS + 60 * 1000) {
+    return "too-soon";
+  }
+  if (deadline - now > CHAT_POLL_DEADLINE_MAX_MS) return "too-late";
+  return null;
+}
+
+/** `YYYY-MM-DDTHH:mm` in local time, for `<input type="datetime-local">`. */
+export function toDateTimeLocalValue(time: number) {
+  const date = new Date(time);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate(),
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Parses a `datetime-local` value as local time (NaN when empty). */
+export function parseDateTimeLocalValue(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(value)) return Number.NaN;
+  return new Date(value).getTime();
+}
+
+/** The settings of the ⚙️ block of Create poll (ADR-0048 v2 D2–D8). */
+export interface ChatPollSettings {
+  readonly allowMemberOptions: boolean;
+  readonly allowMultiple: boolean;
+  /** ISO deadline, when one is set. */
+  readonly closesAt?: string;
+  readonly hideResultsUntilVoted: boolean;
+  /** "Hide voters": anonymous instead of the Zalo default, public. */
+  readonly hideVoters: boolean;
+  readonly pinOnCreate: boolean;
+}
+
+/** The `poll` embed of SendMessageRequest for a validated draft. */
+export function buildChatPollEmbed(
+  poll: ChatPoll,
+  settings: ChatPollSettings,
+): PollEmbedInput {
+  return {
+    kind: "poll",
+    question: normalizeChatPollText(poll.question),
+    options: poll.options.map(normalizeChatPollText),
+    allow_multiple: settings.allowMultiple,
+    voter_visibility: settings.hideVoters ? "anonymous" : "public",
+    hide_results_until_voted: settings.hideResultsUntilVoted,
+    allow_member_options: settings.allowMemberOptions,
+    ...(settings.closesAt ? { closes_at: settings.closesAt } : {}),
+    pin_on_create: settings.pinOnCreate,
+  };
+}
+
+/** Whether a new option reads like one the poll already has. */
+export function isDuplicateChatPollOption(
+  labels: readonly string[],
+  candidate: string,
+) {
+  const folded = foldOption(candidate);
+  return labels.some((label) => foldOption(label) === folded);
+}
+
+export type ChatPollAction = "add" | "close" | "vote";
+
+/** MSG-SYNC-03: the sentence a failed vote, new option or close shows. */
+export function chatPollProblemKey(
+  error: unknown,
+  action: ChatPollAction,
+): TranslationKey {
+  if (error instanceof APIRequestError) {
+    switch (error.problem?.code) {
+      case "poll_closed":
+        return "chatActions.pollClosedError";
+      case "poll_option_duplicate":
+        return "chatActions.pollOptionDuplicate";
+      case "poll_option_limit_reached":
+        return "chatActions.pollOptionLimit";
+      case "poll_options_locked":
+        return "chatActions.pollOptionsLocked";
+      case "poll_close_forbidden":
+        return "chatActions.pollCloseForbidden";
+      case "message_deleted":
+      case "message_not_found":
+        return "chatActions.pollUnavailable";
+      default:
+        break;
+    }
+    if (error.status === 404) return "chatActions.pollUnavailable";
+    if (error.status === 403) {
+      return action === "close"
+        ? "chatActions.pollCloseForbidden"
+        : "chatActions.pollVoteForbidden";
+    }
+    if (error.status === 429) return "chatActions.pollRateLimited";
+  }
+  return "chatActions.pollActionFailed";
+}
+
+/** Whole days, hours, minutes and seconds left of a countdown. */
+export function chatPollRemainingParts(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds));
+  return {
+    days: Math.floor(total / 86_400),
+    hours: Math.floor((total % 86_400) / 3_600),
+    minutes: Math.floor((total % 3_600) / 60),
+    seconds: total % 60,
+  };
 }

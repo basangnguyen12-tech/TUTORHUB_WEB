@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CHAT_THREAD_STATE_STORAGE_PREFIX as SESSION_PREFIX,
@@ -12,13 +12,13 @@ import {
   emptyChatThreadState,
   forgetChatMessages,
   getChatThreadState,
+  hasLegacyPinNotice,
   hideChatMessages,
+  legacyChatThreadFields,
   parseChatThreadState,
   readChatThreadState,
   resetChatThreadMemoryForTests,
-  setChatPollVote,
   starChatMessages,
-  toggleChatPinned,
   toggleChatStarred,
   unhideChatMessages,
   useChatHiddenMessages,
@@ -32,6 +32,9 @@ const conversationID = "c82ef7ee-0a1b-4e99-b9d5-3ae20858a82e";
 const key = chatThreadStateKey(tenantID, userID, conversationID);
 
 afterEach(() => {
+  // Unmount first: a mounted hook would re-read the cleared storage into
+  // memory when the reset below notifies it.
+  cleanup();
   localStorage.clear();
   resetChatThreadMemoryForTests();
 });
@@ -44,19 +47,16 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     );
   });
 
-  it("parses defensively: malformed JSON, legacy reactions, bad IDs and votes are dropped", () => {
+  it("parses defensively: malformed JSON, legacy fields and bad IDs are dropped", () => {
     expect(parseChatThreadState(null)).toBe(emptyChatThreadState);
     expect(parseChatThreadState("{not json")).toBe(emptyChatThreadState);
     expect(parseChatThreadState("[1,2]")).toBe(emptyChatThreadState);
     const parsed = parseChatThreadState(
       JSON.stringify({
         hidden: ["ok-1", "ok-1", 42, "bad id with spaces"],
+        // MSG-SYNC-03 (D11): pins and poll votes are server state now.
         pinned: ["pin-1", "x".repeat(65)],
-        pollVotes: {
-          "poll-1": [2, 0, 0, 11, -1, 1.5, "1"],
-          "poll-2": [],
-          "bad id": [0],
-        },
+        pollVotes: { "poll-1": [2, 0] },
         // MSG-SYNC-02: reactions of an older build are ignored, never
         // uploaded (they are server-synced now).
         reactions: {
@@ -66,20 +66,34 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
         starred: "not-a-list",
       }),
     );
-    expect(parsed).toEqual({
-      hidden: ["ok-1"],
-      pinned: ["pin-1"],
-      pollVotes: { "poll-1": [0, 2] },
-      starred: [],
-    });
+    expect(parsed).toEqual({ hidden: ["ok-1"], starred: [] });
+    expect(parsed).not.toHaveProperty("pinned");
+    expect(parsed).not.toHaveProperty("pollVotes");
     expect(parsed).not.toHaveProperty("reactions");
   });
 
-  it("drops legacy reactions from storage on the next write and keeps the rest", () => {
+  it("tells legacy fields and device-only pins apart", () => {
+    expect(legacyChatThreadFields(null)).toEqual({
+      hadPins: false,
+      stale: false,
+    });
+    expect(
+      legacyChatThreadFields(JSON.stringify({ starred: ["m-1"] })),
+    ).toEqual({ hadPins: false, stale: false });
+    expect(
+      legacyChatThreadFields(JSON.stringify({ pinned: [], pollVotes: {} })),
+    ).toEqual({ hadPins: false, stale: true });
+    expect(legacyChatThreadFields(JSON.stringify({ pinned: ["m-1"] }))).toEqual(
+      { hadPins: true, stale: true },
+    );
+  });
+
+  it("removes device-only pins and votes on first read and raises one notice (D11)", () => {
     localStorage.setItem(
       key,
       JSON.stringify({
         pinned: ["m-1"],
+        pollVotes: { "m-2": [0] },
         reactions: { "m-2": { counts: { like: 3 }, last: "like" } },
         starred: ["m-3"],
       }),
@@ -87,25 +101,35 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     const hook = renderHook(() =>
       useChatThreadActions(tenantID, userID, conversationID),
     );
-    expect(hook.result.current.state).not.toHaveProperty("reactions");
-    expect(hook.result.current).not.toHaveProperty("react");
-    expect(hook.result.current).not.toHaveProperty("unreact");
-    act(() => {
-      hook.result.current.hide(["m-4"]);
-    });
-    const stored = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<
-      string,
-      unknown
-    >;
-    expect(stored).toEqual({
-      hidden: ["m-4"],
-      pinned: ["m-1"],
-      pollVotes: {},
+    expect(hook.result.current.state).toEqual({
+      hidden: [],
       starred: ["m-3"],
     });
+    expect(hook.result.current.legacyPinsRemoved).toBe(true);
+    // Storage keeps only starred and hidden; nothing is uploaded.
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual({
+      hidden: [],
+      starred: ["m-3"],
+    });
+    expect(hook.result.current).not.toHaveProperty("togglePinned");
+    expect(hook.result.current).not.toHaveProperty("vote");
+    expect(hook.result.current).not.toHaveProperty("react");
+
+    act(() => hook.result.current.dismissLegacyPinsNotice());
+    expect(hook.result.current.legacyPinsRemoved).toBe(false);
+    // A fresh read finds nothing legacy left, so the notice stays gone.
+    resetChatThreadMemoryForTests();
+    expect(hasLegacyPinNotice(key)).toBe(false);
   });
 
-  it("treats a thread holding only legacy reactions as empty", () => {
+  it("drops a thread that held only legacy fields and shows no notice without pins", () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ pinned: [], pollVotes: { "m-1": [1] } }),
+    );
+    expect(getChatThreadState(key)).toEqual(emptyChatThreadState);
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(hasLegacyPinNotice(key)).toBe(false);
     expect(
       parseChatThreadState(
         JSON.stringify({ reactions: { "m-1": { counts: { wow: 2 } } } }),
@@ -116,25 +140,22 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
   it("caps every list so storage cannot grow without bound", () => {
     const many = Array.from({ length: 900 }, (_, index) => `m-${index}`);
     const parsed = parseChatThreadState(
-      JSON.stringify({
-        hidden: many,
-        pinned: many,
-        starred: many,
-      }),
+      JSON.stringify({ hidden: many, starred: many }),
     );
     expect(parsed.hidden).toHaveLength(CHAT_THREAD_LIMITS.hidden);
-    expect(parsed.pinned).toHaveLength(CHAT_THREAD_LIMITS.pinned);
     expect(parsed.starred).toHaveLength(CHAT_THREAD_LIMITS.starred);
     expect(CHAT_THREAD_LIMITS).not.toHaveProperty("reactions");
+    expect(CHAT_THREAD_LIMITS).not.toHaveProperty("pinned");
+    expect(CHAT_THREAD_LIMITS).not.toHaveProperty("pollVotes");
   });
 
   it("never writes the empty state and removes the key when it becomes empty", () => {
     writeChatThreadState(localStorage, key, emptyChatThreadState);
     expect(localStorage.getItem(key)).toBeNull();
-    const pinned = toggleChatPinned(emptyChatThreadState, "m-1");
-    writeChatThreadState(localStorage, key, pinned);
-    expect(readChatThreadState(localStorage, key).pinned).toEqual(["m-1"]);
-    writeChatThreadState(localStorage, key, toggleChatPinned(pinned, "m-1"));
+    const starred = toggleChatStarred(emptyChatThreadState, "m-1");
+    writeChatThreadState(localStorage, key, starred);
+    expect(readChatThreadState(localStorage, key).starred).toEqual(["m-1"]);
+    writeChatThreadState(localStorage, key, toggleChatStarred(starred, "m-1"));
     expect(localStorage.getItem(key)).toBeNull();
     // Blocked storage is ignored rather than thrown.
     const blocked = {
@@ -146,16 +167,11 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
       },
     } as unknown as Storage;
     expect(readChatThreadState(blocked, key)).toBe(emptyChatThreadState);
-    expect(() => writeChatThreadState(blocked, key, pinned)).not.toThrow();
+    expect(() => writeChatThreadState(blocked, key, starred)).not.toThrow();
   });
 
-  it("pins, stars, hides and votes", () => {
-    let state = toggleChatPinned(
-      toggleChatPinned(emptyChatThreadState, "m-1"),
-      "m-2",
-    );
-    expect(state.pinned).toEqual(["m-2", "m-1"]);
-    state = toggleChatStarred(state, "m-3");
+  it("stars, hides and forgets", () => {
+    let state = toggleChatStarred(emptyChatThreadState, "m-3");
     state = starChatMessages(state, ["m-1", "m-3", "m-4"]);
     expect(state.starred).toEqual(["m-4", "m-1", "m-3"]);
 
@@ -164,16 +180,9 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     state = unhideChatMessages(state, ["m-5"]);
     expect(state.hidden).toEqual(["m-6"]);
 
-    state = setChatPollVote(state, "poll-1", [3, 1, 1]);
-    expect(state.pollVotes).toEqual({ "poll-1": [1, 3] });
-    state = setChatPollVote(state, "poll-1", []);
-    expect(state.pollVotes).toEqual({});
-
-    state = setChatPollVote(state, "m-1", [0]);
     state = forgetChatMessages(state, ["m-1"]);
-    expect(state.pinned).toEqual(["m-2"]);
     expect(state.starred).toEqual(["m-4", "m-3"]);
-    expect(state.pollVotes).toEqual({});
+    expect(forgetChatMessages(state, ["m-9"])).toBe(state);
   });
 
   it("shares one state per key across hooks and persists only after a change", () => {
@@ -185,6 +194,7 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     );
     const hidden = renderHook(() => useChatHiddenMessages(tenantID, userID));
     expect(localStorage.getItem(key)).toBeNull();
+    expect(first.result.current.legacyPinsRemoved).toBe(false);
 
     act(() => {
       first.result.current.star(["m-1"]);
@@ -192,7 +202,7 @@ describe("chat thread state storage (MSG-ACTIONS-ZALO-01)", () => {
     });
     expect(second.result.current.state.starred).toEqual(["m-1"]);
     expect([...hidden.result.current(conversationID)]).toEqual(["m-2"]);
-    expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toMatchObject({
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual({
       hidden: ["m-2"],
       starred: ["m-1"],
     });

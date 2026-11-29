@@ -4,20 +4,24 @@ import {
   clearChatThreadStateStorage,
   registerPrivateSessionMemoryCleanup,
 } from "../../app/session";
-import { CHAT_POLL_MAX_OPTIONS } from "./chatPoll";
 
 export { CHAT_THREAD_STATE_STORAGE_PREFIX };
 
 /**
  * MSG-ACTIONS-ZALO-01: per-(tenant, user, conversation) message interactions
- * that the Core API does not carry yet — pinned, starred and "deleted for me"
- * messages, and poll votes. Only message IDs and small enums are stored,
- * never message content. The empty state is never written, and sign-out
- * clears every key (see `session.tsx`).
+ * that the Core API does not carry yet — starred and "deleted for me"
+ * messages. Only message IDs are stored, never message content. The empty
+ * state is never written, and sign-out clears every key (see `session.tsx`).
  *
  * MSG-SYNC-02 (ADR-0048 v2 §12): reactions are server-synced now. A stored
  * `reactions` field of an older build is ignored on read and dropped on the
  * next write; it is never uploaded.
+ *
+ * MSG-SYNC-03 (ADR-0048 v2 D11): pins and poll votes are shared server state
+ * now. A stored `pinned` or `pollVotes` field of an older build is never
+ * uploaded: it is removed from storage on first read, and a non-empty
+ * `pinned` list raises a one-time notice ("pins kept only on this device
+ * were removed"). Only `starred` and `hidden` remain until MSG-SYNC-04.
  *
  * Key: `tutorhub:chat-thread-state:v1:<tenant>:<user>:<conversation>`; the
  * prefix is owned by `session.tsx` so sign-out can clear it.
@@ -26,28 +30,20 @@ const STORAGE_VERSION = "v1";
 
 export const CHAT_THREAD_LIMITS = Object.freeze({
   hidden: 500,
-  pinned: 200,
-  pollVotes: 200,
   starred: 500,
 });
 
 const idPattern = /^[A-Za-z0-9-]{1,64}$/;
 
 export interface ChatThreadState {
-  /** Pinned message IDs, most recently pinned first. */
-  readonly pinned: readonly string[];
   /** Starred message IDs, most recently starred first. */
   readonly starred: readonly string[];
   /** Messages the viewer deleted on their side only. */
   readonly hidden: readonly string[];
-  /** The viewer's chosen option indexes per poll message. */
-  readonly pollVotes: Readonly<Record<string, readonly number[]>>;
 }
 
 export const emptyChatThreadState: ChatThreadState = Object.freeze({
   hidden: Object.freeze([]) as readonly string[],
-  pinned: Object.freeze([]) as readonly string[],
-  pollVotes: Object.freeze({}),
   starred: Object.freeze([]) as readonly string[],
 });
 
@@ -72,81 +68,51 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function cleanVotes(value: unknown): number[] | null {
-  if (!Array.isArray(value)) return null;
-  const votes = [
-    ...new Set(
-      value.filter(
-        (item): item is number =>
-          Number.isInteger(item) && item >= 0 && item < CHAT_POLL_MAX_OPTIONS,
-      ),
-    ),
-  ].sort((left, right) => left - right);
-  return votes.length > 0 ? votes : null;
+function parseRecord(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Parses stored state defensively; anything malformed is dropped. */
 export function parseChatThreadState(raw: string | null): ChatThreadState {
-  if (!raw) return emptyChatThreadState;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return emptyChatThreadState;
-  }
-  if (!isRecord(value)) return emptyChatThreadState;
-  const pollVotes: Record<string, number[]> = {};
-  if (isRecord(value.pollVotes)) {
-    for (const [id, votes] of Object.entries(value.pollVotes)) {
-      if (Object.keys(pollVotes).length >= CHAT_THREAD_LIMITS.pollVotes) break;
-      const clean = cleanVotes(votes);
-      if (isChatMessageID(id) && clean) pollVotes[id] = clean;
-    }
-  }
-  return {
+  const value = parseRecord(raw);
+  if (!value) return emptyChatThreadState;
+  const state = {
     hidden: idList(value.hidden, CHAT_THREAD_LIMITS.hidden),
-    pinned: idList(value.pinned, CHAT_THREAD_LIMITS.pinned),
-    pollVotes,
     starred: idList(value.starred, CHAT_THREAD_LIMITS.starred),
+  };
+  return isEmptyChatThreadState(state) ? emptyChatThreadState : state;
+}
+
+/**
+ * MSG-SYNC-03 (D11): whether stored state still carries fields of an older
+ * build (`pinned`, `pollVotes`, `reactions`) and whether it held local pins.
+ */
+export function legacyChatThreadFields(raw: string | null): {
+  readonly hadPins: boolean;
+  readonly stale: boolean;
+} {
+  const value = parseRecord(raw);
+  if (!value) return { hadPins: false, stale: false };
+  return {
+    hadPins: idList(value.pinned, Number.POSITIVE_INFINITY).length > 0,
+    stale: "pinned" in value || "pollVotes" in value || "reactions" in value,
   };
 }
 
 export function isEmptyChatThreadState(state: ChatThreadState) {
-  return (
-    state.hidden.length === 0 &&
-    state.pinned.length === 0 &&
-    state.starred.length === 0 &&
-    Object.keys(state.pollVotes).length === 0
-  );
+  return state.hidden.length === 0 && state.starred.length === 0;
 }
 
 /* ---------- Pure reducers ---------- */
 
 function front(list: readonly string[], id: string, limit: number) {
   return [id, ...list.filter((item) => item !== id)].slice(0, limit);
-}
-
-export function toggleChatPinned(
-  state: ChatThreadState,
-  messageID: string,
-): ChatThreadState {
-  if (!isChatMessageID(messageID)) return state;
-  return {
-    ...state,
-    pinned: state.pinned.includes(messageID)
-      ? state.pinned.filter((id) => id !== messageID)
-      : front(state.pinned, messageID, CHAT_THREAD_LIMITS.pinned),
-  };
-}
-
-export function setChatPinned(
-  state: ChatThreadState,
-  messageID: string,
-  pinned: boolean,
-): ChatThreadState {
-  return state.pinned.includes(messageID) === pinned
-    ? state
-    : toggleChatPinned(state, messageID);
 }
 
 export function toggleChatStarred(
@@ -204,49 +170,15 @@ export function unhideChatMessages(
     : state;
 }
 
-/** Records the viewer's poll choice; an empty choice withdraws the vote. */
-export function setChatPollVote(
-  state: ChatThreadState,
-  messageID: string,
-  optionIndexes: readonly number[],
-): ChatThreadState {
-  if (!isChatMessageID(messageID)) return state;
-  const votes = cleanVotes(optionIndexes);
-  const pollVotes: Record<string, readonly number[]> = { ...state.pollVotes };
-  if (!votes) {
-    if (!(messageID in pollVotes)) return state;
-    delete pollVotes[messageID];
-  } else {
-    if (
-      !(messageID in pollVotes) &&
-      Object.keys(pollVotes).length >= CHAT_THREAD_LIMITS.pollVotes
-    ) {
-      return state;
-    }
-    pollVotes[messageID] = votes;
-  }
-  return { ...state, pollVotes };
-}
-
-/** Drops every trace of messages that no longer exist (recalled). */
+/** Drops the stars of messages that no longer exist (recalled). */
 export function forgetChatMessages(
   state: ChatThreadState,
   messageIDs: readonly string[],
 ): ChatThreadState {
   const drop = new Set(messageIDs);
-  const touches =
-    state.pinned.some((id) => drop.has(id)) ||
-    state.starred.some((id) => drop.has(id)) ||
-    messageIDs.some((id) => id in state.pollVotes);
-  if (!touches) return state;
-  const pollVotes: Record<string, readonly number[]> = { ...state.pollVotes };
-  for (const id of messageIDs) {
-    delete pollVotes[id];
-  }
+  if (!state.starred.some((id) => drop.has(id))) return state;
   return {
     ...state,
-    pinned: state.pinned.filter((id) => !drop.has(id)),
-    pollVotes,
     starred: state.starred.filter((id) => !drop.has(id)),
   };
 }
@@ -285,12 +217,7 @@ export function writeChatThreadState(
     } else {
       storage.setItem(
         key,
-        JSON.stringify({
-          hidden: state.hidden,
-          pinned: state.pinned,
-          pollVotes: state.pollVotes,
-          starred: state.starred,
-        }),
+        JSON.stringify({ hidden: state.hidden, starred: state.starred }),
       );
     }
   } catch {
@@ -304,6 +231,8 @@ export function writeChatThreadState(
  * from `storage` events of other tabs and wiped on sign-out.
  */
 const memory = new Map<string, ChatThreadState>();
+/** MSG-SYNC-03 (D11): keys whose device-only pins were just removed. */
+const legacyPinNotices = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -318,6 +247,7 @@ function emit() {
 registerPrivateSessionMemoryCleanup(() => {
   clearChatThreadStateStorage();
   memory.clear();
+  legacyPinNotices.clear();
   emit();
 });
 
@@ -348,11 +278,32 @@ function getVersion() {
   return version;
 }
 
+/**
+ * Reads one key into memory. Fields of an older build are removed from
+ * storage right away (D11), and removed local pins queue a one-time notice.
+ */
+function loadChatThreadState(key: string): ChatThreadState {
+  const storage = safeChatThreadStorage();
+  let raw: string | null;
+  try {
+    raw = storage?.getItem(key) ?? null;
+  } catch {
+    raw = null;
+  }
+  const state = parseChatThreadState(raw);
+  const legacy = legacyChatThreadFields(raw);
+  if (legacy.stale) {
+    writeChatThreadState(storage, key, state);
+    if (legacy.hadPins) legacyPinNotices.add(key);
+  }
+  return state;
+}
+
 export function getChatThreadState(key: string | null): ChatThreadState {
   if (!key) return emptyChatThreadState;
   const cached = memory.get(key);
   if (cached) return cached;
-  const state = readChatThreadState(safeChatThreadStorage(), key);
+  const state = loadChatThreadState(key);
   memory.set(key, state);
   return state;
 }
@@ -371,9 +322,22 @@ export function updateChatThreadState(
   return next;
 }
 
+/** MSG-SYNC-03 (D11): whether a removed-pins notice waits for this key. */
+export function hasLegacyPinNotice(key: string | null): boolean {
+  if (!key) return false;
+  // Loading the key is what detects (and removes) device-only pins.
+  getChatThreadState(key);
+  return legacyPinNotices.has(key);
+}
+
+export function dismissLegacyPinNotice(key: string | null) {
+  if (key && legacyPinNotices.delete(key)) emit();
+}
+
 /** Test helper: forget the in-memory copies (storage is untouched). */
 export function resetChatThreadMemoryForTests() {
   memory.clear();
+  legacyPinNotices.clear();
   emit();
 }
 
@@ -395,6 +359,11 @@ export function useChatThreadActions(
     () => getChatThreadState(key),
     () => emptyChatThreadState,
   );
+  const legacyPinsRemoved = useSyncExternalStore(
+    subscribe,
+    () => hasLegacyPinNotice(key),
+    () => false,
+  );
   const update = useCallback(
     (change: (current: ChatThreadState) => ChatThreadState) =>
       updateChatThreadState(key, change),
@@ -404,26 +373,22 @@ export function useChatThreadActions(
     () => ({
       state,
       update,
+      /** MSG-SYNC-03 (D11): device-only pins of an older build were removed. */
+      legacyPinsRemoved,
+      dismissLegacyPinsNotice: () => dismissLegacyPinNotice(key),
       forget: (ids: readonly string[]) =>
         update((current) => forgetChatMessages(current, ids)),
       hide: (ids: readonly string[]) =>
         update((current) => hideChatMessages(current, ids)),
-      isPinned: (id: string) => state.pinned.includes(id),
       isStarred: (id: string) => state.starred.includes(id),
-      setPinned: (id: string, pinned: boolean) =>
-        update((current) => setChatPinned(current, id, pinned)),
       star: (ids: readonly string[]) =>
         update((current) => starChatMessages(current, ids)),
-      togglePinned: (id: string) =>
-        update((current) => toggleChatPinned(current, id)),
       toggleStarred: (id: string) =>
         update((current) => toggleChatStarred(current, id)),
       unhide: (ids: readonly string[]) =>
         update((current) => unhideChatMessages(current, ids)),
-      vote: (id: string, options: readonly number[]) =>
-        update((current) => setChatPollVote(current, id, options)),
     }),
-    [state, update],
+    [key, legacyPinsRemoved, state, update],
   );
 }
 

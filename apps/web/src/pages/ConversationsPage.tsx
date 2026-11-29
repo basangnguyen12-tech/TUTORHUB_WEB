@@ -87,10 +87,12 @@ import {
   ConversationMessages,
 } from "../components/ConversationMessages";
 import {
+  contentKindExcerpt,
   contentKindPlaceholderKey,
   parseMessageQuote,
   parseQuotedMessage,
 } from "../components/ConversationQuote";
+import { chatPollSummary } from "../features/chat-actions/chatPoll";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
 import { useChatHiddenMessages } from "../features/chat-actions/chatThreadActionsStore";
@@ -439,9 +441,15 @@ export function ConversationsPage() {
                 ? "conversations.messageModerated"
                 : "conversations.messageDeleted",
             )
-          : chatMarkupToPlainText(parseQuotedMessage(last.excerpt ?? "").body, {
+          : // MSG-SYNC-03: a poll's excerpt is its question, "[Poll] …".
+            contentKindExcerpt(
+              last.kind,
+              chatMarkupToPlainText(
+                parseQuotedMessage(last.excerpt ?? "").body,
+                { pollPrefix },
+              ),
               pollPrefix,
-            })
+            )
               .replace(/\s+/g, " ")
               .trim() ||
             (placeholder ? t(placeholder) : "") ||
@@ -455,7 +463,8 @@ export function ConversationsPage() {
                 ? "conversations.messageModerated"
                 : "conversations.messageDeleted",
             )
-          : chatMarkupToPlainText(parseMessageQuote(newest).body, {
+          : (newest.poll ? chatPollSummary(newest.poll, pollPrefix) : "") ||
+            chatMarkupToPlainText(parseMessageQuote(newest).body, {
               pollPrefix,
             })
               .replace(/\s+/g, " ")

@@ -48,6 +48,7 @@ import {
 import { useSendConversationMessage } from "../../app/conversations";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import { chatForwardPayload } from "../chat-actions/chatForward";
+import { chatServerPollCopyText } from "../chat-actions/chatPoll";
 import { messageRemovalKind } from "../chat-actions/chatSync";
 import { ChatFormattedText } from "../chat-format/ChatFormattedText";
 import {
@@ -871,7 +872,9 @@ export function ClassroomChatPanel({
   const copy = async (message: ActiveMessage) => {
     try {
       await navigator.clipboard.writeText(
-        chatMarkupToPlainText(message.content),
+        message.poll
+          ? chatServerPollCopyText(message.poll, t("chatActions.pollPrefix"))
+          : chatMarkupToPlainText(message.content),
       );
       setAnnouncement(t("media.chat.copied"));
     } catch {
@@ -1049,11 +1052,20 @@ export function ClassroomChatPanel({
                     ? t("media.chat.you")
                     : message.author.display_name;
                   const active = message.state === "active" ? message : null;
+                  const displayText = active
+                    ? active.poll
+                      ? chatServerPollCopyText(
+                          active.poll,
+                          t("chatActions.pollPrefix"),
+                        )
+                      : active.content
+                    : "";
                   const attachments = active?.attachments ?? [];
                   const jumbo =
                     active !== null &&
+                    !active.poll &&
                     attachments.length === 0 &&
-                    isJumboEmoji(active.content);
+                    isJumboEmoji(displayText);
                   // MSG-FORWARD-01: anything readable that still has
                   // content or a shareable card; the server re-checks.
                   const canForward =
@@ -1140,14 +1152,14 @@ export function ClassroomChatPanel({
                             <ChatStickerView embed={active.embed} size={128} />
                           </div>
                         ) : (
-                          active.content && (
+                          displayText && (
                             <ChatBubble
                               jumbo={jumbo}
                               mentions={mentionNames}
                               onCopyCode={(code) => void copyCode(code)}
                               onOpenInCode={openInCode}
                               onOpenDocument={onOpenDocument}
-                              text={active.content}
+                              text={displayText}
                             />
                           )
                         )}
@@ -1220,7 +1232,7 @@ export function ClassroomChatPanel({
                                 )}
                               </button>
                             )}
-                            {active.content && (
+                            {displayText && (
                               <button
                                 aria-label={t("media.chat.copy")}
                                 className="classroom-chat__tool-button"
