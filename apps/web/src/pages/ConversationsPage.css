@@ -1479,11 +1479,14 @@
   background: transparent;
 }
 
+/* MSG-TEXT-SIZE-01: 15px body text, as in Zalo and Messenger. Vietnamese
+   stacked diacritics (ệ, ữ, ở) need the room, and the message now reads
+   at least as large as the conversation names in the list. */
 .conversation-message__content,
 .conversation-message__deleted {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -1495,7 +1498,7 @@
 
 .conversation-message__deleted {
   color: var(--msg-muted);
-  font-size: 13px;
+  font-size: 14px;
   font-style: italic;
 }
 
@@ -1508,7 +1511,7 @@
   border-radius: 4px 8px 8px 4px;
   background: var(--msg-quote-bg);
   color: var(--msg-quote-ink);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
@@ -1803,7 +1806,7 @@
   background: transparent;
   color: var(--msg-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
   overflow-y: auto;
 }
@@ -2648,6 +2651,14 @@
   .conversation-message__row {
     position: relative;
   }
+
+  /* iOS Safari zooms the whole page into any field under 16px. The mention
+     mirror keeps the exact metrics of the textarea it shadows. */
+  .conversation-composer textarea,
+  .conversation-composer .conversation-composer__mirror,
+  .conversation-composer .chat-rich__editor {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 420px) {
@@ -3338,7 +3349,7 @@
   border: 0;
   color: var(--msg-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   inset: 0;
   letter-spacing: normal;
   line-height: 1.5;

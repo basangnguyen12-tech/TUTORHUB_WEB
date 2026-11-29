@@ -185,7 +185,8 @@ ol.chat-fmt__list,
   cursor: text;
   font: inherit;
   font-family: "TutorHub Noto Emoji", var(--font-family-sans);
-  font-size: 14px;
+  /* MSG-TEXT-SIZE-01: typed text matches the 15px message bubbles. */
+  font-size: 15px;
   line-height: 1.5;
   outline: none;
   overflow-wrap: anywhere;
