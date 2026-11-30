@@ -2907,3 +2907,456 @@ for (const variant of slice5Variants) {
     await context.close();
   });
 }
+
+/* ---------- MSG-TEAMS-CODE-ZALO-MENU-01 ---------- */
+
+const teamsCodeVariants = [
+  { name: "1280-light-vi", theme: "light" },
+  { name: "1280-dark-vi", theme: "dark" },
+] as const;
+
+const teamsCode = [
+  "def chao(ten):",
+  '    return f"Xin chào {ten}"',
+  "\t# tab giữ nguyên",
+].join("\n");
+
+for (const variant of teamsCodeVariants) {
+  test(`Teams code block: compose, pick a language and read it in the thread (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      colorScheme: variant.theme,
+      viewport: { width: 1280, height: 860 },
+    });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent: Sent = { ...emptySent(), echo: [] };
+    await openComposer(page, sent, { theme: variant.theme });
+
+    await page.getByRole("button", { name: "Định dạng văn bản" }).click();
+    const codeButton = page.getByRole("button", {
+      name: "Khối mã",
+      exact: true,
+    });
+    await expect(codeButton).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Control+Shift+B",
+    );
+    await codeButton.click();
+    const plain = page.getByRole("textbox", { name: "Mã Plain Text" });
+    await expect(plain).toBeFocused();
+    await expect(codeButton).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("button", { name: "In đậm", exact: true }),
+    ).toBeDisabled();
+
+    // Teams' language picker: Plain Text + 25 languages.
+    await page.getByRole("button", { name: "Ngôn ngữ mã: Plain Text" }).click();
+    const languages = page.getByRole("menuitemradio");
+    await expect(languages).toHaveCount(26);
+    await expect(languages.first()).toHaveText("Plain Text");
+    await page.getByRole("menuitemradio", { name: "Python" }).click();
+    const python = page.getByRole("textbox", { name: "Mã Python" });
+    await expect(python).toBeFocused();
+
+    // Enter is a new code line (never a send); indentation is kept.
+    const lines = teamsCode.split("\n");
+    for (const [index, line] of lines.entries()) {
+      if (index > 0) await page.keyboard.press("Enter");
+      await page.keyboard.insertText(line);
+    }
+    expect(sent.messages).toEqual([]);
+    await expect
+      .poll(() =>
+        page
+          .locator(".chat-rich-code__gutter")
+          .evaluate((gutter) => gutter.textContent),
+      )
+      .toBe("1\n2\n3");
+    await expectNoAxeViolations(page, `code block composer ${variant.name}`);
+    await evidence(
+      page,
+      `teams-code-composer-${variant.name}`,
+      page.locator(".chat-rich"),
+    );
+
+    await page.keyboard.press("Control+Enter");
+    await expect.poll(() => sent.messages.length).toBe(1);
+    expect(sent.messages[0]?.content).toBe("```python\n" + teamsCode + "\n```");
+
+    const card = page.getByRole("figure", { name: "Khối mã Python, 3 dòng" });
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeVisible();
+    await expect(
+      card.locator(".chat-code__language > span[aria-hidden]"),
+    ).toHaveText("Python");
+    expect(
+      await card
+        .locator(".chat-code__gutter")
+        .evaluate((gutter) => gutter.textContent),
+    ).toBe("1\n2\n3");
+    expect(
+      await card.locator("pre code").evaluate((code) => code.textContent),
+    ).toBe(teamsCode);
+    // Colours arrive from the lazy tokenizer chunk as React spans.
+    await expect(
+      card.locator('.chat-code__token[data-token="keyword"]').first(),
+    ).toBeVisible();
+    await card.getByRole("button", { name: "Sao chép" }).click();
+    await expect(
+      card.getByRole("button", { name: "Đã sao chép" }),
+    ).toBeVisible();
+    // Windows clipboards hand text back with CRLF line breaks.
+    expect(
+      (await page.evaluate(() => navigator.clipboard.readText())).replace(
+        /\r\n/g,
+        "\n",
+      ),
+    ).toBe(teamsCode);
+    await expectNoAxeViolations(page, `code card ${variant.name}`);
+    await evidence(page, `teams-code-card-${variant.name}`, card);
+
+    // Narrow phones: the card scrolls sideways inside the bubble.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await card.scrollIntoViewIfNeeded();
+    await noHorizontalScroll(page);
+    await expectInsideViewport(page, card);
+    await expectNoAxeViolations(page, `code card 375 ${variant.name}`);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+interface ZaloListFixture {
+  items: Record<string, unknown>[];
+  reads: { path: string; body: unknown }[];
+}
+
+const zaloClassID = randomUUID();
+const zaloDirectID = randomUUID();
+const zaloGroupID = randomUUID();
+
+function zaloListItems(): Record<string, unknown>[] {
+  const lastMessage = (sequence: number, excerpt: string) => ({
+    author: { user_id: studentID, display_name: "Trần Minh Anh" },
+    created_at: now,
+    excerpt,
+    kind: "text",
+    message_id: randomUUID(),
+    sequence,
+    state: "active",
+  });
+  return [
+    {
+      ...classConversation,
+      id: zaloClassID,
+      last_message: lastMessage(12, "Cô ơi bài 3 làm sao ạ?"),
+      unread_count: 2,
+      unread_count_capped: false,
+    },
+    {
+      ...classConversation,
+      id: zaloDirectID,
+      kind: "direct",
+      class_id: undefined,
+      title: "Trần Minh Anh",
+      participants: [
+        { user_id: teacherID, display_name: "Cô Mai" },
+        { user_id: studentID, display_name: "Trần Minh Anh" },
+      ],
+      last_message: lastMessage(4, "Em cảm ơn cô"),
+    },
+    {
+      ...classConversation,
+      id: zaloGroupID,
+      class_id: randomUUID(),
+      title: "Nhóm ôn thi Hóa",
+      last_message: lastMessage(30, "Mai kiểm tra 15 phút"),
+    },
+  ];
+}
+
+/** The real ConversationsPage against a fixture Core API (static session). */
+async function openConversationList(
+  page: Page,
+  fixture: ZaloListFixture,
+  theme: "light" | "dark",
+) {
+  await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
+  await page.route("**/api/v1/**", async (route: Route) => {
+    const request = route.request();
+    const apiPath =
+      new URL(request.url()).pathname.split("/api/v1/").pop() ?? "";
+    const method = request.method();
+    const json = (data: unknown, status = 200) =>
+      route.fulfill({
+        json: data,
+        status,
+        headers: { "cache-control": "no-store" },
+      });
+    if (apiPath === "auth/csrf") return json({ csrf_token: "fixture" });
+    if (method !== "GET" && request.headers()["x-csrf-token"] !== "fixture") {
+      return json({ code: "csrf" }, 403);
+    }
+    if (apiPath.endsWith("/capabilities")) {
+      const available = { available: true, reason: "available" };
+      return json({
+        tenant_id: tenantID,
+        version: 0,
+        can_manage_overrides: false,
+        features: {
+          conversations: { configured_enabled: true, enabled: true },
+        },
+        operations: { create_conversation: available },
+        quotas: {},
+      });
+    }
+    if (apiPath === "conversations" && method === "GET") {
+      return json({ items: fixture.items });
+    }
+    const read = /^conversations\/([^/]+)\/(read|reactions\/read)$/.exec(
+      apiPath,
+    );
+    if (read && method === "POST") {
+      fixture.reads.push({ body: request.postDataJSON(), path: apiPath });
+      fixture.items = fixture.items.map((item) =>
+        item.id === read[1] && read[2] === "read"
+          ? { ...item, unread_count: 0, unread_count_capped: false }
+          : item,
+      );
+      return read[2] === "read"
+        ? json({
+            last_read_message_id: randomUUID(),
+            last_read_sequence: 12,
+            updated_at: new Date().toISOString(),
+          })
+        : json({ seen_at: new Date().toISOString(), unseen_reaction_count: 0 });
+    }
+    const detail = fixture.items.find(
+      (item) => apiPath === `conversations/${String(item.id)}`,
+    );
+    if (detail) return json(detail);
+    if (/^conversations\/[^/]+\/messages$/.test(apiPath)) {
+      return json({
+        items: [],
+        read_state: null,
+        unread_count: 0,
+        unread_count_capped: false,
+      });
+    }
+    if (method === "GET") return json({ items: [] });
+    return json({ code: "not_found" }, 404);
+  });
+  const listEntry = "/__msg-teams-code-zalo-menu-01";
+  await page.route("**" + listEntry, async (route) => {
+    const source = await (
+      await page.request.get(origin + "/src/pages/ConversationsPage.tsx")
+    ).text();
+    const dep = (suffix: string) => {
+      for (const match of source.matchAll(/from\s+"([^"]+)"/g)) {
+        const url = match[1] ?? "";
+        if (url.split("?")[0]?.endsWith("/" + suffix)) {
+          return JSON.stringify(url);
+        }
+      }
+      throw new Error("Vite list dependency is missing: " + suffix);
+    };
+    const data = JSON.stringify({
+      session: {
+        user: {
+          id: teacherID,
+          email: "co.mai@example.test",
+          display_name: "Cô Mai",
+          locale: "vi",
+          timezone: "Asia/Ho_Chi_Minh",
+        },
+        active_tenant: {
+          id: tenantID,
+          slug: "tutorhub-e2e",
+          name: "TutorHub E2E",
+          role: "teacher",
+          is_active: true,
+          status: "active",
+          version: 1,
+        },
+        memberships: [],
+        permissions: ["tenant.view"],
+      },
+      theme,
+    });
+    const bootstrap = [
+      'import Refresh from "/@react-refresh"; Refresh.injectIntoGlobalHook(window); window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => t => t; window.__vite_plugin_react_preamble_installed__ = true;',
+      "const React=(await import(" + dep("react.js") + ")).default;",
+      "const router=await import(" + dep("react-router.js") + ");",
+      "const query=await import(" + dep("@tanstack_react-query.js") + ");",
+      "const {I18nProvider}=await import(" + dep("i18n.tsx") + ");",
+      "const {SessionProvider}=await import(" + dep("session.tsx") + ");",
+      'const {ConversationsPage}=await import("/src/pages/ConversationsPage.tsx");',
+      'const {createRoot}=(await import("/@id/react-dom/client")).default;',
+      'await Promise.all([import("/src/styles.css"),import("/@id/@tutorhub/design-tokens/tokens.css"),import("/@id/@tutorhub/ui/styles.css")]);',
+      "const data=" + data + "; const h=React.createElement;",
+      'document.documentElement.lang="vi"; if(data.theme==="dark"){document.documentElement.dataset.theme="dark";}',
+      'const routes=h(router.Routes,null,h(router.Route,{path:"/app/messages",element:h(ConversationsPage)}),h(router.Route,{path:"/app/messages/:conversationId",element:h(ConversationsPage)}));',
+      'createRoot(document.getElementById("root")).render(h(query.QueryClientProvider,{client:new query.QueryClient({defaultOptions:{queries:{retry:false}}})},h(I18nProvider,{initialLanguage:"vi"},h(SessionProvider,{mode:{kind:"static",currentUser:data.session}},h(router.MemoryRouter,{initialEntries:["/app/messages"]},h("main",{style:{display:"flex",height:"100dvh"}},routes))))));',
+    ].join("\n");
+    await route.fulfill({
+      contentType: "text/html",
+      body:
+        '<!doctype html><html lang="vi"><head><title>Tin nhắn</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div id="root"></div><script type="module">' +
+        bootstrap +
+        "</script></body></html>",
+    });
+  });
+  await page.goto(origin + listEntry);
+  await expect(page.getByRole("link", { name: /^Lớp Toán 9A/ })).toBeVisible();
+}
+
+async function openRowMenu(page: Page, title: string) {
+  // CSS, not roles: an open modal menu aria-hides the rest of the page.
+  const row = page.locator(".conversation-list__item", {
+    has: page.locator(`button[aria-label="Tùy chọn cho ${title}"]`),
+  });
+  await row.hover();
+  const trigger = page.getByRole("button", { name: `Tùy chọn cho ${title}` });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const menu = page.locator('[role="menu"].conversation-row-menu').first();
+  await expect(menu).toBeVisible();
+  return { menu, row, trigger };
+}
+
+for (const variant of teamsCodeVariants) {
+  test(`Zalo conversation '…' menu: pin, read/unread, mute flyout and delete (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      colorScheme: variant.theme,
+      viewport: { width: 1280, height: 860 },
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const fixture: ZaloListFixture = { items: zaloListItems(), reads: [] };
+    await openConversationList(page, fixture, variant.theme);
+
+    // The "…" square takes the time's place; the row link never opens.
+    const first = await openRowMenu(page, "Trần Minh Anh");
+    await expect(first.menu.getByRole("menuitem")).toHaveText([
+      "Ghim hội thoại",
+      "Đánh dấu chưa đọc",
+      "Tắt thông báo",
+      "Xóa cuộc trò chuyện",
+    ]);
+    expect(page.url()).toContain("/__msg-teams-code-zalo-menu-01");
+    await expectNoAxeViolations(page, `row menu ${variant.name}`);
+    await evidence(page, `zalo-row-menu-${variant.name}`);
+    await first.menu.getByRole("menuitem", { name: "Ghim hội thoại" }).click();
+    await expect(page.getByRole("button", { name: /^Đã ghim/ })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Tùy chọn cho Trần Minh Anh" }),
+    ).toBeFocused();
+
+    // Mark read without opening (server read marker, badge clears at once).
+    const unreadRow = await openRowMenu(page, "Lớp Toán 9A");
+    await expect(
+      unreadRow.row.locator(".conversation-list__unread"),
+    ).toHaveText(/2/);
+    await unreadRow.menu
+      .getByRole("menuitem", { name: "Đánh dấu đã đọc" })
+      .click();
+    await expect(
+      unreadRow.row.locator(".conversation-list__unread"),
+    ).toHaveCount(0);
+    await expect.poll(() => fixture.reads.length).toBe(1);
+    expect(fixture.reads[0]?.path).toBe(`conversations/${zaloClassID}/read`);
+
+    // Mark unread (viewer-local dot, counted by the Unread tab).
+    const readRow = await openRowMenu(page, "Lớp Toán 9A");
+    await readRow.menu
+      .getByRole("menuitem", { name: "Đánh dấu chưa đọc" })
+      .click();
+    await expect(
+      readRow.row.locator(".conversation-list__unread--dot"),
+    ).toHaveCount(1);
+    await expect(
+      page
+        .getByRole("group", { name: "Lọc cuộc trò chuyện" })
+        .getByRole("button", { name: /Chưa đọc/ }),
+    ).toContainText("1");
+
+    // Mute flyout floats to the right, outside the list column (portal).
+    const mute = await openRowMenu(page, "Nhóm ôn thi Hóa");
+    await mute.menu.getByRole("menuitem", { name: "Tắt thông báo" }).hover();
+    const flyout = page.locator('[role="menu"].conversation-row-menu--sub');
+    await expect(flyout.getByRole("menuitem")).toHaveText([
+      "Trong 1 giờ",
+      "Trong 4 giờ",
+      "Cho đến 8:00 AM",
+      "Cho đến khi được mở lại",
+    ]);
+    const parentBox = await mute.menu.boundingBox();
+    const flyoutBox = await flyout.boundingBox();
+    const columnBox = await page
+      .locator(".conversation-list-panel")
+      .boundingBox();
+    expect(parentBox && flyoutBox && columnBox).toBeTruthy();
+    if (parentBox && flyoutBox && columnBox) {
+      expect(flyoutBox.x).toBeGreaterThanOrEqual(
+        parentBox.x + parentBox.width - 2,
+      );
+      expect(flyoutBox.x + flyoutBox.width).toBeGreaterThan(
+        columnBox.x + columnBox.width,
+      );
+    }
+    await expectNoAxeViolations(page, `mute flyout ${variant.name}`);
+    await evidence(page, `zalo-mute-flyout-${variant.name}`);
+    await flyout.getByRole("menuitem", { name: "Trong 1 giờ" }).click();
+    await expect(mute.row).toHaveAttribute("data-muted", "true");
+    // The bell shows once the row is no longer hovered or focused (the "…"
+    // square takes that corner while it is).
+    await page.mouse.move(1100, 700);
+    await page.getByRole("link", { name: /^Trần Minh Anh/ }).focus();
+    await expect(
+      mute.row.locator(".conversation-list__status svg"),
+    ).toBeVisible();
+    const unmute = await openRowMenu(page, "Nhóm ôn thi Hóa");
+    await expect(
+      unmute.menu.getByRole("menuitem", { name: "Mở lại thông báo" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Delete for me: a clear confirmation, then the row leaves the list.
+    const remove = await openRowMenu(page, "Nhóm ôn thi Hóa");
+    await remove.menu
+      .getByRole("menuitem", { name: "Xóa cuộc trò chuyện" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Xóa cuộc trò chuyện?" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("ở phía bạn");
+    await expectNoAxeViolations(page, `delete dialog ${variant.name}`);
+    await evidence(page, `zalo-delete-dialog-${variant.name}`);
+    await dialog.getByRole("button", { name: "Xóa", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: /^Nhóm ôn thi Hóa/ }),
+    ).toHaveCount(0);
+    const stored = await page.evaluate(
+      (key) => localStorage.getItem(key),
+      `tutorhub.conversation-prefs:${tenantID}:${teacherID}`,
+    );
+    const parsed = JSON.parse(stored ?? "{}") as {
+      deleted?: Record<string, { lastSequence: number }>;
+    };
+    expect(parsed.deleted?.[zaloGroupID]?.lastSequence).toBe(30);
+    // Only IDs, numbers and timestamps: no message text is ever stored.
+    expect(stored).not.toContain("kiểm tra");
+    await expectNoAxeViolations(page, `list after delete ${variant.name}`);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}

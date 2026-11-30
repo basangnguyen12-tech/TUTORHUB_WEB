@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../../app/i18n";
@@ -289,5 +297,289 @@ describe("ChatRichComposer", () => {
     handleRef.current?.clear();
     expect(editor).toBeEmptyDOMElement();
     expect(editor).toHaveAttribute("data-empty", "true");
+  });
+});
+
+/* ---------- MSG-TEAMS-CODE-ZALO-MENU-01: Teams code blocks ---------- */
+
+function caretIn(editor: HTMLElement, node: Node, offset: number) {
+  act(() => editor.focus());
+  const range = document.createRange();
+  range.setStart(node, offset);
+  range.collapse(true);
+  const selection = document.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+async function chooseMenuItem(
+  trigger: HTMLElement,
+  role: "menuitem" | "menuitemradio",
+  name: string,
+) {
+  act(() => trigger.focus());
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole(role, { name }));
+  await waitFor(() =>
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+  );
+}
+
+describe("chat editor DOM code cards", () => {
+  it("writes and reads a code card verbatim (spaces, tabs, blank lines)", () => {
+    const markup =
+      'Mã:\n```go\nfunc main() {\n\tfmt.Println("**hi**")\n\n    // ~~x~~\n}\n```';
+    const root = document.createElement("div");
+    writeChatEditor(root, parseChatMarkup(markup));
+    const card = root.querySelector("[data-chat-code]") as HTMLElement;
+    expect(card).toHaveAttribute("contenteditable", "false");
+    expect(card).toHaveAttribute("data-chat-code-tag", "go");
+    expect(card.querySelector("textarea")).toHaveValue(
+      'func main() {\n\tfmt.Println("**hi**")\n\n    // ~~x~~\n}',
+    );
+    expect(card.querySelector("[data-chat-code-gutter]")?.textContent).toBe(
+      "1\n2\n3\n4\n5",
+    );
+    // A line after the card keeps somewhere to type below it.
+    expect(card.nextElementSibling?.tagName).toBe("DIV");
+    expect(serializeChatDocument(readChatEditor(root))).toBe(markup);
+  });
+});
+
+describe("ChatRichComposer code blocks", () => {
+  it("wraps the caret's line into a code block and back (Teams button)", () => {
+    const { editor, onChange } = renderComposer({
+      initialMarkup: "print('xin chào')\nsau",
+    });
+    const firstLine = editor.firstElementChild?.firstChild as Node;
+    caretIn(editor, firstLine, 3);
+    const codeButton = screen.getByRole("button", { name: "Code block" });
+    expect(codeButton).toHaveAttribute("aria-keyshortcuts", "Control+Shift+B");
+    expect(codeButton).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(codeButton);
+
+    const card = editor.querySelector("[data-chat-code]") as HTMLElement;
+    const input = within(card).getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Plain Text code",
+    });
+    expect(input).toHaveValue("print('xin chào')");
+    expect(input).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith(
+      "```\nprint('xin chào')\n```\nsau",
+    );
+    expect(codeButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Bold" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+
+    fireEvent.keyDown(input, {
+      code: "KeyB",
+      ctrlKey: true,
+      key: "B",
+      shiftKey: true,
+    });
+    expect(editor.querySelector("[data-chat-code]")).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith("print('xin chào')\nsau");
+    expect(codeButton).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("inserts an empty block with Ctrl+Shift+B and keeps typed code verbatim", () => {
+    const { editor, onChange } = renderComposer({ initialMarkup: "" });
+    act(() => editor.focus());
+    fireEvent.keyDown(editor, {
+      code: "KeyB",
+      ctrlKey: true,
+      key: "B",
+      shiftKey: true,
+    });
+    const input = within(editor).getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Plain Text code",
+    });
+    expect(input).toHaveFocus();
+    expect(editor).not.toHaveAttribute("data-empty");
+    input.value = "if x:\n\treturn  1\n\n    pass";
+    fireEvent.input(input);
+    expect(onChange).toHaveBeenLastCalledWith(
+      "```\nif x:\n\treturn  1\n\n    pass\n```",
+    );
+    expect(editor.querySelector("[data-chat-code-gutter]")?.textContent).toBe(
+      "1\n2\n3\n4",
+    );
+  });
+
+  it("never sends on Enter inside code, even where Enter sends", () => {
+    const room = renderComposer({
+      initialMarkup: "```python\nx = 1\n```",
+      submitOnEnter: true,
+      variant: "classroom",
+    });
+    const input = within(room.editor).getByRole<HTMLTextAreaElement>(
+      "textbox",
+      {
+        name: "Python code",
+      },
+    );
+    expect(input).toHaveAttribute("aria-describedby");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(room.onSubmit).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { ctrlKey: true, key: "Enter" });
+    expect(room.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the block with Enter on the empty last line, arrows and Escape", () => {
+    const { editor, onChange } = renderComposer({
+      initialMarkup: "```python\nx = 1\n```",
+    });
+    const input = within(editor).getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Python code",
+    });
+    act(() => input.focus());
+    input.value = "x = 1\n";
+    input.setSelectionRange(6, 6);
+    fireEvent.input(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveValue("x = 1");
+    expect(editor).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith("```python\nx = 1\n```");
+
+    act(() => input.focus());
+    input.setSelectionRange(0, 0);
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(editor).toHaveFocus();
+    // A line was made above the first-line block.
+    expect(editor.firstElementChild?.hasAttribute("data-chat-code")).toBe(
+      false,
+    );
+
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(editor).toHaveFocus();
+  });
+
+  it("changes the language, converts to text and removes from the card menus", async () => {
+    const { editor, onChange } = renderComposer({
+      initialMarkup: "```\nSELECT 1;\n```",
+    });
+    await chooseMenuItem(
+      screen.getByRole("button", { name: "Code language: Plain Text" }),
+      "menuitemradio",
+      "SQL",
+    );
+    expect(onChange).toHaveBeenLastCalledWith("```sql\nSELECT 1;\n```");
+    expect(
+      within(editor).getByRole<HTMLTextAreaElement>("textbox", {
+        name: "SQL code",
+      }),
+    ).toHaveFocus();
+
+    await chooseMenuItem(
+      screen.getByRole("button", { name: "Code block options" }),
+      "menuitem",
+      "Convert to plain text",
+    );
+    expect(editor.querySelector("[data-chat-code]")).toBeNull();
+    expect(onChange).toHaveBeenLastCalledWith("SELECT 1;");
+  });
+
+  it("removes a block from its menu or with Backspace when empty", async () => {
+    const first = renderComposer({ initialMarkup: "a\n```\nb\n```" });
+    await chooseMenuItem(
+      screen.getByRole("button", { name: "Code block options" }),
+      "menuitem",
+      "Remove code block",
+    );
+    expect(first.editor.querySelector("[data-chat-code]")).toBeNull();
+    expect(first.onChange).toHaveBeenLastCalledWith("a");
+    cleanup();
+
+    const second = renderComposer({ initialMarkup: "```\nb\n```" });
+    const input = within(second.editor).getByRole<HTMLTextAreaElement>(
+      "textbox",
+      {
+        name: "Plain Text code",
+      },
+    );
+    act(() => input.focus());
+    input.value = "";
+    fireEvent.input(input);
+    fireEvent.keyDown(input, { key: "Backspace" });
+    expect(second.editor.querySelector("[data-chat-code]")).toBeNull();
+  });
+
+  it("inserts emoji into the code the caret was in", () => {
+    const { editor, handleRef, onChange } = renderComposer({
+      initialMarkup: "```\nab\n```",
+    });
+    const input = within(editor).getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Plain Text code",
+    });
+    act(() => input.focus());
+    input.setSelectionRange(1, 1);
+    act(() => handleRef.current?.insertText("😀", { focus: false }));
+    expect(input).toHaveValue("a😀b");
+    expect(onChange).toHaveBeenLastCalledWith("```\na😀b\n```");
+  });
+});
+
+describe("ChatFormattedText code cards", () => {
+  it("renders a Teams code card with language, line numbers and copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const code = "def f():\n    return '<b>x</b>'";
+    render(
+      <I18nProvider initialLanguage="vi">
+        <ChatFormattedText
+          className="body"
+          mentionClassName="mention"
+          mentions={[]}
+          text={`Xem **mẫu**:\n\`\`\`py\n${code}\n\`\`\``}
+        />
+      </I18nProvider>,
+    );
+    const card = screen.getByRole("figure", {
+      name: "Khối mã Python, 2 dòng",
+    });
+    expect(card.querySelector(".chat-code__language")).toHaveTextContent(
+      "Python",
+    );
+    expect(card.querySelector(".chat-code__gutter")?.textContent).toBe("1\n2");
+    expect(card.querySelector("pre code")?.textContent).toBe(code);
+    expect(card.querySelector("b")).toBeNull();
+    expect(
+      within(card).getByRole("group", { name: "Khối mã Python, 2 dòng" }),
+    ).toHaveAttribute("tabindex", "0");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Sao chép" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(code));
+    expect(
+      await within(card).findByRole("button", { name: "Đã sao chép" }),
+    ).toBeInTheDocument();
+
+    // Syntax colours arrive from the lazy chunk, as React spans only.
+    await waitFor(() =>
+      expect(card.querySelector('[data-token="keyword"]')).not.toBeNull(),
+    );
+    expect(card.querySelector("pre code")?.textContent).toBe(code);
+  });
+
+  it("shows unknown languages by their tag and plain code as monospace", () => {
+    render(
+      <I18nProvider initialLanguage="en">
+        <ChatFormattedText
+          mentionClassName="mention"
+          mentions={[]}
+          text={"```lua\nprint(1)\n```\n```\nplain\n```"}
+        />
+      </I18nProvider>,
+    );
+    expect(
+      screen.getByRole("figure", { name: "lua code block, 1 lines" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("figure", { name: "Plain Text code block, 1 lines" }),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-token]")).toBeNull();
   });
 });

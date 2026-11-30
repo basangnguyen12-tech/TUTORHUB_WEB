@@ -146,12 +146,151 @@ describe("parseChatMarkup", () => {
 
   it("never formats fenced code", () => {
     const document = parseChatMarkup("```py\n- **x** = 2*y\n```\n**sau**");
-    expect(document.lines.slice(0, 3)).toEqual([
-      line([text("```py")]),
-      line([text("- **x** = 2*y")]),
-      line([text("```")]),
+    expect(document.lines.slice(0, 1)).toEqual([code("- **x** = 2*y", "py")]);
+    expect(document.lines[1]?.runs).toEqual([text("sau", { bold: true })]);
+  });
+});
+
+/* MSG-TEAMS-CODE-ZALO-MENU-01: Teams code blocks. */
+function code(value: string, tag = ""): ChatLine {
+  return line([], { code: { tag, text: value }, kind: "code" });
+}
+
+describe("code blocks", () => {
+  it("keeps indentation, tabs, blank lines and markup characters verbatim", () => {
+    const source = [
+      "```python",
+      "def f(x):",
+      "    if x:",
+      "\treturn **x** * 2  # ~~not strike~~",
+      "",
+      "    ::: center",
+      "- not a list > quote [x]{.red}",
+      "```",
+    ].join("\n");
+    const document = parseChatMarkup(source);
+    expect(document.lines).toEqual([
+      code(
+        [
+          "def f(x):",
+          "    if x:",
+          "\treturn **x** * 2  # ~~not strike~~",
+          "",
+          "    ::: center",
+          "- not a list > quote [x]{.red}",
+        ].join("\n"),
+        "python",
+      ),
     ]);
-    expect(document.lines[3]?.runs).toEqual([text("sau", { bold: true })]);
+    expect(serializeChatDocument(document)).toBe(source);
+    expect(chatMarkupHasFormatting(source)).toBe(true);
+  });
+
+  it("lengthens the fence past backtick runs inside the code", () => {
+    const document: ChatDocument = {
+      lines: [code("echo ```\nx = `y`\n````", "bash")],
+    };
+    const markup = serializeChatDocument(document);
+    expect(markup).toBe("`````bash\necho ```\nx = `y`\n````\n`````");
+    expect(chatDocumentsEqual(parseChatMarkup(markup), document)).toBe(true);
+  });
+
+  it("reads like the room chat: a block needs a line, doc fences stay text", () => {
+    expect(
+      parseChatMarkup("```\n```").lines.every((l) => l.kind === "text"),
+    ).toBe(true);
+    expect(parseChatMarkup("```\nchưa đóng").lines[0]?.kind).toBe("text");
+    expect(
+      parseChatMarkup('```tutorhub-doc\n{"id":"x"}\n```').lines.map(
+        (l) => l.kind,
+      ),
+    ).toEqual(["text", "text", "text"]);
+    expect(parseChatMarkup("````\na\n```\nb\n````").lines).toEqual([
+      code("a\n```\nb"),
+    ]);
+  });
+
+  it("mixes code with text, lists and alignment", () => {
+    const document: ChatDocument = {
+      lines: [
+        line([text("Xem đoạn mã:", { bold: true })]),
+        code("SELECT *\n  FROM lop;", "sql"),
+        line([text("một")], { kind: "bullet" }),
+        line([text("giữa")], { align: "center" }),
+        code("x", "go"),
+      ],
+    };
+    const markup = serializeChatDocument(document);
+    expect(markup).toBe(
+      [
+        "**Xem đoạn mã:**",
+        "```sql",
+        "SELECT *",
+        "  FROM lop;",
+        "```",
+        "- một",
+        "::: center",
+        "giữa",
+        ":::",
+        "```go",
+        "x",
+        "```",
+      ].join("\n"),
+    );
+    expect(chatDocumentsEqual(parseChatMarkup(markup), document)).toBe(true);
+  });
+
+  it("escapes text lines that look like a fence", () => {
+    const document: ChatDocument = {
+      lines: [line([text("```js")]), line([text("x")]), line([text("```")])],
+    };
+    const markup = serializeChatDocument(document);
+    expect(markup).toBe("\\```js\nx\n\\```");
+    expect(parseChatMarkup(markup).lines.map((l) => l.kind)).toEqual([
+      "text",
+      "text",
+      "text",
+    ]);
+    expect(chatDocumentsEqual(parseChatMarkup(markup), document)).toBe(true);
+  });
+
+  it("drops empty blocks and trailing blank code lines, keeps CRLF code", () => {
+    expect(
+      normalizeChatDocument({ lines: [code("  \n\t"), line([text("a")])] }),
+    ).toEqual({ lines: [line([text("a")])] });
+    expect(
+      normalizeChatDocument({ lines: [code("a\r\n\r\n  b\n\n\n", "c++")] }),
+    ).toEqual({ lines: [code("a\n\n  b", "c++")] });
+    expect(
+      normalizeChatDocument({ lines: [code("a", "bad tag!")] }).lines[0],
+    ).toEqual(code("a"));
+  });
+
+  it("round-trips random code next to random text", () => {
+    let seed = 11;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    const pick = <T>(items: readonly T[]) =>
+      items[Math.floor(random() * items.length)] as T;
+    const fragments = ["a", " ", "\t", "`", "```", "\n", "**", "- ", ":::"];
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      let value = "x";
+      const length = Math.floor(random() * 8);
+      for (let index = 0; index < length; index += 1) value += pick(fragments);
+      const document: ChatDocument = {
+        lines: [
+          line([text(pick(["```", "trước", "- a", "```py"]))]),
+          code(value, pick(["", "python", "c#", "c++"])),
+          line([text(pick(["```", "sau", ""]))]),
+        ],
+      };
+      const markup = serializeChatDocument(document);
+      if (!chatDocumentsEqual(parseChatMarkup(markup), document)) {
+        throw new Error(`Round-trip failed for ${JSON.stringify(markup)}`);
+      }
+    }
   });
 });
 
@@ -163,6 +302,13 @@ describe("chatMarkupToPlainText", () => {
       ),
     ).toBe("Thông báo\n- Thứ Sáu\n1. nộp bài");
     expect(chatMarkupToPlainText("chỉ là chữ")).toBe("chỉ là chữ");
+  });
+
+  it("shows code without its fence for previews, quotes and search", () => {
+    expect(
+      chatMarkupToPlainText("Bài 1:\n```python\nprint(1)\n  x = 2\n```"),
+    ).toBe("Bài 1:\nprint(1)\n  x = 2");
+    expect(chatMarkupToPlainText("```\nonly code\n```")).toBe("only code");
   });
 });
 

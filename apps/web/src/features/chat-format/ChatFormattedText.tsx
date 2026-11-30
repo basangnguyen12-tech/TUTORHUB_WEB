@@ -1,5 +1,6 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 import { linkifyChatText } from "../media/classroomChatMedia";
+import { ChatCodeBlock } from "./ChatCodeBlock";
 import {
   type ChatAlign,
   type ChatDocument,
@@ -108,7 +109,12 @@ function groupLines(document: ChatDocument): LineGroup[] {
   const groups: LineGroup[] = [];
   for (const line of document.lines) {
     const last = groups[groups.length - 1];
-    if (last && last.kind === line.kind && last.align === line.align) {
+    if (
+      last &&
+      line.kind !== "code" &&
+      last.kind === line.kind &&
+      last.align === line.align
+    ) {
       last.lines.push(line);
     } else {
       groups.push({ align: line.align, kind: line.kind, lines: [line] });
@@ -189,6 +195,7 @@ export function ChatFormattedText({
     );
   }
   const aligned = groups.some((group) => group.align !== "left");
+  const hasCode = groups.some((group) => group.kind === "code");
   return (
     <div
       className={cx(
@@ -196,10 +203,18 @@ export function ChatFormattedText({
         "chat-fmt",
         "chat-fmt--blocks",
         aligned && "chat-fmt--aligned",
+        hasCode && "chat-fmt--code",
       )}
     >
       {groups.map((group, index) => {
         const align = group.align === "left" ? undefined : group.align;
+        if (group.kind === "code") {
+          // MSG-TEAMS-CODE-ZALO-MENU-01: a Teams code card, verbatim.
+          const code = group.lines[0]?.code;
+          return code ? (
+            <ChatCodeBlock code={code.text} key={index} tag={code.tag} />
+          ) : null;
+        }
         if (group.kind === "text") {
           return (
             <div className="chat-fmt__block" data-align={align} key={index}>

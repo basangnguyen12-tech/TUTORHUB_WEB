@@ -170,7 +170,11 @@ async function chooseMenuItem(item: HTMLElement, name: string) {
 
 function renderMessages(
   fetchMock: ReturnType<typeof vi.fn>,
-  options: { canPostMessages?: boolean; conversation?: Conversation } = {},
+  options: {
+    canPostMessages?: boolean;
+    conversation?: Conversation;
+    hiddenThroughSequence?: number;
+  } = {},
 ) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -219,6 +223,7 @@ function renderMessages(
                 timeStyle: "short",
               })
             }
+            hiddenThroughSequence={options.hiddenThroughSequence}
             tenantID={tenantID}
           />
         </MemoryRouter>
@@ -5165,5 +5170,80 @@ describe("ConversationMessages reply jump (MSG-SYNC-05C)", () => {
       await new Promise((resolve) => window.setTimeout(resolve, 30));
     });
     expect(document.querySelector("li[data-highlighted='true']")).toBeNull();
+  });
+});
+
+describe("ConversationMessages Zalo delete and Teams code (MSG-TEAMS-CODE-ZALO-MENU-01)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    resetViewerHiddenSnapshotsForTests();
+  });
+
+  it("hides history up to the deletion watermark and stops loading older pages", async () => {
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/messages")) {
+        return Promise.resolve(
+          jsonResponse(
+            page([message(6, "Tin mới sau khi xóa"), message(5, "Tin cũ")], {
+              nextCursor: "older",
+            }),
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({ items: [] }));
+    });
+    renderMessages(fetchMock, { hiddenThroughSequence: 5 });
+    expect(await screen.findByText("Tin mới sau khi xóa")).toBeInTheDocument();
+    expect(screen.queryByText("Tin cũ")).not.toBeInTheDocument();
+    // Everything older than the watermark is deleted history.
+    expect(
+      screen.queryByRole("button", { name: "Load older messages" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("greets an empty thread when every loaded message was deleted", async () => {
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/messages")) {
+        return Promise.resolve(
+          jsonResponse(page([message(3, "Đã xóa ở phía tôi")])),
+        );
+      }
+      return Promise.resolve(jsonResponse({ items: [] }));
+    });
+    renderMessages(fetchMock, { hiddenThroughSequence: 3 });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("list", { name: "Persistent message history" }),
+      ).toBeNull(),
+    );
+    expect(screen.queryByText("Đã xóa ở phía tôi")).not.toBeInTheDocument();
+  });
+
+  it("shows a sent code block as a Teams card in the thread", async () => {
+    const code = "for i in range(3):\n    print(i)";
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/messages")) {
+        return Promise.resolve(
+          jsonResponse(
+            page([message(2, "Mẫu:\n```python\n" + code + "\n```")]),
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({ items: [] }));
+    });
+    renderMessages(fetchMock);
+    const card = await screen.findByRole("figure", {
+      name: "Python code block, 2 lines",
+    });
+    expect(card.querySelector("pre code")?.textContent).toBe(code);
+    expect(card.querySelector(".chat-code__gutter")?.textContent).toBe("1\n2");
+    expect(within(card).getByRole("button", { name: "Copy" })).toBeEnabled();
   });
 });

@@ -4,13 +4,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CONVERSATION_PREFERENCES_PREFIX,
   compactConversationTime,
+  conversationMuteUntil,
   conversationPreferencesKey,
+  deleteConversationHistory,
   emptyConversationPreferences,
   filterConversations,
   foldSearchText,
+  isConversationDeletedFromList,
+  isConversationMuted,
+  maxConversationPreferenceEntries,
+  nextConversationMuteExpiry,
+  openConversationPreferences,
   parseConversationPreferences,
   partitionPinnedConversations,
   readConversationPreferences,
+  setConversationMarkedUnread,
+  setConversationMute,
   toggleCollapsedSection,
   togglePinnedConversation,
   useConversationPreferences,
@@ -80,6 +89,10 @@ describe("conversation preferences (MSG-CLASSIN-TEAMS-01)", () => {
     ).toEqual({
       pinned: [firstID, secondID],
       collapsed: ["favorites", "chats"],
+      // MSG-TEAMS-CODE-ZALO-MENU-01: older JSON reads back with empty maps.
+      muted: {},
+      markedUnread: [],
+      deleted: {},
     });
   });
 
@@ -217,5 +230,255 @@ describe("conversation preferences (MSG-CLASSIN-TEAMS-01)", () => {
       compactConversationTime(new Date(2024, 11, 10, 9, 5), now, "vi"),
     ).toBe("10/12/24");
     expect(compactConversationTime("not a date", now, "vi")).toBe("");
+  });
+});
+
+describe("Zalo row options (MSG-TEAMS-CODE-ZALO-MENU-01)", () => {
+  const key = conversationPreferencesKey(tenantID, userID);
+  const hour = 3_600_000;
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("reads old JSON unchanged and writes the new maps only when set", () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ pinned: [firstID], collapsed: [] }),
+    );
+    const old = readConversationPreferences(localStorage, key);
+    expect(old.pinned).toEqual([firstID]);
+    expect(old.muted).toEqual({});
+
+    const now = Date.UTC(2026, 10, 30, 3, 0);
+    const marked = setConversationMarkedUnread(old, secondID, true);
+    writeConversationPreferences(localStorage, key, marked, now);
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual({
+      pinned: [firstID],
+      collapsed: [],
+      markedUnread: [secondID],
+    });
+
+    const muted = setConversationMute(marked, firstID, now + hour, now);
+    writeConversationPreferences(localStorage, key, muted, now);
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}").muted).toEqual({
+      [firstID]: now + hour,
+    });
+    // Back to the default state removes the key again.
+    writeConversationPreferences(
+      localStorage,
+      key,
+      setConversationMarkedUnread(
+        setConversationMute(
+          togglePinnedConversation(muted, firstID),
+          firstID,
+          null,
+          now,
+        ),
+        secondID,
+        false,
+      ),
+      now,
+    );
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("stores only IDs, numbers and booleans and drops malformed entries", () => {
+    const now = Date.UTC(2026, 10, 30, 3, 0);
+    const parsed = parseConversationPreferences(
+      JSON.stringify({
+        pinned: [],
+        collapsed: [],
+        muted: {
+          [firstID]: "forever",
+          [secondID]: now - 1,
+          "../evil": "forever",
+          "6a8b229d-b4ee-4464-bb94-b0c0af8828a6": now + 400 * 24 * hour,
+        },
+        markedUnread: [firstID, firstID, "<b>", 7],
+        deleted: {
+          [firstID]: { deletedAt: now, lastSequence: 12, reopened: true },
+          [secondID]: { deletedAt: now, lastSequence: -1 },
+          "6a8b229d-b4ee-4464-bb94-b0c0af8828a6": {
+            deletedAt: now,
+            lastSequence: 3,
+            content: "never stored",
+          },
+        },
+      }),
+      now,
+    );
+    expect(parsed.muted).toEqual({ [firstID]: "forever" });
+    expect(parsed.markedUnread).toEqual([firstID]);
+    expect(parsed.deleted).toEqual({
+      [firstID]: { deletedAt: now, lastSequence: 12, reopened: true },
+      "6a8b229d-b4ee-4464-bb94-b0c0af8828a6": {
+        deletedAt: now,
+        lastSequence: 3,
+      },
+    });
+  });
+
+  it("computes Zalo's mute choices, including the next 8:00 AM", () => {
+    const beforeEight = new Date(2026, 10, 30, 6, 15).getTime();
+    const afterEight = new Date(2026, 10, 30, 8, 0).getTime();
+    expect(conversationMuteUntil("1h", beforeEight)).toBe(beforeEight + hour);
+    expect(conversationMuteUntil("4h", beforeEight)).toBe(
+      beforeEight + 4 * hour,
+    );
+    expect(conversationMuteUntil("8am", beforeEight)).toBe(
+      new Date(2026, 10, 30, 8, 0).getTime(),
+    );
+    expect(conversationMuteUntil("8am", afterEight)).toBe(
+      new Date(2026, 11, 1, 8, 0).getTime(),
+    );
+    expect(
+      conversationMuteUntil("8am", new Date(2026, 11, 31, 23, 59).getTime()),
+    ).toBe(new Date(2027, 0, 1, 8, 0).getTime());
+    expect(conversationMuteUntil("forever", beforeEight)).toBe("forever");
+  });
+
+  it("ends timed mutes exactly when now reaches the time", () => {
+    const now = Date.UTC(2026, 10, 30, 3, 0);
+    const muted = setConversationMute(
+      emptyConversationPreferences,
+      firstID,
+      now + hour,
+      now,
+    );
+    expect(isConversationMuted(muted, firstID, now)).toBe(true);
+    expect(isConversationMuted(muted, firstID, now + hour - 1)).toBe(true);
+    expect(isConversationMuted(muted, firstID, now + hour)).toBe(false);
+    expect(nextConversationMuteExpiry(muted, now)).toBe(now + hour);
+    const forever = setConversationMute(muted, secondID, "forever", now);
+    expect(isConversationMuted(forever, secondID, now + 10_000 * hour)).toBe(
+      true,
+    );
+    expect(setConversationMute(forever, secondID, null, now).muted).toEqual({
+      [firstID]: now + hour,
+    });
+  });
+
+  it("caps every map at 200 entries", () => {
+    let preferences = emptyConversationPreferences;
+    const now = Date.UTC(2026, 10, 30, 3, 0);
+    for (let index = 0; index < 230; index += 1) {
+      const id = `id-${index}`;
+      preferences = setConversationMute(preferences, id, "forever", now);
+      preferences = deleteConversationHistory(
+        preferences,
+        id,
+        index,
+        now + index,
+      );
+      // Marked after the deletion (deleting clears the flag).
+      preferences = setConversationMarkedUnread(preferences, id, true);
+    }
+    expect(preferences.markedUnread).toHaveLength(
+      maxConversationPreferenceEntries,
+    );
+    expect(Object.keys(preferences.muted)).toHaveLength(
+      maxConversationPreferenceEntries,
+    );
+    expect(Object.keys(preferences.deleted)).toHaveLength(
+      maxConversationPreferenceEntries,
+    );
+    // The oldest deletion is the one dropped.
+    expect(preferences.deleted["id-0"]).toBeUndefined();
+    expect(preferences.deleted["id-229"]?.lastSequence).toBe(229);
+  });
+
+  it("deletes for the viewer: unpins, unmarks, hides until newer messages", () => {
+    const now = Date.UTC(2026, 10, 30, 3, 0);
+    let preferences = togglePinnedConversation(
+      setConversationMarkedUnread(emptyConversationPreferences, firstID, true),
+      firstID,
+    );
+    preferences = deleteConversationHistory(preferences, firstID, 8, now);
+    expect(preferences.pinned).toEqual([]);
+    expect(preferences.markedUnread).toEqual([]);
+    const deletion = preferences.deleted[firstID];
+    expect(deletion).toEqual({ deletedAt: now, lastSequence: 8 });
+
+    const row = (
+      sequence: number | null,
+      updated = "2026-11-30T02:00:00Z",
+    ) => ({
+      last_message:
+        sequence === null
+          ? undefined
+          : {
+              author: { display_name: "A", user_id: secondID },
+              created_at: updated,
+              message_id: secondID,
+              sequence,
+              state: "active" as const,
+            },
+      updated_at: updated,
+    });
+    expect(isConversationDeletedFromList(row(8), deletion)).toBe(true);
+    expect(isConversationDeletedFromList(row(9), deletion)).toBe(false);
+    expect(isConversationDeletedFromList(row(null), deletion)).toBe(true);
+    expect(
+      isConversationDeletedFromList(
+        row(null, "2026-11-30T04:00:00Z"),
+        deletion,
+      ),
+    ).toBe(false);
+
+    // Opening it again (Search, New message, class link) shows the row and
+    // keeps the watermark.
+    const reopened = openConversationPreferences(preferences, firstID);
+    expect(reopened.deleted[firstID]).toEqual({
+      deletedAt: now,
+      lastSequence: 8,
+      reopened: true,
+    });
+    expect(
+      isConversationDeletedFromList(row(8), reopened.deleted[firstID]),
+    ).toBe(false);
+    // Opening an untouched conversation changes nothing.
+    expect(openConversationPreferences(reopened, secondID)).toBe(reopened);
+  });
+
+  it("counts viewer-marked rows in the Unread filter", () => {
+    const items = [
+      conversation(firstID, "class", "Đại số"),
+      conversation(secondID, "direct", "Hoa", { unread: 1 }),
+    ];
+    expect(
+      filterConversations(items, "unread", "", {
+        markedUnread: new Set([firstID]),
+      }).map((item) => item.id),
+    ).toEqual([firstID, secondID]);
+  });
+
+  it("expires a timed mute on time through the hook", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 30, 9, 0));
+    const { result } = renderHook(() =>
+      useConversationPreferences(tenantID, userID),
+    );
+    act(() => result.current.mute(firstID, "1h"));
+    expect(result.current.isMuted(firstID)).toBe(true);
+    // The light clock checks at least once a minute until the expiry.
+    const minutes = (count: number) => {
+      for (let minute = 0; minute < count; minute += 1) {
+        act(() => {
+          vi.advanceTimersByTime(60_000);
+        });
+      }
+    };
+    minutes(59);
+    expect(result.current.isMuted(firstID)).toBe(true);
+    minutes(1);
+    expect(result.current.isMuted(firstID)).toBe(false);
+
+    act(() => result.current.markUnread(secondID));
+    expect(result.current.isMarkedUnread(secondID)).toBe(true);
+    act(() => result.current.opened(secondID));
+    expect(result.current.isMarkedUnread(secondID)).toBe(false);
   });
 });

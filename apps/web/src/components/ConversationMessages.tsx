@@ -281,6 +281,7 @@ export function ConversationMessages({
   conversation,
   conversationID,
   formatter,
+  hiddenThroughSequence = 0,
   readOnlyNotice,
   tenantID,
   toolbarTarget,
@@ -291,6 +292,11 @@ export function ConversationMessages({
   conversation?: Conversation;
   conversationID: string;
   formatter: Intl.DateTimeFormat;
+  /**
+   * MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's "Xóa cuộc trò chuyện" watermark —
+   * messages up to this sequence were deleted on the viewer's side.
+   */
+  hiddenThroughSequence?: number;
   /** Shown in place of the composer while the conversation is read-only. */
   readOnlyNotice?: string;
   tenantID: string;
@@ -490,7 +496,19 @@ export function ConversationMessages({
   // MSG-SYNC-04: messages the viewer deleted for themselves never reach
   // these pages (the server leaves them out and the cache drops them at
   // once), so the thread, its search and the Board show every loaded item.
-  const visibleItems = listItems;
+  // MSG-TEAMS-CODE-ZALO-MENU-01: a deleted history (Zalo) stays hidden up to
+  // its watermark; only newer messages show.
+  const visibleItems = useMemo(
+    () =>
+      hiddenThroughSequence > 0
+        ? listItems.filter((item) => item.sequence > hiddenThroughSequence)
+        : listItems,
+    [hiddenThroughSequence, listItems],
+  );
+  // Older pages hold only deleted history once the watermark is reached.
+  const historyCleared =
+    hiddenThroughSequence > 0 &&
+    items.some((item) => item.sequence <= hiddenThroughSequence);
   // MSG-SYNC-01 (ADR-0048 v2 §2): shared changes (sends, edits, recalls,
   // moderation) reach an open thread without a manual refresh.
   useConversationChangesSync(tenantID, conversationID, {
@@ -2399,22 +2417,25 @@ export function ConversationMessages({
             </div>
           )}
 
-          {!initialError && messages.hasNextPage && !contextItems && (
-            <div className="conversation-messages__history-action">
-              <Button
-                leadingIcon={<ChevronUp />}
-                loading={messages.isFetchingNextPage}
-                loadingLabel={t("conversations.messagesLoadingOlder")}
-                onClick={() => void loadOlderMessages()}
-                size="sm"
-                variant="secondary"
-              >
-                {messages.isFetchNextPageError
-                  ? t("state.retry")
-                  : t("conversations.messagesLoadOlder")}
-              </Button>
-            </div>
-          )}
+          {!initialError &&
+            messages.hasNextPage &&
+            !contextItems &&
+            !historyCleared && (
+              <div className="conversation-messages__history-action">
+                <Button
+                  leadingIcon={<ChevronUp />}
+                  loading={messages.isFetchingNextPage}
+                  loadingLabel={t("conversations.messagesLoadingOlder")}
+                  onClick={() => void loadOlderMessages()}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {messages.isFetchNextPageError
+                    ? t("state.retry")
+                    : t("conversations.messagesLoadOlder")}
+                </Button>
+              </div>
+            )}
 
           {!initialError && messages.isFetchNextPageError && (
             <div className="conversations-page__inline-error" role="alert">
@@ -2422,21 +2443,23 @@ export function ConversationMessages({
             </div>
           )}
 
-          {messages.isSuccess && items.length === 0 && (
-            <ConversationWelcome
-              conversation={conversation}
-              coverTheme={
-                conversation?.class_id
-                  ? coverThemeFor(
-                      classroomPreferences.preferences,
-                      conversation.class_id,
-                    )
-                  : undefined
-              }
-            />
-          )}
+          {messages.isSuccess &&
+            (items.length === 0 ||
+              (!contextItems && visibleItems.length === 0)) && (
+              <ConversationWelcome
+                conversation={conversation}
+                coverTheme={
+                  conversation?.class_id
+                    ? coverThemeFor(
+                        classroomPreferences.preferences,
+                        conversation.class_id,
+                      )
+                    : undefined
+                }
+              />
+            )}
 
-          {!initialError && listItems.length > 0 && (
+          {!initialError && visibleItems.length > 0 && (
             <ol
               aria-label={t("conversations.messagesHistoryLabel")}
               className="conversation-message-list"

@@ -14,15 +14,21 @@
  *     ::: center                aligned block (left | center | right) …
  *     :::                       … closed by a bare fence line
  *     \*  \~  \[  \]  \\        literal markup characters
+ *     ```python                 code block (MSG-TEAMS-CODE-ZALO-MENU-01):
+ *     code, kept verbatim       a fence of 3+ backticks with an optional
+ *     ```                       language tag, closed by the same fence
  *
  * Delimiters only open after a non-letter and close before one, so "2*3*4"
  * and URLs stay literal. Underline has no bare delimiter, so Python dunders
- * (`__init__`) stay literal too, and ``` code fences are never formatted.
+ * (`__init__`) stay literal too, and ``` code fences are never formatted:
+ * a fenced block becomes one `kind: "code"` line that carries its code
+ * verbatim (indentation, tabs and blank lines included).
  * Unknown span classes, unclosed fences and unmatched delimiters read as
  * plain text. Nothing here produces HTML: the renderer builds React
  * elements from the parsed document.
  */
 
+import { isChatCodeFenceTag } from "./chatCodeLanguages";
 import {
   chatPollSummary,
   mayBeChatPoll,
@@ -45,7 +51,15 @@ export type ChatTextSize = (typeof CHAT_TEXT_SIZES)[number];
 export const CHAT_ALIGNMENTS = ["left", "center", "right"] as const;
 export type ChatAlign = (typeof CHAT_ALIGNMENTS)[number];
 
-export type ChatLineKind = "text" | "bullet" | "number";
+export type ChatLineKind = "text" | "bullet" | "number" | "code";
+
+/** MSG-TEAMS-CODE-ZALO-MENU-01: one fenced code block, kept verbatim. */
+export interface ChatCodeBlock {
+  /** The fence tag ("" for Plain Text); see `chatCodeLanguages.ts`. */
+  tag: string;
+  /** The code with "\n" line breaks; never formatted or trimmed inside. */
+  text: string;
+}
 
 export interface ChatInlineStyle {
   bold?: boolean;
@@ -66,7 +80,10 @@ export interface ChatLine {
   align: ChatAlign;
   /** Item number for `kind: "number"`, otherwise 0. */
   ordinal: number;
+  /** Styled text; always empty for `kind: "code"`. */
   runs: ChatRun[];
+  /** The code block of a `kind: "code"` line. */
+  code?: ChatCodeBlock;
 }
 
 export interface ChatDocument {
@@ -111,7 +128,10 @@ const fenceClose = /^:::[ \t]*$/u;
 const numberLine = /^(\d{1,9})\. /u;
 const escapedNumberLine = /^(\d{1,9})\\\. /u;
 /** Same fence shape as the room's code cards (`codeFence.ts`). */
-const codeFenceOpen = /^(`{3,})[A-Za-z0-9_+#.-]{0,32}[ \t]*$/u;
+const codeFenceOpen = /^(`{3,})([A-Za-z0-9_+#.-]{0,32})[ \t]*$/u;
+const codeFenceRest = /^[ \t]*$/u;
+/** Document references (ADR-0045) stay literal text here. */
+const documentFenceTag = "tutorhub-doc";
 
 const colorSet = new Set<string>(CHAT_TEXT_COLORS);
 const sizeSet = new Set<string>(CHAT_TEXT_SIZES);
@@ -333,7 +353,11 @@ function parseLine(raw: string, align: ChatAlign): ChatLine {
   let content = raw;
   const escapedNumber = escapedNumberLine.exec(raw);
   const number = numberLine.exec(raw);
-  if (raw.startsWith("\\- ") || raw.startsWith("\\:::")) {
+  if (
+    raw.startsWith("\\- ") ||
+    raw.startsWith("\\:::") ||
+    raw.startsWith("\\```")
+  ) {
     content = raw.slice(1);
   } else if (escapedNumber) {
     content = `${escapedNumber[1]}. ${raw.slice(escapedNumber[0].length)}`;
@@ -393,7 +417,10 @@ function findCodeFenceClose(
 ) {
   for (let index = start; index < lines.length; index += 1) {
     const line = lines[index] ?? "";
-    if (line.startsWith(ticks) && line.slice(ticks.length).trim() === "") {
+    if (
+      line.startsWith(ticks) &&
+      codeFenceRest.test(line.slice(ticks.length))
+    ) {
       return index;
     }
   }
@@ -411,7 +438,21 @@ export function parseChatMarkup(source: string): ChatDocument {
     const line = raw[index] ?? "";
     const code = codeFenceOpen.exec(line);
     if (code) {
+      const tag = code[2] ?? "";
       const close = findCodeFenceClose(raw, index + 1, code[1] ?? "```");
+      // A block needs at least one line, like `splitChatCodeBlocks`, so the
+      // room chat and Messages always agree on what is code.
+      if (close > index + 1 && tag.toLowerCase() !== documentFenceTag) {
+        lines.push({
+          align: "left",
+          code: { tag, text: raw.slice(index + 1, close).join("\n") },
+          kind: "code",
+          ordinal: 0,
+          runs: [],
+        });
+        index = close + 1;
+        continue;
+      }
       if (close !== -1) {
         // Code is never formatted: every fenced line is literal text.
         for (let inner = index; inner <= close; inner += 1) {
@@ -446,6 +487,7 @@ export function parseChatMarkup(source: string): ChatDocument {
 }
 
 function lineText(line: ChatLine) {
+  if (line.kind === "code") return line.code?.text ?? "";
   return line.runs.map((run) => run.text).join("");
 }
 
@@ -483,7 +525,7 @@ export function chatMarkupToPlainText(
 
 /** Cheap pre-check: text without these characters is never formatted. */
 export function mayContainChatMarkup(source: string): boolean {
-  return /[*~[\\]|^:::|^- |^\d{1,9}\. /mu.test(source);
+  return /[*~[\\]|^:::|^- |^\d{1,9}\. |^```/mu.test(source);
 }
 
 export function chatDocumentHasFormatting(document: ChatDocument): boolean {
@@ -530,12 +572,21 @@ export function tidyChatRunEdges(runs: readonly ChatRun[]): ChatRun[] {
  * renumbered lists and no blank lines at either end.
  */
 export function normalizeChatDocument(document: ChatDocument): ChatDocument {
-  const lines: ChatLine[] = document.lines.map((line) => {
+  const lines: ChatLine[] = [];
+  for (const line of document.lines) {
+    if (line.kind === "code") {
+      const code = normalizeChatCode(line.code);
+      // An empty code block says nothing; it is left out of the message.
+      if (code) {
+        lines.push({ align: "left", code, kind: "code", ordinal: 0, runs: [] });
+      }
+      continue;
+    }
     const runs: ChatRun[] = [];
     for (const run of line.runs) {
       pushRun(runs, run.text.replace(/[\r\n]+/gu, " "), run.style);
     }
-    return {
+    lines.push({
       align: CHAT_ALIGNMENTS.includes(line.align) ? line.align : "left",
       kind: line.kind,
       ordinal:
@@ -543,13 +594,34 @@ export function normalizeChatDocument(document: ChatDocument): ChatDocument {
           ? Math.min(Math.max(1, Math.trunc(line.ordinal) || 1), MAX_ORDINAL)
           : 0,
       runs,
-    };
-  });
+    });
+  }
   const blank = (line: ChatLine | undefined) =>
-    line !== undefined && line.runs.length === 0;
+    line !== undefined && line.kind !== "code" && line.runs.length === 0;
   while (blank(lines[lines.length - 1])) lines.pop();
   while (blank(lines[0])) lines.shift();
   return { lines: numberLines(lines) };
+}
+
+/**
+ * Code as the markup keeps it: "\n" line breaks, no trailing line breaks
+ * (like `buildCodeFence`) and a fence tag the markup can carry. Everything
+ * else — indentation, tabs, blank lines inside — stays exactly as typed.
+ * Whitespace-only code is `null`.
+ */
+export function normalizeChatCode(
+  code: ChatCodeBlock | undefined,
+): ChatCodeBlock | null {
+  const text = (code?.text ?? "").replace(/\r\n?/gu, "\n").replace(/\n+$/u, "");
+  if (text.trim() === "") return null;
+  const tag = code?.tag.trim() ?? "";
+  return {
+    tag:
+      isChatCodeFenceTag(tag) && tag.toLowerCase() !== documentFenceTag
+        ? tag
+        : "",
+    text,
+  };
 }
 
 export function chatDocumentsEqual(left: ChatDocument, right: ChatDocument) {
@@ -563,7 +635,9 @@ export function chatDocumentsEqual(left: ChatDocument, right: ChatDocument) {
       other.kind !== line.kind ||
       other.align !== line.align ||
       other.ordinal !== line.ordinal ||
-      other.runs.length !== line.runs.length
+      other.runs.length !== line.runs.length ||
+      other.code?.tag !== line.code?.tag ||
+      other.code?.text !== line.code?.text
     ) {
       return false;
     }
@@ -700,7 +774,13 @@ function renderRuns(runs: readonly ChatRun[], mode: SerializeMode) {
 }
 
 function escapeLineStart(body: string) {
-  if (body.startsWith("- ") || body.startsWith(":::")) return `\\${body}`;
+  if (
+    body.startsWith("- ") ||
+    body.startsWith(":::") ||
+    body.startsWith("```")
+  ) {
+    return `\\${body}`;
+  }
   const number = numberLine.exec(body);
   if (number) {
     return `${number[1]}\\. ${body.slice(number[0].length)}`;
@@ -708,7 +788,24 @@ function escapeLineStart(body: string) {
   return body;
 }
 
+/**
+ * A code block as a Markdown fence. The fence grows past the longest
+ * backtick run inside the code (as `buildCodeFence` does), so no code line
+ * can ever close it early.
+ */
+export function serializeChatCodeBlock(code: ChatCodeBlock): string {
+  const longestRun = Math.max(
+    0,
+    ...Array.from(code.text.matchAll(/`+/gu), (match) => match[0].length),
+  );
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return `${fence}${code.tag}\n${code.text}\n${fence}`;
+}
+
 function renderLine(line: ChatLine, mode: SerializeMode) {
+  if (line.kind === "code") {
+    return line.code ? serializeChatCodeBlock(line.code) : "";
+  }
   const body = renderRuns(line.runs, mode);
   if (line.kind === "bullet") return `- ${body}`;
   if (line.kind === "number") return `${line.ordinal}. ${body}`;

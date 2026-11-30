@@ -189,6 +189,32 @@ async function pickCategory(filters: HTMLElement, label: string) {
   );
 }
 
+/**
+ * MSG-TEAMS-CODE-ZALO-MENU-01: opens a row's Zalo "…" menu and picks an
+ * item (or an item of its "Tắt thông báo ▸" flyout).
+ */
+async function chooseRowAction(title: string, item: string, sub?: string) {
+  const trigger = screen.getByRole("button", { name: `Tùy chọn cho ${title}` });
+  act(() => trigger.focus());
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  const entry = await screen.findByRole("menuitem", { name: item });
+  if (sub) {
+    act(() => entry.focus());
+    fireEvent.keyDown(entry, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: sub }));
+  } else {
+    fireEvent.click(entry);
+  }
+  await waitFor(() =>
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+  );
+  // The action runs as the menu hands focus back; let React and the focus
+  // frame settle before the next step.
+  await act(
+    () => new Promise<void>((resolve) => window.setTimeout(resolve, 30)),
+  );
+}
+
 function emptyMessagePageResponse() {
   return jsonResponse({
     items: [],
@@ -496,9 +522,7 @@ describe("ConversationsPage", () => {
       screen.queryByRole("button", { name: /^Đã ghim/ }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ghim Đại số tuyến tính" }),
-    );
+    await chooseRowAction("Đại số tuyến tính", "Ghim hội thoại");
     expect(JSON.parse(localStorage.getItem(preferencesKey) ?? "{}")).toEqual({
       pinned: [activeClassConversationID],
       collapsed: [],
@@ -529,9 +553,7 @@ describe("ConversationsPage", () => {
     });
 
     fireEvent.click(favorites);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Bỏ ghim Đại số tuyến tính" }),
-    );
+    await chooseRowAction("Đại số tuyến tính", "Bỏ ghim hội thoại");
     expect(localStorage.getItem(preferencesKey)).toBeNull();
     expect(
       screen.queryByRole("button", { name: /^Đã ghim/ }),
@@ -1702,5 +1724,301 @@ describe("ConversationsPage", () => {
       screen.queryByRole("button", { name: /Xem cảm xúc mới/ }),
     ).not.toBeInTheDocument();
     expect(reads).toHaveLength(1);
+  });
+});
+
+describe("MSG-TEAMS-CODE-ZALO-MENU-01 Zalo row menu", () => {
+  const student = { user_id: studentID, display_name: "TutorHub Student" };
+  const lastMessage = (sequence: number) => ({
+    author: student,
+    created_at: "2026-08-03T09:05:00Z",
+    excerpt: `Tin số ${sequence}`,
+    kind: "text" as const,
+    message_id: `10000000-0000-4000-8000-0000000000${String(sequence).padStart(2, "0")}`,
+    sequence,
+    state: "active" as const,
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  /** A fixture Core API whose list can change between refreshes. */
+  function listApi(initial: Conversation[]) {
+    const state = { items: initial };
+    const posts: { body: unknown; path: string }[] = [];
+    const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/api/v1/auth/csrf")) {
+        return jsonResponse({ csrf_token: "row-csrf" });
+      }
+      if (request.method === "POST") {
+        const text = await request.text();
+        posts.push({ body: text ? JSON.parse(text) : null, path });
+        if (path.endsWith("/reactions/read")) {
+          return jsonResponse({
+            seen_at: "2026-08-03T12:00:00Z",
+            unseen_reaction_count: 0,
+          });
+        }
+        return jsonResponse({
+          last_read_message_id: "10000000-0000-4000-8000-000000000007",
+          last_read_sequence: 7,
+          updated_at: "2026-08-03T12:00:00Z",
+        });
+      }
+      if (path.endsWith("/api/v1/conversations")) {
+        return listResponse(state.items);
+      }
+      if (path.endsWith("/messages")) {
+        return emptyMessagePageResponse();
+      }
+      const detail = state.items.find((item) => path.endsWith(item.id));
+      if (detail) return jsonResponse(detail);
+      return jsonResponse({ items: [] });
+    });
+    return { fetchMock, posts, state };
+  }
+
+  it("replaces the hover pin with a '…' menu that never opens the row", async () => {
+    const { fetchMock } = listApi([activeClassConversation]);
+    renderPage("/app/messages", fetchMock);
+    const trigger = await screen.findByRole("button", {
+      name: "Tùy chọn cho Đại số tuyến tính",
+    });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger.closest("a")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Ghim Đại số tuyến tính" }),
+    ).not.toBeInTheDocument();
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Ghim hội thoại",
+      "Đánh dấu chưa đọc",
+      "Tắt thông báo",
+      "Xóa cuộc trò chuyện",
+    ]);
+    expect(
+      within(menu).getByRole("menuitem", { name: "Xóa cuộc trò chuyện" }),
+    ).toHaveClass("th-menu-item--danger");
+    expect(within(menu).getAllByRole("separator")).toHaveLength(3);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(
+      screen.getByRole("heading", { name: "Tin nhắn", level: 1 }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks read without opening: badge and reaction line clear at once", async () => {
+    const unread: Conversation = {
+      ...directConversation,
+      last_message: lastMessage(7),
+      unread_count: 3,
+      unread_count_capped: false,
+      unseen_reaction_actor: student,
+      unseen_reaction_count: 1,
+      unseen_reaction_key: "love",
+    };
+    const api = listApi([unread]);
+    renderPage("/app/messages", api.fetchMock);
+    const link = await screen.findByRole("link", { name: /^TutorHub Student/ });
+    expect(link.querySelector(".conversation-list__unread")).toHaveTextContent(
+      "3",
+    );
+    api.state.items = [
+      {
+        ...directConversation,
+        last_message: lastMessage(7),
+        unread_count: 0,
+        unread_count_capped: false,
+        unseen_reaction_count: 0,
+      },
+    ];
+    await chooseRowAction("TutorHub Student", "Đánh dấu đã đọc");
+    expect(link.querySelector(".conversation-list__unread")).toBeNull();
+    expect(link.querySelector(".conversation-list__reaction-line")).toBeNull();
+    await waitFor(() => expect(api.posts).toHaveLength(2));
+    expect(api.posts[0]).toEqual({
+      body: { message_id: "10000000-0000-4000-8000-000000000007" },
+      path: `/api/v1/conversations/${directID}/read`,
+    });
+    expect(api.posts[1]?.path).toBe(
+      `/api/v1/conversations/${directID}/reactions/read`,
+    );
+    expect(
+      screen.getByText("Đã đánh dấu đã đọc TutorHub Student."),
+    ).toHaveAttribute("role", "status");
+    // Focus goes back to the row's "…" button.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Tùy chọn cho TutorHub Student" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("marks unread on this device, counts it in 'Chưa đọc' and clears on open", async () => {
+    const api = listApi([activeClassConversation]);
+    renderPage("/app/messages", api.fetchMock);
+    await screen.findByText("Đại số tuyến tính");
+    await chooseRowAction("Đại số tuyến tính", "Đánh dấu chưa đọc");
+    const link = screen.getByRole("link", { name: /Đại số tuyến tính/ });
+    expect(
+      link.querySelector(".conversation-list__unread--dot"),
+    ).toHaveTextContent("Đánh dấu chưa đọc");
+    expect(api.posts).toEqual([]);
+    expect(
+      JSON.parse(localStorage.getItem(preferencesKey) ?? "{}").markedUnread,
+    ).toEqual([activeClassConversationID]);
+    const filters = screen.getByRole("group", { name: "Lọc cuộc trò chuyện" });
+    const unreadTab = within(filters).getByRole("button", { name: /Chưa đọc/ });
+    expect(unreadTab).toHaveTextContent("1");
+    fireEvent.click(unreadTab);
+    expect(
+      screen.getByRole("link", { name: /Đại số tuyến tính/ }),
+    ).toBeInTheDocument();
+
+    // Opening it clears the flag, so it leaves the "Chưa đọc" filter (Zalo).
+    fireEvent.click(screen.getByRole("link", { name: /Đại số tuyến tính/ }));
+    await waitFor(() =>
+      expect(localStorage.getItem(preferencesKey)).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("link", { name: /Đại số tuyến tính/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(within(filters).getByRole("button", { name: "Tất cả" }));
+    expect(
+      screen
+        .getByRole("link", { name: /Đại số tuyến tính/ })
+        .querySelector(".conversation-list__unread"),
+    ).toBeNull();
+    expect(
+      within(filters).getByRole("button", { name: /Chưa đọc/ }),
+    ).not.toHaveTextContent("1");
+  });
+
+  it("mutes from Zalo's flyout with a muted bell and grey badge, then unmutes", async () => {
+    const api = listApi([
+      {
+        ...activeClassConversation,
+        unread_count: 2,
+        unread_count_capped: false,
+      },
+    ]);
+    renderPage("/app/messages", api.fetchMock);
+    await screen.findByText("Đại số tuyến tính");
+    const before = Date.now();
+    await chooseRowAction("Đại số tuyến tính", "Tắt thông báo", "Trong 4 giờ");
+    const row = screen
+      .getByRole("link", { name: /Đại số tuyến tính/ })
+      .closest("li") as HTMLElement;
+    expect(row).toHaveAttribute("data-muted", "true");
+    expect(row.querySelector(".conversation-list__status")).toHaveTextContent(
+      "Đã tắt thông báo",
+    );
+    expect(row.querySelector(".conversation-list__unread")).toHaveAttribute(
+      "data-muted",
+      "true",
+    );
+    const until = JSON.parse(localStorage.getItem(preferencesKey) ?? "{}")
+      .muted[activeClassConversationID] as number;
+    expect(until - before).toBeGreaterThanOrEqual(4 * 3_600_000 - 50);
+    expect(until - before).toBeLessThan(4 * 3_600_000 + 5_000);
+
+    await chooseRowAction("Đại số tuyến tính", "Mở lại thông báo");
+    expect(row).not.toHaveAttribute("data-muted");
+    expect(localStorage.getItem(preferencesKey)).toBeNull();
+
+    await chooseRowAction(
+      "Đại số tuyến tính",
+      "Tắt thông báo",
+      "Cho đến khi được mở lại",
+    );
+    expect(
+      JSON.parse(localStorage.getItem(preferencesKey) ?? "{}").muted,
+    ).toEqual({ [activeClassConversationID]: "forever" });
+  });
+
+  it("deletes for the viewer after a confirmation and comes back with a newer message", async () => {
+    const withHistory: Conversation = {
+      ...directConversation,
+      last_message: lastMessage(7),
+      unread_count: 1,
+      unread_count_capped: false,
+    };
+    const api = listApi([withHistory, activeClassConversation]);
+    renderPage(`/app/messages/${directID}`, api.fetchMock);
+    await screen.findByRole("link", { name: /^TutorHub Student/ });
+    await chooseRowAction("TutorHub Student", "Xóa cuộc trò chuyện");
+    const dialog = await screen.findByRole("dialog", {
+      name: "Xóa cuộc trò chuyện?",
+    });
+    expect(dialog).toHaveTextContent(
+      "sẽ bị xóa ở phía bạn. Các thành viên khác vẫn giữ nguyên tin nhắn.",
+    );
+    // Cancel keeps everything.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(localStorage.getItem(preferencesKey)).toBeNull();
+
+    await chooseRowAction("TutorHub Student", "Xóa cuộc trò chuyện");
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "Xóa cuộc trò chuyện?" }),
+      ).getByRole("button", { name: "Xóa" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", { name: /^TutorHub Student/ }),
+      ).not.toBeInTheDocument(),
+    );
+    const stored = JSON.parse(localStorage.getItem(preferencesKey) ?? "{}");
+    expect(stored.deleted[directID]).toMatchObject({ lastSequence: 7 });
+    expect(Object.keys(stored.deleted[directID]).sort()).toEqual([
+      "deletedAt",
+      "lastSequence",
+    ]);
+    // The open conversation closes; unread is marked read on the server.
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "TutorHub Student" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.posts.map((post) => post.path)).toContain(
+        `/api/v1/conversations/${directID}/read`,
+      ),
+    );
+    expect(
+      screen.getByText("Đã xóa cuộc trò chuyện TutorHub Student."),
+    ).toBeInTheDocument();
+
+    // Search still finds it.
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "student" },
+    });
+    expect(
+      await screen.findByRole("link", { name: /^TutorHub Student/ }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+
+    // A newer message brings the row back.
+    api.state.items = [
+      { ...withHistory, last_message: lastMessage(8), unread_count: 1 },
+      activeClassConversation,
+    ];
+    fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+    expect(
+      await screen.findByRole("link", { name: /^TutorHub Student/ }),
+    ).toBeInTheDocument();
   });
 });

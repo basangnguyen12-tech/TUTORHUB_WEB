@@ -2110,6 +2110,186 @@ export function useMarkConversationReactionsRead(
   });
 }
 
+/** The newest message of a conversation the cache already holds. */
+function cachedNewestMessageID(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+): string | undefined {
+  const data = queryClient.getQueryData<InfiniteData<MessagePage>>(
+    conversationQueryKeys.messages(tenantID, conversationID),
+  );
+  let newest: Message | undefined;
+  for (const page of data?.pages ?? []) {
+    for (const item of page.items) {
+      if (!newest || item.sequence > newest.sequence) newest = item;
+    }
+  }
+  return newest?.id;
+}
+
+/** Clears (or puts back) one list row's unread badge in every cache. */
+function setCachedRowUnread(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  unread: { unread_count: number; unread_count_capped: boolean },
+) {
+  queryClient.setQueriesData<InfiniteData<ConversationPage>>(
+    { queryKey: conversationQueryKeys.lists(tenantID) },
+    (data) => {
+      if (!data) return data;
+      let changed = false;
+      const pages = data.pages.map((page) => {
+        if (!page.items.some((item) => item.id === conversationID)) {
+          return page;
+        }
+        changed = true;
+        return {
+          ...page,
+          items: page.items.map((item) =>
+            item.id === conversationID ? { ...item, ...unread } : item,
+          ),
+        };
+      });
+      return changed ? { ...data, pages } : data;
+    },
+  );
+  queryClient.setQueryData<Conversation>(
+    conversationQueryKeys.detail(tenantID, conversationID),
+    (conversation) =>
+      conversation ? { ...conversation, ...unread } : conversation,
+  );
+}
+
+export interface ConversationListReadResult {
+  readonly read: boolean;
+  readonly reactionsRead: boolean;
+}
+
+/**
+ * MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's "Đánh dấu đã đọc" from a list row's
+ * "…" menu, without opening the conversation. The row's unread badge and
+ * reaction line clear at once (0 ms); then the newest message — the list's
+ * `last_message` or the newest cached one — is marked read
+ * (`POST …/read`) and, when the row shows reactions the viewer has not
+ * seen, those are acknowledged (`POST …/reactions/read`). A failure puts
+ * the row back and the next refresh reconciles with the server.
+ */
+export function useMarkConversationListRead(tenantID: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    ConversationListReadResult,
+    Error,
+    Conversation,
+    {
+      reactions: CachedUnseenReactions | null;
+      unread: { unread_count: number; unread_count_capped: boolean };
+    }
+  >({
+    mutationFn: async (conversation) => {
+      if (!tenantID) {
+        return { reactionsRead: false, read: false };
+      }
+      const unread =
+        conversation.unread_count > 0 || conversation.unread_count_capped;
+      const messageID =
+        conversation.last_message?.message_id ??
+        cachedNewestMessageID(queryClient, tenantID, conversation.id);
+      let read = false;
+      if (unread && messageID) {
+        const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+        await markConversationRead(
+          tenantID,
+          conversation.id,
+          { message_id: messageID },
+          csrf.csrf_token,
+          { baseUrl: getApiBaseUrl() },
+        );
+        read = true;
+      }
+      let reactionsRead = false;
+      if ((conversation.unseen_reaction_count ?? 0) > 0) {
+        const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+        await markConversationReactionsRead(
+          tenantID,
+          conversation.id,
+          csrf.csrf_token,
+          { baseUrl: getApiBaseUrl() },
+        );
+        reactionsRead = true;
+      }
+      return { reactionsRead, read };
+    },
+    onMutate: async (conversation) => {
+      const unread = {
+        unread_count: conversation.unread_count,
+        unread_count_capped: conversation.unread_count_capped,
+      };
+      if (!tenantID) return { reactions: null, unread };
+      // Clear first (no frame shows the badge), then drop list refreshes
+      // that started before the marker and clear their result too.
+      const clear = () => {
+        setCachedRowUnread(queryClient, tenantID, conversation.id, {
+          unread_count: 0,
+          unread_count_capped: false,
+        });
+        return setCachedUnseenReactions(
+          queryClient,
+          tenantID,
+          conversation.id,
+          { count: 0 },
+        );
+      };
+      const reactions = clear();
+      await queryClient.cancelQueries({
+        predicate: (query) =>
+          query.state.data !== undefined &&
+          query.state.fetchStatus === "fetching",
+        queryKey: conversationQueryKeys.lists(tenantID),
+      });
+      clear();
+      return { reactions, unread };
+    },
+    onError: (_error, conversation, context) => {
+      if (!tenantID || !context) return;
+      setCachedRowUnread(
+        queryClient,
+        tenantID,
+        conversation.id,
+        context.unread,
+      );
+      if (context.reactions && context.reactions.count > 0) {
+        setCachedUnseenReactions(
+          queryClient,
+          tenantID,
+          conversation.id,
+          context.reactions,
+        );
+      }
+    },
+    onSettled: (_result, _error, conversation) => {
+      if (!tenantID) return;
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: conversationQueryKeys.lists(tenantID),
+        }),
+        queryClient.invalidateQueries({
+          exact: true,
+          queryKey: conversationQueryKeys.detail(tenantID, conversation.id),
+        }),
+        queryClient.invalidateQueries({
+          exact: true,
+          queryKey: conversationQueryKeys.messages(tenantID, conversation.id),
+        }),
+      ]);
+    },
+    retry: false,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
 /** Stages one attachment; uploads queue behind other CSRF mutations. */
 export function useUploadConversationAttachment(
   tenantID: string | undefined,

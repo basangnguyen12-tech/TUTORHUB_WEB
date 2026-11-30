@@ -419,6 +419,12 @@
   color: var(--color-danger);
 }
 
+/* A submenu trigger stays marked while its flyout is open (Zalo, macOS). */
+.th-menu-item[data-state="open"]:not([data-highlighted]) {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
 .th-menu-item__indicator {
   position: absolute;
   left: 10px;

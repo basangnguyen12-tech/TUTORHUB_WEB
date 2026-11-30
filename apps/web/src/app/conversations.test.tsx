@@ -18,6 +18,7 @@ import {
   useDeleteConversationMessage,
   useEnsureClassConversation,
   useEnsureMediaSpaceConversation,
+  useMarkConversationListRead,
   useMarkConversationReactionsRead,
   useSendConversationMessage,
   useUpdateClassConversationSettings,
@@ -814,5 +815,101 @@ describe("conversation queries", () => {
     expect(row?.unseen_reaction_count).toBe(0);
     expect(row?.unseen_reaction_key).toBeUndefined();
     expect(row?.unseen_reaction_actor).toBeUndefined();
+  });
+
+  it("MSG-TEAMS-CODE-ZALO-MENU-01 marks a list row read without opening it", async () => {
+    let fail = false;
+    const posts: { body: string; path: string; token: string | null }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (request: Request) => {
+        const path = new URL(request.url).pathname;
+        if (path.endsWith("/api/v1/auth/csrf")) {
+          return jsonResponse({ csrf_token: "row-csrf" });
+        }
+        if (request.method === "POST") {
+          posts.push({
+            body: await request.text(),
+            path,
+            token: request.headers.get("X-CSRF-Token"),
+          });
+          if (fail) {
+            return jsonResponse(
+              { code: "conversation_not_found", status: 404 },
+              404,
+            );
+          }
+          return path.endsWith("/reactions/read")
+            ? jsonResponse({
+                seen_at: "2026-08-08T12:10:00Z",
+                unseen_reaction_count: 0,
+              })
+            : jsonResponse({
+                last_read_message_id: sentMessage.id,
+                last_read_sequence: 4,
+                updated_at: "2026-08-08T12:10:00Z",
+              });
+        }
+        return jsonResponse({ items: [] });
+      }),
+    );
+    const row: Conversation = {
+      ...conversation,
+      last_message: {
+        author: conversation.participants[1]!,
+        created_at: "2026-08-08T12:00:00Z",
+        message_id: sentMessage.id,
+        sequence: 4,
+        state: "active",
+      },
+      unread_count: 4,
+      unseen_reaction_count: 2,
+      unseen_reaction_key: "like",
+    };
+    function ListReadProbe() {
+      const read = useMarkConversationListRead(tenantID);
+      return (
+        <>
+          <button onClick={() => read.mutate(row)} type="button">
+            read
+          </button>
+          <output>{read.status}</output>
+        </>
+      );
+    }
+    const queryClient = renderProbe(<ListReadProbe />);
+    const seed = () =>
+      queryClient.setQueryData<InfiniteData<ConversationPage>>(
+        conversationQueryKeys.list(tenantID),
+        { pageParams: [undefined], pages: [{ items: [row] }] },
+      );
+    const listRow = () =>
+      queryClient.getQueryData<InfiniteData<ConversationPage>>(
+        conversationQueryKeys.list(tenantID),
+      )?.pages[0]?.items[0];
+    seed();
+
+    fireEvent.click(screen.getByRole("button", { name: "read" }));
+    // 0 ms: the badge and the reaction line clear before any request ends.
+    expect(listRow()?.unread_count).toBe(0);
+    expect(listRow()?.unseen_reaction_count).toBe(0);
+    await waitFor(() =>
+      expect(screen.getByText("success")).toBeInTheDocument(),
+    );
+    expect(posts.map((post) => post.path)).toEqual([
+      `/api/v1/conversations/${conversationID}/read`,
+      `/api/v1/conversations/${conversationID}/reactions/read`,
+    ]);
+    expect(JSON.parse(posts[0]?.body ?? "{}")).toEqual({
+      message_id: sentMessage.id,
+    });
+    expect(posts.every((post) => post.token === "row-csrf")).toBe(true);
+
+    // A failure puts the row back as it was.
+    fail = true;
+    seed();
+    fireEvent.click(screen.getByRole("button", { name: "read" }));
+    await waitFor(() => expect(screen.getByText("error")).toBeInTheDocument());
+    expect(listRow()?.unread_count).toBe(4);
   });
 });

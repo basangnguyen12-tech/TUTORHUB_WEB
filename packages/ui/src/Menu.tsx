@@ -134,15 +134,27 @@ export const MenuSubTrigger = forwardRef<
   );
 });
 
+/**
+ * Flyout submenus are portalled like `MenuContent`, so a submenu opened
+ * from a scrolling or `overflow: hidden` column (the Messages list) is never
+ * clipped and floats beside its parent menu.
+ */
 export const MenuSubContent = forwardRef<
   HTMLDivElement,
   ComponentPropsWithoutRef<typeof DropdownMenu.SubContent>
->(function MenuSubContent({ className, ...props }, ref) {
+>(function MenuSubContent(
+  { alignOffset = -5, className, sideOffset = 4, ...props },
+  ref,
+) {
   return (
-    <DropdownMenu.SubContent
-      {...props}
-      className={cx("th-menu-content", className)}
-      ref={ref}
-    />
+    <DropdownMenu.Portal>
+      <DropdownMenu.SubContent
+        {...props}
+        alignOffset={alignOffset}
+        className={cx("th-menu-content th-menu-content--sub", className)}
+        ref={ref}
+        sideOffset={sideOffset}
+      />
+    </DropdownMenu.Portal>
   );
 });

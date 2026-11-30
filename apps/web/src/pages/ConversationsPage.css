@@ -9,7 +9,8 @@
 .conversations-dialog,
 .conversation-mention-menu,
 .conversation-filter-menu,
-.conversation-message-menu {
+.conversation-message-menu,
+.conversation-row-menu {
   --msg-surface: #ffffff;
   --msg-line: #eceff3;
   --msg-control: #7c8592;
@@ -66,14 +67,16 @@
     .conversations-dialog,
     .conversation-mention-menu,
     .conversation-filter-menu,
-    .conversation-message-menu
+    .conversation-message-menu,
+    .conversation-row-menu
   ),
 :is(
   .conversations-page,
   .conversations-dialog,
   .conversation-mention-menu,
   .conversation-filter-menu,
-  .conversation-message-menu
+  .conversation-message-menu,
+  .conversation-row-menu
 )[data-theme="dark"] {
   --msg-surface: var(--color-surface);
   --msg-line: #2a3340;
@@ -807,36 +810,138 @@
   font-weight: 500;
 }
 
-.conversation-list__pin {
+/* MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's row "…" button — a small rounded
+   square at the top right that takes the time's place on hover, focus and
+   while its menu is open (always shown on touch screens). It sits beside
+   the row link, never inside it, so it never opens the conversation. */
+.conversation-list__more {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--msg-line);
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--msg-surface);
   color: var(--msg-muted);
   cursor: pointer;
   opacity: 0;
   place-items: center;
-  transition: opacity 120ms ease;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease;
 }
 
-.conversation-list__pin svg {
+.conversation-list__more svg {
+  width: 16px;
+  height: 16px;
+}
+
+.conversation-list__more:hover,
+.conversation-list__more[aria-expanded="true"] {
+  background: var(--msg-fill);
+  color: var(--msg-ink);
+}
+
+.conversation-list__more:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
+}
+
+.conversation-list__item:is(:hover, :focus-within) .conversation-list__more,
+.conversation-list__more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.conversation-list__meta {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Quiet, non-interactive status marks (Zalo): muted bell beside the time,
+   pin beside the unread badge. */
+.conversation-list__status,
+.conversation-list__pin-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--msg-muted);
+}
+
+.conversation-list__status svg,
+.conversation-list__pin-mark svg {
   width: 13px;
   height: 13px;
 }
 
-.conversation-list__item:is(:hover, :focus-within) .conversation-list__pin,
-.conversation-list__pin:focus-visible {
-  opacity: 1;
+.conversation-list__pin-mark {
+  margin-left: auto;
 }
 
-.conversation-list__item[data-pinned] .conversation-list__pin {
-  color: var(--msg-active-line);
+.conversation-list__pin-mark + .conversation-list__unread {
+  margin-left: 0;
+}
+
+/* Muted conversations keep their count in Zalo's neutral grey
+   (#ffffff on #6b7280 4.83:1; dark #f3f4f6 on #4b5563 6.87:1). */
+.conversation-list__unread[data-muted] {
+  background: #6b7280;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .conversation-list__unread[data-muted] {
+  background: #4b5563;
+  color: #f3f4f6;
+}
+
+/* "Đánh dấu chưa đọc": a dot where the count would be. */
+.conversation-list__unread--dot {
+  width: 10px;
+  min-width: 10px;
+  height: 10px;
+  padding: 0;
+  line-height: 10px;
+}
+
+.conversation-list__item:is(:hover, :focus-within) .conversation-list__status,
+.conversation-list__item:has(.conversation-list__more[aria-expanded="true"])
+  :is(.conversation-list__status, .conversation-list__time) {
+  visibility: hidden;
+}
+
+/* The flyout row menus (Zalo, image 3/4): wider items, a calm surface. */
+.th-menu-content.conversation-row-menu {
+  min-width: 212px;
+  border-color: var(--msg-line);
+  background: var(--msg-surface);
+  box-shadow: var(--msg-popover-shadow);
+  color: var(--msg-ink);
+}
+
+.th-menu-content.conversation-row-menu .th-menu-item {
+  min-height: 36px;
+  padding: 7px 12px;
+  color: var(--msg-ink);
+  font-size: 14px;
+}
+
+.th-menu-content.conversation-row-menu .th-menu-item[data-highlighted],
+.th-menu-content.conversation-row-menu .th-menu-item[data-state="open"] {
+  background: var(--msg-hover);
+  color: var(--msg-ink);
+}
+
+.th-menu-content.conversation-row-menu .th-menu-item--danger,
+.th-menu-content.conversation-row-menu .th-menu-item--danger[data-highlighted] {
+  color: var(--msg-unread);
+}
+
+.th-menu-content.conversation-row-menu .th-menu-separator {
+  background: var(--msg-line);
 }
 
 .conversation-list__item:is(:hover, :focus-within) .conversation-list__time {
@@ -2739,8 +2844,12 @@
 }
 
 @media (hover: none) {
-  .conversation-list__pin {
+  .conversation-list__more {
     opacity: 1;
+  }
+
+  .conversation-list__item .conversation-list__status {
+    visibility: visible;
   }
 
   .conversation-list__item .conversation-list__time {
@@ -2755,7 +2864,7 @@
 @media (prefers-reduced-motion: reduce) {
   .conversation-search input,
   .conversation-thread-search,
-  .conversation-list__pin,
+  .conversation-list__more,
   .conversation-message__actions,
   .conversation-filter--category svg,
   .conversation-section__toggle svg {
@@ -2867,7 +2976,7 @@
   }
 
   .conversation-message__actions,
-  .conversation-list__pin {
+  .conversation-list__more {
     opacity: 1;
   }
 }

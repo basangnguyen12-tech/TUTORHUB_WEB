@@ -20,8 +20,13 @@ import {
   IconButton,
   Menu,
   MenuContent,
+  MenuItem,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
   Skeleton,
   SkeletonGroup,
@@ -30,9 +35,11 @@ import {
 import {
   ArrowLeft,
   ArrowUpRight,
+  BellOff,
   ChevronDown,
   Mail,
   MessageSquarePlus,
+  MoreHorizontal,
   Pin,
   PinOff,
   RefreshCw,
@@ -63,10 +70,12 @@ import {
   compactConversationTime,
   conversationFilters,
   filterConversations,
+  isConversationDeletedFromList,
   partitionPinnedConversations,
   useConversationPreferences,
   type ConversationFilter,
   type ConversationListSection,
+  type ConversationMuteDuration,
 } from "../app/conversationPreferences";
 import {
   conversationCreationAvailability,
@@ -74,6 +83,7 @@ import {
   useConversation,
   useConversations,
   useCreateDirectConversation,
+  useMarkConversationListRead,
 } from "../app/conversations";
 import { useI18n, type TranslationKey } from "../app/i18n";
 import { useSession } from "../app/session";
@@ -94,6 +104,7 @@ import {
 } from "../components/ConversationQuote";
 import { ChatUnseenReactionLine } from "../features/chat-actions/ChatUnseenReactionLine";
 import { chatPollSummary } from "../features/chat-actions/chatPoll";
+import { useMenuAfterClose } from "../features/chat-actions/useMenuAfterClose";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
@@ -136,6 +147,17 @@ const filterLabels: Record<ConversationFilter, TranslationKey> = {
   room: "conversations.filterRoom",
   unread: "conversations.filterUnread",
 };
+
+/** MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's "Tắt thông báo ▸" choices. */
+const muteOptions: readonly {
+  duration: ConversationMuteDuration;
+  label: TranslationKey;
+}[] = [
+  { duration: "1h", label: "conversations.mute1h" },
+  { duration: "4h", label: "conversations.mute4h" },
+  { duration: "8am", label: "conversations.mute8am" },
+  { duration: "forever", label: "conversations.muteForever" },
+];
 
 function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
   return kind === "class"
@@ -189,6 +211,18 @@ export function ConversationsPage() {
   const [filter, setFilter] = useState<ConversationFilter>("all");
   const [query, setQuery] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's row "…" menu.
+  const listRead = useMarkConversationListRead(tenantID);
+  const rowMenu = useMenuAfterClose();
+  const rowMenuTriggers = useRef(new Map<string, HTMLButtonElement>());
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
+  const deleteConfirmed = useRef<string | null>(null);
+  const [rowFeedback, setRowFeedback] = useState("");
+  const [rowError, setRowError] = useState<{
+    item: Conversation;
+    text: string;
+  } | null>(null);
+  const openedConversation = useRef<string | undefined>(undefined);
   const createTrigger = useRef<HTMLButtonElement | null>(null);
   const headerCreateButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -234,9 +268,41 @@ export function ConversationsPage() {
     items.length > 0 &&
     !conversations.isFetchNextPageError;
 
-  const unreadConversations = items.filter(
-    (item) => item.unread_count > 0,
-  ).length;
+  // MSG-TEAMS-CODE-ZALO-MENU-01: opening a conversation clears its "marked
+  // unread" flag and brings a deleted one back to the list (Zalo). Only a
+  // change of the open conversation counts, so deleting the open one (which
+  // navigates away) never reopens it.
+  const { opened: markConversationOpened } = conversationPreferences;
+  useEffect(() => {
+    if (conversationId && conversationId !== openedConversation.current) {
+      markConversationOpened(conversationId);
+    }
+    openedConversation.current = conversationId;
+  }, [conversationId, markConversationOpened]);
+
+  const markedUnread = useMemo(
+    () => new Set(conversationPreferences.preferences.markedUnread),
+    [conversationPreferences.preferences.markedUnread],
+  );
+  // Deleted conversations leave the list until a newer message arrives;
+  // search still finds them so they can be opened again.
+  const listedItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          item.id === conversationId ||
+          !isConversationDeletedFromList(
+            item,
+            conversationPreferences.preferences.deleted[item.id],
+          ),
+      ),
+    [conversationId, conversationPreferences.preferences.deleted, items],
+  );
+  const hasUnread = (item: Conversation) =>
+    item.unread_count > 0 ||
+    item.unread_count_capped ||
+    markedUnread.has(item.id);
+  const unreadConversations = listedItems.filter(hasUnread).length;
   const hasRoomConversations = items.some((item) => item.kind === "room");
   const visibleFilters = conversationFilters.filter(
     (value) => value !== "room" || hasRoomConversations || filter === "room",
@@ -248,11 +314,14 @@ export function ConversationsPage() {
     (value) => value !== "all" && value !== "unread",
   );
   const activeCategory = categoryFilters.find((value) => value === filter);
-  const filtered = useMemo(
-    () => filterConversations(items, filter, query),
-    [filter, items, query],
-  );
   const searching = query.trim().length > 0;
+  const filtered = useMemo(
+    () =>
+      filterConversations(searching ? items : listedItems, filter, query, {
+        markedUnread,
+      }),
+    [filter, items, listedItems, markedUnread, query, searching],
+  );
   // MSG-AVATAR-SEARCH-CLASSIN-01 (ClassIn ref-05): a focused, empty search
   // swaps the chips and the list for a full-height shortcut panel. While a
   // query is typed the chips and results come back, with the shortcuts at the
@@ -406,16 +475,21 @@ export function ConversationsPage() {
     // MSG-SYNC-04: the server projects last_message per viewer (messages
     // deleted for this viewer are skipped) and the cached pages never hold
     // them, so both sources are already this viewer's view.
-    const newest = cachedNewestMessage(
+    // MSG-TEAMS-CODE-ZALO-MENU-01: history the viewer deleted never previews.
+    const watermark =
+      conversationPreferences.preferences.deleted[item.id]?.lastSequence ?? 0;
+    const cached = cachedNewestMessage(
       queryClient.getQueryData<InfiniteData<MessagePage>>(
         conversationQueryKeys.messages(tenantID, item.id),
       ),
     );
+    const newest = cached && cached.sequence > watermark ? cached : undefined;
     // MSG-SYNC-01: the server's last_message wins unless the open thread
     // already holds something newer (a just-sent message or a recall the
     // list has not refetched yet).
     const last =
       item.last_message &&
+      item.last_message.sequence > watermark &&
       (!newest || item.last_message.sequence > newest.sequence)
         ? item.last_message
         : null;
@@ -472,8 +546,212 @@ export function ConversationsPage() {
     return item.kind === "direct" ? text : `${author.display_name}: ${text}`;
   };
 
+  /**
+   * MSG-TEAMS-CODE-ZALO-MENU-01: after a row action the "…" button of the
+   * same row gets focus back, even when the row moved (pinned into the
+   * Favorites group) or left the list (a filter, a deletion).
+   */
+  const focusRowAfterChange = (conversationID: string) => {
+    window.requestAnimationFrame(() => {
+      const trigger = rowMenuTriggers.current.get(conversationID);
+      if (trigger?.isConnected) {
+        trigger.focus();
+        return;
+      }
+      const firstRow = document.querySelector<HTMLElement>(
+        ".conversation-list__link",
+      );
+      if (firstRow) firstRow.focus();
+      else focusSearchQuietly();
+    });
+  };
+
+  const runRowAction = (item: Conversation, action: () => string) => {
+    rowMenu.schedule(() => {
+      setRowError(null);
+      setRowFeedback(action());
+      focusRowAfterChange(item.id);
+      return true;
+    });
+  };
+
+  const rowHasUnread = (item: Conversation) =>
+    hasUnread(item) || (item.unseen_reaction_count ?? 0) > 0;
+
+  /** "Đánh dấu đã đọc": server read markers plus the local flag, at once. */
+  const markRowRead = (item: Conversation, quiet = false) => {
+    conversationPreferences.markRead(item.id);
+    if (
+      item.unread_count > 0 ||
+      item.unread_count_capped ||
+      (item.unseen_reaction_count ?? 0) > 0
+    ) {
+      listRead.mutate(item, {
+        onError: () => {
+          if (!quiet) {
+            setRowError({
+              item,
+              text: t("conversations.rowReadError", { title: item.title }),
+            });
+          }
+        },
+      });
+    }
+  };
+
+  const confirmDelete = () => {
+    const item = deleteTarget;
+    if (!item || !tenantID) return;
+    const cached = cachedNewestMessage(
+      queryClient.getQueryData<InfiniteData<MessagePage>>(
+        conversationQueryKeys.messages(tenantID, item.id),
+      ),
+    );
+    conversationPreferences.deleteHistory(
+      item.id,
+      Math.max(item.last_message?.sequence ?? 0, cached?.sequence ?? 0),
+    );
+    // Zalo: nothing deleted stays unread or "reacted" on the viewer's side.
+    markRowRead(item, true);
+    deleteConfirmed.current = item.id;
+    setDeleteTarget(null);
+    setRowError(null);
+    setRowFeedback(t("conversations.deletedFeedback", { title: item.title }));
+    if (conversationId === item.id) {
+      navigate("/app/messages");
+    }
+  };
+
+  const renderRowMenu = (
+    item: Conversation,
+    pinned: boolean,
+    muted: boolean,
+  ) => (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          aria-label={t("conversations.rowOptions", { title: item.title })}
+          className="conversation-list__more"
+          data-tooltip={t("conversations.rowOptionsTooltip")}
+          ref={(element) => {
+            if (element) rowMenuTriggers.current.set(item.id, element);
+            else rowMenuTriggers.current.delete(item.id);
+          }}
+          type="button"
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </button>
+      </MenuTrigger>
+      <MenuContent
+        align="start"
+        className="conversation-row-menu"
+        onCloseAutoFocus={rowMenu.onCloseAutoFocus}
+      >
+        <MenuItem
+          onSelect={() =>
+            runRowAction(item, () => {
+              conversationPreferences.togglePin(item.id);
+              return t(
+                pinned
+                  ? "conversations.unpinnedFeedback"
+                  : "conversations.pinnedFeedback",
+                { title: item.title },
+              );
+            })
+          }
+        >
+          {t(pinned ? "conversations.menuUnpin" : "conversations.menuPin")}
+        </MenuItem>
+        <MenuSeparator />
+        {rowHasUnread(item) ? (
+          <MenuItem
+            onSelect={() =>
+              runRowAction(item, () => {
+                markRowRead(item);
+                return t("conversations.markedReadFeedback", {
+                  title: item.title,
+                });
+              })
+            }
+          >
+            {t("conversations.menuMarkRead")}
+          </MenuItem>
+        ) : (
+          <MenuItem
+            onSelect={() =>
+              runRowAction(item, () => {
+                conversationPreferences.markUnread(item.id);
+                return t("conversations.markedUnreadFeedback", {
+                  title: item.title,
+                });
+              })
+            }
+          >
+            {t("conversations.menuMarkUnread")}
+          </MenuItem>
+        )}
+        <MenuSeparator />
+        {muted ? (
+          <MenuItem
+            onSelect={() =>
+              runRowAction(item, () => {
+                conversationPreferences.unmute(item.id);
+                return t("conversations.unmutedFeedback", {
+                  title: item.title,
+                });
+              })
+            }
+          >
+            {t("conversations.menuUnmute")}
+          </MenuItem>
+        ) : (
+          <MenuSub>
+            <MenuSubTrigger>{t("conversations.menuMute")}</MenuSubTrigger>
+            <MenuSubContent className="conversation-row-menu conversation-row-menu--sub">
+              {muteOptions.map((option) => (
+                <MenuItem
+                  key={option.duration}
+                  onSelect={() =>
+                    runRowAction(item, () => {
+                      conversationPreferences.mute(item.id, option.duration);
+                      return t("conversations.mutedFeedback", {
+                        title: item.title,
+                      });
+                    })
+                  }
+                >
+                  {t(option.label)}
+                </MenuItem>
+              ))}
+            </MenuSubContent>
+          </MenuSub>
+        )}
+        <MenuSeparator />
+        <MenuItem
+          onSelect={() =>
+            // The dialog opens once the menu has handed focus back to the
+            // "…" button, so the dialog returns focus there on Cancel.
+            rowMenu.schedule(() => {
+              deleteConfirmed.current = null;
+              window.setTimeout(() => setDeleteTarget(item), 0);
+              return false;
+            })
+          }
+          tone="danger"
+        >
+          {t("conversations.menuDelete")}
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+
   const renderRow = (item: Conversation) => {
     const pinned = conversationPreferences.isPinned(item.id);
+    const muted = conversationPreferences.isMuted(item.id);
+    const markedOnly =
+      item.unread_count === 0 &&
+      !item.unread_count_capped &&
+      markedUnread.has(item.id);
     const preview = previewFor(item);
     const kindLabel = t(kindLabelKey(item.kind));
     const unreadLabel = t("conversations.unreadBadge", {
@@ -490,6 +768,7 @@ export function ConversationsPage() {
     return (
       <li
         className="conversation-list__item"
+        data-muted={muted ? "true" : undefined}
         data-pinned={pinned ? "true" : undefined}
         key={item.id}
       >
@@ -513,13 +792,23 @@ export function ConversationsPage() {
           <span className="conversation-list__text">
             <span className="conversation-list__line">
               <strong className="conversation-list__title">{item.title}</strong>
-              <time
-                className="conversation-list__time"
-                dateTime={item.updated_at}
-                title={formatter.format(new Date(item.updated_at))}
-              >
-                {compactConversationTime(item.updated_at, now, language)}
-              </time>
+              <span className="conversation-list__meta">
+                {muted && (
+                  <span className="conversation-list__status">
+                    <BellOff aria-hidden="true" />
+                    <span className="visually-hidden">
+                      {t("conversations.statusMuted")}
+                    </span>
+                  </span>
+                )}
+                <time
+                  className="conversation-list__time"
+                  dateTime={item.updated_at}
+                  title={formatter.format(new Date(item.updated_at))}
+                >
+                  {compactConversationTime(item.updated_at, now, language)}
+                </time>
+              </span>
             </span>
             <span className="conversation-list__line">
               <span className="conversation-list__preview">
@@ -532,10 +821,31 @@ export function ConversationsPage() {
                   kindLabel
                 )}
               </span>
+              {pinned && (
+                <span className="conversation-list__pin-mark">
+                  <Pin aria-hidden="true" />
+                  <span className="visually-hidden">
+                    {t("conversations.statusPinned")}
+                  </span>
+                </span>
+              )}
               {item.unread_count > 0 && (
-                <span className="conversation-list__unread">
+                <span
+                  className="conversation-list__unread"
+                  data-muted={muted ? "true" : undefined}
+                >
                   <span aria-hidden="true">{compactUnread}</span>
                   <span className="visually-hidden">{unreadLabel}</span>
+                </span>
+              )}
+              {markedOnly && (
+                <span
+                  className="conversation-list__unread conversation-list__unread--dot"
+                  data-muted={muted ? "true" : undefined}
+                >
+                  <span className="visually-hidden">
+                    {t("conversations.statusMarkedUnread")}
+                  </span>
                 </span>
               )}
             </span>
@@ -550,19 +860,7 @@ export function ConversationsPage() {
             )}
           </span>
         </NavLink>
-        <button
-          aria-label={t(pinned ? "conversations.unpin" : "conversations.pin", {
-            title: item.title,
-          })}
-          className="conversation-list__pin"
-          data-tooltip={t(
-            pinned ? "conversations.unpinCurrent" : "conversations.pinCurrent",
-          )}
-          onClick={() => conversationPreferences.togglePin(item.id)}
-          type="button"
-        >
-          {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
-        </button>
+        {renderRowMenu(item, pinned, muted)}
       </li>
     );
   };
@@ -625,10 +923,13 @@ export function ConversationsPage() {
     );
   }
 
+  // Nothing to list: no conversations, or every one deleted on this side.
+  const listEmpty =
+    items.length === 0 || (listedItems.length === 0 && !searching);
   const listStatus =
     filter !== "all" || searching
       ? t("conversations.matchCount", { count: filtered.length })
-      : t("conversations.loadedCount", { count: items.length });
+      : t("conversations.loadedCount", { count: listedItems.length });
 
   return (
     <div
@@ -675,6 +976,27 @@ export function ConversationsPage() {
           <p className="conversations-page__feedback" role="status">
             {t("conversations.created", { title: createdTitle })}
           </p>
+        )}
+
+        {/* MSG-TEAMS-CODE-ZALO-MENU-01: row menu results for screen readers. */}
+        <p className="visually-hidden" role="status">
+          {rowFeedback}
+        </p>
+        {rowError && (
+          <div className="conversations-page__inline-error" role="alert">
+            <span>{rowError.text}</span>
+            <Button
+              onClick={() => {
+                const failed = rowError.item;
+                setRowError(null);
+                markRowRead(failed);
+              }}
+              size="sm"
+              variant="secondary"
+            >
+              {t("state.retry")}
+            </Button>
+          </div>
         )}
 
         <TenantOperationNotice
@@ -832,7 +1154,7 @@ export function ConversationsPage() {
             </SkeletonGroup>
           )}
 
-          {!listConcealed && conversations.data && items.length === 0 && (
+          {!listConcealed && conversations.data && listEmpty && (
             <EmptyState
               actions={
                 createAvailability.available ? (
@@ -850,7 +1172,7 @@ export function ConversationsPage() {
             />
           )}
 
-          {!listConcealed && items.length > 0 && (
+          {!listConcealed && !listEmpty && items.length > 0 && (
             <>
               <p className="visually-hidden" role="status">
                 {listStatus}
@@ -927,6 +1249,11 @@ export function ConversationsPage() {
           capabilities.isError ? undefined : capabilities.data?.features
         }
         formatter={formatter}
+        hiddenThroughSequence={
+          conversationId
+            ? conversationPreferences.deletionOf(conversationId)?.lastSequence
+            : undefined
+        }
         isPinned={conversationPreferences.isPinned}
         onStartConversation={openCreate}
         onTogglePin={conversationPreferences.togglePin}
@@ -999,6 +1326,42 @@ export function ConversationsPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's "Xóa cuộc trò chuyện". */}
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        open={deleteTarget !== null}
+      >
+        <DialogContent
+          className="conversations-dialog conversations-dialog--delete"
+          closeLabel={t("conversations.closeDialog")}
+          onCloseAutoFocus={(event) => {
+            const deletedID = deleteConfirmed.current;
+            if (!deletedID) return;
+            // The row is gone: focus lands on the list instead.
+            deleteConfirmed.current = null;
+            event.preventDefault();
+            focusRowAfterChange(deletedID);
+          }}
+        >
+          <DialogTitle>{t("conversations.deleteTitle")}</DialogTitle>
+          <DialogDescription>
+            {t("conversations.deleteDescription", {
+              title: deleteTarget?.title ?? "",
+            })}
+          </DialogDescription>
+          <DialogFooter className="conversations-dialog__footer">
+            <DialogClose asChild>
+              <Button variant="secondary">{t("conversations.cancel")}</Button>
+            </DialogClose>
+            <Button onClick={confirmDelete} variant="danger">
+              {t("conversations.deleteConfirm")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -1089,6 +1452,7 @@ function ConversationDetail({
   detailHeading,
   features,
   formatter,
+  hiddenThroughSequence,
   isPinned,
   onStartConversation,
   onTogglePin,
@@ -1102,6 +1466,8 @@ function ConversationDetail({
   detailHeading: RefObject<HTMLHeadingElement | null>;
   features: TenantCapabilities["features"] | undefined;
   formatter: Intl.DateTimeFormat;
+  /** Messages up to this sequence were deleted on the viewer's side. */
+  hiddenThroughSequence?: number;
   isPinned: (conversationID: string) => boolean;
   onStartConversation: (event: MouseEvent<HTMLButtonElement>) => void;
   onTogglePin: (conversationID: string) => void;
@@ -1295,6 +1661,7 @@ function ConversationDetail({
         conversation={item}
         conversationID={item.id}
         formatter={formatter}
+        hiddenThroughSequence={hiddenThroughSequence}
         key={item.id}
         readOnlyNotice={
           readOnly ? t("conversations.readOnlyDescription") : undefined

@@ -6,6 +6,12 @@
  * else (images, tables, scripts, foreign styles) is dropped as plain text.
  */
 import {
+  createChatCodeCard,
+  ensureLineAfterChatCode,
+  isChatCodeCard,
+  readChatCodeCard,
+} from "./chatCodeEditor";
+import {
   CHAT_TEXT_COLORS,
   type ChatAlign,
   type ChatDocument,
@@ -86,16 +92,20 @@ const BLOCK_TAGS = new Set([
 ]);
 const SKIPPED_TAGS = new Set([
   "AUDIO",
+  "BUTTON",
   "CANVAS",
   "EMBED",
   "IFRAME",
   "IMG",
+  "INPUT",
   "NOSCRIPT",
   "OBJECT",
   "SCRIPT",
+  "SELECT",
   "STYLE",
   "SVG",
   "TEMPLATE",
+  "TEXTAREA",
   "VIDEO",
 ]);
 /** Caret placeholders only; ZWJ/ZWNJ stay (emoji sequences, scripts). */
@@ -282,6 +292,19 @@ export function readChatEditor(root: HTMLElement): ChatDocument {
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const element = node as HTMLElement;
+    if (isChatCodeCard(element)) {
+      // MSG-TEAMS-CODE-ZALO-MENU-01: a code card is one verbatim block.
+      if (current?.hasContent) commit();
+      current = null;
+      lines.push({
+        align: "left",
+        code: readChatCodeCard(element),
+        kind: "code",
+        ordinal: 0,
+        runs: [],
+      });
+      return;
+    }
     const tag = element.tagName.toUpperCase();
     if (SKIPPED_TAGS.has(tag)) return;
     if (tag === "BR") {
@@ -405,6 +428,11 @@ export function writeChatEditor(root: HTMLElement, document: ChatDocument) {
   let index = 0;
   while (index < lines.length) {
     const line = lines[index] as ChatLine;
+    if (line.kind === "code") {
+      if (line.code) nodes.push(createChatCodeCard(ownerDocument, line.code));
+      index += 1;
+      continue;
+    }
     if (line.kind === "text") {
       nodes.push(lineElement(ownerDocument, "div", line));
       index += 1;
@@ -427,12 +455,69 @@ export function writeChatEditor(root: HTMLElement, document: ChatDocument) {
     nodes.push(list);
   }
   root.replaceChildren(...nodes);
+  ensureLineAfterChatCode(root);
 }
 
-/** True when the editor shows nothing (no text and no list items). */
+/** True when the editor shows nothing (no text, list items or code). */
 export function isChatEditorEmpty(root: HTMLElement) {
   return (
+    root.querySelector("[data-chat-code]") === null &&
     (root.textContent ?? "").replace(INVISIBLE, "").length === 0 &&
     root.querySelector("li") === null
   );
+}
+
+const INLINE_GROUP_BREAKERS = new Set([...BLOCK_TAGS]);
+
+/**
+ * Wraps loose top-level text and inline elements (the browser types the
+ * first line straight into the field) in `<div>` lines, so every visible
+ * line is a top-level element that a code block can replace.
+ */
+export function groupChatEditorLines(root: HTMLElement) {
+  const ownerDocument = root.ownerDocument;
+  let group: HTMLElement | null = null;
+  for (const node of Array.from(root.childNodes)) {
+    const element =
+      node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : null;
+    const isBlock =
+      element !== null &&
+      (isChatCodeCard(element) ||
+        INLINE_GROUP_BREAKERS.has(element.tagName.toUpperCase()));
+    if (isBlock) {
+      group = null;
+      continue;
+    }
+    if (!group) {
+      group = ownerDocument.createElement("div");
+      root.insertBefore(group, node);
+    }
+    group.append(node);
+    if (element?.tagName.toUpperCase() === "BR") group = null;
+  }
+}
+
+/**
+ * The plain text lines of some editor blocks (code cards give their code),
+ * for wrapping a selection into a code block.
+ */
+export function chatEditorNodesText(nodes: readonly Node[]): string {
+  const lines: string[] = [];
+  for (const node of nodes) {
+    if (isChatCodeCard(node)) {
+      lines.push(readChatCodeCard(node as Element).text);
+      continue;
+    }
+    const scratch = node.ownerDocument?.createElement("div");
+    if (!scratch) continue;
+    scratch.append(node.cloneNode(true));
+    for (const line of readChatEditor(scratch).lines) {
+      lines.push(
+        line.kind === "code"
+          ? (line.code?.text ?? "")
+          : line.runs.map((run) => run.text).join(""),
+      );
+    }
+  }
+  return lines.join("\n");
 }
