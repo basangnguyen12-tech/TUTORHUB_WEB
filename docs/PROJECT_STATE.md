@@ -28,6 +28,7 @@ Claude Code thiết kế và triển khai kiến trúc tải trang 3 lớp trong
 - **Lớp 3 — Thanh tiến trình chuyển trang `RouteProgressBar` & `lazyPage` (`lazyPage.ts`, `RouteProgressBar.tsx`)**:
   - `lazyPage()` đếm số chunk `React.lazy` đang tải trong `startTransition` (nơi `useNavigation()` vẫn `idle`), kết hợp cùng `RouteProgressBar` (`role="progressbar"`, trễ `150ms`, chạy nhanh rồi chậm dần tới `92%`, hoàn tất `100%` và mờ đi trong `450ms`, tôn trọng `prefers-reduced-motion`).
 - **Kiểm chứng Gatekeeper**: `pnpm verify` **PASS** (`@tutorhub/web` **`1904/1904`** trên `166` file — tăng `10` test mới, `@tutorhub/ui` **`8/8`**, Go `41` package PASS), cả 2 cổng bundle **PASS** (`yjsCopies = 1`, `issues: []`) và Playwright E2E **PASS**.
+- **Khắc phục shard KV treo trên Cloudflare Pages (`apps/web/vite.config.ts`, deploy `5605d1d0`)**: Ngay sau bản phát hành `8ebe5641`, duy nhất khóa `/assets/index-C4DpF7zO.js` trên KV của Cloudflare Pages bị treo `0` byte khiến `#th-boot` quay chờ React; bổ sung hook `tutorhub-cf-asset-revision` (`generateBundle` sau minify + `entryFileNames`) buộc Wrangler tính lại BLAKE3 và đẩy khóa entry mới (`assets/index-D1NY2MYor2.js`), xác minh đủ `16/16` tài nguyên khởi động trả `200 OK` trên `https://tutorhub.vn`.
 
 ### Checkpoint `MSG-TEAMS-CODE-ZALO-MENU-01` (`ADR-0042` Amendment) Code Block Chuẩn Microsoft Teams Trong Trình Soạn & Bong Bóng Tin Nhắn + Menu Nút `"…"` Chuẩn Zalo Trên Danh Sách Hội Thoại (`DONE`) — 2026-11-30
 

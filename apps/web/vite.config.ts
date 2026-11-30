@@ -12,10 +12,22 @@ export default defineConfig({
     classroomSandboxRuntime(),
     classroomPdfRuntime(),
     react(),
+    {
+      name: "tutorhub-cf-asset-revision",
+      apply: "build",
+      generateBundle(_options, bundle) {
+        for (const item of Object.values(bundle)) {
+          if (item.type === "chunk" && item.isEntry) {
+            item.code += "\n// cf-entry-r2\n";
+          }
+        }
+      },
+    },
   ],
   build: {
     rolldownOptions: {
       output: {
+        entryFileNames: "assets/[name]-[hash]r2.js",
         codeSplitting: {
           groups: [
             {
