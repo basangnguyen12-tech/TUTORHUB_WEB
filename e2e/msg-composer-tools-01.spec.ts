@@ -172,6 +172,10 @@ interface Sent {
   reactions?: Record<string, unknown>[];
   /** MSG-SYNC-04: viewer-marks PUT bodies, in order. */
   marks?: Record<string, unknown>[];
+  /** MSG-SYNC-05B: POST …/reactions/read calls. */
+  reactionReads?: number;
+  /** MSG-SYNC-05B: PUT …/class-settings bodies, in order. */
+  settings?: Record<string, unknown>[];
   spaces: Record<string, unknown>[];
   starts: Record<string, unknown>[];
 }
@@ -200,11 +204,32 @@ interface FixturePoll {
   voter_visibility: string;
 }
 
+/** MSG-SYNC-05B: the class projection and the author's unseen reactions. */
+interface Slice5Fixture {
+  conversation?: Record<string, unknown>;
+  unseen?: { count: number; messageID?: string };
+}
+
 async function coreApi(
   page: Page,
   sent: Sent,
   items: readonly Record<string, unknown>[] = history,
+  slice5: Slice5Fixture = {},
 ) {
+  // MSG-SYNC-05B (ADR-0048 v2 §6): the class switch "students may pin" and
+  // the author's unseen-reaction indicator, cleared by POST …/reactions/read.
+  let classState: Record<string, unknown> =
+    slice5.conversation ?? classConversation;
+  let unseen = slice5.unseen ?? { count: 0 };
+  const unseenFields = () =>
+    slice5.unseen
+      ? {
+          unseen_reaction_count: unseen.count,
+          ...(unseen.count > 0 && unseen.messageID
+            ? { unseen_reaction_message_id: unseen.messageID }
+            : {}),
+        }
+      : {};
   // MSG-SYNC-01 (ADR-0048 v2 §2): reply-by-ID, recall/moderation tombstones,
   // the /changes delta feed and the /context window, projected at read time
   // like the Core API so a recalled original never leaks through a quote.
@@ -358,6 +383,33 @@ async function coreApi(
     }
     if (path === "conversations/sticker-packs") {
       return json(stickerCatalog);
+    }
+    if (path === `conversations/${conversationID}` && method === "GET") {
+      return json({ ...classState, ...unseenFields() });
+    }
+    if (
+      path === `conversations/${conversationID}/class-settings` &&
+      method === "PUT"
+    ) {
+      const body = request.postDataJSON() as { allow_member_pins: boolean };
+      sent.settings?.push(body);
+      const access = classState.viewer_access as Record<string, unknown>;
+      if (access.can_manage_pin_settings !== true) {
+        return json(problem(403, "pin_settings_forbidden"), 403);
+      }
+      classState = { ...classState, allow_member_pins: body.allow_member_pins };
+      return json(classState);
+    }
+    if (
+      path === `conversations/${conversationID}/reactions/read` &&
+      method === "POST"
+    ) {
+      sent.reactionReads = (sent.reactionReads ?? 0) + 1;
+      unseen = { count: 0 };
+      return json({
+        seen_at: new Date().toISOString(),
+        unseen_reaction_count: 0,
+      });
     }
     if (path === "conversations" && method === "GET") {
       return json({
@@ -828,6 +880,8 @@ async function coreApi(
         poll_after_ms: 0,
         reset_required: after > activity,
         marks_cursor: marksCursor(),
+        // MSG-SYNC-05B: like unread state, only on a page with items.
+        ...(changedIDs.length > 0 ? unseenFields() : {}),
         ...(markChanges.length > 0 ? { viewer_marks: markChanges } : {}),
       });
     }
@@ -851,6 +905,7 @@ async function coreApi(
       return json({
         activity_seq: activity,
         marks_cursor: marksCursor(),
+        ...unseenFields(),
         items: ordered().reverse(),
         read_state: null,
         unread_count: 0,
@@ -862,8 +917,17 @@ async function coreApi(
 }
 
 interface HarnessOptions {
+  /** MSG-SYNC-05B: a class projection other than the default fixture. */
+  conversation?: Record<string, unknown>;
   /** MSG-ACTIONS-ZALO-01: a longer thread than the default fixture. */
   history?: readonly Record<string, unknown>[];
+  /**
+   * MSG-SYNC-05B: feed the thread from the detail query, as the Messages
+   * page does, so a settings response reaches it.
+   */
+  liveConversation?: boolean;
+  /** MSG-SYNC-05B: unseen reactions on the viewer's own messages. */
+  unseen?: { count: number; messageID?: string };
   language?: "vi" | "en";
   /** MSG-STICKER-03: the classroom room chat panel instead of Messages. */
   surface?: "messages" | "room";
@@ -928,7 +992,10 @@ async function openComposer(
       },
     });
   });
-  await coreApi(page, sent, options.history);
+  await coreApi(page, sent, options.history, {
+    conversation: options.conversation,
+    unseen: options.unseen,
+  });
   await page.route("**" + entry, async (route) => {
     const sources = await Promise.all(
       [
@@ -947,8 +1014,9 @@ async function openComposer(
       throw new Error("Vite composer dependency is missing: " + suffix);
     }
     const data = JSON.stringify({
-      conversation: classConversation,
+      conversation: options.conversation ?? classConversation,
       language,
+      live: options.liveConversation === true,
       messages: history,
       room: roomConversation,
       surface,
@@ -968,7 +1036,10 @@ async function openComposer(
       'await Promise.all([import("/src/styles.css"),import("/src/pages/ConversationsPage.css"),import("/@id/@tutorhub/design-tokens/tokens.css"),import("/@id/@tutorhub/ui/styles.css")]);',
       "const data=" + data + "; const h=React.createElement;",
       'document.documentElement.lang=data.language; if(data.theme==="dark"){document.documentElement.dataset.theme="dark";}',
-      'const thread=h(ConversationMessages,{actorID:data.teacherID,canPostMessages:true,conversation:data.conversation,conversationID:data.conversation.id,formatter:new Intl.DateTimeFormat(data.language==="vi"?"vi-VN":"en-US",{dateStyle:"medium",timeStyle:"short"}),tenantID:data.tenantID});',
+      'const threadProps={actorID:data.teacherID,canPostMessages:true,conversationID:data.conversation.id,formatter:new Intl.DateTimeFormat(data.language==="vi"?"vi-VN":"en-US",{dateStyle:"medium",timeStyle:"short"}),tenantID:data.tenantID};',
+      'const {useConversation}=await import("/src/app/conversations.ts");',
+      "function LiveThread(){const detail=useConversation(data.tenantID,data.conversation.id); return h(ConversationMessages,{...threadProps,conversation:detail.data??data.conversation});}",
+      "const thread=data.live?h(LiveThread):h(ConversationMessages,{...threadProps,conversation:data.conversation});",
       'let shell=h("div",{className:"conversations-page",style:{display:"flex",flexDirection:"column",height:"100dvh",background:"var(--msg-surface)"}},thread);',
       'if(data.surface==="room"){await import("/src/pages/ClassroomRoomStage.css"); const {ClassroomChatPanel}=await import("/src/features/media/ClassroomChatPanel.tsx"); const RoomChatForwardDialog=React.lazy(()=>import("/src/components/RoomChatForwardDialog.tsx")); const noop=async()=>{}; function RoomHarness(){const [drawerOpen,setDrawerOpen]=React.useState(true); const [forwarding,setForwarding]=React.useState(null); const returnTarget=React.useRef(null); return h("div",{style:{height:"100dvh",background:"#0f131a"}},h(ui.Drawer,{modal:false,open:drawerOpen,onOpenChange:setDrawerOpen},h(ui.DrawerContent,{className:"media-p408-chat-drawer","data-theme":"dark",style:{width:"min(400px, 100vw)"},onInteractOutside:(e)=>e.preventDefault()},h(ui.DrawerTitle,{className:"visually-hidden"},"Chat"),h(ui.DrawerDescription,{className:"visually-hidden"},"Room chat"),h(ClassroomChatPanel,{actorID:data.teacherID,conversation:data.room,hasOlder:false,loadingOlder:false,messages:data.messages.map((item)=>({...item,conversation_id:data.room.id})),open:drawerOpen,tenantID:data.tenantID,loadAttachment:async()=>new Blob(),onDelete:noop,onForward:(msg,trigger)=>{returnTarget.current=trigger;setForwarding(msg);},onLoadOlder:()=>{},onSend:noop,onToggleParticipantChat:noop,onUpload:async()=>{throw new Error("uploads are off");}}))),forwarding?h(React.Suspense,{fallback:null},h(RoomChatForwardDialog,{actorID:data.teacherID,message:forwarding,onClose:()=>setForwarding(null),returnFocus:()=>{if(returnTarget.current?.isConnected)returnTarget.current.focus();returnTarget.current=null;},tenantID:data.tenantID})):null);} shell=h(RoomHarness);}',
       'createRoot(document.getElementById("root")).render(h(query.QueryClientProvider,{client:new query.QueryClient({defaultOptions:{queries:{retry:false}}})},h(I18nProvider,{initialLanguage:data.language},h(router.MemoryRouter,null,shell))));',
@@ -2369,6 +2440,234 @@ for (const variant of marksVariants) {
     ).toEqual([]);
     await noHorizontalScroll(page);
     await expectNoAxeViolations(page, `hidden reply quote ${variant.name}`);
+
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+// ---- MSG-SYNC-05B (ADR-0048 v2 §6): Slice 5 — forward, recreate, ❤️, pins ---
+
+const slice5History = [
+  message(1, {
+    author: { user_id: teacherID, display_name: "Cô Mai" },
+    content: "Cô gửi đề cương ôn tập chương 2",
+  }),
+  message(2, { content: "Em cảm ơn cô ạ" }),
+  message(3, { content: "Bài 3 em chưa hiểu phần b" }),
+  message(4, {
+    content: "::: poll single\nHọc bù thứ mấy?\n- Thứ Bảy\n- Chủ Nhật\n:::",
+  }),
+];
+
+const slice5Class = {
+  ...classConversation,
+  allow_member_pins: false,
+  viewer_access: {
+    ...classConversation.viewer_access,
+    can_manage_pin_settings: true,
+    can_moderate_messages: true,
+  },
+};
+
+const slice5Copy = {
+  vi: {
+    heart: "Xem cảm xúc mới trên 1 tin nhắn của bạn",
+    board: "Bảng tin",
+    memberPins: "Cho phép học sinh ghim tin nhắn",
+    more: "Thêm",
+    recreate: "Tạo lại bình chọn",
+    question: "Chủ đề bình chọn",
+    create: "Tạo bình chọn",
+    selectMany: "Chọn nhiều tin nhắn",
+    bar: "Thao tác với tin nhắn đã chọn",
+    forward: "Chuyển tiếp",
+    batch: "Chuyển tiếp 2 tin nhắn",
+    skipped: "Đã bỏ qua 1 tin không chuyển tiếp được",
+    note: "Lời nhắn kèm theo",
+    noteText: "Cả lớp xem lại giúp bạn nhé",
+    sendTo: "Gửi tới Trần Minh Anh",
+    sentTo: "Đã gửi tới Trần Minh Anh",
+    done: "Xong",
+  },
+  en: {
+    heart: "See new reactions on 1 of your messages",
+    board: "Board",
+    memberPins: "Allow students to pin messages",
+    more: "More",
+    recreate: "Recreate poll",
+    question: "Poll question",
+    create: "Create poll",
+    selectMany: "Select messages",
+    bar: "Selected message actions",
+    forward: "Forward",
+    batch: "Forward 2 messages",
+    skipped: "Skipped 1 messages that can't be forwarded",
+    note: "Accompanying note",
+    noteText: "Please help them with part b",
+    sendTo: "Send to Trần Minh Anh",
+    sentTo: "Sent to Trần Minh Anh",
+    done: "Done",
+  },
+} as const;
+
+const slice5Variants = [
+  {
+    name: "1440-light-vi",
+    width: 1440,
+    height: 900,
+    theme: "light",
+    language: "vi",
+  },
+  {
+    name: "375-dark-en",
+    width: 375,
+    height: 812,
+    theme: "dark",
+    language: "en",
+  },
+] as const;
+
+for (const variant of slice5Variants) {
+  test(`Slice 5: ❤️ indicator, student-pin switch, recreate poll and multi-forward (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: variant.width, height: variant.height },
+      colorScheme: variant.theme,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent: Sent = { ...emptySent(), echo: [], settings: [] };
+    const text = slice5Copy[variant.language];
+    const ownID = String(slice5History[0]?.id);
+    await openComposer(page, sent, {
+      conversation: slice5Class,
+      history: slice5History,
+      language: variant.language,
+      liveConversation: true,
+      theme: variant.theme,
+      unseen: { count: 1, messageID: ownID },
+    });
+    const byID = (id: unknown) =>
+      page.locator(`li.conversation-message[data-message-id="${String(id)}"]`);
+    const openMenu = async (row: Locator) => {
+      await row.scrollIntoViewIfNeeded();
+      await row.hover();
+      await row.getByRole("button", { name: text.more, exact: true }).click();
+      return page.getByRole("menu");
+    };
+
+    // ❤️: someone reacted to the teacher's message — a quiet rose pill that
+    // jumps there and acknowledges on every device.
+    const heart = page.getByRole("button", { name: text.heart });
+    await expect(heart).toBeVisible();
+    await heart.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    await expectInsideViewport(page, heart);
+    const heartBox = await heart.boundingBox();
+    expect(heartBox?.height ?? 0).toBeGreaterThanOrEqual(40);
+    await expectNoAxeViolations(page, `unseen reactions ${variant.name}`);
+    await evidence(page, `msg-sync-05b-heart-${variant.name}`);
+    await heart.click();
+    await expect(byID(ownID)).toHaveAttribute("data-highlighted", "true");
+    await expect.poll(() => sent.reactionReads ?? 0).toBe(1);
+    await expect(heart).toHaveCount(0);
+
+    // Board: the class moderator lets students pin; the PUT result flows
+    // back through the detail cache.
+    await page.getByRole("button", { name: text.board, exact: true }).click();
+    const board = page.getByRole("dialog", { name: text.board });
+    await board.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    const memberPins = board.getByRole("switch", { name: text.memberPins });
+    await expect(memberPins).not.toBeChecked();
+    await expectInsideViewport(page, board);
+    await expectNoAxeViolations(page, `board pin switch ${variant.name}`);
+    await memberPins.click();
+    await expect
+      .poll(() => sent.settings)
+      .toEqual([{ allow_member_pins: true }]);
+    await expect(memberPins).toBeChecked();
+    await expect(memberPins).not.toHaveAttribute("aria-disabled", "true");
+    await evidence(page, `msg-sync-05b-board-${variant.name}`, board);
+    await page.keyboard.press("Escape");
+    await expect(board).toBeHidden();
+
+    // Recreate poll: the historical poll fills a fresh Create poll form.
+    const pollRow = byID(slice5History[3]?.id);
+    const pollMenu = await openMenu(pollRow);
+    await pollMenu.getByRole("menuitem", { name: text.recreate }).click();
+    const recreate = page.getByRole("dialog", { name: text.recreate });
+    await expect(recreate).toBeVisible();
+    await expect(
+      recreate.getByRole("textbox", { name: text.question }),
+    ).toHaveValue("Học bù thứ mấy?");
+    await expectInsideViewport(page, recreate);
+    await expectNoAxeViolations(page, `recreate poll ${variant.name}`);
+    await recreate.getByRole("button", { name: text.create }).click();
+    await expect(recreate).toBeHidden();
+    await expect.poll(() => sent.messages.length).toBe(1);
+    expect(sent.messages[0]?.embed).toEqual({
+      allow_member_options: false,
+      allow_multiple: false,
+      hide_results_until_voted: false,
+      kind: "poll",
+      options: ["Thứ Bảy", "Chủ Nhật"],
+      pin_on_create: false,
+      question: "Học bù thứ mấy?",
+      voter_visibility: "public",
+    });
+
+    // Multi-forward: two messages oldest first plus a note; the poll is
+    // skipped with a notice; Done leaves selection mode.
+    const third = byID(slice5History[2]?.id);
+    const thirdMenu = await openMenu(third);
+    await thirdMenu.getByRole("menuitem", { name: text.selectMany }).click();
+    const bar = page.getByRole("group", { name: text.bar });
+    await expect(bar).toBeVisible();
+    await byID(slice5History[1]?.id).getByRole("checkbox").check();
+    await pollRow.getByRole("checkbox").check();
+    await expect(bar).toContainText("3");
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `selection bar ${variant.name}`);
+    await bar.getByRole("button", { name: text.forward, exact: true }).click();
+    const forward = page.getByRole("dialog", { name: text.forward });
+    await expect(forward).toBeVisible();
+    await expect(forward).toContainText(text.batch);
+    await expect(forward).toContainText(text.skipped);
+    await forward.getByRole("textbox", { name: text.note }).fill(text.noteText);
+    await expect(
+      forward.getByRole("button", { name: text.sendTo }),
+    ).toBeVisible();
+    await forward.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
+    await expectInsideViewport(page, forward);
+    await expectNoAxeViolations(page, `multi forward ${variant.name}`);
+    await evidence(page, `msg-sync-05b-forward-${variant.name}`, forward);
+    await forward.getByRole("button", { name: text.sendTo }).click();
+    await expect(
+      forward.getByRole("button", { name: text.sentTo }),
+    ).toBeVisible();
+    expect(sent.messages.slice(1).map((body) => body.content)).toEqual([
+      "Em cảm ơn cô ạ",
+      "Bài 3 em chưa hiểu phần b",
+      text.noteText,
+    ]);
+    await forward.getByRole("button", { name: text.done, exact: true }).click();
+    await expect(forward).toBeHidden();
+    await expect(bar).toBeHidden();
+    await noHorizontalScroll(page);
 
     expect(errors).toEqual([]);
     await context.close();

@@ -61,7 +61,6 @@ export default function RoomChatForwardDialog({
 
   return (
     <ChatForwardDialog
-      authorName={message.author.display_name}
       avatar={(target) => (
         <ConversationAvatar
           conversation={target}
@@ -73,9 +72,15 @@ export default function RoomChatForwardDialog({
           size="sm"
         />
       )}
-      excerpt={excerpt}
-      onClose={onClose}
-      payload={payload}
+      items={[
+        {
+          authorName: message.author.display_name,
+          excerpt,
+          id: message.id,
+          payload,
+        },
+      ]}
+      onClose={() => onClose()}
       returnFocus={returnFocus}
       tenantID={tenantID}
       theme="dark"

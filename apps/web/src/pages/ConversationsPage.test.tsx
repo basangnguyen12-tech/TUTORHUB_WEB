@@ -1514,4 +1514,49 @@ describe("ConversationsPage", () => {
     // Without a question the kind alone still reads as a poll.
     expect(screen.getByText("Bạn: [Bình chọn]")).toBeInTheDocument();
   });
+
+  it("shows a quiet heart for reactions on the viewer's messages, apart from unread (MSG-SYNC-05B)", async () => {
+    const items: Conversation[] = [
+      { ...activeClassConversation, unseen_reaction_count: 3 },
+      { ...directConversation, unseen_reaction_count: 1 },
+      { ...archivedClassConversation, unseen_reaction_count: 120 },
+      endedRoomConversation,
+    ];
+    renderPage(
+      "/app/messages",
+      vi.fn().mockImplementation(() => Promise.resolve(listResponse(items))),
+    );
+    const classLink = await screen.findByRole("link", {
+      name: /Đại số tuyến tính/,
+    });
+    expect(classLink).toHaveAccessibleName(
+      expect.stringContaining("Có cảm xúc mới trên 3 tin nhắn của bạn"),
+    );
+    // Never counted as unread: this class has no unread pill.
+    expect(classLink.querySelector(".conversation-list__unread")).toBeNull();
+    expect(
+      classLink.querySelector(".conversation-list__reactions-mark"),
+    ).toHaveTextContent("3");
+
+    const directLink = screen.getByRole("link", { name: /TutorHub Student/ });
+    expect(
+      directLink.querySelector(".conversation-list__reactions-mark"),
+    ).toHaveTextContent(/^$/);
+    expect(directLink).toHaveAccessibleName(
+      expect.stringContaining("Có cảm xúc mới trên 1 tin nhắn của bạn"),
+    );
+    expect(
+      directLink.querySelector(".conversation-list__unread"),
+    ).toHaveTextContent("99+");
+    expect(
+      screen
+        .getByRole("link", { name: /Cơ sở An toàn thông tin/ })
+        .querySelector(".conversation-list__reactions-mark"),
+    ).toHaveTextContent("99+");
+    expect(
+      screen
+        .getByRole("link", { name: /Phòng ôn tập Toán/ })
+        .querySelector(".conversation-list__reactions"),
+    ).toBeNull();
+  });
 });

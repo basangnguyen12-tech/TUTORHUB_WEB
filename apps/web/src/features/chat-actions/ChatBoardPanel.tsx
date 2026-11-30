@@ -65,6 +65,18 @@ export interface ChatBoardSource<Entry> {
   readonly status: "pending" | "error" | "success";
 }
 
+/**
+ * MSG-SYNC-05B (ADR-0048 v2 §6, D5): the class switch that lets every
+ * member who can post pin messages, for class moderators only.
+ */
+export interface ChatBoardMemberPinSetting {
+  readonly allowed: boolean;
+  /** Why the last change failed, when it did. */
+  readonly error: string | null;
+  readonly onChange: (allowed: boolean) => void;
+  readonly pending: boolean;
+}
+
 type SharedTab = "all" | "pinned" | "polls";
 
 const sharedTabs: readonly {
@@ -96,12 +108,15 @@ const sharedTabs: readonly {
  * pins and polls (All | Pinned | Polls; no Polls tab in a direct chat, D4),
  * each with loading, empty and error + Try again. "🔒 My stars · Only you
  * see this" holds the viewer's starred messages, server-synced across the
- * viewer's devices since MSG-SYNC-04 and paged the same way.
+ * viewer's devices since MSG-SYNC-04 and paged the same way. MSG-SYNC-05B:
+ * class moderators also get "Allow students to pin messages" at the top of
+ * the shared region.
  */
 export function ChatBoardPanel({
   avatar,
   formatTime,
   initialTab = "all",
+  memberPinSetting,
   onCreatePoll,
   onOpenChange,
   onUnpin,
@@ -116,6 +131,8 @@ export function ChatBoardPanel({
   avatar: () => ReactNode;
   formatTime: (value: string) => string;
   initialTab?: SharedTab;
+  /** MSG-SYNC-05B: present only for class moderators. */
+  memberPinSetting?: ChatBoardMemberPinSetting;
   onCreatePoll?: () => void;
   onOpenChange: (open: boolean) => void;
   /** Absent when the viewer may not unpin for everyone (D5). */
@@ -144,6 +161,7 @@ export function ChatBoardPanel({
   const sharedTitleID = `${baseID}-shared`;
   const privateTitleID = `${baseID}-private`;
   const starsID = `${baseID}-stars`;
+  const memberPinsNoteID = `${baseID}-member-pins-note`;
 
   const viewOriginal = (messageID: string) => {
     jumpTarget.current = messageID;
@@ -343,6 +361,39 @@ export function ChatBoardPanel({
                 </p>
               </div>
             </div>
+            {memberPinSetting && (
+              <div className="chat-board__setting">
+                <label className="chat-poll-switch">
+                  {/* aria-disabled while saving: a disabled control would
+                      drop keyboard focus to <body>. */}
+                  <input
+                    aria-describedby={memberPinsNoteID}
+                    aria-disabled={memberPinSetting.pending || undefined}
+                    checked={memberPinSetting.allowed}
+                    onChange={(event) => {
+                      if (!memberPinSetting.pending) {
+                        memberPinSetting.onChange(event.target.checked);
+                      }
+                    }}
+                    role="switch"
+                    type="checkbox"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="chat-poll-switch__track"
+                  />
+                  <span>{t("chatActions.boardMemberPins")}</span>
+                </label>
+                <p className="chat-board__setting-note" id={memberPinsNoteID}>
+                  {t("chatActions.boardMemberPinsNote")}
+                </p>
+                {memberPinSetting.error && (
+                  <p className="chat-board__setting-error" role="alert">
+                    {memberPinSetting.error}
+                  </p>
+                )}
+              </div>
+            )}
             <Tabs
               className="chat-board__tabs"
               onValueChange={(value) => {

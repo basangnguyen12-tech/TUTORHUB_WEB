@@ -8,7 +8,7 @@ import {
   DialogTitle,
   Skeleton,
 } from "@tutorhub/ui";
-import { Check, LoaderCircle, Paperclip, Search } from "lucide-react";
+import { Check, Info, LoaderCircle, Paperclip, Search } from "lucide-react";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   useConversations,
@@ -16,19 +16,39 @@ import {
 } from "../../app/conversations";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import {
+  CHAT_FORWARD_NOTE_MAX,
   chatForwardErrorKey,
   chatForwardTargets,
+  type ChatForwardItem,
   type ChatForwardPayload,
 } from "./chatForward";
 import "./chatActions.css";
 
 type RowStatus =
-  { state: "sending" } | { state: "sent" } | { error: string; state: "error" };
+  | { done: number; state: "sending"; total: number }
+  | { state: "sent" }
+  | { done: number; error: string; state: "error"; total: number };
 
-interface ForwardAttempt {
-  clientMessageID: string;
-  staged: Map<string, string>;
+/**
+ * One message sent into one target. The client message ID and the staged
+ * attachment map are made once, so a retry replays the same step instead of
+ * posting it twice; `sent` lets a retry resume after the steps that landed.
+ */
+interface ForwardStep {
+  readonly clientMessageID: string;
+  readonly payload: ChatForwardPayload;
+  sent: boolean;
+  readonly staged: Map<string, string>;
 }
+
+/** MSG-SYNC-05B: how the dialog ended, for the multi-select bar. */
+export interface ChatForwardSummary {
+  /** Conversations that received the whole batch. */
+  readonly delivered: number;
+}
+
+/** Previewed lines of a batch before "+N more messages". */
+const PREVIEW_LINES = 3;
 
 function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
   return kind === "class"
@@ -38,29 +58,55 @@ function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
       : "conversations.directKind";
 }
 
+/** The batch in order, then the note when one was typed. */
+function planSteps(
+  items: readonly ChatForwardItem[],
+  note: string,
+): ForwardStep[] {
+  const steps: ForwardStep[] = items.map((item) => ({
+    clientMessageID: crypto.randomUUID(),
+    payload: item.payload,
+    sent: false,
+    staged: new Map<string, string>(),
+  }));
+  const text = note.trim();
+  if (text) {
+    steps.push({
+      clientMessageID: crypto.randomUUID(),
+      payload: { attachments: [], content: text },
+      sent: false,
+      staged: new Map<string, string>(),
+    });
+  }
+  return steps;
+}
+
 /**
  * MSG-FORWARD-01: Messenger-style "Forward". Every conversation the viewer
  * can post in has its own Send button, so one message can go to several
  * places; each row reports sending, sent or a retryable error on its own.
+ * MSG-SYNC-05B (ADR-0048 v2 §6): up to 20 messages go together, oldest
+ * first, followed by an optional note (500 characters at most). Each target
+ * keeps its own ordered steps; Retry resumes at the step that failed with
+ * the same client message ID and staged files, so nothing arrives twice.
  */
 export function ChatForwardDialog({
-  authorName,
   avatar,
-  excerpt,
+  items,
   onClose,
-  payload,
   returnFocus,
+  skippedCount = 0,
   tenantID,
   theme,
 }: {
-  authorName: string;
   avatar: (conversation: Conversation) => ReactNode;
-  /** One-line plain-text preview of what is forwarded. */
-  excerpt: string;
-  onClose: () => void;
-  payload: ChatForwardPayload;
+  /** What is forwarded, oldest first (one message from a bubble). */
+  items: readonly ChatForwardItem[];
+  onClose: (summary: ChatForwardSummary) => void;
   /** Where focus goes when the dialog closes (it has no Radix trigger). */
   returnFocus?: () => void;
+  /** Selected messages left out (polls, instant classes, gone cards). */
+  skippedCount?: number;
   tenantID: string;
   /** The live room is always dark; its portaled dialogs follow it. */
   theme?: "dark";
@@ -69,20 +115,24 @@ export function ChatForwardDialog({
   const conversations = useConversations(tenantID);
   const forward = useForwardConversationMessage(tenantID);
   const [query, setQuery] = useState("");
+  const [note, setNote] = useState("");
   const [statuses, setStatuses] = useState<Record<string, RowStatus>>({});
   const [announcement, setAnnouncement] = useState("");
-  const attempts = useRef(new Map<string, ForwardAttempt>());
+  const attempts = useRef(new Map<string, ForwardStep[]>());
   const searchID = useId();
+  const noteID = useId();
+  const noteCounterID = useId();
   const listHeadingID = useId();
 
+  const payloads = useMemo(() => items.map((item) => item.payload), [items]);
   const targets = useMemo(
     () =>
       chatForwardTargets(
         (conversations.data?.pages ?? []).flatMap((page) => page.items),
-        payload,
+        payloads,
         query,
       ),
-    [conversations.data?.pages, payload, query],
+    [conversations.data?.pages, payloads, query],
   );
   const sending = Object.values(statuses).some(
     (status) => status.state === "sending",
@@ -91,50 +141,108 @@ export function ChatForwardDialog({
     conversations.error instanceof APIRequestError &&
     conversations.error.status === 403;
   const loaded = conversations.isSuccess;
-  const attachmentCount = payload.attachments.length;
+  const batch = items.length > 1;
+  const first = items[0];
+  const attachmentCount = items.reduce(
+    (sum, item) => sum + item.payload.attachments.length,
+    0,
+  );
+  const rest = items.length - PREVIEW_LINES;
 
   const setStatus = (conversationID: string, status: RowStatus) =>
     setStatuses((current) => ({ ...current, [conversationID]: status }));
 
+  const close = () =>
+    onClose({
+      delivered: Object.values(statuses).filter(
+        (status) => status.state === "sent",
+      ).length,
+    });
+
   const send = async (conversation: Conversation) => {
-    const attempt = attempts.current.get(conversation.id) ?? {
-      clientMessageID: crypto.randomUUID(),
-      staged: new Map<string, string>(),
-    };
-    attempts.current.set(conversation.id, attempt);
-    setStatus(conversation.id, { state: "sending" });
+    let steps = attempts.current.get(conversation.id);
+    if (!steps) {
+      // The note belongs to the moment Send was pressed for this target.
+      steps = planSteps(items, note);
+      attempts.current.set(conversation.id, steps);
+    }
+    const total = steps.length;
+    let done = steps.filter((step) => step.sent).length;
+    setStatus(conversation.id, { done, state: "sending", total });
     setAnnouncement(
       t("chatActions.forwardSendingTo", { title: conversation.title }),
     );
-    try {
-      await forward.mutateAsync({
-        attachments: payload.attachments,
-        clientMessageID: attempt.clientMessageID,
-        content: payload.content,
-        embed: payload.embed,
-        staged: attempt.staged,
-        targetConversationID: conversation.id,
-      });
-      setStatus(conversation.id, { state: "sent" });
-      setAnnouncement(
-        t("chatActions.forwardSentTo", { title: conversation.title }),
-      );
-    } catch (error) {
-      const text = t(chatForwardErrorKey(error));
-      setStatus(conversation.id, { error: text, state: "error" });
-      setAnnouncement(
-        t("chatActions.forwardFailedTo", {
+    for (const step of steps) {
+      if (step.sent) continue;
+      try {
+        await forward.mutateAsync({
+          attachments: step.payload.attachments,
+          clientMessageID: step.clientMessageID,
+          content: step.payload.content,
+          embed: step.payload.embed,
+          staged: step.staged,
+          targetConversationID: conversation.id,
+        });
+        step.sent = true;
+        done += 1;
+        if (done < total) {
+          setStatus(conversation.id, { done, state: "sending", total });
+        }
+      } catch (error) {
+        const text = t(chatForwardErrorKey(error));
+        setStatus(conversation.id, {
+          done,
           error: text,
-          title: conversation.title,
-        }),
-      );
+          state: "error",
+          total,
+        });
+        setAnnouncement(
+          t("chatActions.forwardFailedTo", {
+            error: text,
+            title: conversation.title,
+          }),
+        );
+        return;
+      }
     }
+    setStatus(conversation.id, { state: "sent" });
+    setAnnouncement(
+      batch
+        ? t("chatActions.forwardSentManyTo", {
+            count: items.length,
+            title: conversation.title,
+          })
+        : t("chatActions.forwardSentTo", { title: conversation.title }),
+    );
+  };
+
+  /** The second line of a row: progress, the error, or the kind. */
+  const rowNote = (
+    status: RowStatus | undefined,
+    blocked: "attachments" | null,
+  ) => {
+    if (status?.state === "error") {
+      return status.done > 0
+        ? `${status.error} ${t("chatActions.forwardPartial", {
+            done: status.done,
+            total: status.total,
+          })}`
+        : status.error;
+    }
+    if (status?.state === "sending" && status.total > 1) {
+      return t("chatActions.forwardProgress", {
+        done: status.done,
+        total: status.total,
+      });
+    }
+    if (blocked === "attachments") return t("chatActions.forwardNoFiles");
+    return null;
   };
 
   return (
     <Dialog
       onOpenChange={(open) => {
-        if (!open && !sending) onClose();
+        if (!open && !sending) close();
       }}
       open
     >
@@ -157,16 +265,70 @@ export function ChatForwardDialog({
         <div className="chat-forward-dialog__body">
           <figure className="chat-forward-dialog__preview">
             <figcaption className="chat-forward-dialog__preview-label">
-              {t("chatActions.forwardPreviewLabel", { name: authorName })}
+              {batch
+                ? t("chatActions.forwardBatchLabel", { count: items.length })
+                : t("chatActions.forwardPreviewLabel", {
+                    name: first?.authorName ?? "",
+                  })}
             </figcaption>
-            <p className="chat-forward-dialog__preview-text">{excerpt}</p>
+            {batch ? (
+              <ul className="chat-forward-dialog__preview-list">
+                {items.slice(0, PREVIEW_LINES).map((item) => (
+                  <li key={item.id}>
+                    <strong>{item.authorName}:</strong> {item.excerpt}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="chat-forward-dialog__preview-text">
+                {first?.excerpt}
+              </p>
+            )}
+            {batch && rest > 0 && (
+              <p className="chat-forward-dialog__preview-more">
+                {t("chatActions.forwardBatchMore", { count: rest })}
+              </p>
+            )}
             {attachmentCount > 0 && (
               <p className="chat-forward-dialog__preview-files">
                 <Paperclip aria-hidden="true" />
                 {t("chatActions.typeAttachments", { count: attachmentCount })}
               </p>
             )}
+            {skippedCount > 0 && (
+              <p className="chat-forward-dialog__preview-files">
+                <Info aria-hidden="true" />
+                {t("chatActions.forwardSkipped", { count: skippedCount })}
+              </p>
+            )}
           </figure>
+
+          <div className="chat-forward-dialog__note">
+            <label className="visually-hidden" htmlFor={noteID}>
+              {t("chatActions.forwardNote")}
+            </label>
+            <textarea
+              aria-describedby={noteCounterID}
+              id={noteID}
+              maxLength={CHAT_FORWARD_NOTE_MAX}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder={t("chatActions.forwardNotePlaceholder")}
+              readOnly={sending}
+              rows={2}
+              value={note}
+            />
+            <span
+              aria-label={t("chatActions.forwardNoteCounter", {
+                count: note.length,
+                max: CHAT_FORWARD_NOTE_MAX,
+              })}
+              className="chat-forward-dialog__note-counter"
+              id={noteCounterID}
+              role="note"
+            >
+              {note.length}/{CHAT_FORWARD_NOTE_MAX}
+            </span>
+          </div>
 
           <label className="visually-hidden" htmlFor={searchID}>
             {t("chatActions.forwardSearch")}
@@ -200,13 +362,8 @@ export function ChatForwardDialog({
                   // A sending or sent row keeps focus (aria-disabled, not
                   // disabled) so keyboard users are not dropped to <body>.
                   const inert = sent || rowSending;
-                  const noteID = `${listHeadingID}-${conversation.id}`;
-                  const note =
-                    status?.state === "error"
-                      ? status.error
-                      : blocked === "attachments"
-                        ? t("chatActions.forwardNoFiles")
-                        : null;
+                  const rowNoteID = `${listHeadingID}-${conversation.id}`;
+                  const rowText = rowNote(status, blocked);
                   return (
                     <li className="chat-forward-target" key={conversation.id}>
                       {avatar(conversation)}
@@ -220,14 +377,14 @@ export function ChatForwardDialog({
                               ? "chat-forward-target__note chat-forward-target__note--error"
                               : "chat-forward-target__note"
                           }
-                          id={note ? noteID : undefined}
+                          id={rowText ? rowNoteID : undefined}
                         >
-                          {note ?? t(kindLabelKey(conversation.kind))}
+                          {rowText ?? t(kindLabelKey(conversation.kind))}
                         </span>
                       </span>
                       <Button
                         aria-busy={rowSending || undefined}
-                        aria-describedby={note ? noteID : undefined}
+                        aria-describedby={rowText ? rowNoteID : undefined}
                         aria-disabled={inert || undefined}
                         aria-label={t(
                           sent
@@ -241,7 +398,7 @@ export function ChatForwardDialog({
                         )}
                         className="chat-forward-target__send"
                         data-state={status?.state ?? "idle"}
-                        disabled={blocked !== null}
+                        disabled={blocked !== null || items.length === 0}
                         leadingIcon={
                           rowSending ? (
                             <LoaderCircle className="th-button__spinner" />
@@ -325,7 +482,7 @@ export function ChatForwardDialog({
           {announcement}
         </p>
         <DialogFooter>
-          <Button disabled={sending} onClick={onClose} variant="secondary">
+          <Button disabled={sending} onClick={close} variant="secondary">
             {t("chatActions.forwardDone")}
           </Button>
         </DialogFooter>

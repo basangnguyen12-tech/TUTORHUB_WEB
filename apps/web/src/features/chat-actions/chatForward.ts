@@ -57,22 +57,99 @@ export function chatForwardPayload(
   return { attachments, content };
 }
 
+/* ---------- MSG-SYNC-05B (ADR-0048 v2 §6): multi-message forward ---------- */
+
+/** At most 20 messages go in one forward (Zalo/Telegram-style batch). */
+export const CHAT_FORWARD_MAX_MESSAGES = 20;
+/** The optional note sent after the batch. */
+export const CHAT_FORWARD_NOTE_MAX = 500;
+
+/** One message of a forward, with what the dialog previews for it. */
+export interface ChatForwardItem {
+  readonly id: string;
+  readonly authorName: string;
+  /** One-line plain-text preview. */
+  readonly excerpt: string;
+  readonly payload: ChatForwardPayload;
+}
+
+/** A selected message the forward may take. */
+export interface ChatForwardCandidate {
+  readonly authorName: string;
+  /** The message body without the quote of a reply. */
+  readonly body: string;
+  readonly excerpt: string;
+  readonly message: ActiveMessage;
+}
+
+export interface ChatForwardSelection {
+  readonly items: readonly ChatForwardItem[];
+  /** Selected messages that cannot be forwarded (polls, instant classes…). */
+  readonly skippedCount: number;
+  /** More than CHAT_FORWARD_MAX_MESSAGES forwardable messages. */
+  readonly overLimit: boolean;
+}
+
+/**
+ * What a multi-select forward sends: the forwardable messages oldest first
+ * (sequence ASC), so the story reads in order where it lands. Polls, the
+ * historical `::: poll`, instant classes and cards that are gone are
+ * counted as skipped instead.
+ */
+export function buildChatForwardSelection(
+  candidates: readonly ChatForwardCandidate[],
+): ChatForwardSelection {
+  const ordered = [...candidates].sort(
+    (left, right) => left.message.sequence - right.message.sequence,
+  );
+  const items: ChatForwardItem[] = [];
+  let skippedCount = 0;
+  for (const candidate of ordered) {
+    const payload = chatForwardPayload(candidate.message, candidate.body);
+    if (!payload) {
+      skippedCount += 1;
+      continue;
+    }
+    items.push({
+      authorName: candidate.authorName,
+      excerpt: candidate.excerpt,
+      id: candidate.message.id,
+      payload,
+    });
+  }
+  return {
+    items,
+    overLimit: items.length > CHAT_FORWARD_MAX_MESSAGES,
+    skippedCount,
+  };
+}
+
 export interface ChatForwardTarget {
   /** Why this conversation cannot take the forward, when it cannot. */
   blocked: "attachments" | null;
   conversation: Conversation;
 }
 
+function isSinglePayload(
+  value: ChatForwardPayload | readonly ChatForwardPayload[],
+): value is ChatForwardPayload {
+  return !Array.isArray(value);
+}
+
 /**
  * Conversations the viewer may post in, newest first and matching the
  * search. Files need the target's upload permission; without it the row is
- * listed but blocked, so the viewer sees why it cannot be picked.
+ * listed but blocked, so the viewer sees why it cannot be picked. With
+ * several payloads (MSG-SYNC-05B), one file anywhere in the batch is enough
+ * to block a conversation that takes no files.
  */
 export function chatForwardTargets(
   conversations: readonly Conversation[],
-  payload: ChatForwardPayload,
+  payloads: ChatForwardPayload | readonly ChatForwardPayload[],
   query: string,
 ): ChatForwardTarget[] {
+  const batch = isSinglePayload(payloads) ? [payloads] : payloads;
+  const hasFiles = batch.some((payload) => payload.attachments.length > 0);
   const folded = foldSearchText(query);
   const seen = new Set<string>();
   const targets: ChatForwardTarget[] = [];
@@ -85,8 +162,7 @@ export function chatForwardTargets(
     }
     targets.push({
       blocked:
-        payload.attachments.length > 0 &&
-        conversation.viewer_access.can_upload_attachments !== true
+        hasFiles && conversation.viewer_access.can_upload_attachments !== true
           ? "attachments"
           : null,
       conversation,

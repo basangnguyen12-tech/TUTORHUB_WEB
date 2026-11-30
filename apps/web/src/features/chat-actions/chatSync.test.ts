@@ -23,6 +23,7 @@ import {
   restoreMessagesInPages,
   restoreMessagesInWindow,
   upsertContextWindowMessage,
+  withUnseenReactions,
 } from "./chatSync";
 
 const conversationID = "c82ef7ee-0a1b-4e99-b9d5-3ae20858a82e";
@@ -281,6 +282,59 @@ describe("mergeConversationChanges (MSG-SYNC-01)", () => {
     expect(merged.pages[0]?.unread_count).toBe(1);
     expect(merged.pages[0]?.read_state?.last_read_sequence).toBe(9);
     expect(merged.pages[1]?.unread_count).toBe(1);
+  });
+
+  it("copies the author's unseen-reaction indicator to the newest page (MSG-SYNC-05B)", () => {
+    const data = pages([active(9, "nine")], [active(8, "eight")]);
+    const reacted = mergeConversationChanges(
+      data,
+      changes([active(9, "nine")], {
+        unread_count: 0,
+        unread_count_capped: false,
+        unseen_reaction_count: 2,
+        unseen_reaction_message_id: active(9, "nine").id,
+      }),
+    );
+    expect(reacted.pages[0]?.unseen_reaction_count).toBe(2);
+    expect(reacted.pages[0]?.unseen_reaction_message_id).toBe(
+      active(9, "nine").id,
+    );
+    expect(reacted.pages[1]?.unseen_reaction_count).toBeUndefined();
+
+    // Acknowledged on another device: the count drops and the ID goes.
+    const seen = mergeConversationChanges(
+      reacted,
+      changes([active(9, "nine")], {
+        unread_count: 0,
+        unread_count_capped: false,
+        unseen_reaction_count: 0,
+        unseen_reaction_message_id: active(9, "nine").id,
+      }),
+    );
+    expect(seen.pages[0]?.unseen_reaction_count).toBe(0);
+    expect(seen.pages[0]?.unseen_reaction_message_id).toBeUndefined();
+
+    // An idle page (or an older server) leaves the indicator alone.
+    const idle = mergeConversationChanges(
+      reacted,
+      changes([], { activity_seq: 12 }),
+    );
+    expect(idle.pages[0]?.unseen_reaction_count).toBe(2);
+  });
+
+  it("sets the indicator without changing what already matches (MSG-SYNC-05B)", () => {
+    const conversation = {
+      unseen_reaction_count: 1,
+      unseen_reaction_message_id: "m-1",
+    };
+    expect(withUnseenReactions(conversation, 1, "m-1")).toBe(conversation);
+    expect(withUnseenReactions(conversation, 3, "m-4")).toEqual({
+      unseen_reaction_count: 3,
+      unseen_reaction_message_id: "m-4",
+    });
+    expect(withUnseenReactions(conversation, 0, "m-4")).toEqual({
+      unseen_reaction_count: 0,
+    });
   });
 
   it("keeps unread state and never lowers the watermark on an idle delta", () => {

@@ -27,11 +27,13 @@ import {
   listConversationPollVoters,
   listConversations,
   listConversationViewerMarks,
+  markConversationReactionsRead,
   markConversationRead,
   mutateConversationMessageReactions,
   rotateCSRFToken,
   sendConversationMessage,
   setConversationMessagePin,
+  updateClassConversationSettings,
   updateConversationViewerMarks,
   updateRoomConversationSettings,
   uploadConversationAttachment,
@@ -43,6 +45,7 @@ import {
   type CreateDirectConversationRequest,
   type Message,
   type MessageAttachment,
+  type MarkConversationReactionsReadResponse,
   type MessageContextWindow,
   type MessagePage,
   type MessagePinInfo,
@@ -62,6 +65,7 @@ import {
 } from "@tutorhub/api-client";
 import {
   CHAT_SYNC_IDLE_MS,
+  changeUnseenReactions,
   chatSyncDelay,
   hideMessagesInPages,
   hideMessagesInWindow,
@@ -72,6 +76,7 @@ import {
   restoreMessagesInPages,
   restoreMessagesInWindow,
   upsertContextWindowMessage,
+  withUnseenReactions,
 } from "../features/chat-actions/chatSync";
 import { invalidateTenantAudit } from "./audit";
 import { registerPrivateSessionMemoryCleanup } from "./session";
@@ -406,6 +411,17 @@ export function useConversationChangesSync(
           queryClient.setQueryData<InfiniteData<MessagePage>>(key, (data) =>
             data ? mergeConversationChanges(data, changes, hidden) : data,
           );
+          // MSG-SYNC-05B: the ❤️ indicator of the sidebar row stays fresh.
+          const unseen = changeUnseenReactions(changes);
+          if (unseen) {
+            setCachedUnseenReactions(
+              queryClient,
+              tenantID,
+              conversationID,
+              unseen,
+              { messages: false },
+            );
+          }
           if (changes.items.length > 0) {
             queryClient.setQueriesData<MessageContextWindow>(
               {
@@ -639,21 +655,35 @@ export function applyCachedMessagePoll(
       ? { ...item, poll }
       : item,
   );
-  queryClient.setQueryData<InfiniteData<ConversationPollsPage>>(
-    conversationQueryKeys.polls(tenantID, conversationID),
-    (data) =>
-      data
-        ? {
-            ...data,
-            pages: data.pages.map((page) => ({
-              ...page,
-              items: page.items.map((entry) =>
-                entry.message_id === messageID ? { ...entry, poll } : entry,
-              ),
-            })),
-          }
-        : data,
-  );
+  const pollsKey = conversationQueryKeys.polls(tenantID, conversationID);
+  const pollsData =
+    queryClient.getQueryData<InfiniteData<ConversationPollsPage>>(pollsKey);
+  if (
+    pollsData?.pages.some((page) =>
+      page.items.some((entry) => entry.message_id === messageID),
+    )
+  ) {
+    const wasInvalidated =
+      queryClient.getQueryState(pollsKey)?.isInvalidated === true;
+    queryClient.setQueryData<InfiniteData<ConversationPollsPage>>(
+      pollsKey,
+      (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                items: page.items.map((entry) =>
+                  entry.message_id === messageID ? { ...entry, poll } : entry,
+                ),
+              })),
+            }
+          : data,
+    );
+    if (wasInvalidated) {
+      void queryClient.invalidateQueries({ exact: true, queryKey: pollsKey });
+    }
+  }
 }
 
 /** Marks the shared pins and polls of a conversation stale (cheap when idle). */
@@ -1837,12 +1867,202 @@ export function useUpdateRoomConversationSettings(
     },
     onSuccess: (conversation) => {
       if (!tenantID) return;
-      queryClient.setQueryData(
-        conversationQueryKeys.detail(tenantID, conversation.id),
-        conversation,
-      );
+      mergeCachedConversation(queryClient, tenantID, conversation);
     },
     retry: false,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/**
+ * MSG-SYNC-05B: writes a settings response over the cached detail and list
+ * rows. A merge, not a replace, so optional projections the response does
+ * not repeat (last_message, unseen reactions) survive.
+ */
+export function mergeCachedConversation(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversation: Conversation,
+) {
+  queryClient.setQueryData<Conversation>(
+    conversationQueryKeys.detail(tenantID, conversation.id),
+    (previous) => (previous ? { ...previous, ...conversation } : conversation),
+  );
+  queryClient.setQueriesData<InfiniteData<ConversationPage>>(
+    { queryKey: conversationQueryKeys.lists(tenantID) },
+    (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.map((item) =>
+                item.id === conversation.id
+                  ? { ...item, ...conversation }
+                  : item,
+              ),
+            })),
+          }
+        : data,
+  );
+}
+
+/**
+ * MSG-SYNC-05B (ADR-0048 v2 §6, D5): a class moderator lets every class
+ * member who can post pin messages, or takes that back. The response is the
+ * new projection (allow_member_pins, can_pin_messages, …).
+ */
+export function useUpdateClassConversationSettings(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (allowMemberPins: boolean) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return updateClassConversationSettings(
+        tenantID ?? "",
+        conversationID ?? "",
+        { allow_member_pins: allowMemberPins },
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onSuccess: (conversation) => {
+      if (!tenantID) return;
+      mergeCachedConversation(queryClient, tenantID, conversation);
+    },
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/** MSG-SYNC-05B: an author's unseen-reaction indicator as it was cached. */
+interface CachedUnseenReactions {
+  count: number;
+  messageID?: string;
+}
+
+/**
+ * MSG-SYNC-05B: sets the "someone reacted to your message" indicator of one
+ * conversation in the newest message page, the detail and the list rows.
+ * Returns what the newest page (or the detail) showed before.
+ */
+export function setCachedUnseenReactions(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+  next: CachedUnseenReactions,
+  targets: { messages?: boolean } = {},
+): CachedUnseenReactions | null {
+  const messagesKey = conversationQueryKeys.messages(tenantID, conversationID);
+  const detailKey = conversationQueryKeys.detail(tenantID, conversationID);
+  const first =
+    queryClient.getQueryData<InfiniteData<MessagePage>>(messagesKey)?.pages[0];
+  const detail = queryClient.getQueryData<Conversation>(detailKey);
+  const source = first?.unseen_reaction_count !== undefined ? first : detail;
+  const previous =
+    source?.unseen_reaction_count !== undefined
+      ? {
+          count: source.unseen_reaction_count,
+          ...(source.unseen_reaction_message_id
+            ? { messageID: source.unseen_reaction_message_id }
+            : {}),
+        }
+      : null;
+  if (targets.messages !== false) {
+    queryClient.setQueryData<InfiniteData<MessagePage>>(messagesKey, (data) => {
+      const page = data?.pages[0];
+      if (!data || !page) return data;
+      const updated = withUnseenReactions(page, next.count, next.messageID);
+      return updated === page
+        ? data
+        : { ...data, pages: [updated, ...data.pages.slice(1)] };
+    });
+  }
+  queryClient.setQueryData<Conversation>(detailKey, (conversation) =>
+    conversation
+      ? withUnseenReactions(conversation, next.count, next.messageID)
+      : conversation,
+  );
+  queryClient.setQueriesData<InfiniteData<ConversationPage>>(
+    { queryKey: conversationQueryKeys.lists(tenantID) },
+    (data) => {
+      if (!data) return data;
+      let changed = false;
+      const pages = data.pages.map((page) => {
+        let pageChanged = false;
+        const items = page.items.map((item) => {
+          if (item.id !== conversationID) return item;
+          const updated = withUnseenReactions(item, next.count, next.messageID);
+          if (updated !== item) pageChanged = true;
+          return updated;
+        });
+        if (!pageChanged) return page;
+        changed = true;
+        return { ...page, items };
+      });
+      return changed ? { ...data, pages } : data;
+    },
+  );
+  return previous;
+}
+
+/**
+ * MSG-SYNC-05B (ADR-0048 v2 §6, D10): acknowledges reactions on the
+ * viewer's own messages. The ❤️ indicator clears at once (and on the
+ * viewer's other devices through the server); a failure puts it back.
+ * It never touches unread state or the list order.
+ */
+export function useMarkConversationReactionsRead(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    MarkConversationReactionsReadResponse,
+    Error,
+    void,
+    { previous: CachedUnseenReactions | null }
+  >({
+    mutationFn: async () => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return markConversationReactionsRead(
+        tenantID ?? "",
+        conversationID ?? "",
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onMutate: () => {
+      if (!tenantID || !conversationID) return { previous: null };
+      return {
+        previous: setCachedUnseenReactions(
+          queryClient,
+          tenantID,
+          conversationID,
+          { count: 0 },
+        ),
+      };
+    },
+    onError: (_error, _input, context) => {
+      const previous = context?.previous;
+      if (!tenantID || !conversationID || !previous || previous.count === 0) {
+        return;
+      }
+      setCachedUnseenReactions(queryClient, tenantID, conversationID, previous);
+    },
+    onSuccess: (result) => {
+      if (!tenantID || !conversationID) return;
+      setCachedUnseenReactions(queryClient, tenantID, conversationID, {
+        count: result.unseen_reaction_count,
+      });
+    },
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
     scope: conversationCSRFMutationScope,
   });
 }

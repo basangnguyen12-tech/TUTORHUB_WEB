@@ -167,7 +167,66 @@ export function mergeConversationChanges(
       : {}),
     ...(unread ?? {}),
   }));
+  // MSG-SYNC-05B: a non-idle delta carries the author's unseen-reaction
+  // indicator; it lives on the newest page like the server's MessagePage.
+  const unseen = changeUnseenReactions(changes);
+  const first = pages[0];
+  if (unseen && first) {
+    pages = [
+      withUnseenReactions(first, unseen.count, unseen.messageID),
+      ...pages.slice(1),
+    ];
+  }
   return { ...data, pages };
+}
+
+/* ---------- MSG-SYNC-05B: "someone reacted to your message" ---------- */
+
+/** The author's unseen-reaction indicator a projection may carry. */
+export interface UnseenReactionFields {
+  readonly unseen_reaction_count?: number;
+  readonly unseen_reaction_message_id?: string;
+}
+
+/**
+ * The indicator a `/changes` page reports, or null when it reports none
+ * (an idle page, or a server without MSG-SYNC-05A).
+ */
+export function changeUnseenReactions(
+  changes: UnseenReactionFields & { readonly unread_count?: number },
+): { count: number; messageID?: string } | null {
+  const count = changes.unseen_reaction_count;
+  if (count === undefined) return null;
+  return {
+    count,
+    ...(count > 0 && changes.unseen_reaction_message_id
+      ? { messageID: changes.unseen_reaction_message_id }
+      : {}),
+  };
+}
+
+/**
+ * Sets the indicator on a conversation or message page; the newest message
+ * ID is dropped when nothing is unseen. Returns the same object when
+ * nothing changes, so caches keep their identity.
+ */
+export function withUnseenReactions<T extends UnseenReactionFields>(
+  value: T,
+  count: number,
+  messageID?: string,
+): T {
+  const id = count > 0 ? messageID : undefined;
+  if (
+    value.unseen_reaction_count === count &&
+    value.unseen_reaction_message_id === id
+  ) {
+    return value;
+  }
+  return {
+    ...value,
+    unseen_reaction_count: count,
+    unseen_reaction_message_id: id,
+  };
 }
 
 /** Replaces messages of a context window that a delta changed. */

@@ -57,15 +57,39 @@ function chatPollCreateErrorKey(error: unknown): TranslationKey | null {
 }
 
 /**
+ * MSG-SYNC-05B (D6 follow-up): what "Recreate poll" fills in — the question,
+ * the options and the settings of an existing poll. The deadline and "pin
+ * to top" always start off, so the creator picks them again on purpose.
+ */
+export interface ChatPollInitialDraft {
+  readonly allowMemberOptions?: boolean;
+  readonly allowMultiple: boolean;
+  readonly hideResultsUntilVoted?: boolean;
+  readonly hideVoters?: boolean;
+  readonly options: readonly string[];
+  readonly question: string;
+}
+
+/** The option rows of a draft: at most ten, never fewer than two. */
+function draftOptions(draft: ChatPollInitialDraft | undefined): string[] {
+  const options = (draft?.options ?? []).slice(0, CHAT_POLL_MAX_OPTIONS);
+  while (options.length < CHAT_POLL_MIN_OPTIONS) options.push("");
+  return options;
+}
+
+/**
  * MSG-ACTIONS-ZALO-01 (Zalo ref bd99ad5b) + MSG-SYNC-03 (ADR-0048 v2 D2–D8):
  * Create poll — a question with a 0/200 counter, two to ten options, and the
  * Zalo "⚙️ Thiết lập" block: multiple answers (on), hide voters (off, so
  * voters are public by default), hide results until voting, members may add
  * options (off), a deadline, and "pin to top" for members who may pin.
+ * MSG-SYNC-05B: with `initialDraft` it recreates an existing poll as a new
+ * one with zero votes.
  */
 export function ChatPollDialog({
   canPin,
   describeError,
+  initialDraft,
   onClose,
   onCreate,
   returnFocus,
@@ -73,18 +97,28 @@ export function ChatPollDialog({
   /** viewer_access.can_pin_messages: shows "Pin to the top of the chat". */
   canPin: boolean;
   describeError: (error: unknown) => string;
+  /** MSG-SYNC-05B: "Recreate poll" pre-fills the form from this draft. */
+  initialDraft?: ChatPollInitialDraft;
   onClose: () => void;
   onCreate: (embed: PollEmbedInput) => Promise<void>;
   /** Where focus goes when the dialog closes (it has no Radix trigger). */
   returnFocus?: () => void;
 }) {
   const { t } = useI18n();
-  const [question, setQuestion] = useState("");
-  const [options, setOptions] = useState<string[]>(["", ""]);
-  const [multiple, setMultiple] = useState(true);
-  const [hideVoters, setHideVoters] = useState(false);
-  const [hideResults, setHideResults] = useState(false);
-  const [memberOptions, setMemberOptions] = useState(false);
+  const [question, setQuestion] = useState(initialDraft?.question ?? "");
+  const [options, setOptions] = useState<string[]>(() =>
+    draftOptions(initialDraft),
+  );
+  const [multiple, setMultiple] = useState(initialDraft?.allowMultiple ?? true);
+  const [hideVoters, setHideVoters] = useState(
+    initialDraft?.hideVoters ?? false,
+  );
+  const [hideResults, setHideResults] = useState(
+    initialDraft?.hideResultsUntilVoted ?? false,
+  );
+  const [memberOptions, setMemberOptions] = useState(
+    initialDraft?.allowMemberOptions ?? false,
+  );
   const [deadlineOn, setDeadlineOn] = useState(false);
   const [deadlineChoice, setDeadlineChoice] = useState<DeadlineChoice>("1d");
   const [customDeadline, setCustomDeadline] = useState("");
@@ -247,7 +281,13 @@ export function ChatPollDialog({
           }
         }}
       >
-        <DialogTitle>{t("chatActions.pollCreate")}</DialogTitle>
+        <DialogTitle>
+          {t(
+            initialDraft
+              ? "chatActions.pollRecreateTitle"
+              : "chatActions.pollCreate",
+          )}
+        </DialogTitle>
         <DialogDescription className="visually-hidden">
           {t("chatActions.pollDialogDescription")}
         </DialogDescription>

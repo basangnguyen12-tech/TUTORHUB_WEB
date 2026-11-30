@@ -54,6 +54,127 @@ function fillDraft(dialog: HTMLElement) {
   });
 }
 
+describe("ChatPollDialog recreate (MSG-SYNC-05B)", () => {
+  afterEach(cleanup);
+
+  it("pre-fills a recreated poll's question, options and settings, never its deadline or pin", async () => {
+    const onCreate = vi.fn<(embed: PollEmbedInput) => Promise<void>>(
+      async () => undefined,
+    );
+    render(
+      <I18nProvider initialLanguage="en">
+        <ChatPollDialog
+          canPin
+          describeError={() => "Generic failure"}
+          initialDraft={{
+            allowMemberOptions: true,
+            allowMultiple: false,
+            hideResultsUntilVoted: true,
+            hideVoters: true,
+            options: ["Đà Lạt", "Vũng Tàu", "Nha Trang"],
+            question: "Đi tham quan ở đâu?",
+          }}
+          onClose={vi.fn()}
+          onCreate={onCreate}
+        />
+      </I18nProvider>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Recreate poll" });
+    const question = within(dialog).getByRole("textbox", {
+      name: "Poll question",
+    });
+    expect(question).toHaveValue("Đi tham quan ở đâu?");
+    expect(question).toHaveFocus();
+    expect(
+      ["Option 1", "Option 2", "Option 3"].map(
+        (name) =>
+          (within(dialog).getByRole("textbox", { name }) as HTMLInputElement)
+            .value,
+      ),
+    ).toEqual(["Đà Lạt", "Vũng Tàu", "Nha Trang"]);
+    const settings = within(dialog).getByRole("group", { name: "Settings" });
+    expect(
+      within(settings)
+        .getAllByRole("switch")
+        .map((item) => [
+          item.closest("label")?.textContent,
+          (item as HTMLInputElement).checked,
+        ]),
+    ).toEqual([
+      ["Allow multiple answers", false],
+      ["Hide voters", true],
+      ["Hide results until people vote", true],
+      ["Let members add options", true],
+      ["Set a deadline", false],
+      ["Pin to the top of the chat", false],
+    ]);
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Create poll" }),
+    );
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate.mock.calls[0]?.[0]).toEqual({
+      allow_member_options: true,
+      allow_multiple: false,
+      hide_results_until_voted: true,
+      kind: "poll",
+      options: ["Đà Lạt", "Vũng Tàu", "Nha Trang"],
+      pin_on_create: false,
+      question: "Đi tham quan ở đâu?",
+      voter_visibility: "anonymous",
+    });
+  });
+
+  it("keeps two option rows for a short draft and at most ten", () => {
+    render(
+      <I18nProvider initialLanguage="vi">
+        <ChatPollDialog
+          canPin={false}
+          describeError={() => "Generic failure"}
+          initialDraft={{
+            allowMultiple: true,
+            options: ["Có"],
+            question: "Đi học bù?",
+          }}
+          onClose={vi.fn()}
+          onCreate={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Tạo lại bình chọn" });
+    expect(
+      within(dialog).getByRole("textbox", { name: "Lựa chọn 2" }),
+    ).toHaveValue("");
+    expect(
+      within(dialog).getByRole("button", { name: "Tạo bình chọn" }),
+    ).toBeDisabled();
+    cleanup();
+
+    render(
+      <I18nProvider initialLanguage="en">
+        <ChatPollDialog
+          canPin={false}
+          describeError={() => "Generic failure"}
+          initialDraft={{
+            allowMultiple: true,
+            options: Array.from({ length: 12 }, (_, index) => `P${index + 1}`),
+            question: "Chọn ngày",
+          }}
+          onClose={vi.fn()}
+          onCreate={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    const many = screen.getByRole("dialog", { name: "Recreate poll" });
+    expect(
+      within(many).getByRole("textbox", { name: "Option 10" }),
+    ).toHaveValue("P10");
+    expect(
+      within(many).queryByRole("textbox", { name: "Option 11" }),
+    ).toBeNull();
+  });
+});
+
 describe("ChatPollDialog (MSG-SYNC-03)", () => {
   afterEach(() => {
     cleanup();

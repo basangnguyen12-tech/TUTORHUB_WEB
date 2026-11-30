@@ -1,31 +1,44 @@
-import { Copy, RotateCcw, Star, Trash2 } from "lucide-react";
+import { Copy, Forward, RotateCcw, Star, Trash2 } from "lucide-react";
+import { useId } from "react";
 import { useI18n } from "../../app/i18n";
+import { CHAT_FORWARD_MAX_MESSAGES } from "./chatForward";
 import "./chatActions.css";
 
 /**
  * MSG-ACTIONS-ZALO-01 (Zalo ref c2ba7152): the "N Selected" bar above the
  * composer while several messages are selected. Unsend asks once, inline.
+ * MSG-SYNC-05B: Copy · Forward · Star · Unsend · Delete · Cancel; Forward
+ * takes 1..20 forwardable messages and says so past the limit.
  */
 export function ChatMultiSelectBar({
+  canForward = false,
   canRecall,
   confirmingRecall,
   count,
+  forwardOverLimit = false,
   onCancel,
   onCancelRecall,
   onConfirmRecall,
   onCopy,
+  onForward,
   onHide,
   onRecall,
   onStar,
   recallPending,
 }: {
+  /** At least one selected message can be forwarded, within the limit. */
+  canForward?: boolean;
   canRecall: boolean;
   confirmingRecall: boolean;
   count: number;
+  /** More than 20 forwardable messages are selected. */
+  forwardOverLimit?: boolean;
   onCancel: () => void;
   onCancelRecall: () => void;
   onConfirmRecall: () => void;
   onCopy: () => void;
+  /** Receives the button so focus can come back to it. */
+  onForward?: (trigger: HTMLButtonElement) => void;
   onHide: () => void;
   onRecall: () => void;
   onStar: () => void;
@@ -33,6 +46,7 @@ export function ChatMultiSelectBar({
 }) {
   const { t } = useI18n();
   const empty = count === 0;
+  const limitID = useId();
   return (
     <div
       aria-label={t("chatActions.selectionBar")}
@@ -81,6 +95,19 @@ export function ChatMultiSelectBar({
             <Copy aria-hidden="true" />
             {t("chatActions.bulkCopy")}
           </button>
+          {onForward && (
+            <button
+              aria-describedby={forwardOverLimit ? limitID : undefined}
+              className="conversation-select-bar__button"
+              data-action="forward"
+              disabled={empty || !canForward}
+              onClick={(event) => onForward(event.currentTarget)}
+              type="button"
+            >
+              <Forward aria-hidden="true" />
+              {t("chatActions.bulkForward")}
+            </button>
+          )}
           <button
             className="conversation-select-bar__button"
             disabled={empty}
@@ -112,6 +139,13 @@ export function ChatMultiSelectBar({
             {t("chatActions.bulkDelete")}
           </button>
         </div>
+      )}
+      {forwardOverLimit && !confirmingRecall && (
+        <p className="conversation-select-bar__notice" id={limitID}>
+          {t("chatActions.bulkForwardLimit", {
+            count: CHAT_FORWARD_MAX_MESSAGES,
+          })}
+        </p>
       )}
       <button
         className="conversation-select-bar__cancel"

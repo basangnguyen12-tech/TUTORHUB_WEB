@@ -84,9 +84,11 @@ import {
   useConversationPolls,
   useConversationStarredMessages,
   useDeleteConversationMessage,
+  useMarkConversationReactionsRead,
   useMarkConversationRead,
   useSendConversationMessage,
   useSetConversationMessagePin,
+  useUpdateClassConversationSettings,
   useUpdateConversationViewerMarks,
   useUploadConversationAttachment,
   useVoteConversationPoll,
@@ -106,12 +108,17 @@ import {
 } from "../features/chat-format/chatMarkup";
 import {
   ChatBoardPanel,
+  type ChatBoardMemberPinSetting,
   type ChatBoardPinEntry,
   type ChatBoardPollEntry,
   type ChatBoardStarEntry,
 } from "../features/chat-actions/ChatBoardPanel";
 import { ChatForwardDialog } from "../features/chat-actions/ChatForwardDialog";
-import { chatForwardPayload } from "../features/chat-actions/chatForward";
+import {
+  buildChatForwardSelection,
+  chatForwardPayload,
+  type ChatForwardItem,
+} from "../features/chat-actions/chatForward";
 import { ChatMessageDetailsDialog } from "../features/chat-actions/ChatMessageDetailsDialog";
 import { ChatMessageMoreMenu } from "../features/chat-actions/ChatMessageMoreMenu";
 import { ChatReactionDetailsDialog } from "../features/chat-actions/ChatReactionDetailsDialog";
@@ -124,13 +131,19 @@ import {
   ChatLegacyPollCard,
   ChatPollCard,
 } from "../features/chat-actions/ChatPollCard";
-import { ChatPollDialog } from "../features/chat-actions/ChatPollDialog";
+import {
+  ChatPollDialog,
+  type ChatPollInitialDraft,
+} from "../features/chat-actions/ChatPollDialog";
 import { ChatPollVotersDialog } from "../features/chat-actions/ChatPollVotersDialog";
 import {
   ChatReactionBadge,
   ChatReactionBar,
 } from "../features/chat-actions/ChatReactionBar";
-import { ChatScrollLatestButton } from "../features/chat-actions/ChatScrollLatestButton";
+import {
+  ChatScrollLatestButton,
+  ChatUnseenReactionsButton,
+} from "../features/chat-actions/ChatScrollLatestButton";
 import {
   chatPollCopyText,
   chatPollLabels,
@@ -290,6 +303,16 @@ export function ConversationMessages({
   const votePoll = useVoteConversationPoll(tenantID, conversationID);
   const addPollOption = useAddConversationPollOption(tenantID, conversationID);
   const closePoll = useCloseConversationPoll(tenantID, conversationID);
+  // MSG-SYNC-05B (ADR-0048 v2 §6): the class "students may pin" switch and
+  // the author's "someone reacted to your message" acknowledgement.
+  const classSettings = useUpdateClassConversationSettings(
+    tenantID,
+    conversationID,
+  );
+  const markReactionsRead = useMarkConversationReactionsRead(
+    tenantID,
+    conversationID,
+  );
   // MSG-SYNC-04 (ADR-0048 v2 §5): stars and "delete for me" are the
   // viewer's own server-synced marks, shared by every device of the viewer.
   const viewerMarks = useUpdateConversationViewerMarks(
@@ -472,6 +495,16 @@ export function ConversationMessages({
   );
   const unreadCount = newestPage?.unread_count ?? 0;
   const unreadCountCapped = newestPage?.unread_count_capped ?? false;
+  // MSG-SYNC-05B (D10): reactions from others on the viewer's own messages;
+  // never part of unread_count and never moving the conversation.
+  const unseenReactionCount =
+    newestPage?.unseen_reaction_count ??
+    conversation?.unseen_reaction_count ??
+    0;
+  const unseenReactionMessageID =
+    newestPage?.unseen_reaction_count !== undefined
+      ? newestPage.unseen_reaction_message_id
+      : conversation?.unseen_reaction_message_id;
 
   const markNewestRead = useCallback(() => {
     if (
@@ -1068,6 +1101,12 @@ export function ConversationMessages({
   /* MSG-FORWARD-01: "Forward" replaces in-place editing on the quick bar. */
   const [forwardID, setForwardID] = useState<string | null>(null);
   const forwardReturn = useRef<HTMLElement | null>(null);
+  // MSG-SYNC-05B: a multi-select forward, frozen when Forward is pressed so
+  // a delta arriving mid-send never changes what goes out.
+  const [forwardBatch, setForwardBatch] = useState<{
+    items: readonly ChatForwardItem[];
+    skippedCount: number;
+  } | null>(null);
 
   const startForward = (message: ActiveMessage, trigger: HTMLElement) => {
     forwardReturn.current = trigger;
@@ -1179,6 +1218,8 @@ export function ConversationMessages({
   const [boardOpen, setBoardOpen] = useState(false);
   const boardButton = useRef<HTMLButtonElement>(null);
   const [pollDialogOpen, setPollDialogOpen] = useState(false);
+  // MSG-SYNC-05B (D6 follow-up): "Recreate poll" opens it pre-filled.
+  const [pollDraft, setPollDraft] = useState<ChatPollInitialDraft | null>(null);
   const pollReturn = useRef<HTMLElement | null>(null);
   const pollAttempt = useRef<{
     clientMessageID: string;
@@ -1566,6 +1607,27 @@ export function ConversationMessages({
     );
   };
 
+  /**
+   * MSG-SYNC-05B (D10): acknowledges reactions on the viewer's messages on
+   * every device. The heart disappears at once and comes back on a failure.
+   */
+  const acknowledgeReactions = () => {
+    if (markReactionsRead.isPending) return;
+    markReactionsRead.mutate(undefined, {
+      onError: () => setActionError(t("chatActions.unseenReactionsError")),
+    });
+  };
+
+  /** The floating heart: jump to the newest such message, then acknowledge. */
+  const openUnseenReactions = () => {
+    if (unseenReactionMessageID) {
+      jumpToMessage(unseenReactionMessageID);
+    } else {
+      focusLater(scroller.current);
+    }
+    acknowledgeReactions();
+  };
+
   const focusSelectBox = (messageID: string) =>
     window.requestAnimationFrame(() =>
       scroller.current
@@ -1613,6 +1675,39 @@ export function ConversationMessages({
     row.message.state === "active" && removalKindFor(row.message) !== null;
   const canRecallSelection =
     selectedRows.length > 0 && selectedRows.every(canRecallRow);
+  // MSG-SYNC-05B: what the bar's Forward would send — the forwardable
+  // messages oldest first; polls and instant classes are skipped.
+  const selectionForward = selectMode
+    ? buildChatForwardSelection(
+        selectedRows.flatMap((row) =>
+          row.message.state === "active"
+            ? [
+                {
+                  authorName: row.message.author.display_name,
+                  body: row.parsed?.body ?? "",
+                  excerpt: messageExcerpt(row.message, row),
+                  message: row.message,
+                },
+              ]
+            : [],
+        ),
+      )
+    : null;
+  const canForwardSelection =
+    selectionForward !== null &&
+    selectionForward.items.length > 0 &&
+    !selectionForward.overLimit;
+
+  const forwardSelected = (trigger: HTMLButtonElement) => {
+    if (!selectionForward || !canForwardSelection) return;
+    forwardReturn.current = trigger;
+    setActionError(null);
+    setBulkRecallConfirm(false);
+    setForwardBatch({
+      items: selectionForward.items,
+      skippedCount: selectionForward.skippedCount,
+    });
+  };
 
   const copySelected = async () => {
     const text = selectedRows
@@ -1707,12 +1802,43 @@ export function ConversationMessages({
     setDetailsID(messageID);
   };
 
-  const openPollDialog = () => {
+  const openPollDialog = (draft?: ChatPollInitialDraft) => {
     pollReturn.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    setPollDraft(draft ?? null);
     setPollDialogOpen(true);
+  };
+
+  /**
+   * MSG-SYNC-05B (D6 follow-up): the question, options and settings of a
+   * poll, for a new poll with zero votes. A historical `::: poll` keeps the
+   * Zalo defaults (public voters, no advanced options).
+   */
+  const pollDraftFor = (
+    message: ActiveMessage,
+    row: MessageRow,
+  ): ChatPollInitialDraft | null => {
+    const poll = message.poll;
+    if (poll) {
+      return {
+        allowMemberOptions: poll.allow_member_options,
+        allowMultiple: poll.allow_multiple,
+        hideResultsUntilVoted: poll.hide_results_until_voted,
+        hideVoters: poll.voter_visibility !== "public",
+        options: chatPollLabels(poll),
+        question: poll.question,
+      };
+    }
+    if (row.legacyPoll) {
+      return {
+        allowMultiple: row.legacyPoll.multiple,
+        options: row.legacyPoll.options,
+        question: row.legacyPoll.question,
+      };
+    }
+    return null;
   };
 
   /**
@@ -1872,6 +1998,34 @@ export function ConversationMessages({
         : null,
     [forwardRow],
   );
+
+  // MSG-SYNC-05B (D5): class moderators choose whether every member who can
+  // post may pin. The switch shows the new value while it saves.
+  const memberPinSetting: ChatBoardMemberPinSetting | undefined =
+    conversation?.kind === "class" &&
+    conversation.viewer_access.can_manage_pin_settings === true
+      ? {
+          allowed:
+            classSettings.isPending && classSettings.variables !== undefined
+              ? classSettings.variables
+              : Boolean(conversation.allow_member_pins),
+          error: classSettings.isError
+            ? t(memberPinsErrorKey(classSettings.error))
+            : null,
+          onChange: (allowed) =>
+            classSettings.mutate(allowed, {
+              onSuccess: () =>
+                setActionFeedback(
+                  t(
+                    allowed
+                      ? "chatActions.boardMemberPinsOn"
+                      : "chatActions.boardMemberPinsOff",
+                  ),
+                ),
+            }),
+          pending: classSettings.isPending,
+        }
+      : undefined;
 
   const concealed = shouldConcealTenantScopedData(messages.error);
   const forbidden =
@@ -2192,6 +2346,11 @@ export function ConversationMessages({
                 const reactions = reactionSummary(active);
                 const selectable = selectMode && active !== null;
                 const selected = selectable && selectedIDs.has(message.id);
+                // MSG-SYNC-05B: any poll, open or closed, server or `:::`.
+                const recreateDraft =
+                  active && hasPoll && canCreatePolls
+                    ? pollDraftFor(active, row)
+                    : null;
                 return (
                   <li
                     className={cx(
@@ -2384,6 +2543,11 @@ export function ConversationMessages({
                                 onShowDetails={(trigger) => {
                                   reactionsReturn.current = trigger;
                                   setReactionsID(active.id);
+                                  // MSG-SYNC-05B: opening "Reactions" on an
+                                  // own message counts as having seen them.
+                                  if (own && unseenReactionCount > 0) {
+                                    acknowledgeReactions();
+                                  }
                                 }}
                                 summary={reactions}
                               />
@@ -2502,6 +2666,9 @@ export function ConversationMessages({
                                   ? (trigger) => askDelete(active, trigger)
                                   : undefined,
                               recallKind: removalKind ?? undefined,
+                              onRecreatePoll: recreateDraft
+                                ? () => openPollDialog(recreateDraft)
+                                : undefined,
                               onSelectMany: () => startSelect(message.id),
                               onTogglePin: canPinMessages
                                 ? () => togglePin(message.id)
@@ -2546,6 +2713,13 @@ export function ConversationMessages({
               unreadCount={unreadCount}
             />
           )}
+        {unseenReactionCount > 0 && !initialError && messages.isSuccess && (
+          <ChatUnseenReactionsButton
+            count={unseenReactionCount}
+            onClick={openUnseenReactions}
+            stacked={(awayFromLatest || contextMode) && items.length > 0}
+          />
+        )}
       </div>
 
       <p className="visually-hidden" role="status">
@@ -2585,13 +2759,16 @@ export function ConversationMessages({
       )}
       {selectMode && !initialError && (
         <ChatMultiSelectBar
+          canForward={canForwardSelection}
           canRecall={canRecallSelection}
           confirmingRecall={bulkRecallConfirm}
           count={selectedRows.length}
+          forwardOverLimit={selectionForward?.overLimit ?? false}
           onCancel={() => exitSelect()}
           onCancelRecall={() => setBulkRecallConfirm(false)}
           onConfirmRecall={() => void recallSelected()}
           onCopy={() => void copySelected()}
+          onForward={forwardSelected}
           onHide={hideSelected}
           onRecall={() => setBulkRecallConfirm(true)}
           onStar={starSelected}
@@ -3015,7 +3192,7 @@ export function ConversationMessages({
                   className="conversation-composer__tool"
                   data-tooltip={t("chatActions.pollCreate")}
                   disabled={sendMessage.isPending}
-                  onClick={openPollDialog}
+                  onClick={() => openPollDialog()}
                   type="button"
                 >
                   <BarChart3 aria-hidden="true" />
@@ -3095,6 +3272,7 @@ export function ConversationMessages({
               ? messageMutationError(error, t)
               : t("conversations.messageSendError")
           }
+          initialDraft={pollDraft ?? undefined}
           onClose={() => setPollDialogOpen(false)}
           onCreate={createPoll}
           returnFocus={() => {
@@ -3155,9 +3333,8 @@ export function ConversationMessages({
           tenantID={tenantID}
         />
       )}
-      {forwardRow && forwardPayload && (
+      {(forwardBatch ?? (forwardRow && forwardPayload)) && (
         <ChatForwardDialog
-          authorName={forwardRow.message.author.display_name}
           avatar={(target) => (
             <ConversationAvatar
               conversation={target}
@@ -3172,14 +3349,36 @@ export function ConversationMessages({
               size="sm"
             />
           )}
-          excerpt={messageExcerpt(forwardRow.message, forwardRow.row)}
-          onClose={() => setForwardID(null)}
-          payload={forwardPayload}
+          items={
+            forwardBatch?.items ??
+            (forwardRow && forwardPayload
+              ? [
+                  {
+                    authorName: forwardRow.message.author.display_name,
+                    excerpt: messageExcerpt(forwardRow.message, forwardRow.row),
+                    id: forwardRow.message.id,
+                    payload: forwardPayload,
+                  },
+                ]
+              : [])
+          }
+          key={forwardBatch ? "batch" : (forwardID ?? "single")}
+          onClose={(summary) => {
+            if (!forwardBatch) {
+              setForwardID(null);
+              return;
+            }
+            setForwardBatch(null);
+            // MSG-SYNC-05B: once the batch reached a conversation, the
+            // selection has done its job.
+            if (summary.delivered > 0) exitSelect();
+          }}
           returnFocus={() => {
             const target = forwardReturn.current;
             forwardReturn.current = null;
             if (target?.isConnected) target.focus();
           }}
+          skippedCount={forwardBatch?.skippedCount ?? 0}
           tenantID={tenantID}
         />
       )}
@@ -3207,7 +3406,8 @@ export function ConversationMessages({
               time: timeFormatter.format(date),
             });
           }}
-          onCreatePoll={canCreatePolls ? openPollDialog : undefined}
+          memberPinSetting={memberPinSetting}
+          onCreatePoll={canCreatePolls ? () => openPollDialog() : undefined}
           onOpenChange={setBoardOpen}
           onUnpin={canPinMessages ? unpin : undefined}
           onUnstar={unstar}
@@ -3264,6 +3464,22 @@ export function ConversationMessages({
       )}
     </section>
   );
+}
+
+/** MSG-SYNC-05B: why the class pin switch could not be saved. */
+function memberPinsErrorKey(
+  error: unknown,
+):
+  | "chatActions.boardMemberPinsError"
+  | "chatActions.boardMemberPinsForbidden"
+  | "chatActions.boardMemberPinsReadOnly" {
+  if (error instanceof APIRequestError) {
+    if (error.problem?.code === "conversation_read_only") {
+      return "chatActions.boardMemberPinsReadOnly";
+    }
+    if (error.status === 403) return "chatActions.boardMemberPinsForbidden";
+  }
+  return "chatActions.boardMemberPinsError";
 }
 
 /** The server's content kind of an active message. */

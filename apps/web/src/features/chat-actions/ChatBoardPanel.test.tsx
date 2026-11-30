@@ -224,6 +224,61 @@ describe("ChatBoardPanel (MSG-SYNC-03)", () => {
     expect(empty).not.toHaveTextContent("trên thiết bị này");
   });
 
+  it("offers class moderators the students-may-pin switch (MSG-SYNC-05B)", () => {
+    const onChange = vi.fn();
+    renderBoard({
+      memberPinSetting: {
+        allowed: false,
+        error: null,
+        onChange,
+        pending: false,
+      },
+    });
+    const shared = screen.getByRole("region", { name: "Shared board" });
+    const toggle = within(shared).getByRole("switch", {
+      name: "Allow students to pin messages",
+    });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      "Members who can post in the class can pin and unpin",
+    );
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+    cleanup();
+
+    // Saving: the new value shows, a second press is ignored, focus stays.
+    const busy = vi.fn();
+    renderBoard({
+      memberPinSetting: {
+        allowed: true,
+        error: "Could not update who can pin. Try again.",
+        onChange: busy,
+        pending: true,
+      },
+    });
+    const saving = screen.getByRole("switch", {
+      name: "Allow students to pin messages",
+    });
+    expect(saving).toBeChecked();
+    expect(saving).toHaveAttribute("aria-disabled", "true");
+    saving.focus();
+    fireEvent.click(saving);
+    expect(busy).not.toHaveBeenCalled();
+    expect(saving).toHaveFocus();
+    expect(
+      within(screen.getByRole("region", { name: "Shared board" })).getByRole(
+        "alert",
+      ),
+    ).toHaveTextContent("Could not update who can pin. Try again.");
+    cleanup();
+
+    // Everyone else never sees it.
+    renderBoard({}, "vi");
+    expect(
+      screen.queryByRole("switch", { name: "Cho phép học sinh ghim tin nhắn" }),
+    ).toBeNull();
+  });
+
   it("says when the viewer lost access instead of offering Try again", () => {
     renderBoard({
       pins: source<ChatBoardPinEntry>([], { forbidden: true, status: "error" }),

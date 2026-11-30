@@ -8,6 +8,7 @@ import {
 import {
   Ban,
   Copy,
+  CopyPlus,
   Info,
   ListChecks,
   MoreHorizontal,
@@ -34,6 +35,11 @@ export interface ChatMessageMenuActions {
    */
   recallKind?: "recall" | "remove";
   onHide: () => void;
+  /**
+   * MSG-SYNC-05B (D6 follow-up): opens Create poll filled with this poll's
+   * question, options and settings; only for members who may create polls.
+   */
+  onRecreatePoll?: () => void;
   onSelectMany: () => void;
   /**
    * MSG-SYNC-03 (D5): pins are shared, so Pin / Unpin is offered only to
@@ -45,8 +51,9 @@ export interface ChatMessageMenuActions {
 
 /**
  * MSG-ACTIONS-ZALO-01 (Zalo ref 9bfdf9c3): the "…" menu of a message, in Zalo
- * order — Copy, Pin (when allowed), Star, Select messages, Details, a rule,
- * then Unsend and Delete for me in red.
+ * order — Copy, Recreate poll (MSG-SYNC-05B, on polls), Pin (when allowed),
+ * Star, Select messages, Details, a rule, then Unsend and Delete for me in
+ * red.
  */
 export function ChatMessageMoreMenu({
   actions,
@@ -104,6 +111,12 @@ export function ChatMessageMoreMenu({
         {actions.onCopy &&
           item(t("chatActions.copy"), <Copy />, () => {
             actions.onCopy?.();
+            return false;
+          })}
+        {actions.onRecreatePoll &&
+          item(t("chatActions.pollRecreate"), <CopyPlus />, () => {
+            // Next tick, so the dialog remembers "…" as its return target.
+            window.setTimeout(() => actions.onRecreatePoll?.(), 0);
             return false;
           })}
         {actions.onTogglePin &&

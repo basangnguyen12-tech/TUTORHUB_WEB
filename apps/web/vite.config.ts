@@ -54,7 +54,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     exclude: [...configDefaults.exclude, "e2e/**"],
-    maxWorkers: 4,
+    execArgv: ["--max-old-space-size=3072"],
+    maxWorkers: 3,
     setupFiles: ["./src/test/setup.ts"],
     testTimeout: 15_000,
   },

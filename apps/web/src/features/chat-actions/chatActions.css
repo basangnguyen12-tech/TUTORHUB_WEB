@@ -24,6 +24,9 @@
   --chat-highlight: rgb(11 107 203 / 0.16);
   --chat-fab-bg: #ffffff;
   --chat-float-shadow: 0 4px 14px rgb(15 23 42 / 0.16);
+  --chat-love: #be123c;
+  --chat-love-soft: #ffe4ec;
+  --chat-love-line: #fbc8d6;
 }
 
 [data-theme="dark"]
@@ -46,6 +49,9 @@
   --chat-highlight: rgb(90 169 240 / 0.2);
   --chat-fab-bg: #2a3340;
   --chat-float-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+  --chat-love: #fda4af;
+  --chat-love-soft: #3d1520;
+  --chat-love-line: #6b2133;
 }
 
 /* ---------- Bubble wrap, reactions ---------- */
@@ -682,6 +688,15 @@
   color: var(--chat-danger);
 }
 
+/* MSG-SYNC-05B: "Forward up to 20 messages at a time", on its own row. */
+.conversation-select-bar__notice {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+  order: 2;
+}
+
 .conversation-select-bar__button:disabled,
 .conversation-select-bar__cancel:disabled {
   cursor: not-allowed;
@@ -758,6 +773,53 @@
   font-weight: 700;
   place-items: center;
   transform: translateX(-50%);
+}
+
+/* ---------- MSG-SYNC-05B: unseen reactions on the viewer's messages ----------
+ * Rose pill, light | dark: #be123c on #ffe4ec 5.6:1 | #fda4af on #3d1520 8.4:1.
+ */
+.conversation-unseen-reactions {
+  position: absolute;
+  z-index: 6;
+  right: 20px;
+  bottom: 14px;
+  display: inline-flex;
+  min-width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--chat-love-line);
+  border-radius: 999px;
+  background: var(--chat-love-soft);
+  box-shadow: var(--chat-float-shadow);
+  color: var(--chat-love);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  animation: chat-pop-in 160ms ease-out;
+}
+
+/* Above ↓ (40 px tall) with a 10 px gap. */
+.conversation-unseen-reactions[data-stacked="true"] {
+  bottom: 64px;
+}
+
+.conversation-unseen-reactions svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.conversation-unseen-reactions:hover {
+  filter: brightness(0.97);
+}
+
+.conversation-unseen-reactions:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
 }
 
 /* ---------- Poll card ---------- */
@@ -1464,7 +1526,7 @@
   flex: 1 1 auto;
   gap: 12px;
   margin-top: 16px;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
 }
 
 .chat-forward-dialog__preview {
@@ -1509,6 +1571,85 @@
   width: 14px;
   height: 14px;
   flex: none;
+}
+
+/* MSG-SYNC-05B: a batch preview — the first lines, then "+N more". */
+.chat-forward-dialog__preview-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  color: var(--neutral-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.chat-forward-dialog__preview-list li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-forward-dialog__preview-list strong {
+  font-weight: 600;
+}
+
+.chat-forward-dialog__preview-more {
+  margin: 0;
+  color: var(--neutral-muted);
+  font-size: 12.5px;
+}
+
+/* MSG-SYNC-05B: the optional note sent after the batch. */
+.chat-forward-dialog__note {
+  position: relative;
+  display: grid;
+}
+
+.chat-forward-dialog__note textarea {
+  min-height: 56px;
+  max-height: 120px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 14px 20px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  background: var(--neutral-field);
+  color: var(--neutral-ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.chat-forward-dialog__note textarea::placeholder {
+  color: var(--neutral-muted);
+}
+
+.chat-forward-dialog__note textarea:hover {
+  border-color: var(--neutral-line-strong);
+}
+
+/* One 2 px ring, like the search pill's focused state. */
+.chat-forward-dialog__note textarea:focus-visible {
+  border-color: var(--neutral-ink);
+  outline: none;
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--neutral-ink);
+}
+
+.chat-forward-dialog__note textarea[readonly] {
+  cursor: progress;
+}
+
+.chat-forward-dialog__note-counter {
+  position: absolute;
+  right: 12px;
+  bottom: 4px;
+  color: var(--neutral-muted);
+  font-size: 11.5px;
+  pointer-events: none;
 }
 
 .chat-forward-dialog__section {
@@ -2278,6 +2419,54 @@
   height: 14px;
 }
 
+/* MSG-SYNC-05B: "Allow students to pin messages" (class moderators). */
+.chat-board__setting {
+  display: grid;
+  gap: 2px;
+  margin: 0 12px 10px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--msg-line);
+  border-radius: 12px;
+  background: var(--msg-card);
+}
+
+.chat-board__setting .chat-poll-switch {
+  color: var(--msg-ink);
+  font-weight: 500;
+}
+
+.chat-board__setting .chat-poll-switch:has(input[aria-disabled="true"]),
+.chat-board__setting .chat-poll-switch input[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.chat-board__setting
+  .chat-poll-switch
+  input[aria-disabled="true"]
+  + .chat-poll-switch__track {
+  opacity: 0.6;
+}
+
+.chat-board__setting-note {
+  margin: 0 0 0 46px;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.chat-board__setting-error {
+  margin: 4px 0 0 46px;
+  color: var(--chat-danger);
+  font-size: 12.5px;
+}
+
+@media (max-width: 420px) {
+  .chat-board__setting-note,
+  .chat-board__setting-error {
+    margin-left: 0;
+  }
+}
+
 .chat-board__empty {
   margin: 28px 8px;
   color: var(--msg-muted);
@@ -2309,7 +2498,8 @@
     margin-left: 12px;
   }
 
-  .conversation-scroll-latest {
+  .conversation-scroll-latest,
+  .conversation-unseen-reactions {
     right: 12px;
   }
 }
@@ -2367,7 +2557,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .conversation-reaction-picker,
-  .conversation-scroll-latest {
+  .conversation-scroll-latest,
+  .conversation-unseen-reactions {
     animation: none;
   }
 
@@ -2404,6 +2595,7 @@
   .chat-reaction-dialog__body,
   .conversation-pinned,
   .conversation-scroll-latest,
+  .conversation-unseen-reactions,
   .conversation-select-bar__button,
   .chat-poll-card,
   .chat-poll-option__track,

@@ -31,6 +31,7 @@ import { defaultCoverTheme } from "../app/classroomPreferences";
 import {
   conversationQueryKeys,
   resetViewerHiddenSnapshotsForTests,
+  useConversation,
 } from "../app/conversations";
 import { I18nProvider } from "../app/i18n";
 import {
@@ -4289,5 +4290,532 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     expect(
       within(row).queryByRole("button", { name: "Forward" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+// ---- MSG-SYNC-05B (ADR-0048 v2 §6): Slice 5 web ------------------------------
+
+/**
+ * Wraps a thread mock with the Slice 5 endpoints: the author's unseen
+ * reactions on message pages, POST …/reactions/read, PUT …/class-settings,
+ * GET …/conversations/{id}, the forward targets and their message POSTs.
+ */
+function slice5Fetch(
+  inner: ReturnType<typeof threadFetch>,
+  options: {
+    detail?: Conversation;
+    forwardTargets?: readonly Conversation[];
+    /** A problem body to fail POST …/reactions/read with. */
+    reactionsReadProblem?: Record<string, unknown> & { status: number };
+    unseen?: { count: number; messageID?: string };
+  } = {},
+) {
+  const state = {
+    detail: options.detail,
+    forwards: [] as { content: string; conversationID: string }[],
+    reactionReads: [] as Request[],
+    settings: [] as Record<string, unknown>[],
+    unseen: options.unseen ?? { count: 0 },
+  };
+  const mock = vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    if (
+      request.method === "POST" &&
+      url.pathname.endsWith(`/conversations/${conversationID}/reactions/read`)
+    ) {
+      state.reactionReads.push(request.clone());
+      const problem = options.reactionsReadProblem;
+      if (problem) return jsonResponse(problem, problem.status);
+      state.unseen = { count: 0 };
+      return jsonResponse({
+        seen_at: "2026-08-03T10:00:00Z",
+        unseen_reaction_count: 0,
+      });
+    }
+    if (
+      request.method === "PUT" &&
+      url.pathname.endsWith(`/conversations/${conversationID}/class-settings`)
+    ) {
+      const body = (await request.clone().json()) as {
+        allow_member_pins: boolean;
+      };
+      state.settings.push(body);
+      if (!state.detail) return jsonResponse({ status: 404 }, 404);
+      state.detail = {
+        ...state.detail,
+        allow_member_pins: body.allow_member_pins,
+      };
+      return jsonResponse(state.detail);
+    }
+    if (
+      request.method === "GET" &&
+      url.pathname.endsWith(`/conversations/${conversationID}`) &&
+      state.detail
+    ) {
+      return jsonResponse(state.detail);
+    }
+    if (url.pathname === "/api/v1/conversations") {
+      return jsonResponse({
+        items: [...(options.forwardTargets ?? [])],
+      } satisfies ConversationPage);
+    }
+    const target = options.forwardTargets?.find((item) =>
+      url.pathname.endsWith(`/conversations/${item.id}/messages`),
+    );
+    if (target && request.method === "POST") {
+      const body = (await request.clone().json()) as {
+        client_message_id: string;
+        content: string;
+      };
+      state.forwards.push({
+        content: body.content,
+        conversationID: target.id,
+      });
+      return jsonResponse(
+        {
+          ...message(90 + state.forwards.length, body.content, { own: true }),
+          client_message_id: body.client_message_id,
+          conversation_id: target.id,
+        },
+        201,
+      );
+    }
+    const response = await inner(request);
+    if (request.method === "GET" && url.pathname.endsWith("/messages")) {
+      const body = (await response.clone().json()) as MessagePage;
+      return jsonResponse({
+        ...body,
+        unseen_reaction_count: state.unseen.count,
+        ...(state.unseen.messageID
+          ? { unseen_reaction_message_id: state.unseen.messageID }
+          : {}),
+      } satisfies MessagePage);
+    }
+    return response;
+  });
+  return { mock: Object.assign(mock, { servesSharedBoard: true }), state };
+}
+
+/** The thread as the page wires it: the detail query feeds the projection. */
+function LiveThread({ fallback }: { fallback: Conversation }) {
+  const detail = useConversation(tenantID, conversationID);
+  return (
+    <ConversationMessages
+      actorID={teacherID}
+      canPostMessages
+      conversation={detail.data ?? fallback}
+      conversationID={conversationID}
+      formatter={
+        new Intl.DateTimeFormat("en-US", {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "UTC",
+        })
+      }
+      tenantID={tenantID}
+    />
+  );
+}
+
+const slice5Class: Conversation = {
+  ...conversation,
+  class_id: "0ce0994b-1d0c-4125-9ad0-dfba33f70322",
+  kind: "class",
+  participants: [],
+  title: "Lớp Toán 9A",
+  viewer_access: {
+    can_create_polls: true,
+    can_moderate_messages: true,
+    can_pin_messages: true,
+    can_post_messages: true,
+  },
+};
+
+const slice5Poll: PollEmbed = {
+  allow_member_options: true,
+  allow_multiple: false,
+  available: true,
+  close_reason: "manual",
+  hide_results_until_voted: true,
+  kind: "poll",
+  options: [
+    { added_by_member: false, index: 0, label: "Đà Lạt" },
+    { added_by_member: false, index: 1, label: "Vũng Tàu" },
+    { added_by_member: true, index: 2, label: "Nha Trang" },
+  ],
+  question: "Đi tham quan ở đâu?",
+  state: "closed",
+  tally: { counts: [3, 1, 2], mine: [0], visible: true, voters: 6 },
+  viewer: {
+    can_add_option: false,
+    can_close: false,
+    can_view_voters: false,
+    can_vote: false,
+    has_voted: true,
+  },
+  voter_visibility: "anonymous",
+};
+
+describe("ConversationMessages Slice 5 (MSG-SYNC-05B)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetViewerHiddenSnapshotsForTests();
+  });
+
+  it("jumps to the newest reacted own message from the floating heart and acknowledges it", async () => {
+    const mine = message(1, "Bài của cô đây", { own: true });
+    const api = slice5Fetch(
+      threadFetch([mine, message(2, "Em cảm ơn cô"), message(3, "Dạ")]),
+      { unseen: { count: 2, messageID: mine.id } },
+    );
+    const queryClient = renderMessages(api.mock);
+    const heart = await screen.findByRole("button", {
+      name: "See new reactions on 2 of your messages",
+    });
+    expect(heart).toHaveTextContent("2");
+    // It is not an unread count: ↓ and the unread pill stay untouched.
+    expect(
+      screen.queryByRole("button", { name: "Jump to the latest message" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(heart);
+    const row = await rowOf("Bài của cô đây");
+    await waitFor(() =>
+      expect(row).toHaveAttribute("data-highlighted", "true"),
+    );
+    await waitFor(() => expect(row).toHaveFocus());
+    await waitFor(() => expect(api.state.reactionReads).toHaveLength(1));
+    expect(api.state.reactionReads[0]?.headers.get("X-CSRF-Token")).toBe(
+      "zalo-csrf",
+    );
+    expect(
+      screen.queryByRole("button", { name: /See new reactions/ }),
+    ).not.toBeInTheDocument();
+    const cached = queryClient.getQueryData<InfiniteData<MessagePage>>(
+      conversationQueryKeys.messages(tenantID, conversationID),
+    );
+    expect(cached?.pages[0]?.unseen_reaction_count).toBe(0);
+    expect(cached?.pages[0]?.unseen_reaction_message_id).toBeUndefined();
+  });
+
+  it("puts the heart back and explains when the acknowledgement fails", async () => {
+    const mine = message(1, "Bài của cô đây", { own: true });
+    const api = slice5Fetch(threadFetch([mine]), {
+      reactionsReadProblem: { code: "conversation_not_found", status: 404 },
+      unseen: { count: 1, messageID: mine.id },
+    });
+    renderMessages(api.mock);
+    const heart = await screen.findByRole("button", {
+      name: "See new reactions on 1 of your messages",
+    });
+    // One reaction shows the heart alone.
+    expect(heart).toHaveTextContent("");
+    fireEvent.click(heart);
+    expect(
+      await screen.findByText(
+        "Could not mark the reactions as seen. Try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", {
+        name: "See new reactions on 1 of your messages",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("acknowledges when the author opens Reactions on an own message", async () => {
+    const mine: Message = {
+      ...message(1, "Bài của cô đây", { own: true }),
+      reactions: { counts: { love: 2 }, mine: { counts: {} }, total: 2 },
+    } as Message;
+    const api = slice5Fetch(threadFetch([mine]), {
+      unseen: { count: 1, messageID: mine.id },
+    });
+    renderMessages(api.mock);
+    const row = await rowOf("Bài của cô đây");
+    fireEvent.click(
+      within(row).getByRole("button", {
+        name: "2 reactions ❤️. See who reacted",
+      }),
+    );
+    await screen.findByRole("dialog", { name: "Reactions" });
+    await waitFor(() => expect(api.state.reactionReads).toHaveLength(1));
+  });
+
+  it("forwards selected messages oldest first, skips the poll and leaves selection once delivered", async () => {
+    const target: Conversation = {
+      ...conversation,
+      id: "e1f5c0de-5d2a-4a8f-9a57-3c0f0b6a1d11",
+      kind: "class",
+      title: "Lớp Toán 9B",
+      unread_count: 0,
+    };
+    const api = slice5Fetch(
+      threadFetch([
+        message(1, "Câu 1"),
+        message(2, "::: poll multiple\nĐi đâu?\n- Đà Lạt\n- Vũng Tàu\n:::"),
+        message(3, "Câu 3", { own: true }),
+      ]),
+      { forwardTargets: [target] },
+    );
+    renderMessages(api.mock);
+    const third = await rowOf("Câu 3");
+    await chooseMenuItem(third, "Select messages");
+    const bar = await screen.findByRole("group", {
+      name: "Selected message actions",
+    });
+    const pollRow = (
+      await screen.findByRole("group", { name: "Poll: Đi đâu?" })
+    ).closest("li") as HTMLElement;
+    fireEvent.click(within(pollRow).getByRole("checkbox"));
+    fireEvent.click(within(await rowOf("Câu 1")).getByRole("checkbox"));
+    expect(bar).toHaveTextContent("3Selected");
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Copy", "Forward", "Star", "Unsend", "Delete", "Cancel"]);
+
+    const forward = within(bar).getByRole("button", { name: "Forward" });
+    fireEvent.click(forward);
+    const dialog = await screen.findByRole("dialog", { name: "Forward" });
+    expect(dialog).toHaveTextContent("Forward 2 messages");
+    expect(dialog).toHaveTextContent("TutorHub Student: Câu 1");
+    expect(dialog).toHaveTextContent("TutorHub Teacher: Câu 3");
+    expect(dialog).toHaveTextContent("Skipped 1 messages");
+    fireEvent.change(
+      within(dialog).getByRole("textbox", { name: "Accompanying note" }),
+      { target: { value: "Bài về nhà" } },
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "Send to Lớp Toán 9B",
+      }),
+    );
+    await within(dialog).findByRole("button", { name: "Sent to Lớp Toán 9B" });
+    expect(api.state.forwards).toEqual([
+      { content: "Câu 1", conversationID: target.id },
+      { content: "Câu 3", conversationID: target.id },
+      { content: "Bài về nhà", conversationID: target.id },
+    ]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", { name: "Selected message actions" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("disables Forward past 20 messages and when nothing selected can be forwarded", async () => {
+    // message() stamps 09:0N, so give later fixtures their own minutes.
+    const many = Array.from({ length: 21 }, (_, index) => {
+      const stamp = `2026-08-03T10:${String(index).padStart(2, "0")}:00Z`;
+      return {
+        ...message(index + 1, `Tin ${index + 1}`),
+        created_at: stamp,
+        updated_at: stamp,
+      } as Message;
+    });
+    renderMessages(threadFetch(many));
+    await chooseMenuItem(await rowOf("Tin 1"), "Select messages");
+    const bar = await screen.findByRole("group", {
+      name: "Selected message actions",
+    });
+    for (let index = 2; index <= 21; index += 1) {
+      fireEvent.click(
+        within(await rowOf(`Tin ${index}`)).getByRole("checkbox"),
+      );
+    }
+    expect(bar).toHaveTextContent("21Selected");
+    const forward = within(bar).getByRole("button", { name: "Forward" });
+    expect(forward).toBeDisabled();
+    expect(forward).toHaveAccessibleDescription(
+      "You can forward up to 20 messages at a time",
+    );
+    fireEvent.click(within(await rowOf("Tin 21")).getByRole("checkbox"));
+    expect(forward).toBeEnabled();
+    expect(bar).not.toHaveTextContent("up to 20 messages");
+    cleanup();
+
+    renderMessages(
+      threadFetch([message(1, "::: poll single\nHọc bù?\n- Có\n- Không\n:::")]),
+      { conversation: slice5Class },
+    );
+    const row = (
+      await screen.findByRole("group", { name: "Poll: Học bù?" })
+    ).closest("li") as HTMLElement;
+    await chooseMenuItem(row, "Select messages");
+    expect(
+      within(
+        await screen.findByRole("group", { name: "Selected message actions" }),
+      ).getByRole("button", { name: "Forward" }),
+    ).toBeDisabled();
+  });
+
+  it("recreates a closed server poll as a new 0-vote poll pre-filled with its settings", async () => {
+    const requests: Request[] = [];
+    const closed: Message = {
+      ...message(1, ""),
+      poll: slice5Poll,
+    } as Message;
+    renderMessages(threadFetch([closed], { requests }), {
+      conversation: slice5Class,
+    });
+    const card = await screen.findByRole("group", {
+      name: "Poll: Đi tham quan ở đâu?",
+    });
+    const row = card.closest("li") as HTMLElement;
+    const menu = await openMessageMenu(row);
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+        .slice(0, 3),
+    ).toEqual(["Copy message", "Recreate poll", "Pin message"]);
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Recreate poll" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Recreate poll" });
+    expect(
+      within(dialog).getByRole("textbox", { name: "Poll question" }),
+    ).toHaveValue("Đi tham quan ở đâu?");
+    expect(
+      within(dialog).getByRole("textbox", { name: "Option 3" }),
+    ).toHaveValue("Nha Trang");
+    expect(
+      within(dialog).getByRole("switch", { name: "Hide voters" }),
+    ).toBeChecked();
+    expect(
+      within(dialog).getByRole("switch", { name: "Set a deadline" }),
+    ).not.toBeChecked();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Create poll" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Recreate poll" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await requestBodies(requests, "POST", "/messages")).toEqual([
+      {
+        client_message_id: expect.any(String),
+        content: "",
+        embed: {
+          allow_member_options: true,
+          allow_multiple: false,
+          hide_results_until_voted: true,
+          kind: "poll",
+          options: ["Đà Lạt", "Vũng Tàu", "Nha Trang"],
+          pin_on_create: false,
+          question: "Đi tham quan ở đâu?",
+          voter_visibility: "anonymous",
+        },
+      },
+    ]);
+    // The new poll starts with zero votes.
+    const fresh = await screen.findAllByRole("group", {
+      name: "Poll: Đi tham quan ở đâu?",
+    });
+    expect(fresh).toHaveLength(2);
+  });
+
+  it("offers Recreate poll on a historical ::: poll only where polls can be created", async () => {
+    const legacy = message(
+      1,
+      "::: poll single\nĐi đâu?\n- Đà Lạt\n- Vũng Tàu\n:::",
+    );
+    renderMessages(threadFetch([legacy]), { conversation: slice5Class });
+    const row = (
+      await screen.findByRole("group", { name: "Poll: Đi đâu?" })
+    ).closest("li") as HTMLElement;
+    await chooseMenuItem(row, "Recreate poll");
+    const dialog = await screen.findByRole("dialog", { name: "Recreate poll" });
+    expect(
+      within(dialog).getByRole("switch", { name: "Allow multiple answers" }),
+    ).not.toBeChecked();
+    expect(
+      within(dialog).getByRole("switch", { name: "Hide voters" }),
+    ).not.toBeChecked();
+    cleanup();
+
+    // D4: no polls in a direct chat, so nothing to recreate there.
+    renderMessages(threadFetch([legacy]), { conversation });
+    const direct = (
+      await screen.findByRole("group", { name: "Poll: Đi đâu?" })
+    ).closest("li") as HTMLElement;
+    const menu = await openMessageMenu(direct);
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Recreate poll" }),
+    ).toBeNull();
+  });
+
+  it("lets a class moderator allow students to pin from the Board, through the detail cache", async () => {
+    const moderatorClass: Conversation = {
+      ...slice5Class,
+      allow_member_pins: false,
+      viewer_access: {
+        ...slice5Class.viewer_access,
+        can_manage_pin_settings: true,
+      },
+    };
+    const api = slice5Fetch(threadFetch([message(1, "Chào cả lớp")]), {
+      detail: moderatorClass,
+    });
+    vi.stubGlobal("fetch", api.mock);
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        mutations: { retry: false },
+        queries: { retry: false },
+      },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <I18nProvider initialLanguage="en">
+          <MemoryRouter>
+            <LiveThread fallback={moderatorClass} />
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Chào cả lớp");
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    const board = await screen.findByRole("dialog", { name: "Board" });
+    const toggle = within(board).getByRole("switch", {
+      name: "Allow students to pin messages",
+    });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(api.state.settings).toEqual([{ allow_member_pins: true }]),
+    );
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(toggle).not.toHaveAttribute("aria-disabled");
+    expect(
+      queryClient.getQueryData<Conversation>(
+        conversationQueryKeys.detail(tenantID, conversationID),
+      )?.allow_member_pins,
+    ).toBe(true);
+    expect(
+      screen.getByText("Students can now pin messages."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the pin switch to class moderators only", async () => {
+    renderMessages(threadFetch([message(1, "Chào cả lớp")]), {
+      conversation: slice5Class,
+    });
+    await screen.findByText("Chào cả lớp");
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    const board = await screen.findByRole("dialog", { name: "Board" });
+    expect(
+      within(board).queryByRole("switch", {
+        name: "Allow students to pin messages",
+      }),
+    ).toBeNull();
   });
 });

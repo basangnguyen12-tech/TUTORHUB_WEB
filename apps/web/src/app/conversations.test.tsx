@@ -18,10 +18,13 @@ import {
   useDeleteConversationMessage,
   useEnsureClassConversation,
   useEnsureMediaSpaceConversation,
+  useMarkConversationReactionsRead,
   useSendConversationMessage,
+  useUpdateClassConversationSettings,
   useUpdateRoomConversationSettings,
   useUploadConversationAttachment,
 } from "./conversations";
+import type { ConversationPage } from "@tutorhub/api-client";
 
 const tenantID = "4b18543a-74de-419f-9fe8-d0c3dfc991eb";
 const conversationID = "c82ef7ee-0a1b-4e99-b9d5-3ae20858a82e";
@@ -534,5 +537,205 @@ describe("conversation queries", () => {
     await expect(deleteRequest?.clone().json()).resolves.toEqual({
       expected_version: 1,
     });
+  });
+
+  it("MSG-SYNC-05B merges settings responses into detail and list rows without losing projections", async () => {
+    const requests: Request[] = [];
+    const classConversation: Conversation = {
+      ...conversation,
+      allow_member_pins: false,
+      kind: "class",
+      last_message: {
+        author: conversation.participants[0]!,
+        created_at: "2026-08-08T12:00:00Z",
+        excerpt: "Chào cả lớp",
+        kind: "text",
+        message_id: sentMessage.id,
+        sequence: 1,
+        state: "active",
+      },
+      participants: [],
+      unseen_reaction_count: 2,
+      unseen_reaction_message_id: sentMessage.id,
+      viewer_access: {
+        can_manage_pin_settings: true,
+        can_pin_messages: true,
+        can_post_messages: true,
+      },
+    };
+    // The PUT answer repeats neither last_message nor the indicator.
+    const {
+      last_message: _last,
+      unseen_reaction_count: _count,
+      unseen_reaction_message_id: _id,
+      ...bare
+    } = classConversation;
+    void _last;
+    void _count;
+    void _id;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((request: Request) => {
+        requests.push(request);
+        const path = new URL(request.url).pathname;
+        if (path.endsWith("/api/v1/auth/csrf")) {
+          return Promise.resolve(jsonResponse({ csrf_token: "pins-csrf" }));
+        }
+        return Promise.resolve(
+          jsonResponse({ ...bare, allow_member_pins: true }),
+        );
+      }),
+    );
+    function ClassSettingsProbe() {
+      const settings = useUpdateClassConversationSettings(
+        tenantID,
+        conversationID,
+      );
+      return (
+        <>
+          <button onClick={() => settings.mutate(true)} type="button">
+            allow
+          </button>
+          <output>{settings.isSuccess ? "saved" : "idle"}</output>
+        </>
+      );
+    }
+    const queryClient = renderProbe(<ClassSettingsProbe />);
+    queryClient.setQueryData(
+      conversationQueryKeys.detail(tenantID, conversationID),
+      classConversation,
+    );
+    queryClient.setQueryData<InfiniteData<ConversationPage>>(
+      conversationQueryKeys.list(tenantID),
+      { pageParams: [undefined], pages: [{ items: [classConversation] }] },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "allow" }));
+    expect(await screen.findByText("saved")).toBeInTheDocument();
+    const detail = queryClient.getQueryData<Conversation>(
+      conversationQueryKeys.detail(tenantID, conversationID),
+    );
+    expect(detail?.allow_member_pins).toBe(true);
+    expect(detail?.last_message?.excerpt).toBe("Chào cả lớp");
+    expect(detail?.unseen_reaction_count).toBe(2);
+    const row = queryClient.getQueryData<InfiniteData<ConversationPage>>(
+      conversationQueryKeys.list(tenantID),
+    )?.pages[0]?.items[0];
+    expect(row?.allow_member_pins).toBe(true);
+    expect(row?.unseen_reaction_message_id).toBe(sentMessage.id);
+    const put = requests.find((request) => request.method === "PUT");
+    expect(new URL(put?.url ?? "").pathname).toBe(
+      `/api/v1/conversations/${conversationID}/class-settings`,
+    );
+    expect(put?.headers.get("X-CSRF-Token")).toBe("pins-csrf");
+    await expect(put?.clone().json()).resolves.toEqual({
+      allow_member_pins: true,
+    });
+  });
+
+  it("MSG-SYNC-05B clears the unseen-reaction indicator everywhere and restores it on failure", async () => {
+    let fail = false;
+    const requests: Request[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((request: Request) => {
+        requests.push(request);
+        const path = new URL(request.url).pathname;
+        if (path.endsWith("/api/v1/auth/csrf")) {
+          return Promise.resolve(jsonResponse({ csrf_token: "seen-csrf" }));
+        }
+        return Promise.resolve(
+          fail
+            ? jsonResponse({ code: "conversation_not_found", status: 404 }, 404)
+            : jsonResponse({
+                seen_at: "2026-08-08T12:10:00Z",
+                unseen_reaction_count: 0,
+              }),
+        );
+      }),
+    );
+    function SeenProbe() {
+      const seen = useMarkConversationReactionsRead(tenantID, conversationID);
+      return (
+        <>
+          <button onClick={() => seen.mutate()} type="button">
+            seen
+          </button>
+          <output>{seen.status}</output>
+        </>
+      );
+    }
+    const queryClient = renderProbe(<SeenProbe />);
+    const seed = () => {
+      const flagged = {
+        unseen_reaction_count: 3,
+        unseen_reaction_message_id: sentMessage.id,
+      };
+      queryClient.setQueryData<InfiniteData<MessagePage>>(
+        conversationQueryKeys.messages(tenantID, conversationID),
+        {
+          pageParams: [undefined],
+          pages: [
+            {
+              items: [sentMessage],
+              read_state: null,
+              unread_count: 1,
+              unread_count_capped: false,
+              ...flagged,
+            },
+          ],
+        },
+      );
+      queryClient.setQueryData(
+        conversationQueryKeys.detail(tenantID, conversationID),
+        { ...conversation, unread_count: 1, ...flagged },
+      );
+      queryClient.setQueryData<InfiniteData<ConversationPage>>(
+        conversationQueryKeys.list(tenantID),
+        {
+          pageParams: [undefined],
+          pages: [
+            { items: [{ ...conversation, unread_count: 1, ...flagged }] },
+          ],
+        },
+      );
+    };
+    const read = () => ({
+      detail: queryClient.getQueryData<Conversation>(
+        conversationQueryKeys.detail(tenantID, conversationID),
+      ),
+      page: queryClient.getQueryData<InfiniteData<MessagePage>>(
+        conversationQueryKeys.messages(tenantID, conversationID),
+      )?.pages[0],
+      row: queryClient.getQueryData<InfiniteData<ConversationPage>>(
+        conversationQueryKeys.list(tenantID),
+      )?.pages[0]?.items[0],
+    });
+
+    seed();
+    fireEvent.click(screen.getByRole("button", { name: "seen" }));
+    expect(await screen.findByText("success")).toBeInTheDocument();
+    const cleared = read();
+    for (const value of [cleared.page, cleared.detail, cleared.row]) {
+      expect(value?.unseen_reaction_count).toBe(0);
+      expect(value?.unseen_reaction_message_id).toBeUndefined();
+    }
+    // Acknowledging reactions never touches unread state.
+    expect(cleared.page?.unread_count).toBe(1);
+    expect(cleared.row?.unread_count).toBe(1);
+    const post = requests.find((request) => request.method === "POST");
+    expect(new URL(post?.url ?? "").pathname).toBe(
+      `/api/v1/conversations/${conversationID}/reactions/read`,
+    );
+    expect(post?.headers.get("X-CSRF-Token")).toBe("seen-csrf");
+
+    fail = true;
+    seed();
+    fireEvent.click(screen.getByRole("button", { name: "seen" }));
+    expect(await screen.findByText("error")).toBeInTheDocument();
+    const restored = read();
+    for (const value of [restored.page, restored.detail, restored.row]) {
+      expect(value?.unseen_reaction_count).toBe(3);
+      expect(value?.unseen_reaction_message_id).toBe(sentMessage.id);
+    }
   });
 });

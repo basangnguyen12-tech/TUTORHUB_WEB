@@ -653,6 +653,8 @@ const messages = {
       "Tin nhắn bền vững sẽ được bổ sung trong bước phát triển tiếp theo.",
     "conversations.messagesTitle": "Lịch sử tin nhắn",
     "conversations.unreadBadge": "{count} chưa đọc",
+    "conversations.unseenReactionsBadge":
+      "Có cảm xúc mới trên {count} tin nhắn của bạn",
     "conversations.messagesRefresh": "Làm mới tin nhắn",
     "conversations.messagesRefreshing": "Đang làm mới tin nhắn...",
     "conversations.messagesLoading": "Đang tải lịch sử tin nhắn",
@@ -1130,6 +1132,38 @@ const messages = {
       "Bạn không còn quyền xem nội dung này của cuộc trò chuyện.",
     "chatActions.boardRetry": "Thử lại",
     "chatActions.boardMorePolls": "Xem thêm bình chọn",
+    "chatActions.boardMemberPins": "Cho phép học sinh ghim tin nhắn",
+    "chatActions.boardMemberPinsNote":
+      "Thành viên đăng được tin trong lớp có thể ghim và bỏ ghim",
+    "chatActions.boardMemberPinsOn": "Đã cho phép học sinh ghim tin nhắn.",
+    "chatActions.boardMemberPinsOff":
+      "Đã tắt quyền ghim tin nhắn của học sinh.",
+    "chatActions.boardMemberPinsError":
+      "Không cập nhật được quyền ghim. Hãy thử lại.",
+    "chatActions.boardMemberPinsForbidden":
+      "Bạn không có quyền đổi thiết lập này của lớp.",
+    "chatActions.boardMemberPinsReadOnly":
+      "Lớp đã lưu trữ nên không đổi được thiết lập này.",
+    "chatActions.bulkForward": "Chuyển tiếp",
+    "chatActions.bulkForwardLimit":
+      "Chỉ chuyển tiếp tối đa {count} tin nhắn mỗi lần",
+    "chatActions.forwardBatchLabel": "Chuyển tiếp {count} tin nhắn",
+    "chatActions.forwardBatchMore": "+{count} tin nhắn khác",
+    "chatActions.forwardSkipped":
+      "Đã bỏ qua {count} tin không chuyển tiếp được (bình chọn, lớp học tức thì hoặc thẻ không còn dùng được).",
+    "chatActions.forwardNote": "Lời nhắn kèm theo",
+    "chatActions.forwardNotePlaceholder": "Thêm lời nhắn (không bắt buộc)",
+    "chatActions.forwardNoteCounter": "{count} trên {max} ký tự",
+    "chatActions.forwardProgress": "Đang gửi {done}/{total}",
+    "chatActions.forwardPartial": "Đã gửi {done}/{total}.",
+    "chatActions.forwardSentManyTo":
+      "Đã chuyển tiếp {count} tin nhắn tới {title}.",
+    "chatActions.pollRecreate": "Tạo lại bình chọn",
+    "chatActions.pollRecreateTitle": "Tạo lại bình chọn",
+    "chatActions.unseenReactionsJump":
+      "Xem cảm xúc mới trên {count} tin nhắn của bạn",
+    "chatActions.unseenReactionsError":
+      "Chưa ghi nhận được là bạn đã xem cảm xúc. Hãy thử lại.",
     "conversations.attach": "Đính kèm tệp hoặc ảnh",
     "conversations.attachUploading": "Đang tải lên",
     "conversations.attachFailed": "Tải lên thất bại",
@@ -5426,6 +5460,8 @@ const messages = {
       "Persistent messages will be added in the next delivery step.",
     "conversations.messagesTitle": "Message history",
     "conversations.unreadBadge": "{count} unread",
+    "conversations.unseenReactionsBadge":
+      "New reactions on {count} of your messages",
     "conversations.messagesRefresh": "Refresh messages",
     "conversations.messagesRefreshing": "Refreshing messages...",
     "conversations.messagesLoading": "Loading message history",
@@ -5904,6 +5940,36 @@ const messages = {
       "You no longer have access to this part of the conversation.",
     "chatActions.boardRetry": "Try again",
     "chatActions.boardMorePolls": "Show more polls",
+    "chatActions.boardMemberPins": "Allow students to pin messages",
+    "chatActions.boardMemberPinsNote":
+      "Members who can post in the class can pin and unpin",
+    "chatActions.boardMemberPinsOn": "Students can now pin messages.",
+    "chatActions.boardMemberPinsOff": "Students can no longer pin messages.",
+    "chatActions.boardMemberPinsError":
+      "Could not update who can pin. Try again.",
+    "chatActions.boardMemberPinsForbidden":
+      "You can't change this class setting.",
+    "chatActions.boardMemberPinsReadOnly":
+      "This class is archived, so this setting can't change.",
+    "chatActions.bulkForward": "Forward",
+    "chatActions.bulkForwardLimit":
+      "You can forward up to {count} messages at a time",
+    "chatActions.forwardBatchLabel": "Forward {count} messages",
+    "chatActions.forwardBatchMore": "+{count} more messages",
+    "chatActions.forwardSkipped":
+      "Skipped {count} messages that can't be forwarded (polls, instant classes or cards that are gone).",
+    "chatActions.forwardNote": "Accompanying note",
+    "chatActions.forwardNotePlaceholder": "Add a note (optional)",
+    "chatActions.forwardNoteCounter": "{count} of {max} characters",
+    "chatActions.forwardProgress": "Sending {done} of {total}",
+    "chatActions.forwardPartial": "{done} of {total} sent.",
+    "chatActions.forwardSentManyTo": "Forwarded {count} messages to {title}.",
+    "chatActions.pollRecreate": "Recreate poll",
+    "chatActions.pollRecreateTitle": "Recreate poll",
+    "chatActions.unseenReactionsJump":
+      "See new reactions on {count} of your messages",
+    "chatActions.unseenReactionsError":
+      "Could not mark the reactions as seen. Try again.",
     "conversations.attach": "Attach a file or image",
     "conversations.attachUploading": "Uploading",
     "conversations.attachFailed": "Upload failed",
