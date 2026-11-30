@@ -7,7 +7,7 @@
   - `MSG-SYNC-02` (Slice 2, migration `000062`): Zalo tap-accumulating `message_reactions` + idempotent delta ledger `message_reaction_mutations`, `authorizeMessageReact` (allowing reactions while chat posting is paused), and paginated who-reacted sheet
   - `MSG-SYNC-03` (Slice 3, migration `000063`): Atomic shared board — full Zalo-style `message_polls`, `message_poll_options`, `message_poll_votes` + `message_pins` (`pin_on_create`, `voter_visibility`, `hide_results_until_voted`, `closes_at`, manual `close`, `ChatBoardPanel` split into shared vs personal)
   - `MSG-SYNC-04` (Slice 4, migration `000064`): Cross-device personal `message_user_marks` (`starred`, `hidden` "Xóa chỉ ở phía tôi")
-  - `MSG-SYNC-05` (Slice 5, optional): Multi-message forward, poll recreation, reaction indicator, student-pin class setting
+  - `MSG-SYNC-05` (Slice 5 — `05A` Backend/Contract + `05B` Web/E2E, migration `000065`): Multi-message forward, poll recreation (`D6`), author unseen-reaction indicator (`D10`), and student-pin class setting (`D5`)
 - Extends: ADR-0025 (`P3-07A` / `P4-08`), ADR-0040 (provider data erasure compatibility), ADR-0042, ADR-0046, ADR-0047
 - Reference Research: [MSG_SYNC_00_PLATFORM_RESEARCH.md](../MSG_SYNC_00_PLATFORM_RESEARCH.md)
 
@@ -93,7 +93,22 @@ Initial draft v1 of `ADR-0048` proposed syncing reactions, basic polls, pins, an
 
 - `tutorhub.message_user_marks` (`UPDATE (starred, starred_at, hidden, hidden_at, updated_at)`) syncs personal bookmarks and "Xóa chỉ ở phía tôi" across the viewer's devices via batch `PUT /api/v1/conversations/{id}/viewer-marks` and `marks_after` delta cursor, without bumping shared `activity_seq`. Hiding a message automatically clears `starred` and excludes the message from that viewer's `Conversation.last_message` preview and search results. Once Slice 4 lands, `chatThreadActionsStore.ts` in `localStorage` is retired completely.
 
+### 6. Slice 5 (`MSG-SYNC-05A` + `MSG-SYNC-05B`, migration `000065`): Multi-Message Forward, Poll Recreation, Author Unseen-Reaction Indicator, and Student-Pin Class Setting
+
+- **Schema & Zero-`DELETE` Runtime ACL (`000065_class_pins_and_reaction_seen.{up,down}.sql`, `MSG-SYNC-05A`)**:
+  - `tutorhub.class_conversation_settings`: PK `(tenant_id, conversation_id)`, `allow_member_pins boolean NOT NULL DEFAULT false`, `updated_by_user_id uuid NOT NULL`, `updated_at timestamptz NOT NULL DEFAULT now()` (mirroring `room_conversation_settings` so `tutorhub.conversations` column-level `UPDATE` stays exact). Runtime ACL: `SELECT, INSERT` + `GRANT UPDATE (allow_member_pins, updated_by_user_id, updated_at)`.
+  - `tutorhub.conversation_reaction_reads`: PK `(tenant_id, conversation_id, user_id)`, `seen_at timestamptz NOT NULL`, `updated_at timestamptz NOT NULL` (`seen_at <= updated_at`), keeping `tutorhub.message_receipts` untouched. Runtime ACL: `SELECT, INSERT` + `GRANT UPDATE (seen_at, updated_at)`.
+  - Partial indexes `messages_author_active_idx` (`(tenant_id, conversation_id, author_user_id, sequence DESC) WHERE state = 'active'`) and `message_reactions_tapped_idx` (`(tenant_id, conversation_id, message_id, last_tapped_at DESC) WHERE tap_count > 0`) keep per-conversation unseen-reaction probes indexed.
+- **Student-Pin Class Setting (`PUT /api/v1/conversations/{conversation_id}/class-settings`, extending `D5`)**:
+  - Class moderators (`can_moderate_messages == true` on non-archived `class` conversations, exposed as `viewer_access.can_manage_pin_settings`) may toggle `allow_member_pins`. When `allow_member_pins == true`, all active class posters (`can_post_messages == true`) receive `can_pin_messages = true` for both `PUT .../pin` and `SendMessage` `pin_on_create`, enforced inside `requirePinAuthority`. Surfaced in `ChatBoardPanel`'s shared header (`MSG-SYNC-05B`).
+- **Author Unseen-Reaction Indicator (`POST /api/v1/conversations/{conversation_id}/reactions/read`, extending `D10`)**:
+  - Counts active, non-hidden messages authored by `viewer_id` that have at least one reaction from `user_id <> viewer_id` with `tap_count > 0` and `last_tapped_at > COALESCE(seen_at, '-infinity')` (capped at `99`), projecting `unseen_reaction_count` and newest `unseen_reaction_message_id` on `Conversation`, `MessagePage`, and non-idle `ConversationChangesPage` without touching `unread_count`, `conversations.updated_at`, or notifications.
+  - `POST .../reactions/read` advances `seen_at` monotonically and clears the indicator across the viewer's devices. Surfaced as a rose `❤️` badge in `ConversationsPage` and a floating `❤️` jump-and-acknowledge button in `ConversationMessages` (`MSG-SYNC-05B`).
+- **Multi-Message Forward & Recreate Poll (`MSG-SYNC-05B`, pure Web)**:
+  - `ChatMultiSelectBar` and `ChatForwardDialog` support forwarding `1..20` forwardable messages in chronological (`sequence ASC`) order with an optional accompanying note (`<= 500` chars) and per-`(targetConversationID, index)` idempotent `clientMessageID` + staged attachment reuse so retries never duplicate already-sent items; non-forwardable cards (`poll`, `instant_class`) are skipped with an explicit notice.
+  - Any poll (`active.poll` or historical `::: poll`) offers `"Tạo lại bình chọn"` when `viewer_access.can_create_polls == true` (`D6` follow-up), opening `ChatPollDialog` pre-filled with the poll's question, options, and settings for a fresh 0-vote poll.
+
 ## Consequences
 
 - Slice 1 (`MSG-SYNC-01`) closes both existing privacy/moderation bugs on `main` (recalled quote leak and moderator `404`) while introducing `O(1)` idle delta sync (`GET .../changes`), deep-history jumping (`GET .../context`), and server-projected `last_message` previews.
-- Slices 2–4 (`MSG-SYNC-02..04`) deliver full Zalo-parity reactions, polls, shared pins, and personal marks with zero "half-server half-local" transitional state, zero `DELETE` runtime database privileges, and full `ADR-0040` & `P4-08` compliance.
+- Slices 2–5 (`MSG-SYNC-02..05`) deliver full Zalo/Telegram-parity reactions, polls, shared pins, personal marks, multi-message forwarding, poll recreation, unseen-reaction indicators, and configurable class pinning with zero "half-server half-local" transitional state, zero `DELETE` runtime database privileges, and full `ADR-0040` & `P4-08` compliance.
