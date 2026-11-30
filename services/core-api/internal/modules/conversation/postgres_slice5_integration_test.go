@@ -200,31 +200,73 @@ WHERE tenant_id = $1 AND conversation_id = $2`, fixture.tenantID, class.ID,
 		}
 		return *item.UnseenReactionCount, item.UnseenReactionMessageID
 	}
+	// MSG-SYNC-05C: the newest unseen reaction and its (active) reactor.
+	var studentName string
+	if err := migrationPool.QueryRow(ctx,
+		`SELECT display_name FROM tutorhub.users WHERE id = $1`, fixture.studentID,
+	).Scan(&studentName); err != nil {
+		t.Fatalf("read student display name: %v", err)
+	}
+	expectLatest := func(label string, key *ReactionKey, actor *MessageAuthor, want ReactionKey) {
+		t.Helper()
+		if key == nil || *key != want || actor == nil || actor.UserID != fixture.studentID ||
+			actor.DisplayName != studentName {
+			t.Fatalf("%s: latest key=%v actor=%+v, want %q by the student", label, key, actor, want)
+		}
+	}
+	latestOf := func(access AccessContext) (*ReactionKey, *MessageAuthor) {
+		t.Helper()
+		item, err := service.Get(ctx, access, class.ID)
+		if err != nil {
+			t.Fatalf("get latest unseen reaction: %v", err)
+		}
+		return item.UnseenReactionKey, item.UnseenReactionActor
+	}
 	react(owner, second.ID, ReactionLove)
 	react(owner, studentMessage.ID, ReactionLike)
 	if count, newest := unseenOf(owner); count != 0 || newest != nil {
 		t.Fatalf("self reactions must never count: count=%d newest=%v", count, newest)
+	}
+	if key, actor := latestOf(owner); key != nil || actor != nil {
+		t.Fatalf("self reactions must never name a reaction: key=%v actor=%+v", key, actor)
 	}
 	baseline := listSlice5Page(t, ctx, service, owner, class.ID)
 	react(student, first.ID, ReactionLike)
 	if count, newest := unseenOf(owner); count != 1 || newest == nil || *newest != first.ID {
 		t.Fatalf("one unseen: count=%d newest=%v", count, newest)
 	}
+	key, actor := latestOf(owner)
+	expectLatest("one unseen", key, actor, ReactionLike)
 	if count, _ := unseenOf(student); count != 1 {
 		t.Fatalf("owner's reaction on the student's message: student count=%d", count)
+	}
+	if key, actor := latestOf(student); key == nil || *key != ReactionLike || actor == nil || actor.UserID != fixture.ownerID {
+		t.Fatalf("student's latest unseen: key=%v actor=%+v", key, actor)
 	}
 	react(student, second.ID, ReactionHaha)
 	page := listSlice5Page(t, ctx, service, owner, class.ID)
 	if page.UnseenReactionCount != 2 || page.UnseenReactionMessageID == nil || *page.UnseenReactionMessageID != second.ID {
 		t.Fatalf("message page unseen=%d newest=%v", page.UnseenReactionCount, page.UnseenReactionMessageID)
 	}
+	expectLatest("message page", page.UnseenReactionKey, page.UnseenReactionActor, ReactionHaha)
 	delta, err := service.ListChanges(ctx, owner, class.ID, ChangesInput{AfterSeq: baseline.ActivitySeq})
 	if err != nil || !delta.UnreadComputed || delta.UnseenReactionCount != 2 ||
 		delta.UnseenReactionMessageID == nil || *delta.UnseenReactionMessageID != second.ID {
 		t.Fatalf("non-idle changes unseen=%d newest=%v err=%v", delta.UnseenReactionCount, delta.UnseenReactionMessageID, err)
 	}
+	expectLatest("non-idle changes", delta.UnseenReactionKey, delta.UnseenReactionActor, ReactionHaha)
+	// A newer tap on the older message names that tap, not the newer message.
+	react(student, first.ID, ReactionSad)
+	key, actor = latestOf(owner)
+	expectLatest("newest tap wins", key, actor, ReactionSad)
+	delta, err = service.ListChanges(ctx, owner, class.ID, ChangesInput{AfterSeq: delta.ActivitySeq})
+	if err != nil || !delta.UnreadComputed {
+		t.Fatalf("changes after a newer tap: %+v err=%v", delta, err)
+	}
+	expectLatest("changes after a newer tap", delta.UnseenReactionKey, delta.UnseenReactionActor, ReactionSad)
 	idle, err := service.ListChanges(ctx, owner, class.ID, ChangesInput{AfterSeq: delta.ActivitySeq})
-	if err != nil || idle.UnreadComputed || idle.UnseenReactionCount != 0 {
+	if err != nil || idle.UnreadComputed || idle.UnseenReactionCount != 0 ||
+		idle.UnseenReactionKey != nil || idle.UnseenReactionActor != nil {
 		t.Fatalf("idle changes must not compute the indicator: %+v err=%v", idle, err)
 	}
 	hide := true
@@ -236,6 +278,8 @@ WHERE tenant_id = $1 AND conversation_id = $2`, fixture.tenantID, class.ID,
 	if count, newest := unseenOf(owner); count != 1 || newest == nil || *newest != first.ID {
 		t.Fatalf("hidden messages must not count: count=%d newest=%v", count, newest)
 	}
+	key, actor = latestOf(owner)
+	expectLatest("hidden messages never name a reaction", key, actor, ReactionSad)
 
 	// Acknowledging: monotonic, private, no shared or unread side effects.
 	studentUnreadBefore := listSlice5Page(t, ctx, service, student, class.ID).UnreadCount
@@ -253,6 +297,9 @@ SELECT activity_seq, updated_at FROM tutorhub.conversations WHERE tenant_id = $1
 	}
 	if count, newest := unseenOf(owner); count != 0 || newest != nil {
 		t.Fatalf("after acknowledging count=%d newest=%v", count, newest)
+	}
+	if key, actor := latestOf(owner); key != nil || actor != nil {
+		t.Fatalf("after acknowledging key=%v actor=%+v", key, actor)
 	}
 	var activityAfter int64
 	var updatedAfter time.Time
@@ -279,6 +326,8 @@ SELECT activity_seq, updated_at FROM tutorhub.conversations WHERE tenant_id = $1
 	if count, newest := unseenOf(owner); count != 1 || newest == nil || *newest != first.ID {
 		t.Fatalf("a newer reaction is unseen again: count=%d newest=%v", count, newest)
 	}
+	key, actor = latestOf(owner)
+	expectLatest("a newer reaction after acknowledging", key, actor, ReactionWow)
 
 	// Archived classes stay acknowledgeable but read only for settings.
 	if _, err := migrationPool.Exec(ctx, `

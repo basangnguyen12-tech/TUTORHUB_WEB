@@ -36,6 +36,17 @@ export function chatReactionEmoji(key: ChatReactionKey): string {
   return CHAT_REACTIONS.find((item) => item.key === key)?.emoji ?? "👍";
 }
 
+/**
+ * MSG-SYNC-05C: an older server (MSG-SYNC-05A/05B) names no unseen
+ * reaction; it showed a heart, so the Zalo line falls back to ❤️.
+ */
+export const UNSEEN_REACTION_FALLBACK_KEY: ChatReactionKey = "love";
+
+/** The unseen reaction a projection names, or the ❤️ fallback. */
+export function unseenReactionKey(value: unknown): ChatReactionKey {
+  return isChatReactionKey(value) ? value : UNSEEN_REACTION_FALLBACK_KEY;
+}
+
 /** Zalo default for the quick button before the viewer has reacted. */
 export const CHAT_DEFAULT_QUICK_REACTION: ChatReactionKey = "like";
 

@@ -56,11 +56,18 @@ func TestClassSettingsHandlerValidatesRequiresCSRFAndMapsErrors(t *testing.T) {
 	allow, unseen := true, 2
 	newestID := uuid.New()
 	status := "active"
+	// MSG-SYNC-05C: the newest unseen reaction and its reactor.
+	haha := conversation.ReactionHaha
+	reactorID := uuid.New()
 	service := &fakeConversationService{slice5: fakeSlice5Service{
 		settingsResult: conversation.Conversation{
 			ID: conversationID, Kind: conversation.KindClass, Title: "Toán 10A",
 			ClassStatus: &status, Participants: []conversation.Participant{},
 			AllowMemberPins: &allow, UnseenReactionCount: &unseen, UnseenReactionMessageID: &newestID,
+			UnseenReactionKey: &haha,
+			UnseenReactionActor: &conversation.MessageAuthor{
+				UserID: reactorID, DisplayName: "Nguyễn Minh Anh",
+			},
 			ViewerAccess: conversation.ViewerAccess{
 				CanPostMessages: true, CanModerateMessages: true, CanPinMessages: true,
 				CanManagePinSettings: true,
@@ -100,7 +107,12 @@ func TestClassSettingsHandlerValidatesRequiresCSRFAndMapsErrors(t *testing.T) {
 		AllowMemberPins         *bool  `json:"allow_member_pins"`
 		UnseenReactionCount     *int   `json:"unseen_reaction_count"`
 		UnseenReactionMessageID string `json:"unseen_reaction_message_id"`
-		ViewerAccess            struct {
+		UnseenReactionKey       string `json:"unseen_reaction_key"`
+		UnseenReactionActor     *struct {
+			UserID      string `json:"user_id"`
+			DisplayName string `json:"display_name"`
+		} `json:"unseen_reaction_actor"`
+		ViewerAccess struct {
 			CanManagePinSettings bool `json:"can_manage_pin_settings"`
 			CanPinMessages       bool `json:"can_pin_messages"`
 		} `json:"viewer_access"`
@@ -108,6 +120,9 @@ func TestClassSettingsHandlerValidatesRequiresCSRFAndMapsErrors(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil ||
 		body.AllowMemberPins == nil || !*body.AllowMemberPins || body.UnseenReactionCount == nil ||
 		*body.UnseenReactionCount != 2 || body.UnseenReactionMessageID != newestID.String() ||
+		body.UnseenReactionKey != "haha" || body.UnseenReactionActor == nil ||
+		body.UnseenReactionActor.UserID != reactorID.String() ||
+		body.UnseenReactionActor.DisplayName != "Nguyễn Minh Anh" ||
 		!body.ViewerAccess.CanManagePinSettings || !body.ViewerAccess.CanPinMessages {
 		t.Fatalf("settings body=%s err=%v", response.Body.String(), err)
 	}

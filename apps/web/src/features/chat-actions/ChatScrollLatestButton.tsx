@@ -1,5 +1,6 @@
-import { ArrowDown, Heart } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { useI18n } from "../../app/i18n";
+import { chatReactionEmoji, unseenReactionKey } from "./chatReactions";
 import "./chatActions.css";
 
 /**
@@ -40,32 +41,44 @@ export function ChatScrollLatestButton({
 }
 
 /**
- * MSG-SYNC-05B (ADR-0048 v2 §6, D10): Telegram-style "someone reacted to
- * your message" — a rose ❤️ pill over the thread's bottom-right corner,
- * stacked above ↓ when that is shown. It jumps to the newest such message
- * and acknowledges the reactions on every device of the viewer.
+ * MSG-SYNC-05B (ADR-0048 v2 §6, D10): "someone reacted to your message" —
+ * a pill over the thread's bottom-right corner, stacked above ↓ when that
+ * is shown. It jumps to the newest such message and acknowledges the
+ * reactions on every device of the viewer. MSG-SYNC-05C: an open, visible
+ * thread acknowledges by itself (Zalo), so this only stays when that
+ * failed; it draws the Noto Color emoji of the newest unseen reaction.
  */
 export function ChatUnseenReactionsButton({
   count,
   onClick,
+  reactionKey,
   stacked,
 }: {
   count: number;
   onClick: () => void;
+  /** The newest unseen reaction; ❤️ when an older server sends none. */
+  reactionKey?: string;
   /** The ↓ button is shown below it. */
   stacked: boolean;
 }) {
   const { t } = useI18n();
   const badge = count > 99 ? "99+" : String(count);
+  const key = unseenReactionKey(reactionKey);
   return (
     <button
       aria-label={t("chatActions.unseenReactionsJump", { count: badge })}
       className="conversation-unseen-reactions"
+      data-reaction={key}
       data-stacked={stacked ? "true" : undefined}
       onClick={onClick}
       type="button"
     >
-      <Heart aria-hidden="true" />
+      <span
+        aria-hidden="true"
+        className="conversation-reaction-emoji conversation-unseen-reactions__emoji"
+      >
+        {chatReactionEmoji(key)}
+      </span>
       {count > 1 && (
         <span
           aria-hidden="true"

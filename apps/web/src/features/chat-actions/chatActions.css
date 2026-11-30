@@ -314,9 +314,29 @@
   fill: currentColor;
 }
 
-/* ---------- Jump highlight, selection ---------- */
+/* ---------- Jump highlight, selection ----------
+ * MSG-SYNC-05C (Zalo): a light band over the whole row plus a ring around the
+ * bubble, so text, stickers, polls, cards and files all visibly flash. Every
+ * jump flips data-highlight-cycle, which swaps between two identical
+ * keyframes and so restarts the flash even on the same message.
+ */
+.conversation-message[data-highlighted="true"] .conversation-message__row {
+  border-radius: 12px;
+  animation: chat-row-flash 1.8s ease-out;
+}
+
 .conversation-message[data-highlighted="true"] .conversation-message__bubble {
   animation: chat-message-flash 1.8s ease-out;
+}
+
+.conversation-message[data-highlighted="true"][data-highlight-cycle="1"]
+  .conversation-message__row {
+  animation-name: chat-row-flash-again;
+}
+
+.conversation-message[data-highlighted="true"][data-highlight-cycle="1"]
+  .conversation-message__bubble {
+  animation-name: chat-message-flash-again;
 }
 
 .conversation-message-list[data-select-mode] .conversation-message__row {
@@ -807,10 +827,11 @@
   bottom: 64px;
 }
 
-.conversation-unseen-reactions svg {
-  width: 18px;
-  height: 18px;
-  fill: currentColor;
+/* MSG-SYNC-05C: the Noto Color emoji of the newest unseen reaction. */
+.conversation-unseen-reactions__emoji {
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .conversation-unseen-reactions:hover {
@@ -2547,11 +2568,43 @@
   0%,
   45% {
     box-shadow: 0 0 0 3px var(--chat-blue);
-    background-color: var(--chat-highlight);
   }
 
   100% {
     box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes chat-message-flash-again {
+  0%,
+  45% {
+    box-shadow: 0 0 0 3px var(--chat-blue);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes chat-row-flash {
+  0%,
+  45% {
+    background-color: var(--chat-highlight);
+  }
+
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes chat-row-flash-again {
+  0%,
+  45% {
+    background-color: var(--chat-highlight);
+  }
+
+  100% {
+    background-color: transparent;
   }
 }
 
@@ -2581,9 +2634,19 @@
     animation: none;
   }
 
-  .conversation-message[data-highlighted="true"] .conversation-message__bubble {
+  /* Reduced motion: a steady band and ring for the same 1.8 s, no fade. */
+  .conversation-message[data-highlighted="true"] .conversation-message__bubble,
+  .conversation-message[data-highlighted="true"][data-highlight-cycle="1"]
+    .conversation-message__bubble {
     animation: none;
     box-shadow: 0 0 0 3px var(--chat-blue);
+  }
+
+  .conversation-message[data-highlighted="true"] .conversation-message__row,
+  .conversation-message[data-highlighted="true"][data-highlight-cycle="1"]
+    .conversation-message__row {
+    animation: none;
+    background-color: var(--chat-highlight);
   }
 }
 

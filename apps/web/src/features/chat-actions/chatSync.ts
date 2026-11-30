@@ -2,9 +2,11 @@ import type { InfiniteData } from "@tanstack/react-query";
 import type {
   ConversationChangesPage,
   Message,
+  MessageAuthor,
   MessageContentKind,
   MessageContextWindow,
   MessagePage,
+  MessageReactionKey,
   MessageReplyReference,
 } from "@tutorhub/api-client";
 
@@ -172,61 +174,115 @@ export function mergeConversationChanges(
   const unseen = changeUnseenReactions(changes);
   const first = pages[0];
   if (unseen && first) {
-    pages = [
-      withUnseenReactions(first, unseen.count, unseen.messageID),
-      ...pages.slice(1),
-    ];
+    pages = [withUnseenReactions(first, unseen), ...pages.slice(1)];
   }
   return { ...data, pages };
 }
 
-/* ---------- MSG-SYNC-05B: "someone reacted to your message" ---------- */
+/* ---------- MSG-SYNC-05B/05C: "someone reacted to your message" ---------- */
 
 /** The author's unseen-reaction indicator a projection may carry. */
 export interface UnseenReactionFields {
   readonly unseen_reaction_count?: number;
   readonly unseen_reaction_message_id?: string;
+  /** MSG-SYNC-05C: the newest unseen reaction (Zalo's list line). */
+  readonly unseen_reaction_key?: MessageReactionKey;
+  /** MSG-SYNC-05C: who sent it, while still an active member. */
+  readonly unseen_reaction_actor?: MessageAuthor;
+}
+
+/** The indicator as one value: count, newest message, reaction, reactor. */
+export interface UnseenReactionsState {
+  readonly count: number;
+  readonly messageID?: string;
+  readonly key?: MessageReactionKey;
+  readonly actor?: MessageAuthor;
 }
 
 /**
- * The indicator a `/changes` page reports, or null when it reports none
- * (an idle page, or a server without MSG-SYNC-05A).
+ * The indicator a projection reports, or null when it reports none (an
+ * idle `/changes` page, or a server without MSG-SYNC-05A). The message,
+ * reaction and reactor only travel while something is unseen.
  */
-export function changeUnseenReactions(
-  changes: UnseenReactionFields & { readonly unread_count?: number },
-): { count: number; messageID?: string } | null {
-  const count = changes.unseen_reaction_count;
-  if (count === undefined) return null;
+export function readUnseenReactions(
+  value: UnseenReactionFields | undefined,
+): UnseenReactionsState | null {
+  const count = value?.unseen_reaction_count;
+  if (value === undefined || count === undefined) return null;
+  if (count <= 0) return { count: 0 };
   return {
     count,
-    ...(count > 0 && changes.unseen_reaction_message_id
-      ? { messageID: changes.unseen_reaction_message_id }
+    ...(value.unseen_reaction_message_id
+      ? { messageID: value.unseen_reaction_message_id }
+      : {}),
+    ...(value.unseen_reaction_key ? { key: value.unseen_reaction_key } : {}),
+    ...(value.unseen_reaction_actor
+      ? { actor: value.unseen_reaction_actor }
       : {}),
   };
 }
 
+/** The indicator a `/changes` page reports (see readUnseenReactions). */
+export function changeUnseenReactions(
+  changes: UnseenReactionFields & { readonly unread_count?: number },
+): UnseenReactionsState | null {
+  return readUnseenReactions(changes);
+}
+
 /**
- * Sets the indicator on a conversation or message page; the newest message
- * ID is dropped when nothing is unseen. Returns the same object when
- * nothing changes, so caches keep their identity.
+ * MSG-SYNC-05C: one string per distinct unseen state, so a thread
+ * acknowledges each wave of reactions exactly once.
+ */
+export function unseenReactionsSignature(
+  state: UnseenReactionsState | null,
+): string | null {
+  if (!state || state.count <= 0) return null;
+  return [
+    state.count,
+    state.messageID ?? "",
+    state.key ?? "",
+    state.actor?.user_id ?? "",
+  ].join("|");
+}
+
+/**
+ * Sets the indicator on a conversation or message page; the newest message,
+ * reaction and reactor are dropped when nothing is unseen. Returns the same
+ * object when nothing changes, so caches keep their identity.
  */
 export function withUnseenReactions<T extends UnseenReactionFields>(
   value: T,
-  count: number,
-  messageID?: string,
+  next: UnseenReactionsState,
 ): T {
-  const id = count > 0 ? messageID : undefined;
+  const count = Math.max(0, next.count);
+  const id = count > 0 ? next.messageID : undefined;
+  const key = count > 0 ? next.key : undefined;
+  const actor = count > 0 ? next.actor : undefined;
   if (
     value.unseen_reaction_count === count &&
-    value.unseen_reaction_message_id === id
+    value.unseen_reaction_message_id === id &&
+    value.unseen_reaction_key === key &&
+    value.unseen_reaction_actor?.user_id === actor?.user_id &&
+    value.unseen_reaction_actor?.display_name === actor?.display_name
   ) {
     return value;
   }
+  const {
+    unseen_reaction_actor: _actor,
+    unseen_reaction_key: _key,
+    unseen_reaction_message_id: _id,
+    ...rest
+  } = value;
+  void _actor;
+  void _key;
+  void _id;
   return {
-    ...value,
+    ...rest,
     unseen_reaction_count: count,
-    unseen_reaction_message_id: id,
-  };
+    ...(id ? { unseen_reaction_message_id: id } : {}),
+    ...(key ? { unseen_reaction_key: key } : {}),
+    ...(actor ? { unseen_reaction_actor: actor } : {}),
+  } as T;
 }
 
 /** Replaces messages of a context window that a delta changed. */

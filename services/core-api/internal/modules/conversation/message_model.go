@@ -206,6 +206,9 @@ type MessagePage struct {
 	// MSG-SYNC-05A: the viewer's bounded unseen-reaction indicator.
 	UnseenReactionCount     int        `json:"unseen_reaction_count"`
 	UnseenReactionMessageID *uuid.UUID `json:"unseen_reaction_message_id,omitempty"`
+	// MSG-SYNC-05C: the newest unseen reaction and its active reactor.
+	UnseenReactionKey   *ReactionKey   `json:"unseen_reaction_key,omitempty"`
+	UnseenReactionActor *MessageAuthor `json:"unseen_reaction_actor,omitempty"`
 }
 
 // ChangesInput asks for shared changes after a watermark and, with
@@ -239,6 +242,9 @@ type ChangesPage struct {
 	// the unread state (UnreadComputed) only.
 	UnseenReactionCount     int
 	UnseenReactionMessageID *uuid.UUID
+	// MSG-SYNC-05C: the newest unseen reaction and its active reactor.
+	UnseenReactionKey   *ReactionKey
+	UnseenReactionActor *MessageAuthor
 
 	marksPosition marksPosition
 }
@@ -274,9 +280,12 @@ func (page ChangesPage) MarshalJSON() ([]byte, error) {
 		ReadState               *MessageReadState `json:"read_state"`
 		UnseenReactionCount     int               `json:"unseen_reaction_count"`
 		UnseenReactionMessageID *uuid.UUID        `json:"unseen_reaction_message_id,omitempty"`
+		UnseenReactionKey       *ReactionKey      `json:"unseen_reaction_key,omitempty"`
+		UnseenReactionActor     *MessageAuthor    `json:"unseen_reaction_actor,omitempty"`
 	}{
 		body, page.UnreadCount, page.UnreadCountCapped, page.ReadState,
 		page.UnseenReactionCount, page.UnseenReactionMessageID,
+		page.UnseenReactionKey, page.UnseenReactionActor,
 	})
 }
 

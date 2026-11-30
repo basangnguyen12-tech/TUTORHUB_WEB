@@ -2,7 +2,9 @@ package conversation
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,11 +22,21 @@ import (
 
 // unseenReactionsQuery counts, per conversation of $2, at most $4 of the
 // viewer's ($3) unseen messages newest first (messages_author_active_idx,
-// message_reactions_tapped_idx) and names the newest one.
+// message_reactions_tapped_idx) and names the newest one. MSG-SYNC-05C adds
+// the newest unseen reaction among those counted messages (Zalo's
+// "<emoji> <name>" list line): newest tap first, then the newer message
+// (pick.position follows message.sequence DESC), then user and key, so the
+// pick is deterministic. The reactor's name is read through the tenant's
+// membership like every reactor projection and is exposed only while both
+// the membership and the user are active (ADR-0040).
 var unseenReactionsQuery = `SELECT
     target.conversation_id,
     unseen.unseen_count,
-    unseen.newest_message_id
+    unseen.newest_message_id,
+    latest.reaction_key,
+    latest.user_id,
+    COALESCE(latest.active_member, false),
+    latest.display_name
 FROM unnest($2::uuid[]) AS target(conversation_id)
 LEFT JOIN tutorhub.conversation_reaction_reads AS reads
   ON reads.tenant_id = $1
@@ -33,7 +45,8 @@ LEFT JOIN tutorhub.conversation_reaction_reads AS reads
 CROSS JOIN LATERAL (
     SELECT
         count(*)::int AS unseen_count,
-        (array_agg(candidate.id ORDER BY candidate.sequence DESC))[1] AS newest_message_id
+        (array_agg(candidate.id ORDER BY candidate.sequence DESC))[1] AS newest_message_id,
+        array_agg(candidate.id ORDER BY candidate.sequence DESC) AS message_ids
     FROM (
         SELECT message.id, message.sequence
         FROM tutorhub.messages AS message
@@ -55,7 +68,33 @@ CROSS JOIN LATERAL (
         ORDER BY message.sequence DESC
         LIMIT $4
     ) AS candidate
-) AS unseen`
+) AS unseen
+LEFT JOIN LATERAL (
+    SELECT
+        reaction.reaction_key,
+        reaction.user_id,
+        COALESCE(member.status = 'active' AND reactor.status = 'active', false) AS active_member,
+        reactor.display_name
+    FROM unnest(unseen.message_ids) WITH ORDINALITY AS pick(message_id, position)
+    JOIN tutorhub.message_reactions AS reaction
+      ON reaction.tenant_id = $1
+     AND reaction.conversation_id = target.conversation_id
+     AND reaction.message_id = pick.message_id
+     AND reaction.tap_count > 0
+     AND reaction.user_id <> $3
+     AND reaction.last_tapped_at > COALESCE(reads.seen_at, '-infinity'::timestamptz)
+    LEFT JOIN tutorhub.memberships AS member
+      ON member.tenant_id = $1
+     AND member.user_id = reaction.user_id
+    LEFT JOIN tutorhub.users AS reactor
+      ON reactor.id = reaction.user_id
+    ORDER BY
+        reaction.last_tapped_at DESC,
+        pick.position ASC,
+        reaction.user_id ASC,
+        reaction.reaction_key ASC
+    LIMIT 1
+) AS latest ON true`
 
 // queryUnseenReactions returns the indicator of every conversation in
 // conversationIDs (zero when nothing is unseen).
@@ -81,13 +120,23 @@ func queryUnseenReactions(
 		var conversationID uuid.UUID
 		var count int
 		var newest uuid.NullUUID
-		if err := rows.Scan(&conversationID, &count, &newest); err != nil {
+		var key sql.NullString
+		var reactorID uuid.NullUUID
+		var activeReactor bool
+		var reactorName sql.NullString
+		if err := rows.Scan(
+			&conversationID, &count, &newest,
+			&key, &reactorID, &activeReactor, &reactorName,
+		); err != nil {
 			return nil, safeMessageStoreError("scan unseen reactions", err)
 		}
 		state := unseenReactions{Count: min(count, maximumUnseenReactionCount)}
 		if state.Count > 0 && newest.Valid {
 			messageID := newest.UUID
 			state.MessageID = &messageID
+			state.Key, state.Actor = latestUnseenReaction(
+				key, reactorID, activeReactor, reactorName,
+			)
 		} else {
 			state.Count = 0
 		}
@@ -123,8 +172,33 @@ func applyUnseenReactions(
 		count := state.Count
 		items[index].UnseenReactionCount = &count
 		items[index].UnseenReactionMessageID = state.MessageID
+		items[index].UnseenReactionKey = state.Key
+		items[index].UnseenReactionActor = state.Actor
 	}
 	return nil
+}
+
+// latestUnseenReaction keeps a stored reaction key only when it is one of
+// the six Zalo keys and names the reactor only while they are an active
+// member with a display name (ADR-0040); otherwise the actor is omitted.
+func latestUnseenReaction(
+	key sql.NullString,
+	reactorID uuid.NullUUID,
+	activeReactor bool,
+	reactorName sql.NullString,
+) (*ReactionKey, *MessageAuthor) {
+	if !key.Valid || !ValidReactionKey(ReactionKey(key.String)) {
+		return nil, nil
+	}
+	reaction := ReactionKey(key.String)
+	if !reactorID.Valid || !activeReactor || !reactorName.Valid ||
+		strings.TrimSpace(reactorName.String) == "" {
+		return &reaction, nil
+	}
+	return &reaction, &MessageAuthor{
+		UserID:      reactorID.UUID,
+		DisplayName: reactorName.String,
+	}
 }
 
 // loadViewerUnseenReactions reads the indicator of one conversation for

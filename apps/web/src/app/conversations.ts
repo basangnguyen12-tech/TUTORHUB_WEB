@@ -72,11 +72,13 @@ import {
   mergeContextWindowChanges,
   mergeConversationChanges,
   projectViewerStar,
+  readUnseenReactions,
   reprojectReply,
   restoreMessagesInPages,
   restoreMessagesInWindow,
   upsertContextWindowMessage,
   withUnseenReactions,
+  type UnseenReactionsState,
 } from "../features/chat-actions/chatSync";
 import { invalidateTenantAudit } from "./audit";
 import { registerPrivateSessionMemoryCleanup } from "./session";
@@ -411,7 +413,7 @@ export function useConversationChangesSync(
           queryClient.setQueryData<InfiniteData<MessagePage>>(key, (data) =>
             data ? mergeConversationChanges(data, changes, hidden) : data,
           );
-          // MSG-SYNC-05B: the ❤️ indicator of the sidebar row stays fresh.
+          // MSG-SYNC-05B/05C: the sidebar's Zalo reaction line stays fresh.
           const unseen = changeUnseenReactions(changes);
           if (unseen) {
             setCachedUnseenReactions(
@@ -1939,16 +1941,34 @@ export function useUpdateClassConversationSettings(
   });
 }
 
-/** MSG-SYNC-05B: an author's unseen-reaction indicator as it was cached. */
-interface CachedUnseenReactions {
-  count: number;
-  messageID?: string;
+/**
+ * MSG-SYNC-05B/05C: an author's unseen-reaction indicator as it was cached
+ * (count, newest message, newest reaction and its reactor).
+ */
+type CachedUnseenReactions = UnseenReactionsState;
+
+/** The cached list row of one conversation, when any list holds it. */
+function cachedConversationRow(
+  queryClient: QueryClient,
+  tenantID: string,
+  conversationID: string,
+): Conversation | undefined {
+  for (const [, data] of queryClient.getQueriesData<
+    InfiniteData<ConversationPage>
+  >({ queryKey: conversationQueryKeys.lists(tenantID) })) {
+    for (const page of data?.pages ?? []) {
+      const row = page.items.find((item) => item.id === conversationID);
+      if (row) return row;
+    }
+  }
+  return undefined;
 }
 
 /**
  * MSG-SYNC-05B: sets the "someone reacted to your message" indicator of one
  * conversation in the newest message page, the detail and the list rows.
- * Returns what the newest page (or the detail) showed before.
+ * Returns what the newest page (or the detail, or a list row) showed
+ * before, so a failed acknowledgement can put back the same Zalo line.
  */
 export function setCachedUnseenReactions(
   queryClient: QueryClient,
@@ -1962,30 +1982,24 @@ export function setCachedUnseenReactions(
   const first =
     queryClient.getQueryData<InfiniteData<MessagePage>>(messagesKey)?.pages[0];
   const detail = queryClient.getQueryData<Conversation>(detailKey);
-  const source = first?.unseen_reaction_count !== undefined ? first : detail;
   const previous =
-    source?.unseen_reaction_count !== undefined
-      ? {
-          count: source.unseen_reaction_count,
-          ...(source.unseen_reaction_message_id
-            ? { messageID: source.unseen_reaction_message_id }
-            : {}),
-        }
-      : null;
+    readUnseenReactions(first) ??
+    readUnseenReactions(detail) ??
+    readUnseenReactions(
+      cachedConversationRow(queryClient, tenantID, conversationID),
+    );
   if (targets.messages !== false) {
     queryClient.setQueryData<InfiniteData<MessagePage>>(messagesKey, (data) => {
       const page = data?.pages[0];
       if (!data || !page) return data;
-      const updated = withUnseenReactions(page, next.count, next.messageID);
+      const updated = withUnseenReactions(page, next);
       return updated === page
         ? data
         : { ...data, pages: [updated, ...data.pages.slice(1)] };
     });
   }
   queryClient.setQueryData<Conversation>(detailKey, (conversation) =>
-    conversation
-      ? withUnseenReactions(conversation, next.count, next.messageID)
-      : conversation,
+    conversation ? withUnseenReactions(conversation, next) : conversation,
   );
   queryClient.setQueriesData<InfiniteData<ConversationPage>>(
     { queryKey: conversationQueryKeys.lists(tenantID) },
@@ -1996,7 +2010,7 @@ export function setCachedUnseenReactions(
         let pageChanged = false;
         const items = page.items.map((item) => {
           if (item.id !== conversationID) return item;
-          const updated = withUnseenReactions(item, next.count, next.messageID);
+          const updated = withUnseenReactions(item, next);
           if (updated !== item) pageChanged = true;
           return updated;
         });
@@ -2012,9 +2026,12 @@ export function setCachedUnseenReactions(
 
 /**
  * MSG-SYNC-05B (ADR-0048 v2 §6, D10): acknowledges reactions on the
- * viewer's own messages. The ❤️ indicator clears at once (and on the
- * viewer's other devices through the server); a failure puts it back.
- * It never touches unread state or the list order.
+ * viewer's own messages. The indicator (MSG-SYNC-05C: Zalo's
+ * "<emoji> <name>" line) clears at once (and on the viewer's other devices
+ * through the server); a failure puts back exactly what was shown. A list
+ * or detail refresh already in flight is cancelled first, so a response
+ * read before the acknowledgement never brings a stale line back. It never
+ * touches unread state or the list order.
  */
 export function useMarkConversationReactionsRead(
   tenantID: string | undefined,
@@ -2037,16 +2054,42 @@ export function useMarkConversationReactionsRead(
         { baseUrl: getApiBaseUrl() },
       );
     },
-    onMutate: () => {
+    onMutate: async () => {
       if (!tenantID || !conversationID) return { previous: null };
-      return {
-        previous: setCachedUnseenReactions(
-          queryClient,
-          tenantID,
-          conversationID,
-          { count: 0 },
-        ),
-      };
+      // Clear first (no frame shows the stale line), then drop refreshes
+      // that started before the acknowledgement.
+      const previous = setCachedUnseenReactions(
+        queryClient,
+        tenantID,
+        conversationID,
+        { count: 0 },
+      );
+      const inFlightWithData = (query: {
+        state: { data: unknown; fetchStatus: string };
+      }) =>
+        query.state.data !== undefined &&
+        query.state.fetchStatus === "fetching";
+      await Promise.all([
+        queryClient.cancelQueries({
+          exact: true,
+          predicate: inFlightWithData,
+          queryKey: conversationQueryKeys.detail(tenantID, conversationID),
+        }),
+        queryClient.cancelQueries({
+          predicate: inFlightWithData,
+          queryKey: conversationQueryKeys.lists(tenantID),
+        }),
+      ]);
+      // A cancelled refresh reverts to the data read before it; keep the
+      // indicator cleared there too.
+      setCachedUnseenReactions(
+        queryClient,
+        tenantID,
+        conversationID,
+        { count: 0 },
+        { messages: false },
+      );
+      return { previous };
     },
     onError: (_error, _input, context) => {
       const previous = context?.previous;

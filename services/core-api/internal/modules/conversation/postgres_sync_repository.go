@@ -616,6 +616,7 @@ LIMIT $5`,
 			return ChangesPage{}, err
 		}
 		page.UnseenReactionCount, page.UnseenReactionMessageID = unseen.Count, unseen.MessageID
+		page.UnseenReactionKey, page.UnseenReactionActor = unseen.Key, unseen.Actor
 	}
 	page.Items = items
 	if err := transaction.Commit(queryContext); err != nil {

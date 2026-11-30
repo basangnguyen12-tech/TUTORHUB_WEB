@@ -653,8 +653,11 @@ const messages = {
       "Tin nhắn bền vững sẽ được bổ sung trong bước phát triển tiếp theo.",
     "conversations.messagesTitle": "Lịch sử tin nhắn",
     "conversations.unreadBadge": "{count} chưa đọc",
-    "conversations.unseenReactionsBadge":
-      "Có cảm xúc mới trên {count} tin nhắn của bạn",
+    "conversations.unseenReactionLine":
+      "{name} đã thả cảm xúc {reaction} vào tin nhắn của bạn",
+    "conversations.unseenReactionLineMany":
+      "Có cảm xúc mới trên {count} tin nhắn của bạn, mới nhất: {name} đã thả {reaction}",
+    "conversations.unseenReactionSomeone": "Ai đó",
     "conversations.messagesRefresh": "Làm mới tin nhắn",
     "conversations.messagesRefreshing": "Đang làm mới tin nhắn...",
     "conversations.messagesLoading": "Đang tải lịch sử tin nhắn",
@@ -5460,8 +5463,11 @@ const messages = {
       "Persistent messages will be added in the next delivery step.",
     "conversations.messagesTitle": "Message history",
     "conversations.unreadBadge": "{count} unread",
-    "conversations.unseenReactionsBadge":
-      "New reactions on {count} of your messages",
+    "conversations.unseenReactionLine":
+      "{name} reacted {reaction} to your message",
+    "conversations.unseenReactionLineMany":
+      "New reactions on {count} of your messages, latest: {name} reacted {reaction}",
+    "conversations.unseenReactionSomeone": "Someone",
     "conversations.messagesRefresh": "Refresh messages",
     "conversations.messagesRefreshing": "Refreshing messages...",
     "conversations.messagesLoading": "Loading message history",

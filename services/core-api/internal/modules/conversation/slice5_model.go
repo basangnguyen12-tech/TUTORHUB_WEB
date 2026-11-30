@@ -47,4 +47,10 @@ type ReactionReadState struct {
 type unseenReactions struct {
 	Count     int
 	MessageID *uuid.UUID
+	// MSG-SYNC-05C (Zalo third list line): the newest unseen reaction among
+	// the counted messages and who sent it. Key is set whenever Count > 0;
+	// Actor only while the reactor's membership and user are active
+	// (ADR-0040), otherwise the client names nobody.
+	Key   *ReactionKey
+	Actor *MessageAuthor
 }

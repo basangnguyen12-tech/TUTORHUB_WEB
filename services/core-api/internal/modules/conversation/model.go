@@ -116,8 +116,14 @@ type Conversation struct {
 	// this response, so a projection that skips it never reports a false 0.
 	UnseenReactionCount     *int       `json:"unseen_reaction_count,omitempty"`
 	UnseenReactionMessageID *uuid.UUID `json:"unseen_reaction_message_id,omitempty"`
-	CreatedAt               time.Time  `json:"created_at"`
-	UpdatedAt               time.Time  `json:"updated_at"`
+	// UnseenReactionKey and UnseenReactionActor (MSG-SYNC-05C) name the
+	// newest unseen reaction for Zalo's "<emoji> <name>" list line; both are
+	// absent when nothing is unseen, the actor also while the reactor is no
+	// longer an active member.
+	UnseenReactionKey   *ReactionKey   `json:"unseen_reaction_key,omitempty"`
+	UnseenReactionActor *MessageAuthor `json:"unseen_reaction_actor,omitempty"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
 
 	// roomSourceModerator records durable source moderation authority found
 	// while projecting a room row; it is never serialized.

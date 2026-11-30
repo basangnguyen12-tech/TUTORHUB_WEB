@@ -2365,7 +2365,7 @@ export type paths = {
     readonly put?: never;
     /**
      * Acknowledge reactions on the viewer's own messages
-     * @description MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Monotonically advances the viewer's "reactions seen" watermark of the conversation past every reaction committed so far, clearing unseen_reaction_count on all of the viewer's devices. The body may be absent or an empty object. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. It never changes activity_seq, updated_at, unread_count or notifications. More than 120 requests per actor per minute return 429 with Retry-After.
+     * @description MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Monotonically advances the viewer's "reactions seen" watermark of the conversation past every reaction committed so far, clearing unseen_reaction_count (with unseen_reaction_message_id, unseen_reaction_key and unseen_reaction_actor, MSG-SYNC-05C) on all of the viewer's devices. Web clients call it automatically while the conversation is open on a visible tab, like the unread read marker. The body may be absent or an empty object. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. It never changes activity_seq, updated_at, unread_count or notifications. More than 120 requests per actor per minute return 429 with Retry-After.
      */
     readonly post: operations["markConversationReactionsRead"];
     readonly delete?: never;
@@ -6156,8 +6156,12 @@ export type components = {
       readonly unread_count: number;
       /** @description True when more unread messages exist than unread_count reports. */
       readonly unread_count_capped: boolean;
+      /** @description MSG-SYNC-05C. The member who sent unseen_reaction_key, for the "<emoji> <name>" line. Present only with unseen_reaction_key and only while that member's membership and user account are both active (ADR-0040); a client shows the reaction without a name otherwise. Never the viewer. */
+      readonly unseen_reaction_actor?: components["schemas"]["MessageAuthor"];
       /** @description MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Bounded count (at most 99) of the viewer's own active messages, not hidden by the viewer, that received a reaction from another member after the viewer last acknowledged reactions with POST .../reactions/read. Present on list, detail, create and class-settings responses; it never affects unread_count or list order. */
       readonly unseen_reaction_count?: number;
+      /** @description MSG-SYNC-05C (ADR-0048 v2 §6, Zalo list line). The newest unseen reaction (latest tap first, then the newer message, then user ID, then key) among the messages counted by unseen_reaction_count, one of the six Zalo reactions. Present only when unseen_reaction_count is present and greater than zero; it is cleared by POST .../reactions/read. */
+      readonly unseen_reaction_key?: components["schemas"]["MessageReactionKey"];
       /**
        * Format: uuid
        * @description MSG-SYNC-05A. The newest (highest sequence) message counted by unseen_reaction_count; present only when unseen_reaction_count is greater than zero.
@@ -6189,8 +6193,12 @@ export type components = {
       readonly unread_count?: number;
       /** @description Present whenever unread_count is present. */
       readonly unread_count_capped?: boolean;
+      /** @description MSG-SYNC-05C. Present only with unseen_reaction_key; same semantics as Conversation.unseen_reaction_actor. */
+      readonly unseen_reaction_actor?: components["schemas"]["MessageAuthor"];
       /** @description MSG-SYNC-05A. Present only when items are returned (like unread_count); same bounded semantics as Conversation.unseen_reaction_count. */
       readonly unseen_reaction_count?: number;
+      /** @description MSG-SYNC-05C. Present only with a non-zero unseen_reaction_count; same semantics as Conversation.unseen_reaction_key. */
+      readonly unseen_reaction_key?: components["schemas"]["MessageReactionKey"];
       /**
        * Format: uuid
        * @description MSG-SYNC-05A. Present only when unseen_reaction_count is present and greater than zero.
@@ -7544,8 +7552,12 @@ export type components = {
       readonly unread_count: number;
       /** @description True when more unread messages exist than the bounded unread_count value states. */
       readonly unread_count_capped: boolean;
+      /** @description MSG-SYNC-05C. Same semantics as Conversation.unseen_reaction_actor, read with this page. */
+      readonly unseen_reaction_actor?: components["schemas"]["MessageAuthor"];
       /** @description MSG-SYNC-05A. Same bounded semantics as Conversation.unseen_reaction_count, read with this page. */
       readonly unseen_reaction_count?: number;
+      /** @description MSG-SYNC-05C. Same semantics as Conversation.unseen_reaction_key, read with this page. */
+      readonly unseen_reaction_key?: components["schemas"]["MessageReactionKey"];
       /**
        * Format: uuid
        * @description MSG-SYNC-05A. Present only when unseen_reaction_count is greater than zero.

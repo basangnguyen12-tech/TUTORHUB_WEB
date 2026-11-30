@@ -3,10 +3,12 @@ import {
   QUOTE_EXCERPT_MAX_CHARACTERS,
   contentKindExcerpt,
   contentKindPlaceholderKey,
+  findLegacyQuoteOriginal,
   parseQuotedMessage,
   quoteExcerpt,
   rebuildQuotedContent,
   replyQuoteView,
+  type LegacyQuoteCandidate,
 } from "./ConversationQuote";
 
 describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
@@ -159,5 +161,87 @@ describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
       kind: "active",
       messageID,
     });
+  });
+});
+
+describe("findLegacyQuoteOriginal (MSG-SYNC-05C)", () => {
+  const plain = (markup: string) => markup.replace(/\*\*/g, "");
+  const candidate = (
+    sequence: number,
+    authorName: string,
+    content: string,
+    state = "active",
+  ): LegacyQuoteCandidate => ({
+    authorName,
+    content,
+    id: `m-${sequence}`,
+    sequence,
+    state,
+  });
+  const quoteOf = (content: string) => {
+    const quote = parseQuotedMessage(content).quote;
+    if (!quote) throw new Error("not a quoted reply");
+    return quote;
+  };
+  const service = "tutorhub-core-api a unique name for your Web Service.";
+
+  it("finds the nearest earlier active message by that author starting with the excerpt", () => {
+    const candidates = [
+      candidate(1, "Nguyễn Thị My", service),
+      candidate(2, "Trần Minh Anh", service),
+      candidate(3, "Nguyễn Thị My", service),
+      candidate(5, "Nguyễn Thị My", service),
+    ];
+    const quote = quoteOf(`> Nguyễn Thị My: ${service}\n\nhay quá`);
+    // m-5 is newer than the reply (sequence 4), so m-3 is the original.
+    expect(
+      findLegacyQuoteOriginal(candidates, { sequence: 4 }, quote, plain),
+    ).toBe("m-3");
+  });
+
+  it("matches a cut excerpt, markup, case, spacing and composed accents", () => {
+    const long = `**Bài 3**: ${"giải phương trình bậc hai ".repeat(6)}`;
+    const reply = `> ${"nguyễn thị my".normalize("NFD")}: ${quoteExcerpt(long)}\n\nEm hiểu rồi`;
+    expect(quoteExcerpt(long).endsWith("…")).toBe(true);
+    expect(
+      findLegacyQuoteOriginal(
+        [candidate(1, "Nguyễn Thị My", long)],
+        { sequence: 2 },
+        quoteOf(reply),
+        plain,
+      ),
+    ).toBe("m-1");
+    expect(
+      findLegacyQuoteOriginal(
+        [candidate(1, "Nguyễn Thị My", "**Đáp án**   là\n42")],
+        { sequence: 2 },
+        quoteOf("> Nguyễn Thị My: Đáp án là 42\n\nOk"),
+        plain,
+      ),
+    ).toBe("m-1");
+  });
+
+  it("never points at a tombstone, another author, a card or an unloaded message", () => {
+    const quote = quoteOf("> Nguyễn Thị My: Đáp án là 42\n\nOk");
+    for (const candidates of [
+      [candidate(1, "Nguyễn Thị My", "", "deleted")],
+      [candidate(1, "Trần Minh Anh", "Đáp án là 42")],
+      [candidate(1, "Nguyễn Thị My", "")],
+      [candidate(1, "Nguyễn Thị My", "Một câu khác")],
+      [],
+    ]) {
+      expect(
+        findLegacyQuoteOriginal(candidates, { sequence: 2 }, quote, plain),
+      ).toBeNull();
+    }
+    // A quote that names nobody is never guessed.
+    expect(
+      findLegacyQuoteOriginal(
+        [candidate(1, "Nguyễn Thị My", "Đáp án là 42")],
+        { sequence: 2 },
+        quoteOf("> Đáp án là 42\n\nOk"),
+        plain,
+      ),
+    ).toBeNull();
   });
 });

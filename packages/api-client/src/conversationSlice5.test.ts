@@ -11,7 +11,9 @@ import type {
   ConversationChangesPage,
   ConversationViewerAccess,
   MarkConversationReactionsReadResponse,
+  MessageAuthor,
   MessagePage,
+  MessageReactionKey,
   UpdateClassConversationSettingsRequest,
 } from "./index";
 
@@ -293,5 +295,112 @@ describe("MSG-SYNC-05A unseen reactions API", () => {
       options,
     );
     expect(quiet.unseen_reaction_count).toBeUndefined();
+  });
+});
+
+describe("MSG-SYNC-05C newest unseen reaction (Zalo list line)", () => {
+  const reactorID = "4c1f7a52-6a39-4d0c-8a2b-3e3c9f0d7e11";
+  const reactionKeys: readonly MessageReactionKey[] = [
+    "like",
+    "love",
+    "haha",
+    "wow",
+    "sad",
+    "angry",
+  ];
+
+  it("reads the reaction and its reactor from every projection", async () => {
+    const actor: MessageAuthor = {
+      display_name: "Nguyễn Minh Anh",
+      user_id: reactorID,
+    };
+    const detail: Conversation = {
+      ...classConversation,
+      unseen_reaction_actor: actor,
+      unseen_reaction_key: "haha",
+    };
+    const page: MessagePage = {
+      activity_seq: 30,
+      items: [],
+      read_state: null,
+      unread_count: 0,
+      unread_count_capped: false,
+      unseen_reaction_actor: actor,
+      unseen_reaction_count: 1,
+      unseen_reaction_key: "angry",
+      unseen_reaction_message_id: messageID,
+    };
+    const changes: ConversationChangesPage = {
+      activity_seq: 31,
+      has_more: false,
+      items: [],
+      poll_after_ms: 4000,
+      read_state: null,
+      reset_required: false,
+      unread_count: 0,
+      unread_count_capped: false,
+      unseen_reaction_count: 1,
+      unseen_reaction_key: "like",
+      unseen_reaction_message_id: messageID,
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(detail))
+      .mockResolvedValueOnce(jsonResponse(page))
+      .mockResolvedValueOnce(jsonResponse(changes));
+    const options = { baseUrl, fetch: fetchMock };
+
+    const settings = await updateClassConversationSettings(
+      tenantID,
+      conversationID,
+      { allow_member_pins: true },
+      "settings-csrf",
+      options,
+    );
+    expect(settings.unseen_reaction_key).toBe("haha");
+    expect(settings.unseen_reaction_actor).toEqual(actor);
+
+    const messages = await listConversationMessages(
+      tenantID,
+      conversationID,
+      {},
+      options,
+    );
+    expect(messages.unseen_reaction_key).toBe("angry");
+    expect(messages.unseen_reaction_actor?.display_name).toBe(
+      "Nguyễn Minh Anh",
+    );
+
+    // A reactor who left the class is not named; the reaction still is.
+    const delta = await listConversationChanges(
+      tenantID,
+      conversationID,
+      { after_seq: 30 },
+      options,
+    );
+    expect(delta.unseen_reaction_key).toBe("like");
+    expect(delta.unseen_reaction_actor).toBeUndefined();
+  });
+
+  it("types all six Zalo reactions and stays optional for older servers", () => {
+    const projections: Conversation[] = reactionKeys.map((key) => ({
+      ...classConversation,
+      unseen_reaction_key: key,
+    }));
+    expect(projections.map((item) => item.unseen_reaction_key)).toEqual([
+      "like",
+      "love",
+      "haha",
+      "wow",
+      "sad",
+      "angry",
+    ]);
+    const older: Conversation = {
+      ...classConversation,
+      unseen_reaction_actor: undefined,
+      unseen_reaction_key: undefined,
+    };
+    expect(older.unseen_reaction_count).toBe(3);
+    expect(older.unseen_reaction_key).toBeUndefined();
   });
 });

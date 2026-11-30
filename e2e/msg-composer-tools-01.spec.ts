@@ -204,10 +204,21 @@ interface FixturePoll {
   voter_visibility: string;
 }
 
+/**
+ * MSG-SYNC-05B/05C: the author's unseen reactions — count, newest message,
+ * and (05C, Zalo list line) the newest reaction and its reactor.
+ */
+interface FixtureUnseen {
+  actor?: { display_name: string; user_id: string };
+  count: number;
+  key?: string;
+  messageID?: string;
+}
+
 /** MSG-SYNC-05B: the class projection and the author's unseen reactions. */
 interface Slice5Fixture {
   conversation?: Record<string, unknown>;
-  unseen?: { count: number; messageID?: string };
+  unseen?: FixtureUnseen;
 }
 
 async function coreApi(
@@ -220,13 +231,19 @@ async function coreApi(
   // the author's unseen-reaction indicator, cleared by POST …/reactions/read.
   let classState: Record<string, unknown> =
     slice5.conversation ?? classConversation;
-  let unseen = slice5.unseen ?? { count: 0 };
+  let unseen: FixtureUnseen = slice5.unseen ?? { count: 0 };
   const unseenFields = () =>
     slice5.unseen
       ? {
           unseen_reaction_count: unseen.count,
           ...(unseen.count > 0 && unseen.messageID
             ? { unseen_reaction_message_id: unseen.messageID }
+            : {}),
+          ...(unseen.count > 0 && unseen.key
+            ? { unseen_reaction_key: unseen.key }
+            : {}),
+          ...(unseen.count > 0 && unseen.actor
+            ? { unseen_reaction_actor: unseen.actor }
             : {}),
         }
       : {};
@@ -927,7 +944,17 @@ interface HarnessOptions {
    */
   liveConversation?: boolean;
   /** MSG-SYNC-05B: unseen reactions on the viewer's own messages. */
-  unseen?: { count: number; messageID?: string };
+  unseen?: FixtureUnseen;
+  /**
+   * MSG-SYNC-05C: render this conversation's Messages list row (the real
+   * ChatUnseenReactionLine with the page's list styles) above the thread.
+   */
+  listRow?: boolean;
+  /**
+   * MSG-SYNC-05C: the tab starts hidden until window.__tutorhubShowTab()
+   * makes it visible (and fires visibilitychange).
+   */
+  startHidden?: boolean;
   language?: "vi" | "en";
   /** MSG-STICKER-03: the classroom room chat panel instead of Messages. */
   surface?: "messages" | "room";
@@ -992,6 +1019,25 @@ async function openComposer(
       },
     });
   });
+  if (options.startHidden) {
+    await page.addInitScript(() => {
+      let hidden = true;
+      Object.defineProperty(Document.prototype, "visibilityState", {
+        configurable: true,
+        get: () => (hidden ? "hidden" : "visible"),
+      });
+      Object.defineProperty(Document.prototype, "hidden", {
+        configurable: true,
+        get: () => hidden,
+      });
+      (
+        window as unknown as { __tutorhubShowTab: () => void }
+      ).__tutorhubShowTab = () => {
+        hidden = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    });
+  }
   await coreApi(page, sent, options.history, {
     conversation: options.conversation,
     unseen: options.unseen,
@@ -1016,6 +1062,7 @@ async function openComposer(
     const data = JSON.stringify({
       conversation: options.conversation ?? classConversation,
       language,
+      listRow: options.listRow === true,
       live: options.liveConversation === true,
       messages: history,
       room: roomConversation,
@@ -1040,7 +1087,11 @@ async function openComposer(
       'const {useConversation}=await import("/src/app/conversations.ts");',
       "function LiveThread(){const detail=useConversation(data.tenantID,data.conversation.id); return h(ConversationMessages,{...threadProps,conversation:detail.data??data.conversation});}",
       "const thread=data.live?h(LiveThread):h(ConversationMessages,{...threadProps,conversation:data.conversation});",
-      'let shell=h("div",{className:"conversations-page",style:{display:"flex",flexDirection:"column",height:"100dvh",background:"var(--msg-surface)"}},thread);',
+      // MSG-SYNC-05C: the conversation's list row, fed by the same detail
+      // cache the thread acknowledges through, drawn with the page's styles.
+      'const {ChatUnseenReactionLine}=await import("/src/features/chat-actions/ChatUnseenReactionLine.tsx");',
+      'function LiveRow(){const detail=useConversation(data.tenantID,data.conversation.id); const c=detail.data??data.conversation; const count=c.unseen_reaction_count??0; return h("nav",{"aria-label":data.language==="vi"?"Danh sách hội thoại":"Conversations",style:{flex:"0 0 auto",padding:"6px 8px",borderBottom:"1px solid var(--msg-line)"}},h("ul",{className:"conversation-list"},h("li",{className:"conversation-list__item"},h("a",{className:"conversation-list__link conversation-list__link--active",href:"#thread","aria-current":"page"},h("span",{className:"conversation-avatar","aria-hidden":"true",style:{width:42,height:42,borderRadius:"50%",background:"var(--msg-line)"}}),h("span",{className:"conversation-list__text"},h("span",{className:"conversation-list__line"},h("strong",{className:"conversation-list__title"},c.title)),h("span",{className:"conversation-list__line"},h("span",{className:"conversation-list__preview"},data.language==="vi"?"Bạn: Cô gửi đề cương ôn tập chương 2":"You: Cô gửi đề cương ôn tập chương 2")),count>0?h("span",{className:"conversation-list__line conversation-list__line--reaction"},h(ChatUnseenReactionLine,{actor:c.unseen_reaction_actor,count,reactionKey:c.unseen_reaction_key})):null)))));}',
+      'let shell=h("div",{className:"conversations-page",style:{display:"flex",flexDirection:"column",height:"100dvh",background:"var(--msg-surface)"}},data.listRow?h(LiveRow):null,thread);',
       'if(data.surface==="room"){await import("/src/pages/ClassroomRoomStage.css"); const {ClassroomChatPanel}=await import("/src/features/media/ClassroomChatPanel.tsx"); const RoomChatForwardDialog=React.lazy(()=>import("/src/components/RoomChatForwardDialog.tsx")); const noop=async()=>{}; function RoomHarness(){const [drawerOpen,setDrawerOpen]=React.useState(true); const [forwarding,setForwarding]=React.useState(null); const returnTarget=React.useRef(null); return h("div",{style:{height:"100dvh",background:"#0f131a"}},h(ui.Drawer,{modal:false,open:drawerOpen,onOpenChange:setDrawerOpen},h(ui.DrawerContent,{className:"media-p408-chat-drawer","data-theme":"dark",style:{width:"min(400px, 100vw)"},onInteractOutside:(e)=>e.preventDefault()},h(ui.DrawerTitle,{className:"visually-hidden"},"Chat"),h(ui.DrawerDescription,{className:"visually-hidden"},"Room chat"),h(ClassroomChatPanel,{actorID:data.teacherID,conversation:data.room,hasOlder:false,loadingOlder:false,messages:data.messages.map((item)=>({...item,conversation_id:data.room.id})),open:drawerOpen,tenantID:data.tenantID,loadAttachment:async()=>new Blob(),onDelete:noop,onForward:(msg,trigger)=>{returnTarget.current=trigger;setForwarding(msg);},onLoadOlder:()=>{},onSend:noop,onToggleParticipantChat:noop,onUpload:async()=>{throw new Error("uploads are off");}}))),forwarding?h(React.Suspense,{fallback:null},h(RoomChatForwardDialog,{actorID:data.teacherID,message:forwarding,onClose:()=>setForwarding(null),returnFocus:()=>{if(returnTarget.current?.isConnected)returnTarget.current.focus();returnTarget.current=null;},tenantID:data.tenantID})):null);} shell=h(RoomHarness);}',
       'createRoot(document.getElementById("root")).render(h(query.QueryClientProvider,{client:new query.QueryClient({defaultOptions:{queries:{retry:false}}})},h(I18nProvider,{initialLanguage:data.language},h(router.MemoryRouter,null,shell))));',
     ].join("\n");
@@ -2256,6 +2307,151 @@ for (const variant of syncVariants) {
   });
 }
 
+// ---- MSG-SYNC-05C (ADR-0048 v2 §6): Zalo reply jump ------------------------
+
+// The original sits mid-history (messages above and below it), so the
+// thread can bring it to the middle like Zalo.
+const jumpFiller = (sequence: number) =>
+  message(sequence, {
+    content: `Tin nhắn ôn tập số ${sequence} của cả lớp`,
+  });
+const jumpOriginal = message(12, {
+  author: { user_id: teacherID, display_name: "Cô Mai" },
+  content: "Cô gửi gợi ý bài 3 ở đây",
+});
+const jumpHistory = [
+  ...Array.from({ length: 11 }, (_, index) => jumpFiller(index + 1)),
+  jumpOriginal,
+  ...Array.from({ length: 18 }, (_, index) => jumpFiller(index + 13)),
+  // Sent before MSG-SYNC-01: the quote is plain text, no reply_to.
+  message(31, {
+    content: "> Cô Mai: Cô gửi gợi ý bài 3 ở đây\n\nDạ em xem lại rồi ạ",
+  }),
+  message(32, {
+    content: "Em cảm ơn cô",
+    reply_to: {
+      author: { user_id: teacherID, display_name: "Cô Mai" },
+      excerpt: "Cô gửi gợi ý bài 3 ở đây",
+      kind: "text",
+      message_id: jumpOriginal.id,
+      state: "active",
+    },
+  }),
+];
+
+const jumpVariants = [
+  {
+    name: "1440-light-vi",
+    width: 1440,
+    height: 900,
+    theme: "light",
+    language: "vi",
+  },
+  {
+    name: "375-dark-en",
+    width: 375,
+    height: 812,
+    theme: "dark",
+    language: "en",
+  },
+] as const;
+
+for (const variant of jumpVariants) {
+  test(`reply quotes jump smoothly to the original like Zalo (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: variant.width, height: variant.height },
+      colorScheme: variant.theme,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const sent: Sent = { ...emptySent(), echo: [] };
+    const text = syncCopy[variant.language];
+    await openComposer(page, sent, {
+      history: jumpHistory,
+      language: variant.language,
+      theme: variant.theme,
+    });
+    const row = (content: string) =>
+      page.locator("li.conversation-message", {
+        has: page.getByText(content, { exact: true }),
+      });
+    const original = page.locator(
+      `li.conversation-message[data-message-id="${String(jumpOriginal.id)}"]`,
+    );
+    const scroller = page.locator(".conversation-messages__scroller");
+    // The thread opens at the latest message: the original is far above.
+    await expect(row("Em cảm ơn cô")).toBeInViewport();
+    await expect(original).not.toBeInViewport();
+    const centred = async () => {
+      const [box, frame] = await Promise.all([
+        original.boundingBox(),
+        scroller.boundingBox(),
+      ]);
+      if (!box || !frame) return Number.POSITIVE_INFINITY;
+      return Math.abs(box.y + box.height / 2 - (frame.y + frame.height / 2));
+    };
+
+    // Reply-by-ID: the quote scrolls only the thread and flashes the row.
+    const quote = row("Em cảm ơn cô").getByRole("button", {
+      name: text.quoteOpen,
+    });
+    const flashName = () =>
+      original
+        .locator(".conversation-message__row")
+        .evaluate((element) => getComputedStyle(element).animationName);
+    await quote.click();
+    await expect(original).toHaveAttribute("data-highlighted", "true");
+    await expect(original).toBeFocused();
+    const firstFlash = await flashName();
+    expect(firstFlash).toMatch(/^chat-row-flash/);
+    const cycle = await original.getAttribute("data-highlight-cycle");
+
+    // A second click while it still flashes restarts the flash at once
+    // (the cycle flips, so the keyframes change).
+    await quote.click();
+    await expect(original).not.toHaveAttribute(
+      "data-highlight-cycle",
+      String(cycle),
+    );
+    await expect(original).toHaveAttribute("data-highlighted", "true");
+    const secondFlash = await flashName();
+    expect(secondFlash).toMatch(/^chat-row-flash/);
+    expect(secondFlash).not.toBe(firstFlash);
+    await expect.poll(centred).toBeLessThan(80);
+    expect(
+      await page.evaluate(() => ({
+        page: document.scrollingElement?.scrollTop ?? 0,
+        x: window.scrollX,
+        y: window.scrollY,
+      })),
+    ).toEqual({ page: 0, x: 0, y: 0 });
+    await evidence(page, `msg-sync-05c-reply-jump-${variant.name}`);
+
+    // A historical `> Cô Mai: …` reply jumps to its loaded original too.
+    const legacy = row("Dạ em xem lại rồi ạ");
+    await legacy.scrollIntoViewIfNeeded();
+    const legacyQuote = legacy.getByRole("button", { name: text.quoteOpen });
+    await expect(legacyQuote).toHaveAttribute("data-reply-source", "legacy");
+    const before = await original.getAttribute("data-highlight-cycle");
+    await legacyQuote.click();
+    await expect(original).toHaveAttribute("data-highlighted", "true");
+    await expect(original).not.toHaveAttribute(
+      "data-highlight-cycle",
+      String(before),
+    );
+    await expect.poll(centred).toBeLessThan(80);
+
+    await noHorizontalScroll(page);
+    await expectNoAxeViolations(page, `reply jump ${variant.name}`);
+    expect(sent.messages).toEqual([]);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
 // ---- MSG-SYNC-04 (ADR-0048 v2 §5): server-synced personal marks ----------
 
 const marksCopy = {
@@ -2473,6 +2669,7 @@ const slice5Class = {
 const slice5Copy = {
   vi: {
     heart: "Xem cảm xúc mới trên 1 tin nhắn của bạn",
+    reactionLine: "Trần Minh Anh đã thả cảm xúc Haha vào tin nhắn của bạn",
     board: "Bảng tin",
     memberPins: "Cho phép học sinh ghim tin nhắn",
     more: "Thêm",
@@ -2492,6 +2689,7 @@ const slice5Copy = {
   },
   en: {
     heart: "See new reactions on 1 of your messages",
+    reactionLine: "Trần Minh Anh reacted Haha to your message",
     board: "Board",
     memberPins: "Allow students to pin messages",
     more: "More",
@@ -2529,7 +2727,7 @@ const slice5Variants = [
 ] as const;
 
 for (const variant of slice5Variants) {
-  test(`Slice 5: ❤️ indicator, student-pin switch, recreate poll and multi-forward (${variant.name})`, async ({
+  test(`Slice 5: Zalo reaction line, student-pin switch, recreate poll and multi-forward (${variant.name})`, async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -2546,9 +2744,17 @@ for (const variant of slice5Variants) {
       conversation: slice5Class,
       history: slice5History,
       language: variant.language,
+      listRow: true,
       liveConversation: true,
+      startHidden: true,
       theme: variant.theme,
-      unseen: { count: 1, messageID: ownID },
+      // MSG-SYNC-05C: a reaction other than love, with its reactor.
+      unseen: {
+        actor: { display_name: "Trần Minh Anh", user_id: studentID },
+        count: 1,
+        key: "haha",
+        messageID: ownID,
+      },
     });
     const byID = (id: unknown) =>
       page.locator(`li.conversation-message[data-message-id="${String(id)}"]`);
@@ -2559,24 +2765,52 @@ for (const variant of slice5Variants) {
       return page.getByRole("menu");
     };
 
-    // ❤️: someone reacted to the teacher's message — a quiet rose pill that
-    // jumps there and acknowledges on every device.
-    const heart = page.getByRole("button", { name: text.heart });
-    await expect(heart).toBeVisible();
-    await heart.evaluate((element) =>
-      Promise.all(
-        element.getAnimations().map((animation) => animation.finished),
-      ),
+    // MSG-SYNC-05C (Zalo): while the tab is in the background the list row
+    // carries a third line "<emoji> <name>" — here 🤣 Trần Minh Anh.
+    const row = page.getByRole("link", { name: new RegExp(text.reactionLine) });
+    const line = row.locator(".conversation-list__reaction-line");
+    await expect(line).toBeVisible();
+    await expect(line).toHaveAttribute("data-reaction", "haha");
+    // What is drawn: the emoji and the name (the full sentence is for
+    // screen readers only).
+    await expect(line.locator(".conversation-reaction-emoji")).toHaveText("🤣");
+    await expect(line.locator(".conversation-list__reaction-name")).toHaveText(
+      "Trần Minh Anh",
     );
-    await expectInsideViewport(page, heart);
-    const heartBox = await heart.boundingBox();
-    expect(heartBox?.height ?? 0).toBeGreaterThanOrEqual(40);
-    await expectNoAxeViolations(page, `unseen reactions ${variant.name}`);
-    await evidence(page, `msg-sync-05b-heart-${variant.name}`);
-    await heart.click();
-    await expect(byID(ownID)).toHaveAttribute("data-highlighted", "true");
+    await expect(line.locator("svg")).toHaveCount(0);
+    await expect(line.locator(".conversation-reaction-emoji")).toHaveCSS(
+      "font-family",
+      /TutorHub Noto Emoji/,
+    );
+    // One line, cut with "…", never wider than the row.
+    expect(
+      await line
+        .locator(".conversation-list__reaction-name")
+        .evaluate(
+          (element) =>
+            element.scrollWidth <= element.clientWidth + 1 ||
+            getComputedStyle(element).textOverflow === "ellipsis",
+        ),
+    ).toBe(true);
+    await expectInsideViewport(page, line);
+    await noHorizontalScroll(page);
+    expect(sent.reactionReads ?? 0).toBe(0);
+    await expectNoAxeViolations(page, `unseen reaction line ${variant.name}`);
+    await evidence(page, `msg-sync-05c-reaction-line-${variant.name}`);
+
+    // Opening the conversation on a visible tab reads it: acknowledged once
+    // on every device, the line disappears, and no pill is left behind.
+    await page.evaluate(() =>
+      (
+        window as unknown as { __tutorhubShowTab: () => void }
+      ).__tutorhubShowTab(),
+    );
     await expect.poll(() => sent.reactionReads ?? 0).toBe(1);
-    await expect(heart).toHaveCount(0);
+    await expect(line).toHaveCount(0);
+    await expect(page.getByRole("button", { name: text.heart })).toHaveCount(0);
+    await page.waitForTimeout(300);
+    expect(sent.reactionReads).toBe(1);
+    await expectNoAxeViolations(page, `reactions read ${variant.name}`);
 
     // Board: the class moderator lets students pin; the PUT result flows
     // back through the detail cache.

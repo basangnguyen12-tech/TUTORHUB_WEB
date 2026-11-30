@@ -19,9 +19,11 @@ import {
   mergeConversationChanges,
   messageRemovalKind,
   projectViewerStar,
+  readUnseenReactions,
   replyReferenceFor,
   restoreMessagesInPages,
   restoreMessagesInWindow,
+  unseenReactionsSignature,
   upsertContextWindowMessage,
   withUnseenReactions,
 } from "./chatSync";
@@ -327,14 +329,106 @@ describe("mergeConversationChanges (MSG-SYNC-01)", () => {
       unseen_reaction_count: 1,
       unseen_reaction_message_id: "m-1",
     };
-    expect(withUnseenReactions(conversation, 1, "m-1")).toBe(conversation);
-    expect(withUnseenReactions(conversation, 3, "m-4")).toEqual({
+    expect(
+      withUnseenReactions(conversation, { count: 1, messageID: "m-1" }),
+    ).toBe(conversation);
+    expect(
+      withUnseenReactions(conversation, { count: 3, messageID: "m-4" }),
+    ).toEqual({
       unseen_reaction_count: 3,
       unseen_reaction_message_id: "m-4",
     });
-    expect(withUnseenReactions(conversation, 0, "m-4")).toEqual({
+    expect(
+      withUnseenReactions(conversation, { count: 0, messageID: "m-4" }),
+    ).toEqual({
       unseen_reaction_count: 0,
     });
+  });
+
+  it("carries the newest reaction and its reactor, and drops both once seen (MSG-SYNC-05C)", () => {
+    const actor = { display_name: "Nguyễn Minh Anh", user_id: "u-7" };
+    const data = pages([active(9, "nine")], [active(8, "eight")]);
+    const reacted = mergeConversationChanges(
+      data,
+      changes([active(9, "nine")], {
+        unread_count: 0,
+        unread_count_capped: false,
+        unseen_reaction_actor: actor,
+        unseen_reaction_count: 1,
+        unseen_reaction_key: "haha",
+        unseen_reaction_message_id: active(9, "nine").id,
+      }),
+    );
+    expect(reacted.pages[0]?.unseen_reaction_key).toBe("haha");
+    expect(reacted.pages[0]?.unseen_reaction_actor).toEqual(actor);
+    expect(reacted.pages[1]?.unseen_reaction_key).toBeUndefined();
+
+    // A newer reaction by someone else replaces the line.
+    const angry = mergeConversationChanges(
+      reacted,
+      changes([active(9, "nine")], {
+        unread_count: 0,
+        unread_count_capped: false,
+        unseen_reaction_count: 2,
+        unseen_reaction_key: "angry",
+        unseen_reaction_message_id: active(9, "nine").id,
+      }),
+    );
+    expect(angry.pages[0]?.unseen_reaction_key).toBe("angry");
+    // The reactor left the class: no name travels any more.
+    expect(angry.pages[0]?.unseen_reaction_actor).toBeUndefined();
+
+    const seen = mergeConversationChanges(
+      angry,
+      changes([active(9, "nine")], {
+        unread_count: 0,
+        unread_count_capped: false,
+        unseen_reaction_actor: actor,
+        unseen_reaction_count: 0,
+        unseen_reaction_key: "like",
+      }),
+    );
+    expect(seen.pages[0]).not.toHaveProperty("unseen_reaction_key");
+    expect(seen.pages[0]).not.toHaveProperty("unseen_reaction_actor");
+    expect(seen.pages[0]).not.toHaveProperty("unseen_reaction_message_id");
+  });
+
+  it("reads every projection the same way and signs each wave (MSG-SYNC-05C)", () => {
+    const actor = { display_name: "Lê Thu Hà", user_id: "u-2" };
+    expect(readUnseenReactions(undefined)).toBeNull();
+    expect(readUnseenReactions({})).toBeNull();
+    expect(
+      readUnseenReactions({
+        unseen_reaction_actor: actor,
+        unseen_reaction_count: 0,
+        unseen_reaction_key: "wow",
+        unseen_reaction_message_id: "m-1",
+      }),
+    ).toEqual({ count: 0 });
+    const wave = readUnseenReactions({
+      unseen_reaction_actor: actor,
+      unseen_reaction_count: 2,
+      unseen_reaction_key: "sad",
+      unseen_reaction_message_id: "m-3",
+    });
+    expect(wave).toEqual({ actor, count: 2, key: "sad", messageID: "m-3" });
+    expect(unseenReactionsSignature(wave)).toBe("2|m-3|sad|u-2");
+    expect(unseenReactionsSignature({ count: 0 })).toBeNull();
+    expect(unseenReactionsSignature(null)).toBeNull();
+    // A different reaction on the same message is a new wave.
+    expect(unseenReactionsSignature({ ...wave!, key: "like" })).not.toBe(
+      unseenReactionsSignature(wave),
+    );
+    // Same values, same object: caches keep their identity.
+    const row = {
+      unseen_reaction_actor: actor,
+      unseen_reaction_count: 2,
+      unseen_reaction_key: "sad" as const,
+      unseen_reaction_message_id: "m-3",
+    };
+    expect(withUnseenReactions(row, { ...wave!, actor: { ...actor } })).toBe(
+      row,
+    );
   });
 
   it("keeps unread state and never lowers the watermark on an idle delta", () => {

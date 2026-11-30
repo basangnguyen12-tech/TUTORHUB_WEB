@@ -34,9 +34,6 @@
   --msg-send-idle-ink: #5f6875;
   --msg-unread: #b4232c;
   --msg-unread-ink: #ffffff;
-  /* MSG-SYNC-05B: unseen reactions, #be123c on #ffe4ec 5.6:1. */
-  --msg-reaction: #be123c;
-  --msg-reaction-soft: #ffe4ec;
   --msg-focus: #185d98;
   --msg-card: #f7f8fa;
   --msg-shadow: 0 4px 20px rgb(15 23 42 / 0.05);
@@ -102,9 +99,6 @@
   --msg-send-idle-ink: #b5bdc8;
   --msg-unread: #f09aa0;
   --msg-unread-ink: #2a0b0e;
-  /* MSG-SYNC-05B: #fda4af on #3d1520 8.4:1. */
-  --msg-reaction: #fda4af;
-  --msg-reaction-soft: #3d1520;
   --msg-focus: #79b8e8;
   --msg-card: #1d242e;
   --msg-shadow: 0 4px 20px rgb(0 0 0 / 0.3);
@@ -770,33 +764,36 @@
   text-align: center;
 }
 
-/* MSG-SYNC-05B: "someone reacted to your message" — quieter than unread. */
-.conversation-list__reactions {
-  flex: 0 0 auto;
-  /* Sits right, next to the unread pill, not mid-row. */
-  margin-left: auto;
+/* MSG-SYNC-05C (Zalo list line): "<emoji> <name>" under the preview — the
+   Noto Color emoji of the newest unseen reaction and who sent it, in the
+   muted preview ink (AA on the row, hover and active backgrounds, light and
+   dark), never bold, one line that ends in "…" at 320 px. */
+.conversation-list__line--reaction {
+  justify-content: flex-start;
 }
 
-.conversation-list__reactions-mark {
-  display: inline-flex;
-  min-width: 20px;
-  height: 20px;
+.conversation-list__reaction-line {
+  display: flex;
+  min-width: 0;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--msg-reaction-soft);
-  color: var(--msg-reaction);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 20px;
+  gap: 4px;
+  color: var(--msg-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
 }
 
-.conversation-list__reactions-mark svg {
-  width: 12px;
-  height: 12px;
-  fill: currentColor;
+.conversation-list__reaction-emoji {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.conversation-list__reaction-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-list__item:has(.conversation-list__unread)
@@ -2789,7 +2786,6 @@
   .conversation-welcome__action,
   .conversation-staged,
   .conversation-list__unread,
-  .conversation-list__reactions-mark,
   .conversation-filter__count {
     border: 1px solid CanvasText;
     background: Canvas;
@@ -2817,7 +2813,11 @@
   }
 
   .conversation-list__link--active
-    :is(.conversation-list__time, .conversation-list__preview) {
+    :is(
+      .conversation-list__time,
+      .conversation-list__preview,
+      .conversation-list__reaction-line
+    ) {
     color: HighlightText;
   }
 

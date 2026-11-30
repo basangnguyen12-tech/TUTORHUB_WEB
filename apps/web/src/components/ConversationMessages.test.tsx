@@ -18,6 +18,7 @@ import type {
   Message,
   MessageDeletionKind,
   MessagePage,
+  MessageReactionKey,
   MessageReactionListPage,
   MessageReactionsSummary,
   MessageReplyReference,
@@ -26,7 +27,7 @@ import type {
   PollEmbedInput,
 } from "@tutorhub/api-client";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { defaultCoverTheme } from "../app/classroomPreferences";
 import {
   conversationQueryKeys,
@@ -1057,7 +1058,7 @@ describe("ConversationMessages", () => {
   });
 
   it("opens a context window for a quoted message outside the loaded history and returns with ↓", async () => {
-    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const threadScroll = stubThreadScroll();
     const ancient = message(1, "Very old question");
     const neighbour = message(2, "Old follow-up");
     const latest = replyMessage(5, "Answering the old question", {
@@ -1096,8 +1097,9 @@ describe("ConversationMessages", () => {
       expect(target).toHaveAttribute("data-highlighted", "true"),
     );
     expect(target).toHaveFocus();
-    expect(scrollIntoView).toHaveBeenCalledWith(
-      expect.objectContaining({ block: "center" }),
+    // MSG-SYNC-05C: only the thread scroller moves, never the page.
+    expect(threadScroll.scrollerCalls()).toContainEqual(
+      expect.objectContaining({ behavior: "smooth", top: expect.any(Number) }),
     );
     expect(contextRequests).toHaveLength(1);
     expect(contextRequests[0]?.searchParams.get("before")).toBe("20");
@@ -1125,7 +1127,7 @@ describe("ConversationMessages", () => {
         screen.getByRole("textbox", { name: "New message" }),
       ).toHaveFocus(),
     );
-    scrollIntoView.mockRestore();
+    threadScroll.restore();
   });
 
   it("formats a message with the Format text toolbar and renders it", async () => {
@@ -3066,6 +3068,36 @@ function reactedMessage(
   return { ...base, reactions };
 }
 
+/**
+ * MSG-SYNC-05C: jsdom has no Element.scrollTo. Records the calls made on
+ * the thread scroller (`this`), so a jump is proven to move only it.
+ */
+function stubThreadScroll() {
+  const scrollTo = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+    configurable: true,
+    value: scrollTo,
+    writable: true,
+  });
+  const restore = () => {
+    delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+  };
+  onTestFinished(restore);
+  return {
+    restore,
+    scrollTo,
+    /** Options of every call made on `.conversation-messages__scroller`. */
+    scrollerCalls: () =>
+      scrollTo.mock.calls
+        .filter((_call, index) =>
+          (scrollTo.mock.contexts[index] as Element | undefined)?.matches?.(
+            ".conversation-messages__scroller",
+          ),
+        )
+        .map(([options]) => options as ScrollToOptions),
+  };
+}
+
 async function rowOf(text: string) {
   return (await screen.findByText(text, { exact: true })).closest(
     "li",
@@ -3573,7 +3605,7 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
   });
 
   it("pins for everyone through the server, jumps to pins and lists them on the shared Board (MSG-SYNC-03)", async () => {
-    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    const threadScroll = stubThreadScroll();
     const requests: Request[] = [];
     const question = message(1, "Thầy ơi bài 3");
     const answer = message(2, "Đã nộp bài", { own: true });
@@ -3621,8 +3653,8 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
     await waitFor(() =>
       expect(first).toHaveAttribute("data-highlighted", "true"),
     );
-    expect(scrollIntoView).toHaveBeenCalledWith(
-      expect.objectContaining({ block: "center" }),
+    expect(threadScroll.scrollerCalls()).toContainEqual(
+      expect.objectContaining({ behavior: "smooth" }),
     );
     expect(first).toHaveFocus();
 
@@ -4295,6 +4327,14 @@ describe("ConversationMessages Zalo actions (MSG-ACTIONS-ZALO-01)", () => {
 
 // ---- MSG-SYNC-05B (ADR-0048 v2 §6): Slice 5 web ------------------------------
 
+/** MSG-SYNC-05B/05C: the author's unseen reactions a fixture serves. */
+interface SliceUnseen {
+  actor?: { display_name: string; user_id: string };
+  count: number;
+  key?: MessageReactionKey;
+  messageID?: string;
+}
+
 /**
  * Wraps a thread mock with the Slice 5 endpoints: the author's unseen
  * reactions on message pages, POST …/reactions/read, PUT …/class-settings,
@@ -4307,7 +4347,7 @@ function slice5Fetch(
     forwardTargets?: readonly Conversation[];
     /** A problem body to fail POST …/reactions/read with. */
     reactionsReadProblem?: Record<string, unknown> & { status: number };
-    unseen?: { count: number; messageID?: string };
+    unseen?: SliceUnseen;
   } = {},
 ) {
   const state = {
@@ -4315,7 +4355,7 @@ function slice5Fetch(
     forwards: [] as { content: string; conversationID: string }[],
     reactionReads: [] as Request[],
     settings: [] as Record<string, unknown>[],
-    unseen: options.unseen ?? { count: 0 },
+    unseen: (options.unseen ?? { count: 0 }) as SliceUnseen,
   };
   const mock = vi.fn(async (request: Request) => {
     const url = new URL(request.url);
@@ -4388,6 +4428,11 @@ function slice5Fetch(
         unseen_reaction_count: state.unseen.count,
         ...(state.unseen.messageID
           ? { unseen_reaction_message_id: state.unseen.messageID }
+          : {}),
+        // MSG-SYNC-05C: Zalo's newest reaction and its reactor.
+        ...(state.unseen.key ? { unseen_reaction_key: state.unseen.key } : {}),
+        ...(state.unseen.actor
+          ? { unseen_reaction_actor: state.unseen.actor }
           : {}),
       } satisfies MessagePage);
     }
@@ -4466,55 +4511,131 @@ describe("ConversationMessages Slice 5 (MSG-SYNC-05B)", () => {
     resetViewerHiddenSnapshotsForTests();
   });
 
-  it("jumps to the newest reacted own message from the floating heart and acknowledges it", async () => {
+  it("acknowledges unseen reactions once as soon as the open thread is visible (MSG-SYNC-05C)", async () => {
     const mine = message(1, "Bài của cô đây", { own: true });
     const api = slice5Fetch(
       threadFetch([mine, message(2, "Em cảm ơn cô"), message(3, "Dạ")]),
-      { unseen: { count: 2, messageID: mine.id } },
+      {
+        unseen: {
+          actor: { display_name: "TutorHub Student", user_id: studentID },
+          count: 2,
+          key: "haha",
+          messageID: mine.id,
+        },
+      },
     );
     const queryClient = renderMessages(api.mock);
-    const heart = await screen.findByRole("button", {
-      name: "See new reactions on 2 of your messages",
-    });
-    expect(heart).toHaveTextContent("2");
-    // It is not an unread count: ↓ and the unread pill stay untouched.
-    expect(
-      screen.queryByRole("button", { name: "Jump to the latest message" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(heart);
-    const row = await rowOf("Bài của cô đây");
-    await waitFor(() =>
-      expect(row).toHaveAttribute("data-highlighted", "true"),
-    );
-    await waitFor(() => expect(row).toHaveFocus());
+    await rowOf("Bài của cô đây");
     await waitFor(() => expect(api.state.reactionReads).toHaveLength(1));
     expect(api.state.reactionReads[0]?.headers.get("X-CSRF-Token")).toBe(
       "zalo-csrf",
     );
+    // Zalo: reading the conversation clears it — no pill stays behind.
     expect(
       screen.queryByRole("button", { name: /See new reactions/ }),
     ).not.toBeInTheDocument();
-    const cached = queryClient.getQueryData<InfiniteData<MessagePage>>(
-      conversationQueryKeys.messages(tenantID, conversationID),
-    );
-    expect(cached?.pages[0]?.unseen_reaction_count).toBe(0);
-    expect(cached?.pages[0]?.unseen_reaction_message_id).toBeUndefined();
+    const cached = () =>
+      queryClient.getQueryData<InfiniteData<MessagePage>>(
+        conversationQueryKeys.messages(tenantID, conversationID),
+      )?.pages[0];
+    await waitFor(() => expect(cached()?.unseen_reaction_count).toBe(0));
+    expect(cached()).not.toHaveProperty("unseen_reaction_key");
+    expect(cached()).not.toHaveProperty("unseen_reaction_actor");
+    expect(cached()).not.toHaveProperty("unseen_reaction_message_id");
+    // Unread state and the ↓ button are untouched.
+    expect(
+      screen.queryByRole("button", { name: "Jump to the latest message" }),
+    ).not.toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    });
+    expect(api.state.reactionReads).toHaveLength(1);
+
+    // A new wave while reading (a delta, a refetch) is cleared again.
+    act(() => {
+      queryClient.setQueryData<InfiniteData<MessagePage>>(
+        conversationQueryKeys.messages(tenantID, conversationID),
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((item, index) =>
+              index === 0
+                ? {
+                    ...item,
+                    unseen_reaction_count: 1,
+                    unseen_reaction_key: "like",
+                    unseen_reaction_message_id: mine.id,
+                  }
+                : item,
+            ),
+          },
+      );
+    });
+    await waitFor(() => expect(api.state.reactionReads).toHaveLength(2));
+    await waitFor(() => expect(cached()?.unseen_reaction_count).toBe(0));
   });
 
-  it("puts the heart back and explains when the acknowledgement fails", async () => {
+  it("waits for a hidden tab to become visible before acknowledging (MSG-SYNC-05C)", async () => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    onTestFinished(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+    });
     const mine = message(1, "Bài của cô đây", { own: true });
     const api = slice5Fetch(threadFetch([mine]), {
-      reactionsReadProblem: { code: "conversation_not_found", status: 404 },
-      unseen: { count: 1, messageID: mine.id },
+      unseen: { count: 1, key: "wow", messageID: mine.id },
     });
     renderMessages(api.mock);
-    const heart = await screen.findByRole("button", {
+    await rowOf("Bài của cô đây");
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    });
+    expect(api.state.reactionReads).toHaveLength(0);
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(api.state.reactionReads).toHaveLength(1));
+  });
+
+  it("never loops on a failed acknowledgement and keeps a Noto emoji pill as the retry (MSG-SYNC-05C)", async () => {
+    const mine = message(1, "Bài của cô đây", { own: true });
+    const api = slice5Fetch(threadFetch([mine, message(2, "Dạ")]), {
+      reactionsReadProblem: { code: "conversation_not_found", status: 404 },
+      unseen: { count: 1, key: "wow", messageID: mine.id },
+    });
+    renderMessages(api.mock);
+    const pill = await screen.findByRole("button", {
       name: "See new reactions on 1 of your messages",
     });
-    // One reaction shows the heart alone.
-    expect(heart).toHaveTextContent("");
-    fireEvent.click(heart);
+    expect(api.state.reactionReads).toHaveLength(1);
+    // The pill draws the reaction itself (😮), never a hardcoded heart.
+    expect(pill).toHaveAttribute("data-reaction", "wow");
+    expect(pill).toHaveTextContent("😮");
+    expect(pill.querySelector("svg")).toBeNull();
+    // An automatic failure stays quiet: no alert, no second request.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 80));
+    });
+    expect(api.state.reactionReads).toHaveLength(1);
+
+    // The pill jumps to the newest reacted message and retries on demand.
+    fireEvent.click(pill);
+    const row = await rowOf("Bài của cô đây");
+    await waitFor(() =>
+      expect(row).toHaveAttribute("data-highlighted", "true"),
+    );
+    await waitFor(() => expect(api.state.reactionReads).toHaveLength(2));
     expect(
       await screen.findByText(
         "Could not mark the reactions as seen. Try again.",
@@ -4524,7 +4645,21 @@ describe("ConversationMessages Slice 5 (MSG-SYNC-05B)", () => {
       await screen.findByRole("button", {
         name: "See new reactions on 1 of your messages",
       }),
-    ).toBeInTheDocument();
+    ).toHaveTextContent("😮");
+  });
+
+  it("falls back to ❤️ when an older server names no reaction (MSG-SYNC-05C)", async () => {
+    const mine = message(1, "Bài của cô đây", { own: true });
+    const api = slice5Fetch(threadFetch([mine]), {
+      reactionsReadProblem: { code: "conversation_not_found", status: 404 },
+      unseen: { count: 3, messageID: mine.id },
+    });
+    renderMessages(api.mock);
+    const pill = await screen.findByRole("button", {
+      name: "See new reactions on 3 of your messages",
+    });
+    expect(pill).toHaveAttribute("data-reaction", "love");
+    expect(pill).toHaveTextContent("❤️3");
   });
 
   it("acknowledges when the author opens Reactions on an own message", async () => {
@@ -4817,5 +4952,218 @@ describe("ConversationMessages Slice 5 (MSG-SYNC-05B)", () => {
         name: "Allow students to pin messages",
       }),
     ).toBeNull();
+  });
+});
+
+// ---- MSG-SYNC-05C (ADR-0048 v2 §6): Zalo reply jump ---------------------------
+
+describe("ConversationMessages reply jump (MSG-SYNC-05C)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetViewerHiddenSnapshotsForTests();
+  });
+
+  const originalOf = (id: string) =>
+    document.querySelector<HTMLLIElement>(
+      `li.conversation-message[data-message-id="${id}"]`,
+    );
+
+  it("scrolls only the thread and restarts the flash on every click, even on a short thread", async () => {
+    const threadScroll = stubThreadScroll();
+    const original = message(1, "Đáp án là 42");
+    const reply = replyMessage(
+      2,
+      "Hay quá",
+      {
+        author: original.author,
+        excerpt: "Đáp án là 42",
+        kind: "text",
+        message_id: original.id,
+        state: "active",
+      },
+      { own: true },
+    );
+    renderMessages(
+      vi.fn().mockResolvedValue(jsonResponse(page([reply, original]))),
+    );
+    const replyRow = await rowOf("Hay quá");
+    const quote = within(replyRow).getByRole("button", {
+      name: "View original from TutorHub Student: Đáp án là 42",
+    });
+    const target = originalOf(original.id);
+
+    fireEvent.click(quote);
+    await waitFor(() =>
+      expect(target).toHaveAttribute("data-highlighted", "true"),
+    );
+    expect(target).toHaveAttribute("data-highlight-cycle", "1");
+    expect(target).toHaveFocus();
+    expect(threadScroll.scrollerCalls()).toEqual([
+      // jsdom lays nothing out: the clamped centre of a short thread is 0.
+      { behavior: "smooth", top: 0 },
+    ]);
+
+    // A second click while it still flashes restarts it at once.
+    fireEvent.click(quote);
+    await waitFor(() =>
+      expect(target).toHaveAttribute("data-highlight-cycle", "0"),
+    );
+    expect(target).toHaveAttribute("data-highlighted", "true");
+    expect(threadScroll.scrollerCalls()).toHaveLength(2);
+    fireEvent.click(quote);
+    await waitFor(() =>
+      expect(target).toHaveAttribute("data-highlight-cycle", "1"),
+    );
+  });
+
+  it("jumps from a historical `> Name: excerpt` reply to its loaded original", async () => {
+    stubThreadScroll();
+    const older = message(1, "Đáp án là 42 nhé cả lớp, xem lại bài 3");
+    const original = message(2, "Đáp án là 42 nhé cả lớp");
+    const legacy = message(
+      3,
+      "> TutorHub Student: Đáp án là 42 nhé cả lớp\n\nCảm ơn bạn",
+      { own: true },
+    );
+    const unmatched = message(
+      4,
+      "> Ai đó: Một tin không còn trong lịch sử\n\nỪ",
+      { own: true },
+    );
+    renderMessages(
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(page([unmatched, legacy, original, older])),
+        ),
+    );
+    const legacyRow = await rowOf("Cảm ơn bạn");
+    const quote = within(legacyRow).getByRole("button", {
+      name: "View original from TutorHub Student: Đáp án là 42 nhé cả lớp",
+    });
+    expect(quote).toHaveAttribute("data-reply-source", "legacy");
+    fireEvent.click(quote);
+    // The nearest earlier match wins, not the older look-alike.
+    await waitFor(() =>
+      expect(originalOf(original.id)).toHaveAttribute(
+        "data-highlighted",
+        "true",
+      ),
+    );
+    expect(originalOf(older.id)).not.toHaveAttribute("data-highlighted");
+
+    // No loaded match: the quote stays a static block, no button.
+    const unmatchedRow = await rowOf("Ừ");
+    expect(
+      within(unmatchedRow).queryByRole("button", { name: /View original/ }),
+    ).toBeNull();
+    expect(
+      unmatchedRow.querySelector("blockquote.conversation-message__quote"),
+    ).toHaveTextContent("Ai đó");
+  });
+
+  it("opens the original from the bare reply bubble, but not from its text, a double click or a selection", async () => {
+    stubThreadScroll();
+    const original = message(1, "Câu hỏi gốc");
+    const reply = replyMessage(2, "Trả lời nè", {
+      author: original.author,
+      excerpt: "Câu hỏi gốc",
+      kind: "text",
+      message_id: original.id,
+      state: "active",
+    });
+    renderMessages(
+      vi.fn().mockResolvedValue(jsonResponse(page([reply, original]))),
+    );
+    const replyRow = await rowOf("Trả lời nè");
+    const bubble = replyRow.querySelector<HTMLElement>(
+      ".conversation-message__bubble",
+    );
+    expect(bubble).toHaveAttribute("data-reply-jump", "true");
+    const target = originalOf(original.id);
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => window.setTimeout(resolve, 30));
+      });
+
+    // Text keeps its own behaviour (select, copy).
+    fireEvent.click(within(replyRow).getByText("Trả lời nè"));
+    await settle();
+    expect(target).not.toHaveAttribute("data-highlighted");
+    // Double-clicking to select a word never jumps.
+    fireEvent.click(bubble!, { detail: 2 });
+    await settle();
+    expect(target).not.toHaveAttribute("data-highlighted");
+    // A modifier click is left to the browser.
+    fireEvent.click(bubble!, { ctrlKey: true, detail: 1 });
+    await settle();
+    expect(target).not.toHaveAttribute("data-highlighted");
+    // Dragging to select text never jumps.
+    const selection = vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      toString: () => "Trả lời",
+    } as Selection);
+    fireEvent.click(bubble!, { detail: 1 });
+    await settle();
+    expect(target).not.toHaveAttribute("data-highlighted");
+    selection.mockRestore();
+
+    fireEvent.click(bubble!, { detail: 1 });
+    await waitFor(() =>
+      expect(target).toHaveAttribute("data-highlighted", "true"),
+    );
+  });
+
+  it("keeps recalled, removed and hidden originals unclickable with no former text", async () => {
+    stubThreadScroll();
+    const recalled = tombstone(1, "recalled");
+    const replies = [
+      replyMessage(2, "Trả lời tin thu hồi", {
+        message_id: recalled.id,
+        state: "recalled",
+      }),
+      replyMessage(3, "Trả lời tin bị gỡ", {
+        message_id: "10000000-0000-4000-8000-000000000099",
+        state: "moderated",
+      }),
+      replyMessage(4, "Trả lời tin đã ẩn", {
+        message_id: "10000000-0000-4000-8000-000000000098",
+        state: "hidden",
+      }),
+    ];
+    renderMessages(
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(page([...replies].reverse().concat(recalled))),
+        ),
+    );
+    for (const [text, label] of [
+      ["Trả lời tin thu hồi", "This message was unsent."],
+      ["Trả lời tin bị gỡ", "Message removed by teacher"],
+      ["Trả lời tin đã ẩn", null],
+    ] as const) {
+      const row = await rowOf(text);
+      const quote = row.querySelector(
+        ".conversation-message__quote--unavailable",
+      );
+      expect(quote).not.toBeNull();
+      expect(quote?.querySelector("em")).not.toBeNull();
+      if (label) expect(quote).toHaveTextContent(label);
+      expect(
+        within(row).queryByRole("button", { name: /View original/ }),
+      ).toBeNull();
+      const bubble = row.querySelector(".conversation-message__bubble");
+      expect(bubble).not.toHaveAttribute("data-reply-jump");
+      fireEvent.click(bubble!, { detail: 1 });
+    }
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 30));
+    });
+    expect(document.querySelector("li[data-highlighted='true']")).toBeNull();
   });
 });

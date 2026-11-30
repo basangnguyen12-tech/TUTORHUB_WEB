@@ -2,6 +2,7 @@ package conversation
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -309,6 +310,85 @@ func TestSlice5OptionalFieldsSerializeOnlyWhenComputed(t *testing.T) {
 	}
 }
 
+// MSG-SYNC-05C: Zalo's "<emoji> <name>" list line rides on the same three
+// projections, only while something is unseen.
+func TestSlice5CUnseenReactionKeyAndActorSerialize(t *testing.T) {
+	t.Parallel()
+	messageID, reactorID := uuid.New(), uuid.New()
+	haha := ReactionHaha
+	actor := &MessageAuthor{UserID: reactorID, DisplayName: "Nguyễn Minh Anh"}
+	wantKey := `"unseen_reaction_key":"haha"`
+	wantActor := `"unseen_reaction_actor":{"user_id":"` + reactorID.String() +
+		`","display_name":"Nguyễn Minh Anh"}`
+	one := 1
+	for name, value := range map[string]any{
+		"conversation": Conversation{
+			UnseenReactionCount: &one, UnseenReactionMessageID: &messageID,
+			UnseenReactionKey: &haha, UnseenReactionActor: actor,
+		},
+		"message page": MessagePage{
+			Items: []Message{}, UnseenReactionCount: 1, UnseenReactionMessageID: &messageID,
+			UnseenReactionKey: &haha, UnseenReactionActor: actor,
+		},
+		"changes page": ChangesPage{
+			ActivitySeq: 7, UnreadComputed: true, UnseenReactionCount: 1,
+			UnseenReactionMessageID: &messageID, UnseenReactionKey: &haha, UnseenReactionActor: actor,
+		},
+	} {
+		raw, err := json.Marshal(value)
+		if err != nil || !strings.Contains(string(raw), wantKey) || !strings.Contains(string(raw), wantActor) {
+			t.Fatalf("%s must carry the newest reaction and reactor: %s err=%v", name, raw, err)
+		}
+	}
+	for name, value := range map[string]any{
+		"conversation": Conversation{UnseenReactionCount: new(int)},
+		"message page": MessagePage{Items: []Message{}},
+		"changes page": ChangesPage{ActivitySeq: 8, UnreadComputed: true},
+		"idle changes": ChangesPage{ActivitySeq: 9, UnseenReactionKey: &haha, UnseenReactionActor: actor},
+	} {
+		raw, _ := json.Marshal(value)
+		if strings.Contains(string(raw), "unseen_reaction_key") ||
+			strings.Contains(string(raw), "unseen_reaction_actor") {
+			t.Fatalf("%s without an unseen reaction must omit key and actor: %s", name, raw)
+		}
+	}
+}
+
+func TestSlice5CLatestUnseenReactionNamesOnlyActiveReactors(t *testing.T) {
+	t.Parallel()
+	reactorID := uuid.New()
+	valid := uuid.NullUUID{UUID: reactorID, Valid: true}
+	name := sql.NullString{String: "Trần Minh Anh", Valid: true}
+	for _, key := range ReactionKeys {
+		got, actor := latestUnseenReaction(sql.NullString{String: string(key), Valid: true}, valid, true, name)
+		if got == nil || *got != key || actor == nil || actor.UserID != reactorID || actor.DisplayName != name.String {
+			t.Fatalf("active reactor with %q: key=%v actor=%+v", key, got, actor)
+		}
+	}
+	love := sql.NullString{String: "love", Valid: true}
+	for label, input := range map[string]struct {
+		id     uuid.NullUUID
+		active bool
+		name   sql.NullString
+	}{
+		"inactive member":   {valid, false, name},
+		"missing user":      {uuid.NullUUID{}, false, sql.NullString{}},
+		"blank name":        {valid, true, sql.NullString{String: "  ", Valid: true}},
+		"null name":         {valid, true, sql.NullString{}},
+		"active without id": {uuid.NullUUID{}, true, name},
+	} {
+		got, actor := latestUnseenReaction(love, input.id, input.active, input.name)
+		if got == nil || *got != ReactionLove || actor != nil {
+			t.Fatalf("%s: key=%v actor=%+v (the actor must be omitted)", label, got, actor)
+		}
+	}
+	for _, key := range []sql.NullString{{}, {String: "party", Valid: true}} {
+		if got, actor := latestUnseenReaction(key, valid, true, name); got != nil || actor != nil {
+			t.Fatalf("unknown key %+v: key=%v actor=%+v", key, got, actor)
+		}
+	}
+}
+
 func TestSlice5RepositorySourcesKeepLockOrderPrivacyAndWatermarks(t *testing.T) {
 	t.Parallel()
 	settings := readP408RepositorySource(t, "postgres_class_settings_repository.go")
@@ -381,6 +461,16 @@ func TestSlice5RepositorySourcesKeepLockOrderPrivacyAndWatermarks(t *testing.T) 
 		"ORDER BY message.sequence DESC",
 		"LIMIT $4",
 		"(array_agg(candidate.id ORDER BY candidate.sequence DESC))[1]",
+		// MSG-SYNC-05C: the newest unseen reaction among the counted
+		// messages, tenant-scoped, deterministic, named only while active.
+		"array_agg(candidate.id ORDER BY candidate.sequence DESC) AS message_ids",
+		"FROM unnest(unseen.message_ids) WITH ORDINALITY AS pick(message_id, position)",
+		"ON reaction.tenant_id = $1\n     AND reaction.conversation_id = target.conversation_id",
+		"AND reaction.user_id <> $3\n     AND reaction.last_tapped_at > COALESCE(reads.seen_at, '-infinity'::timestamptz)",
+		"LEFT JOIN tutorhub.memberships AS member\n      ON member.tenant_id = $1",
+		"COALESCE(member.status = 'active' AND reactor.status = 'active', false) AS active_member",
+		"reaction.last_tapped_at DESC,\n        pick.position ASC,\n        reaction.user_id ASC,\n        reaction.reaction_key ASC",
+		"latestUnseenReaction(",
 		"maximumUnseenReactionCount",
 		"repository.authorizeConversationRead(",
 		"featurecontrol.FeatureConversations",

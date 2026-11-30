@@ -55,6 +55,9 @@ func (service *Service) ListMessages(
 		// MSG-SYNC-05A: the viewer's unseen-reaction indicator.
 		UnseenReactionCount:     result.UnseenReactions.Count,
 		UnseenReactionMessageID: result.UnseenReactions.MessageID,
+		// MSG-SYNC-05C: Zalo's "<emoji> <name>" line.
+		UnseenReactionKey:   result.UnseenReactions.Key,
+		UnseenReactionActor: result.UnseenReactions.Actor,
 	}
 	if page.Items == nil {
 		page.Items = []Message{}

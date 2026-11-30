@@ -159,7 +159,15 @@ import {
   type ChatReactionKey,
 } from "../features/chat-actions/chatReactions";
 import { useChatReactionSync } from "../features/chat-actions/chatReactionSync";
-import { messageRemovalKind } from "../features/chat-actions/chatSync";
+import {
+  centeredScrollTop,
+  isReplySurfaceJump,
+} from "../features/chat-actions/chatJump";
+import {
+  messageRemovalKind,
+  readUnseenReactions,
+  unseenReactionsSignature,
+} from "../features/chat-actions/chatSync";
 import { ChatExpressionPicker } from "../features/media/ChatExpressionPicker";
 import {
   CHAT_FILE_ACCEPT,
@@ -177,9 +185,11 @@ import { ConversationAvatar, PersonAvatar } from "./ConversationAvatar";
 import {
   contentKindExcerpt,
   contentKindPlaceholderKey,
+  findLegacyQuoteOriginal,
   parseMessageQuote,
   quoteExcerpt,
   replyQuoteView,
+  type LegacyQuoteCandidate,
   type ParsedQuotedMessage,
   type ReplyQuoteView,
   type ReplyTarget,
@@ -496,15 +506,67 @@ export function ConversationMessages({
   const unreadCount = newestPage?.unread_count ?? 0;
   const unreadCountCapped = newestPage?.unread_count_capped ?? false;
   // MSG-SYNC-05B (D10): reactions from others on the viewer's own messages;
-  // never part of unread_count and never moving the conversation.
-  const unseenReactionCount =
-    newestPage?.unseen_reaction_count ??
-    conversation?.unseen_reaction_count ??
-    0;
-  const unseenReactionMessageID =
-    newestPage?.unseen_reaction_count !== undefined
-      ? newestPage.unseen_reaction_message_id
-      : conversation?.unseen_reaction_message_id;
+  // never part of unread_count and never moving the conversation. The
+  // newest page is fresher than the projection it was opened with.
+  const unseenReactions = readUnseenReactions(newestPage) ??
+    readUnseenReactions(conversation) ?? { count: 0 };
+  const unseenReactionCount = unseenReactions.count;
+  const unseenReactionMessageID = unseenReactions.messageID;
+  const unseenSignature = unseenReactionsSignature(unseenReactions);
+  const unseenAckKey = unseenSignature
+    ? `${conversationID}|${unseenSignature}`
+    : null;
+  // MSG-SYNC-05C (Zalo): reading an open conversation on a visible tab
+  // acknowledges the reactions on the viewer's messages, so the list line
+  // and the in-thread pill disappear at once. Each wave of reactions is
+  // sent once; a failure is remembered so it never loops, and only then
+  // the pill stays as a manual retry.
+  const reactionAckInFlight = useRef<string | null>(null);
+  const [reactionAckFailed, setReactionAckFailed] = useState<string | null>(
+    null,
+  );
+  const { isPending: reactionsReadPending, mutate: mutateReactionsRead } =
+    markReactionsRead;
+  const acknowledgeVisibleReactions = useCallback(() => {
+    if (
+      document.visibilityState !== "visible" ||
+      !messages.isSuccess ||
+      !unseenAckKey ||
+      reactionsReadPending ||
+      reactionAckInFlight.current !== null ||
+      reactionAckFailed === unseenAckKey
+    ) {
+      return;
+    }
+    const attempt = unseenAckKey;
+    reactionAckInFlight.current = attempt;
+    mutateReactionsRead(undefined, {
+      onError: () => setReactionAckFailed(attempt),
+      onSettled: () => {
+        reactionAckInFlight.current = null;
+      },
+    });
+  }, [
+    messages.isSuccess,
+    mutateReactionsRead,
+    reactionAckFailed,
+    reactionsReadPending,
+    unseenAckKey,
+  ]);
+
+  // A settled acknowledgement (or one whose callbacks never ran) frees the
+  // next wave; declared first so it runs before the effect below.
+  useEffect(() => {
+    if (!reactionsReadPending) reactionAckInFlight.current = null;
+  }, [reactionsReadPending]);
+
+  useEffect(() => {
+    acknowledgeVisibleReactions();
+    const handleVisibilityChange = () => acknowledgeVisibleReactions();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [acknowledgeVisibleReactions]);
 
   const markNewestRead = useCallback(() => {
     if (
@@ -1203,7 +1265,12 @@ export function ConversationMessages({
   } | null>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const focusUndo = useRef(false);
-  const [highlightedID, setHighlightedID] = useState<string | null>(null);
+  // MSG-SYNC-05C: the jump flash; every jump bumps the cycle, so a second
+  // click on the same reply restarts the flash and its timer at once.
+  const [highlight, setHighlight] = useState<{
+    cycle: number;
+    messageID: string;
+  } | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIDs, setSelectedIDs] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -1255,10 +1322,10 @@ export function ConversationMessages({
   }, [threadNotice]);
 
   useEffect(() => {
-    if (!highlightedID) return undefined;
-    const timer = window.setTimeout(() => setHighlightedID(null), 1800);
+    if (!highlight) return undefined;
+    const timer = window.setTimeout(() => setHighlight(null), 1800);
     return () => window.clearTimeout(timer);
-  }, [highlightedID]);
+  }, [highlight]);
 
   const messageExcerpt = (message: ActiveMessage, row?: MessageRow) => {
     if (message.poll) return chatPollSummary(message.poll, pollPrefix);
@@ -1521,19 +1588,42 @@ export function ConversationMessages({
     );
   };
 
-  /** Scrolls a rendered message into view and flashes it for ~1.8 s. */
+  /**
+   * MSG-SYNC-05C (Zalo): scrolls only the thread scroller (never the page
+   * around it) so the message sits in the middle, smoothly unless reduced
+   * motion is asked for, and (re)starts its ~1.8 s flash — also when it is
+   * already on screen, on a short thread or clicked again at once.
+   */
   const revealMessage = useCallback((messageID: string) => {
-    const element = scroller.current?.querySelector<HTMLLIElement>(
+    const container = scroller.current;
+    const element = container?.querySelector<HTMLLIElement>(
       `li[data-message-id="${messageID}"]`,
     );
-    if (!element) return false;
+    if (!container || !element) return false;
     stickToBottom.current = false;
-    element.scrollIntoView?.({
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-      block: "center",
+    const bounds = container.getBoundingClientRect();
+    const target = element.getBoundingClientRect();
+    const top = centeredScrollTop({
+      containerHeight: container.clientHeight || bounds.height,
+      containerTop: bounds.top,
+      scrollHeight: container.scrollHeight,
+      scrollTop: container.scrollTop,
+      targetHeight: target.height,
+      targetTop: target.top,
     });
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        top,
+      });
+    } else {
+      container.scrollTop = top;
+    }
     element.focus({ preventScroll: true });
-    setHighlightedID(messageID);
+    setHighlight((previous) => ({
+      cycle: (previous?.cycle ?? 0) + 1,
+      messageID,
+    }));
     return true;
   }, []);
 
@@ -1550,6 +1640,34 @@ export function ConversationMessages({
     pendingJump.current = null;
     window.requestAnimationFrame(() => revealMessage(target));
   }, [revealMessage, rowIDs]);
+
+  // MSG-SYNC-05C: replies sent before MSG-SYNC-01 quote their original as
+  // `> Name: excerpt`; the nearest earlier loaded active match makes that
+  // quote jump like a reply-by-ID one (no match: it stays a static quote).
+  const legacyQuoteTargets = useMemo(() => {
+    const candidates: LegacyQuoteCandidate[] = rows.map(({ message }) => ({
+      authorName: message.author.display_name,
+      content: message.state === "active" ? message.content : "",
+      id: message.id,
+      sequence: message.sequence,
+      state: message.state,
+    }));
+    const targets = new Map<string, string>();
+    for (const row of rows) {
+      const quote = row.parsed?.quote;
+      if (row.message.state !== "active" || row.message.reply_to || !quote) {
+        continue;
+      }
+      const original = findLegacyQuoteOriginal(
+        candidates,
+        row.message,
+        quote,
+        (markup) => chatMarkupToPlainText(markup, { pollPrefix }),
+      );
+      if (original) targets.set(row.message.id, original);
+    }
+    return targets;
+  }, [pollPrefix, rows]);
 
   /**
    * Jumps to a message from a reply quote, a pin or the Board: a rendered
@@ -1609,16 +1727,17 @@ export function ConversationMessages({
 
   /**
    * MSG-SYNC-05B (D10): acknowledges reactions on the viewer's messages on
-   * every device. The heart disappears at once and comes back on a failure.
+   * every device. The indicator disappears at once and comes back (with an
+   * explanation) on a failure.
    */
   const acknowledgeReactions = () => {
-    if (markReactionsRead.isPending) return;
-    markReactionsRead.mutate(undefined, {
+    if (reactionsReadPending) return;
+    mutateReactionsRead(undefined, {
       onError: () => setActionError(t("chatActions.unseenReactionsError")),
     });
   };
 
-  /** The floating heart: jump to the newest such message, then acknowledge. */
+  /** The fallback pill: jump to the newest such message, then acknowledge. */
   const openUnseenReactions = () => {
     if (unseenReactionMessageID) {
       jumpToMessage(unseenReactionMessageID);
@@ -2351,6 +2470,27 @@ export function ConversationMessages({
                   active && hasPoll && canCreatePolls
                     ? pollDraftFor(active, row)
                     : null;
+                // MSG-SYNC-05C: where this reply's quote jumps — a live
+                // reply-by-ID original, or a loaded match of a historical
+                // `> Name: excerpt` quote. Recalled, removed and hidden
+                // originals never jump and show no former content.
+                const replyView = active?.reply_to
+                  ? replyQuoteView(
+                      active.reply_to,
+                      noHiddenReplyOriginal,
+                      (markup) => chatMarkupToPlainText(markup, { pollPrefix }),
+                      replyFallbackExcerpt(active.reply_to, t),
+                      pollPrefix,
+                    )
+                  : null;
+                const legacyOriginal =
+                  active && !active.reply_to
+                    ? (legacyQuoteTargets.get(active.id) ?? null)
+                    : null;
+                const replyJumpTarget =
+                  replyView?.kind === "active"
+                    ? replyView.messageID
+                    : legacyOriginal;
                 return (
                   <li
                     className={cx(
@@ -2360,8 +2500,13 @@ export function ConversationMessages({
                       row.continued && "conversation-message--continued",
                       !active && "conversation-message--deleted",
                     )}
+                    data-highlight-cycle={
+                      highlight?.messageID === message.id
+                        ? String(highlight.cycle % 2)
+                        : undefined
+                    }
                     data-highlighted={
-                      highlightedID === message.id ? "true" : undefined
+                      highlight?.messageID === message.id ? "true" : undefined
                     }
                     data-message-id={message.id}
                     data-pinned={pinned ? "true" : undefined}
@@ -2441,6 +2586,43 @@ export function ConversationMessages({
                                 "conversation-message__bubble--sticker",
                               hasPoll && "conversation-message__bubble--poll",
                             )}
+                            data-reply-jump={
+                              replyJumpTarget && !selectMode
+                                ? "true"
+                                : undefined
+                            }
+                            onClick={
+                              replyJumpTarget && !selectMode
+                                ? (event) => {
+                                    const native = event.nativeEvent as
+                                      PointerEvent | MouseEvent;
+                                    const selection = window.getSelection();
+                                    if (
+                                      isReplySurfaceJump({
+                                        altKey: event.altKey,
+                                        button: event.button,
+                                        ctrlKey: event.ctrlKey,
+                                        detail: event.detail,
+                                        metaKey: event.metaKey,
+                                        onSurface:
+                                          event.target === event.currentTarget,
+                                        pointerType:
+                                          "pointerType" in native
+                                            ? native.pointerType
+                                            : undefined,
+                                        selecting: Boolean(
+                                          selection &&
+                                          !selection.isCollapsed &&
+                                          selection.toString().trim(),
+                                        ),
+                                        shiftKey: event.shiftKey,
+                                      })
+                                    ) {
+                                      jumpToMessage(replyJumpTarget);
+                                    }
+                                  }
+                                : undefined
+                            }
                           >
                             {!active ? (
                               <p className="conversation-message__deleted">
@@ -2453,21 +2635,25 @@ export function ConversationMessages({
                               </p>
                             ) : (
                               <>
-                                {active.reply_to ? (
+                                {replyView ? (
                                   <MessageReplyQuote
                                     onOpen={
                                       selectMode ? undefined : jumpToMessage
                                     }
-                                    view={replyQuoteView(
-                                      active.reply_to,
-                                      noHiddenReplyOriginal,
-                                      (markup) =>
-                                        chatMarkupToPlainText(markup, {
-                                          pollPrefix,
-                                        }),
-                                      replyFallbackExcerpt(active.reply_to, t),
-                                      pollPrefix,
-                                    )}
+                                    view={replyView}
+                                  />
+                                ) : parsed?.quote && legacyOriginal ? (
+                                  <MessageReplyQuote
+                                    legacy
+                                    onOpen={
+                                      selectMode ? undefined : jumpToMessage
+                                    }
+                                    view={{
+                                      author: parsed.quote.author ?? "",
+                                      excerpt: parsed.quote.text,
+                                      kind: "active",
+                                      messageID: legacyOriginal,
+                                    }}
                                   />
                                 ) : (
                                   parsed?.quote && (
@@ -2713,13 +2899,20 @@ export function ConversationMessages({
               unreadCount={unreadCount}
             />
           )}
-        {unseenReactionCount > 0 && !initialError && messages.isSuccess && (
-          <ChatUnseenReactionsButton
-            count={unseenReactionCount}
-            onClick={openUnseenReactions}
-            stacked={(awayFromLatest || contextMode) && items.length > 0}
-          />
-        )}
+        {/* MSG-SYNC-05C: only after the automatic acknowledgement failed —
+            a manual retry that also jumps to the newest reacted message. */}
+        {unseenReactionCount > 0 &&
+          unseenAckKey !== null &&
+          reactionAckFailed === unseenAckKey &&
+          !initialError &&
+          messages.isSuccess && (
+            <ChatUnseenReactionsButton
+              count={unseenReactionCount}
+              onClick={openUnseenReactions}
+              reactionKey={unseenReactions.key}
+              stacked={(awayFromLatest || contextMode) && items.length > 0}
+            />
+          )}
       </div>
 
       <p className="visually-hidden" role="status">
@@ -3544,9 +3737,12 @@ const replyStateLabelKeys = {
  * says so (no former content, no button).
  */
 function MessageReplyQuote({
+  legacy = false,
   onOpen,
   view,
 }: {
+  /** MSG-SYNC-05C: a historical `> Name: excerpt` quote matched locally. */
+  legacy?: boolean;
   /** Absent while selecting messages, where a click toggles the row. */
   onOpen?: (messageID: string) => void;
   view: ReplyQuoteView;
@@ -3588,6 +3784,7 @@ function MessageReplyQuote({
         name: view.author,
       })}
       className="conversation-message__quote conversation-message__quote--link"
+      data-reply-source={legacy ? "legacy" : undefined}
       onClick={() => onOpen(view.messageID)}
       type="button"
     >

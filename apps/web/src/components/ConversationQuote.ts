@@ -155,6 +155,62 @@ export function contentKindExcerpt(
   return question ? `${pollPrefix} ${question}` : "";
 }
 
+/** A loaded message a historical `> Name: excerpt` quote may point at. */
+export interface LegacyQuoteCandidate {
+  readonly authorName: string;
+  /** The message content (chat markup); empty for tombstones and cards. */
+  readonly content: string;
+  readonly id: string;
+  readonly sequence: number;
+  readonly state: string;
+}
+
+/** NFC, one line, case-insensitive: how quote text is compared. */
+function foldQuoteText(value: string) {
+  return singleLine(value.normalize("NFC")).toLocaleLowerCase();
+}
+
+/**
+ * MSG-SYNC-05C: best-effort original of a reply sent before MSG-SYNC-01
+ * (a leading `> Name: excerpt` block, no `reply_to`). The nearest earlier
+ * *active* loaded message whose author is that name and whose text starts
+ * with the excerpt (its "…" cut removed; raw markup or plain text) wins.
+ * A quote without an author, a recalled or removed original, or one that
+ * is not loaded yields null and the quote stays a static block — so this
+ * never reveals anything the reply does not already show.
+ */
+export function findLegacyQuoteOriginal(
+  candidates: readonly LegacyQuoteCandidate[],
+  reply: { readonly sequence: number },
+  quote: ParsedQuote,
+  toPlainText: (markup: string) => string,
+): string | null {
+  if (!quote.author) return null;
+  const author = foldQuoteText(quote.author);
+  const prefix = foldQuoteText(quote.text).replace(/…$/u, "").trimEnd();
+  if (!author || !prefix) return null;
+  let best: LegacyQuoteCandidate | null = null;
+  for (const candidate of candidates) {
+    if (
+      candidate.state !== "active" ||
+      candidate.sequence >= reply.sequence ||
+      (best !== null && candidate.sequence <= best.sequence) ||
+      foldQuoteText(candidate.authorName) !== author
+    ) {
+      continue;
+    }
+    const body = parseQuotedMessage(candidate.content).body;
+    if (
+      [foldQuoteText(body), foldQuoteText(toPlainText(body))].some(
+        (text) => text.length > 0 && text.startsWith(prefix),
+      )
+    ) {
+      best = candidate;
+    }
+  }
+  return best?.id ?? null;
+}
+
 /** Re-attaches the verbatim quote block after the body was edited. */
 export function rebuildQuotedContent(quote: ParsedQuote | null, body: string) {
   return quote ? `${quote.raw}\n\n${body}` : body;

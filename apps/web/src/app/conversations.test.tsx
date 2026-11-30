@@ -665,9 +665,13 @@ describe("conversation queries", () => {
       );
     }
     const queryClient = renderProbe(<SeenProbe />);
+    const reactor = { display_name: "Nguyễn Minh Anh", user_id: "u-reactor" };
     const seed = () => {
       const flagged = {
+        // MSG-SYNC-05C: Zalo's newest reaction and its reactor.
+        unseen_reaction_actor: reactor,
         unseen_reaction_count: 3,
+        unseen_reaction_key: "sad" as const,
         unseen_reaction_message_id: sentMessage.id,
       };
       queryClient.setQueryData<InfiniteData<MessagePage>>(
@@ -718,6 +722,8 @@ describe("conversation queries", () => {
     for (const value of [cleared.page, cleared.detail, cleared.row]) {
       expect(value?.unseen_reaction_count).toBe(0);
       expect(value?.unseen_reaction_message_id).toBeUndefined();
+      expect(value?.unseen_reaction_key).toBeUndefined();
+      expect(value?.unseen_reaction_actor).toBeUndefined();
     }
     // Acknowledging reactions never touches unread state.
     expect(cleared.page?.unread_count).toBe(1);
@@ -736,6 +742,77 @@ describe("conversation queries", () => {
     for (const value of [restored.page, restored.detail, restored.row]) {
       expect(value?.unseen_reaction_count).toBe(3);
       expect(value?.unseen_reaction_message_id).toBe(sentMessage.id);
+      expect(value?.unseen_reaction_key).toBe("sad");
+      expect(value?.unseen_reaction_actor).toEqual(reactor);
     }
+  });
+
+  it("MSG-SYNC-05C never lets a list refresh read before the acknowledgement bring the line back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((request: Request) => {
+        const path = new URL(request.url).pathname;
+        if (path.endsWith("/api/v1/auth/csrf")) {
+          return Promise.resolve(jsonResponse({ csrf_token: "seen-csrf" }));
+        }
+        return Promise.resolve(
+          jsonResponse({
+            seen_at: "2026-08-08T12:10:00Z",
+            unseen_reaction_count: 0,
+          }),
+        );
+      }),
+    );
+    function SeenProbe() {
+      const seen = useMarkConversationReactionsRead(tenantID, conversationID);
+      return (
+        <>
+          <button onClick={() => seen.mutate()} type="button">
+            seen
+          </button>
+          <output>{seen.status}</output>
+        </>
+      );
+    }
+    const queryClient = renderProbe(<SeenProbe />);
+    const stale: Conversation = {
+      ...conversation,
+      unseen_reaction_actor: { display_name: "Lê Thu Hà", user_id: "u-2" },
+      unseen_reaction_count: 1,
+      unseen_reaction_key: "angry",
+    };
+    const listKey = conversationQueryKeys.list(tenantID);
+    queryClient.setQueryData<InfiniteData<ConversationPage>>(listKey, {
+      pageParams: [undefined],
+      pages: [{ items: [stale] }],
+    });
+    // A list refresh started before the acknowledgement answers late with
+    // the old line.
+    let answer: (page: ConversationPage) => void = () => undefined;
+    const late = queryClient
+      .fetchInfiniteQuery({
+        initialPageParam: undefined as string | undefined,
+        queryFn: () =>
+          new Promise<ConversationPage>((resolve) => {
+            answer = resolve;
+          }),
+        queryKey: listKey,
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(listKey)?.fetchStatus).toBe("fetching"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "seen" }));
+    expect(await screen.findByText("success")).toBeInTheDocument();
+    answer({ items: [stale] });
+    await late;
+    const row =
+      queryClient.getQueryData<InfiniteData<ConversationPage>>(listKey)
+        ?.pages[0]?.items[0];
+    expect(row?.unseen_reaction_count).toBe(0);
+    expect(row?.unseen_reaction_key).toBeUndefined();
+    expect(row?.unseen_reaction_actor).toBeUndefined();
   });
 });

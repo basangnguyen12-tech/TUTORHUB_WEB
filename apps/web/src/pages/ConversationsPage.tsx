@@ -31,7 +31,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   ChevronDown,
-  Heart,
   Mail,
   MessageSquarePlus,
   Pin,
@@ -93,6 +92,7 @@ import {
   parseMessageQuote,
   parseQuotedMessage,
 } from "../components/ConversationQuote";
+import { ChatUnseenReactionLine } from "../features/chat-actions/ChatUnseenReactionLine";
 import { chatPollSummary } from "../features/chat-actions/chatPoll";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
@@ -483,10 +483,10 @@ export function ConversationsPage() {
       item.unread_count_capped || item.unread_count > 99
         ? "99+"
         : String(item.unread_count);
-    // MSG-SYNC-05B (D10): reactions on the viewer's own messages get their
-    // own quiet badge; they never add to unread or move the row.
+    // MSG-SYNC-05B (D10) / MSG-SYNC-05C: reactions on the viewer's own
+    // messages get Zalo's quiet third line ("🤣 Nguyễn Minh Anh"); they
+    // never add to unread, never bold the row and never move it.
     const unseenReactions = item.unseen_reaction_count ?? 0;
-    const compactReactions = unseenReactions > 99 ? "99+" : unseenReactions;
     return (
       <li
         className="conversation-list__item"
@@ -532,22 +532,6 @@ export function ConversationsPage() {
                   kindLabel
                 )}
               </span>
-              {unseenReactions > 0 && (
-                <span className="conversation-list__reactions">
-                  <span
-                    aria-hidden="true"
-                    className="conversation-list__reactions-mark"
-                  >
-                    <Heart />
-                    {unseenReactions > 1 && <span>{compactReactions}</span>}
-                  </span>
-                  <span className="visually-hidden">
-                    {t("conversations.unseenReactionsBadge", {
-                      count: compactReactions,
-                    })}
-                  </span>
-                </span>
-              )}
               {item.unread_count > 0 && (
                 <span className="conversation-list__unread">
                   <span aria-hidden="true">{compactUnread}</span>
@@ -555,6 +539,15 @@ export function ConversationsPage() {
                 </span>
               )}
             </span>
+            {unseenReactions > 0 && (
+              <span className="conversation-list__line conversation-list__line--reaction">
+                <ChatUnseenReactionLine
+                  actor={item.unseen_reaction_actor}
+                  count={unseenReactions}
+                  reactionKey={item.unseen_reaction_key}
+                />
+              </span>
+            )}
           </span>
         </NavLink>
         <button

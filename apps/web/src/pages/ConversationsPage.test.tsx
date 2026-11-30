@@ -1515,48 +1515,192 @@ describe("ConversationsPage", () => {
     expect(screen.getByText("Bạn: [Bình chọn]")).toBeInTheDocument();
   });
 
-  it("shows a quiet heart for reactions on the viewer's messages, apart from unread (MSG-SYNC-05B)", async () => {
+  it("shows Zalo's '<emoji> <name>' line for all six reactions, apart from unread (MSG-SYNC-05C)", async () => {
+    const reactor = { display_name: "Nguyễn Minh Anh", user_id: studentID };
+    const sixReactions = [
+      ["like", "👍", "Thích"],
+      ["love", "❤️", "Yêu thích"],
+      ["haha", "🤣", "Haha"],
+      ["wow", "😮", "Wow"],
+      ["sad", "😭", "Buồn"],
+      ["angry", "😡", "Phẫn nộ"],
+    ] as const;
+    const reacted: Conversation[] = sixReactions.map(([key], index) => ({
+      ...activeClassConversation,
+      id: `7e000000-0000-4000-8000-00000000000${index}`,
+      title: `Lớp cảm xúc ${key}`,
+      unseen_reaction_actor: reactor,
+      unseen_reaction_count: 1,
+      unseen_reaction_key: key,
+      unseen_reaction_message_id: `7f000000-0000-4000-8000-00000000000${index}`,
+    }));
     const items: Conversation[] = [
-      { ...activeClassConversation, unseen_reaction_count: 3 },
-      { ...directConversation, unseen_reaction_count: 1 },
-      { ...archivedClassConversation, unseen_reaction_count: 120 },
-      endedRoomConversation,
+      ...reacted,
+      // Several messages: still only the newest reaction is drawn.
+      {
+        ...directConversation,
+        unseen_reaction_actor: reactor,
+        unseen_reaction_count: 120,
+        unseen_reaction_key: "haha",
+      },
+      // The reactor left the class: the reaction without a name.
+      {
+        ...archivedClassConversation,
+        unseen_reaction_count: 2,
+        unseen_reaction_key: "wow",
+      },
+      // An older server names no reaction: ❤️ like before.
+      { ...endedRoomConversation, unseen_reaction_count: 1 },
     ];
     renderPage(
       "/app/messages",
       vi.fn().mockImplementation(() => Promise.resolve(listResponse(items))),
     );
-    const classLink = await screen.findByRole("link", {
-      name: /Đại số tuyến tính/,
-    });
-    expect(classLink).toHaveAccessibleName(
-      expect.stringContaining("Có cảm xúc mới trên 3 tin nhắn của bạn"),
-    );
-    // Never counted as unread: this class has no unread pill.
-    expect(classLink.querySelector(".conversation-list__unread")).toBeNull();
-    expect(
-      classLink.querySelector(".conversation-list__reactions-mark"),
-    ).toHaveTextContent("3");
+    const lineOf = async (title: RegExp) => {
+      const link = await screen.findByRole("link", { name: title });
+      return {
+        line: link.querySelector<HTMLElement>(
+          ".conversation-list__reaction-line",
+        ),
+        link,
+      };
+    };
 
-    const directLink = screen.getByRole("link", { name: /TutorHub Student/ });
-    expect(
-      directLink.querySelector(".conversation-list__reactions-mark"),
-    ).toHaveTextContent(/^$/);
-    expect(directLink).toHaveAccessibleName(
-      expect.stringContaining("Có cảm xúc mới trên 1 tin nhắn của bạn"),
+    for (const [key, emoji, label] of sixReactions) {
+      const { line, link } = await lineOf(new RegExp(`Lớp cảm xúc ${key}`));
+      expect(line).toHaveAttribute("data-reaction", key);
+      expect(line).toHaveTextContent(`${emoji}Nguyễn Minh Anh`);
+      expect(
+        line?.querySelector(".conversation-reaction-emoji"),
+      ).toHaveTextContent(emoji);
+      expect(line?.querySelector("svg")).toBeNull();
+      // The third line sits under the preview, never inside it.
+      expect(
+        line?.closest(".conversation-list__line--reaction"),
+      ).not.toBeNull();
+      expect(link).toHaveAccessibleName(
+        expect.stringContaining(
+          `Nguyễn Minh Anh đã thả cảm xúc ${label} vào tin nhắn của bạn`,
+        ),
+      );
+      // Never counted as unread: no unread pill, so the row is not bold.
+      expect(link.querySelector(".conversation-list__unread")).toBeNull();
+    }
+
+    const many = await lineOf(/^TutorHub Student/);
+    expect(many.line).toHaveTextContent(/^🤣Nguyễn Minh Anh/);
+    expect(many.link).toHaveAccessibleName(
+      expect.stringContaining(
+        "Có cảm xúc mới trên 99+ tin nhắn của bạn, mới nhất: Nguyễn Minh Anh đã thả Haha",
+      ),
     );
     expect(
-      directLink.querySelector(".conversation-list__unread"),
+      many.link.querySelector(".conversation-list__unread"),
     ).toHaveTextContent("99+");
+
+    const unnamed = await lineOf(/Cơ sở An toàn thông tin/);
+    expect(unnamed.line).toHaveTextContent("😮Ai đó");
+    const fallback = await lineOf(/Phòng ôn tập Toán/);
+    expect(fallback.line).toHaveAttribute("data-reaction", "love");
+    expect(fallback.line).toHaveTextContent("❤️Ai đó");
+  });
+
+  it("clears the reaction line as soon as the conversation is opened and read (MSG-SYNC-05C)", async () => {
+    const reactor = { display_name: "Nguyễn Minh Anh", user_id: studentID };
+    const reads: Request[] = [];
+    const open: Conversation = {
+      ...directConversation,
+      unread_count: 0,
+      unread_count_capped: false,
+      unseen_reaction_actor: reactor,
+      unseen_reaction_count: 1,
+      unseen_reaction_key: "haha",
+    };
+    const other: Conversation = {
+      ...activeClassConversation,
+      unseen_reaction_actor: reactor,
+      unseen_reaction_count: 1,
+      unseen_reaction_key: "like",
+    };
+    let seen = false;
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/api/v1/auth/csrf")) {
+        return Promise.resolve(jsonResponse({ csrf_token: "seen-csrf" }));
+      }
+      if (
+        request.method === "POST" &&
+        path.endsWith(`/api/v1/conversations/${directID}/reactions/read`)
+      ) {
+        reads.push(request);
+        seen = true;
+        return Promise.resolve(
+          jsonResponse({
+            seen_at: "2026-08-03T12:00:00Z",
+            unseen_reaction_count: 0,
+          }),
+        );
+      }
+      const unseen = seen
+        ? { unseen_reaction_count: 0 }
+        : {
+            unseen_reaction_actor: reactor,
+            unseen_reaction_count: 1,
+            unseen_reaction_key: "haha",
+          };
+      if (path.endsWith(`/api/v1/conversations/${directID}/messages`)) {
+        return Promise.resolve(
+          jsonResponse({
+            activity_seq: 4,
+            items: [],
+            read_state: null,
+            unread_count: 0,
+            unread_count_capped: false,
+            ...unseen,
+          }),
+        );
+      }
+      if (path.endsWith(`/api/v1/conversations/${directID}`)) {
+        return Promise.resolve(jsonResponse({ ...open, ...unseen }));
+      }
+      if (path.endsWith("/api/v1/conversations")) {
+        return Promise.resolve(
+          listResponse([
+            seen
+              ? {
+                  ...directConversation,
+                  unread_count: 0,
+                  unread_count_capped: false,
+                  unseen_reaction_count: 0,
+                }
+              : open,
+            other,
+          ]),
+        );
+      }
+      return Promise.resolve(jsonResponse({ items: [] }));
+    });
+    renderPage(`/app/messages/${directID}`, fetchMock);
+
+    await waitFor(() => expect(reads).toHaveLength(1));
+    expect(reads[0]?.headers.get("X-CSRF-Token")).toBe("seen-csrf");
+    const openLink = await screen.findByRole("link", {
+      name: /^TutorHub Student/,
+    });
+    await waitFor(() =>
+      expect(
+        openLink.querySelector(".conversation-list__reaction-line"),
+      ).toBeNull(),
+    );
+    // Only the conversation being read is acknowledged.
     expect(
       screen
-        .getByRole("link", { name: /Cơ sở An toàn thông tin/ })
-        .querySelector(".conversation-list__reactions-mark"),
-    ).toHaveTextContent("99+");
+        .getByRole("link", { name: /Đại số tuyến tính/ })
+        .querySelector(".conversation-list__reaction-line"),
+    ).toHaveTextContent("👍Nguyễn Minh Anh");
     expect(
-      screen
-        .getByRole("link", { name: /Phòng ôn tập Toán/ })
-        .querySelector(".conversation-list__reactions"),
-    ).toBeNull();
+      screen.queryByRole("button", { name: /Xem cảm xúc mới/ }),
+    ).not.toBeInTheDocument();
+    expect(reads).toHaveLength(1);
   });
 });
