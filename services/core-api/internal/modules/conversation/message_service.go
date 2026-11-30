@@ -52,6 +52,9 @@ func (service *Service) ListMessages(
 		UnreadCountCapped: result.UnreadCountCapped,
 		ReadState:         result.ReadState,
 		ActivitySeq:       result.ActivitySeq,
+		// MSG-SYNC-05A: the viewer's unseen-reaction indicator.
+		UnseenReactionCount:     result.UnseenReactions.Count,
+		UnseenReactionMessageID: result.UnseenReactions.MessageID,
 	}
 	if page.Items == nil {
 		page.Items = []Message{}

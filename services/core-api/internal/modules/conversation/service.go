@@ -16,6 +16,9 @@ type Service struct {
 	pollVotes *actorRateLimiter
 	// viewerMarks bounds personal mark batches per actor (MSG-SYNC-04).
 	viewerMarks *actorRateLimiter
+	// reactionReads bounds unseen-reaction acknowledgements per actor
+	// (MSG-SYNC-05A).
+	reactionReads *actorRateLimiter
 }
 
 // ServiceOption configures optional conversation capabilities.
@@ -38,6 +41,9 @@ func NewService(repository Repository, options ...ServiceOption) (*Service, erro
 		pollVotes:  newActorRateLimiter(pollVoteRateLimit, pollVoteRateWindow, actorPollVoteRateQuota),
 		viewerMarks: newActorRateLimiter(
 			viewerMarkRateLimit, viewerMarkRateWindow, actorViewerMarkRateQuota,
+		),
+		reactionReads: newActorRateLimiter(
+			reactionReadRateLimit, reactionReadRateWindow, actorReactionReadRateQuota,
 		),
 	}
 	for _, option := range options {

@@ -95,6 +95,13 @@ LIMIT $4`,
 	if err != nil {
 		return messageRepositoryPage{}, err
 	}
+	// MSG-SYNC-05A: reactions on the viewer's own messages not yet seen.
+	unseen, err := loadViewerUnseenReactions(
+		queryContext, transaction, access.TenantID, conversationID, access.ActorID,
+	)
+	if err != nil {
+		return messageRepositoryPage{}, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return messageRepositoryPage{}, fmt.Errorf("commit message list: %w", err)
 	}
@@ -106,6 +113,7 @@ LIMIT $4`,
 		ReadState:         unread.ReadState,
 		ActivitySeq:       authorized.ActivitySeq,
 		MarksPosition:     marks,
+		UnseenReactions:   unseen,
 	}, nil
 }
 

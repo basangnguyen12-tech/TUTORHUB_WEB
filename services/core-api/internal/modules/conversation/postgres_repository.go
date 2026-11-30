@@ -214,7 +214,7 @@ LIMIT $7`,
 	if hasMore {
 		items = items[:input.Limit]
 	}
-	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
+	if err := repository.finishConversationProjections(queryContext, transaction, access, items); err != nil {
 		return nil, false, err
 	}
 	if err := applyLastMessages(queryContext, transaction, access, items); err != nil {
@@ -256,7 +256,7 @@ func (repository *PostgresRepository) Get(
 		return Conversation{}, err
 	}
 	items := []Conversation{item}
-	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
+	if err := repository.finishConversationProjections(queryContext, transaction, access, items); err != nil {
 		return Conversation{}, err
 	}
 	if err := applyLastMessages(queryContext, transaction, access, items); err != nil {
@@ -422,10 +422,14 @@ VALUES ($1, $2, $3, $5), ($1, $2, $4, $5)`,
 	if err != nil {
 		return CreateResult{}, err
 	}
+	items := []Conversation{item}
+	if err := repository.finishConversationProjections(queryContext, transaction, access, items); err != nil {
+		return CreateResult{}, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return CreateResult{}, fmt.Errorf("commit direct conversation creation: %w", err)
 	}
-	return CreateResult{Conversation: item, Created: created}, nil
+	return CreateResult{Conversation: items[0], Created: created}, nil
 }
 
 func (repository *PostgresRepository) CreateClass(
@@ -547,10 +551,16 @@ WHERE tenant_id = $1 AND kind = 'class' AND class_id = $2`,
 	if err != nil {
 		return CreateResult{}, err
 	}
+	// MSG-SYNC-05A: the student-pin switch and the creator's unseen
+	// reactions of a reused canonical conversation.
+	items := []Conversation{item}
+	if err := repository.finishConversationProjections(queryContext, transaction, access, items); err != nil {
+		return CreateResult{}, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return CreateResult{}, fmt.Errorf("commit class conversation creation: %w", err)
 	}
-	return CreateResult{Conversation: item, Created: created}, nil
+	return CreateResult{Conversation: items[0], Created: created}, nil
 }
 
 func (repository *PostgresRepository) CreateRoom(
@@ -638,7 +648,7 @@ WHERE tenant_id = $1 AND kind = 'room' AND media_space_id = $2`,
 		return CreateResult{}, err
 	}
 	items := []Conversation{item}
-	if err := repository.applyRoomChatControls(queryContext, transaction, access, items); err != nil {
+	if err := repository.finishConversationProjections(queryContext, transaction, access, items); err != nil {
 		return CreateResult{}, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {
@@ -1359,7 +1369,9 @@ func (repository *PostgresRepository) project(
 		// MSG-SYNC-01: class moderators, enforced again in DeleteMessage.
 		item.ViewerAccess.CanModerateMessages = item.ViewerAccess.CanPostMessages &&
 			classStatus != "archived" && classRolesModerateMessages(access, classRoles)
-		// MSG-SYNC-03: every poster creates polls (D3); moderators pin (D5).
+		// MSG-SYNC-03: every poster creates polls (D3); moderators pin (D5);
+		// applyClassConversationSettings widens pinning to every poster
+		// while the class allows member pins (MSG-SYNC-05A).
 		item.ViewerAccess.CanCreatePolls = item.ViewerAccess.CanPostMessages
 		item.ViewerAccess.CanPinMessages = item.ViewerAccess.CanModerateMessages
 		item.messageModeratorRole = classRolesModerateMessages(access, classRoles)

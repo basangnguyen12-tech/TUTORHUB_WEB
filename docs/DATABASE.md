@@ -169,6 +169,7 @@ ngoài UI thread ở các client native về sau.
 | `conversations`                    | Container direct/class/room tenant-scoped; canonical direct pair, một conversation mỗi class hoặc MediaSpace             |
 | `conversation_members`             | Hai membership row server-owned cho direct conversation; class membership luôn đọc từ enrollment                         |
 | `room_conversation_settings`       | Trạng thái công tắc `participant_chat_enabled` cho room conversation; bảo toàn cột `UPDATE` của `conversations`          |
+| `class_conversation_settings`      | Công tắc `allow_member_pins` cho class conversation (học sinh được ghim); bảo toàn cột `UPDATE` của `conversations`      |
 | `messages`                         | Message plain-text tenant/conversation-scoped, server sequence, idempotency fingerprint và tombstone lifecycle           |
 | `message_attachments`              | Metadata/bytes dev giới hạn của ảnh và tệp đính kèm hội thoại (`direct`/`class`/`room`); xóa thành `NULL`                |
 | `message_embeds`                   | Thẻ insert-only (`contact_card`, `instant_class`, `sticker`, `poll`) xác thực khi gửi, chiếu theo người đọc              |
@@ -179,6 +180,7 @@ ngoài UI thread ở các client native về sau.
 | `message_poll_votes`               | Phiếu bầu một hàng mỗi (bình chọn, thành viên); `option_indexes {}` = rút phiếu, không `DELETE`                          |
 | `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                                  |
 | `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`                  |
+| `conversation_reaction_reads`      | Mốc đơn điệu "đã xem cảm xúc" của người xem theo hội thoại; chỉ báo cảm xúc chưa xem cho tác giả, không `DELETE`        |
 | `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                          |
 | `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof         |
 | `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                         |
@@ -1226,7 +1228,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
     tutorhub.message_pins,
-    tutorhub.message_user_marks
+    tutorhub.message_user_marks,
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
 FROM tutorhub_runtime;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -1244,7 +1248,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
     tutorhub.message_pins,
-    tutorhub.message_user_marks
+    tutorhub.message_user_marks,
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -1262,7 +1268,9 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
     tutorhub.message_pins,
-    tutorhub.message_user_marks
+    tutorhub.message_user_marks,
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
 TO tutorhub_runtime;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -1312,6 +1320,14 @@ TO tutorhub_runtime;
 
 GRANT UPDATE (starred, starred_at, hidden, hidden_at, updated_at)
 ON TABLE tutorhub.message_user_marks
+TO tutorhub_runtime;
+
+GRANT UPDATE (allow_member_pins, updated_by_user_id, updated_at)
+ON TABLE tutorhub.class_conversation_settings
+TO tutorhub_runtime;
+
+GRANT UPDATE (seen_at, updated_at)
+ON TABLE tutorhub.conversation_reaction_reads
 TO tutorhub_runtime;
 
 COMMIT;
@@ -2013,6 +2029,72 @@ trên bảng; tuần tự hóa bằng advisory lock giao dịch.
 Rollback `000064.down` khóa bảng, chặn hạ cấp bằng `restrict_violation` nếu còn hàng `starred OR hidden`, rồi `DROP TABLE`.
 Khi rollback hợp lệ, Web cũ không còn đọc được dấu; bản Web mới không bao giờ tự tải dấu `localStorage` cũ
 (`tutorhub:chat-thread-state:*`) lên server mà chỉ quét bỏ chúng.
+
+## MSG-SYNC-05A — Class pin setting & unseen reactions (000065)
+
+Migration `000065_class_pins_and_reaction_seen` (ADR-0048 v2 §6) thêm hai bảng con và hai partial index:
+
+- `tutorhub.class_conversation_settings` — PK `(tenant_id, conversation_id)`; FK `class_conversation_settings_conversation_fk`
+  → `conversations (tenant_id, id) ON DELETE CASCADE`, `class_conversation_settings_updater_membership_fk` →
+  `memberships (tenant_id, user_id)`. `allow_member_pins boolean NOT NULL DEFAULT false` (mở rộng `D5`), `updated_by_user_id`,
+  `updated_at`. Bảng con giữ nguyên hợp đồng `UPDATE` theo cột của `conversations` (giống `room_conversation_settings`).
+- `tutorhub.conversation_reaction_reads` — PK `(tenant_id, conversation_id, user_id)`; FK `conversation_reaction_reads_conversation_fk`
+  → `conversations ON DELETE CASCADE`, `conversation_reaction_reads_member_fk` → `memberships (tenant_id, user_id)`;
+  `seen_at <= updated_at` (`conversation_reaction_reads_time_order`). Không chạm `message_receipts`.
+- `messages_author_active_idx (tenant_id, conversation_id, author_user_id, sequence DESC) WHERE state = 'active'` và
+  `message_reactions_tapped_idx (tenant_id, conversation_id, message_id, last_tapped_at DESC) WHERE tap_count > 0` giữ phép
+  đếm cảm xúc chưa xem theo hội thoại luôn đi qua index.
+
+Core API:
+
+- `PUT .../class-settings` (`updateClassConversationSettings`): khóa lớp → thành viên → ghi danh → `conversations FOR UPDATE`
+  theo đúng thứ tự `P4-08` (`authorizeMessageWrite`), chỉ moderator lớp (`can_manage_pin_settings`, tức
+  `can_moderate_messages`) được đổi; lớp `archived` → `409 conversation_read_only`, `direct`/`room` → `409
+  conversation_kind_mismatch`, không phải moderator → `403 pin_settings_forbidden`. Upsert idempotent bằng
+  `clock_timestamp()`; không ghi `audit_events`/`outbox_events`, không tăng `activity_seq`. Khi `allow_member_pins = true`,
+  mọi thành viên đăng được tin trong lớp nhận `can_pin_messages = true` cho `PUT .../pin` và `pin_on_create`;
+  `requirePinAuthority` đọc cờ dưới khóa hội thoại mà cổng ghi đã giữ.
+- Tin `m` có cảm xúc chưa xem cho người xem `v` khi `m.author_user_id = v`, `m.state = 'active'`, `m` không bị `v` ẩn và tồn
+  tại cảm xúc của người khác (`user_id <> v`, `tap_count > 0`) có `last_tapped_at > COALESCE(seen_at, '-infinity')`. Đếm kẹp
+  trần `99`, chiếu `unseen_reaction_count` + `unseen_reaction_message_id` (tin mới nhất theo `sequence`) trên `Conversation`,
+  `MessagePage` và trang `GET .../changes` có thay đổi; không đổi `unread_count`, `conversations.updated_at` hay thông báo.
+- `POST .../reactions/read` (`markConversationReactionsRead`): cổng đọc + feature `conversations` (dùng được khi lớp `archived`,
+  phòng đóng hoặc tắt chat), `seen_at = greatest(clock_timestamp(), max(last_tapped_at))` upsert đơn điệu bằng `greatest`.
+  Rate limit `<= 120` yêu cầu/60 giây/actor (cửa sổ trượt trong tiến trình). Không tăng `activity_seq`, không log ID.
+
+Sau khi chạy forward `000065` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền runtime (thay
+`tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm hai bảng này):
+
+```sql
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON TABLE
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
+FROM tutorhub_runtime;
+
+GRANT SELECT, INSERT ON TABLE
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
+TO tutorhub_runtime;
+
+GRANT UPDATE (allow_member_pins, updated_by_user_id, updated_at)
+ON TABLE tutorhub.class_conversation_settings
+TO tutorhub_runtime;
+
+GRANT UPDATE (seen_at, updated_at)
+ON TABLE tutorhub.conversation_reaction_reads
+TO tutorhub_runtime;
+
+COMMIT;
+```
+
+Runtime có **0** quyền `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` hay table-level `UPDATE` trên hai bảng; cột định danh
+(`tenant_id`, `conversation_id`, `user_id`) bất biến sau `INSERT`.
+
+Rollback `000065.down` khóa hai bảng, chặn hạ cấp bằng `restrict_violation` nếu còn lớp `allow_member_pins = true` hoặc còn
+bất kỳ hàng `conversation_reaction_reads` nào, rồi gỡ `message_reactions_tapped_idx`, `messages_author_active_idx`,
+`conversation_reaction_reads`, `class_conversation_settings` theo thứ tự ngược.
 
 ## Quy tắc thay đổi schema
 

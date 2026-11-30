@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"log/slog"
@@ -48,6 +49,11 @@ const (
 	conversationViewerMarksPattern = "/api/v1/conversations/{conversation_id}/viewer-marks"
 	maximumViewerMarksBodySize     = 8 * 1024
 	maximumMarksCursorQueryLength  = 512
+	// MSG-SYNC-05A (ADR-0048 v2 §6): the class student-pin switch and the
+	// author unseen-reaction acknowledgement.
+	conversationClassSettingsPattern = "/api/v1/conversations/{conversation_id}/class-settings"
+	conversationReactionsReadPattern = "/api/v1/conversations/{conversation_id}/reactions/read"
+	maximumSlice5BodySize            = 1024
 	// MSG-STICKER-01 (ADR-0047): GET /api/v1/conversations/sticker-packs is
 	// served through conversationResourcePattern (a literal first segment).
 	conversationStickerPacksSegment = "sticker-packs"
@@ -208,6 +214,12 @@ func parseMessageEmbed(request *messageEmbedRequest) (*conversation.MessageEmbed
 type roomSettingsRequest struct {
 	ParticipantChatEnabled *bool `json:"participant_chat_enabled"`
 }
+
+type classSettingsRequest struct {
+	AllowMemberPins *bool `json:"allow_member_pins"`
+}
+
+type markReactionsReadRequest struct{}
 
 type editMessageRequest struct {
 	Content         *string `json:"content"`
@@ -1448,6 +1460,12 @@ func (handlers conversationHandlers) writeProblem(w http.ResponseWriter, r *http
 	case errors.Is(err, conversation.ErrPinLimitReached):
 		status, code = http.StatusConflict, "conversation_pin_limit_reached"
 		title, detail = "Pin limit reached", "A conversation can have at most 10 pinned messages; unpin one first."
+	case errors.Is(err, conversation.ErrPinSettingsForbidden):
+		status, code = http.StatusForbidden, "pin_settings_forbidden"
+		title, detail = "Pin settings not allowed", "Only teachers and moderators of this class can change who may pin messages."
+	case errors.Is(err, conversation.ErrKindMismatch):
+		status, code = http.StatusConflict, "conversation_kind_mismatch"
+		title, detail = "Setting unavailable", "This setting applies only to class conversations."
 	case errors.Is(err, conversation.ErrAttachmentUnsupported):
 		status, code = http.StatusUnsupportedMediaType, "conversation_attachment_unsupported"
 		title, detail = "Attachment type not allowed", "Send PNG, JPEG, WebP or GIF images, or PDF, Office, text, CSV, Markdown or ZIP lesson files."
@@ -1511,6 +1529,77 @@ func (handlers conversationHandlers) roomSettings(w http.ResponseWriter, r *http
 		return
 	}
 	writeJSON(handlers.logger, w, http.StatusOK, item)
+}
+
+// classSettings serves PUT /conversations/{id}/class-settings (MSG-SYNC-05A).
+func (handlers conversationHandlers) classSettings(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(
+		w, r, http.MethodPut, "Class conversation settings support PUT requests.", http.MethodPut,
+	) {
+		return
+	}
+	access, conversationID, _, ok := handlers.messageActionTarget(w, r, true)
+	if !ok {
+		return
+	}
+	var request classSettingsRequest
+	if err := decodeJSONRequest(w, r, &request, maximumSlice5BodySize); err != nil ||
+		request.AllowMemberPins == nil {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	item, err := handlers.service.UpdateClassSettings(
+		r.Context(), access, conversationID,
+		conversation.ClassSettingsInput{AllowMemberPins: *request.AllowMemberPins},
+	)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, item)
+}
+
+// reactionsRead serves POST /conversations/{id}/reactions/read
+// (MSG-SYNC-05A). The body may be absent or an empty JSON object; which
+// conversation was acknowledged is never logged.
+func (handlers conversationHandlers) reactionsRead(w http.ResponseWriter, r *http.Request) {
+	if !requireConversationMethod(
+		w, r, http.MethodPost, "Reaction read state supports POST requests.", http.MethodPost,
+	) {
+		return
+	}
+	access, conversationID, _, ok := handlers.messageActionTarget(w, r, true)
+	if !ok {
+		return
+	}
+	if err := decodeOptionalEmptyJSONObject(w, r, maximumSlice5BodySize); err != nil {
+		handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+		return
+	}
+	state, err := handlers.service.MarkReactionsRead(r.Context(), access, conversationID)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, state)
+}
+
+// decodeOptionalEmptyJSONObject accepts no body at all or exactly an empty
+// JSON object; anything else (including unknown fields) is rejected.
+func decodeOptionalEmptyJSONObject(w http.ResponseWriter, r *http.Request, maximumBytes int64) error {
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maximumBytes))
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	var request markReactionsReadRequest
+	return decodeJSONRequest(w, r, &request, maximumBytes)
 }
 
 func (handlers conversationHandlers) attachments(w http.ResponseWriter, r *http.Request) {

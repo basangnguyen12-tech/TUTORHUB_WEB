@@ -607,6 +607,15 @@ LIMIT $5`,
 		page.UnreadComputed = true
 		page.UnreadCount, page.UnreadCountCapped = unread.Count, unread.Capped
 		page.ReadState = unread.ReadState
+		// MSG-SYNC-05A: a reaction by another member is itself a change of
+		// the reacted message, so the indicator rides on non-idle pages.
+		unseen, err := loadViewerUnseenReactions(
+			queryContext, transaction, access.TenantID, conversationID, access.ActorID,
+		)
+		if err != nil {
+			return ChangesPage{}, err
+		}
+		page.UnseenReactionCount, page.UnseenReactionMessageID = unseen.Count, unseen.MessageID
 	}
 	page.Items = items
 	if err := transaction.Commit(queryContext); err != nil {

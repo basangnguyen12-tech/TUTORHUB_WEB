@@ -37,6 +37,9 @@ type Repository interface {
 	UpdateViewerMarks(context.Context, AccessContext, uuid.UUID, UpdateViewerMarksInput) (viewerMarksResult, error)
 	ListStarredMessages(context.Context, AccessContext, uuid.UUID, ListStarredMessagesInput, *starredCursor) (starredListResult, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
+	// MSG-SYNC-05A class pin setting and unseen reactions.
+	UpdateClassSettings(context.Context, AccessContext, uuid.UUID, ClassSettingsInput) (Conversation, error)
+	MarkReactionsRead(context.Context, AccessContext, uuid.UUID) (ReactionReadState, error)
 	FindAttachmentReplay(context.Context, AccessContext, uuid.UUID, uuid.UUID, []byte) (MessageAttachment, bool, error)
 	CreateAttachment(context.Context, AccessContext, uuid.UUID, attachmentRecord) (MessageAttachment, bool, []string, error)
 	ReadAttachment(context.Context, AccessContext, uuid.UUID, uuid.UUID) (storedAttachment, error)

@@ -273,6 +273,8 @@ func TestMessageServiceListCursorScopeAndMonotonicReadInput(t *testing.T) {
 }
 
 type fakeRepository struct {
+	// MSG-SYNC-05A.
+	slice5 fakeSlice5Repository
 	// MSG-SYNC-04.
 	marks fakeMarksRepository
 	// MSG-SYNC-03.

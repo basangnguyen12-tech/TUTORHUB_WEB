@@ -23,8 +23,9 @@ const (
 )
 
 // requirePinAuthority applies can_pin_messages inside a write transaction
-// after authorizeMessageWrite: both direct members, otherwise conversation
-// moderators only (D5).
+// after authorizeMessageWrite: both direct members; room moderators only;
+// class moderators, or every class poster while the class allows member
+// pins (MSG-SYNC-05A), read under the conversation row lock (D5).
 func (repository *PostgresRepository) requirePinAuthority(
 	ctx context.Context,
 	transaction pgx.Tx,
@@ -39,10 +40,19 @@ func (repository *PostgresRepository) requirePinAuthority(
 	if err != nil {
 		return err
 	}
-	if !moderator {
-		return ErrPinForbidden
+	if moderator {
+		return nil
 	}
-	return nil
+	if kind == KindClass {
+		allowed, err := classMemberPinsAllowed(ctx, transaction, access.TenantID, conversationID)
+		if err != nil {
+			return err
+		}
+		if allowed {
+			return nil
+		}
+	}
+	return ErrPinForbidden
 }
 
 // requirePinCapacity counts active pins (message_pins_active_idx) under the

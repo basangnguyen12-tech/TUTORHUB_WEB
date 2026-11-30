@@ -2105,6 +2105,26 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/conversations/{conversation_id}/class-settings": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Allow or forbid class members to pin messages
+     * @description MSG-SYNC-05A (ADR-0048 v2 §6, D5 extension). Only class moderators (viewer_access.can_manage_pin_settings, the class owner, co-teachers, teaching assistants and organization admins of a non-archived class) may change allow_member_pins. When it is true, every class member who can post receives can_pin_messages for PUT .../pin and pin_on_create. Idempotent; it never writes audit or outbox records and does not advance activity_seq. A direct or room conversation returns 409 conversation_kind_mismatch, an archived class 409 conversation_read_only, a member without moderator authority 403 pin_settings_forbidden.
+     */
+    readonly put: operations["updateClassConversationSettings"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/conversations/{conversation_id}/messages": {
     readonly parameters: {
       readonly query?: never;
@@ -2328,6 +2348,26 @@ export type paths = {
     readonly get: operations["listConversationPolls"];
     readonly put?: never;
     readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/{conversation_id}/reactions/read": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Acknowledge reactions on the viewer's own messages
+     * @description MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Monotonically advances the viewer's "reactions seen" watermark of the conversation past every reaction committed so far, clearing unseen_reaction_count on all of the viewer's devices. The body may be absent or an empty object. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. It never changes activity_seq, updated_at, unread_count or notifications. More than 120 requests per actor per minute return 429 with Retry-After.
+     */
+    readonly post: operations["markConversationReactionsRead"];
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -6090,6 +6130,8 @@ export type components = {
        * @description MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged), on every effective reaction change (MSG-SYNC-02) and on every poll vote, poll option, poll close, pin and unpin (MSG-SYNC-03), and is the after_seq starting point of GET /changes.
        */
       readonly activity_seq?: number;
+      /** @description MSG-SYNC-05A (ADR-0048 v2 §6, D5 extension). Present only on class conversations (false until a class moderator turns it on); when true every class member who can post may pin and unpin messages. */
+      readonly allow_member_pins?: boolean;
       /** Format: uuid */
       readonly class_id?: string;
       readonly class_status?: components["schemas"]["ClassStatus"];
@@ -6114,6 +6156,13 @@ export type components = {
       readonly unread_count: number;
       /** @description True when more unread messages exist than unread_count reports. */
       readonly unread_count_capped: boolean;
+      /** @description MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Bounded count (at most 99) of the viewer's own active messages, not hidden by the viewer, that received a reaction from another member after the viewer last acknowledged reactions with POST .../reactions/read. Present on list, detail, create and class-settings responses; it never affects unread_count or list order. */
+      readonly unseen_reaction_count?: number;
+      /**
+       * Format: uuid
+       * @description MSG-SYNC-05A. The newest (highest sequence) message counted by unseen_reaction_count; present only when unseen_reaction_count is greater than zero.
+       */
+      readonly unseen_reaction_message_id?: string;
       /** Format: date-time */
       readonly updated_at: string;
       readonly viewer_access: components["schemas"]["ConversationViewerAccess"];
@@ -6140,6 +6189,13 @@ export type components = {
       readonly unread_count?: number;
       /** @description Present whenever unread_count is present. */
       readonly unread_count_capped?: boolean;
+      /** @description MSG-SYNC-05A. Present only when items are returned (like unread_count); same bounded semantics as Conversation.unseen_reaction_count. */
+      readonly unseen_reaction_count?: number;
+      /**
+       * Format: uuid
+       * @description MSG-SYNC-05A. Present only when unseen_reaction_count is present and greater than zero.
+       */
+      readonly unseen_reaction_message_id?: string;
       /** @description MSG-SYNC-04. The viewer's own mark changes after marks_after, oldest first; empty when marks_after was not sent. hidden true removes the message from the viewer's thread; hidden false restores it. */
       readonly viewer_marks?: readonly components["schemas"]["ViewerMessageMarkItem"][];
     };
@@ -6189,11 +6245,13 @@ export type components = {
     readonly ConversationViewerAccess: {
       /** @description MSG-SYNC-03 (D3/D4). True when the viewer may send a poll embed. Every member that can post in a class or room conversation (it follows the room posting switch); always false in direct conversations. Always sent by servers implementing MSG-SYNC-03. */
       readonly can_create_polls?: boolean;
+      /** @description MSG-SYNC-05A (ADR-0048 v2 §6). True when the viewer may change allow_member_pins with PUT .../class-settings; exactly can_moderate_messages on class conversations and always false on direct and room conversations. Always sent by servers implementing MSG-SYNC-05A. */
+      readonly can_manage_pin_settings?: boolean;
       /** @description ADR-0042. True only on an open room conversation for the class teacher/owner/organization admin, the StudyMeeting owner, or a live host/co-host. Always sent by servers implementing ROOM-CHAT-01. */
       readonly can_moderate_chat?: boolean;
       /** @description MSG-SYNC-01 (ADR-0048 v2 §2, D1/D5/D12). True when the viewer may remove other members' messages (deletion_kind moderated) and recall their own messages without the 24-hour window. Always false in direct conversations; in class conversations the class owner, co-teachers, teaching assistants and organization admins of a non-archived class; in room conversations exactly can_moderate_chat. Always sent by servers implementing MSG-SYNC-01. */
       readonly can_moderate_messages?: boolean;
-      /** @description MSG-SYNC-03 (ADR-0048 v2 §4, D5). True when the viewer may pin and unpin messages for everyone (and use pin_on_create). Both members of a direct conversation that can post; in class conversations only can_moderate_messages viewers; in room conversations only moderators who can post. Always sent by servers implementing MSG-SYNC-03. */
+      /** @description MSG-SYNC-03 (ADR-0048 v2 §4, D5). True when the viewer may pin and unpin messages for everyone (and use pin_on_create). Both members of a direct conversation that can post; in class conversations only can_moderate_messages viewers, or every member who can post while allow_member_pins is true (MSG-SYNC-05A); in room conversations only moderators who can post. Always sent by servers implementing MSG-SYNC-03. */
       readonly can_pin_messages?: boolean;
       readonly can_post_messages: boolean;
       /** @description MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02. It also gates poll votes and poll closing (MSG-SYNC-03, D7). */
@@ -6737,6 +6795,20 @@ export type components = {
     readonly MarkAllNotificationsReadResponse: {
       /** Format: int64 */
       readonly updated_count: number;
+    };
+    /** @description An empty object (the body may also be omitted). */
+    readonly MarkConversationReactionsReadRequest: Record<string, never>;
+    readonly MarkConversationReactionsReadResponse: {
+      /**
+       * Format: date-time
+       * @description The viewer's reactions-seen watermark after the request; it never moves backward.
+       */
+      readonly seen_at: string;
+      /**
+       * @description Always 0 right after acknowledging.
+       * @constant
+       */
+      readonly unseen_reaction_count: 0;
     };
     readonly MarkConversationReadRequest: {
       /** Format: uuid */
@@ -7472,6 +7544,13 @@ export type components = {
       readonly unread_count: number;
       /** @description True when more unread messages exist than the bounded unread_count value states. */
       readonly unread_count_capped: boolean;
+      /** @description MSG-SYNC-05A. Same bounded semantics as Conversation.unseen_reaction_count, read with this page. */
+      readonly unseen_reaction_count?: number;
+      /**
+       * Format: uuid
+       * @description MSG-SYNC-05A. Present only when unseen_reaction_count is greater than zero.
+       */
+      readonly unseen_reaction_message_id?: string;
     };
     readonly MessagePinInfo: {
       /** Format: date-time */
@@ -8997,6 +9076,10 @@ export type components = {
       readonly timezone: string;
       /** @description At most eight non-overlapping half-open intervals per weekday. */
       readonly weekly_intervals: readonly components["schemas"]["CalendarWeeklyWorkingInterval"][];
+    };
+    /** @description MSG-SYNC-05A class conversation settings. */
+    readonly UpdateClassConversationSettingsRequest: {
+      readonly allow_member_pins: boolean;
     };
     readonly UpdateClassRequest: {
       readonly code?: string;
@@ -13866,6 +13949,44 @@ export interface operations {
       readonly default: components["responses"]["ProblemResponse"];
     };
   };
+  readonly updateClassConversationSettings: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["UpdateClassConversationSettingsRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Updated class conversation projection */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["Conversation"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
   readonly listConversationMessages: {
     readonly parameters: {
       readonly query?: {
@@ -14401,6 +14522,53 @@ export interface operations {
       readonly 401: components["responses"]["UnauthorizedResponse"];
       readonly 403: components["responses"]["ForbiddenResponse"];
       readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly markConversationReactionsRead: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["MarkConversationReactionsReadRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description The viewer's advanced reactions-seen watermark */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["MarkConversationReactionsReadResponse"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      /** @description The actor reaction read rate limit was reached */
+      readonly 429: {
+        headers: {
+          readonly "Retry-After": number;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };

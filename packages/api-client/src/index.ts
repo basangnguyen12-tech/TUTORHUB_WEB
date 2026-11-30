@@ -323,6 +323,11 @@ export type StickerEmbed = components["schemas"]["StickerEmbed"];
 export type StickerEmbedInput = components["schemas"]["StickerEmbedInput"];
 export type UpdateRoomConversationSettingsRequest =
   components["schemas"]["UpdateRoomConversationSettingsRequest"];
+/** MSG-SYNC-05A (ADR-0048 v2 §6): class pin setting and unseen reactions. */
+export type UpdateClassConversationSettingsRequest =
+  components["schemas"]["UpdateClassConversationSettingsRequest"];
+export type MarkConversationReactionsReadResponse =
+  components["schemas"]["MarkConversationReactionsReadResponse"];
 type UploadConversationAttachmentBody =
   components["schemas"]["UploadConversationAttachmentRequest"];
 
@@ -3651,6 +3656,75 @@ export async function updateRoomConversationSettings(
 
   return requireData<Conversation>(
     data as Conversation | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-SYNC-05A: lets class moderators allow or forbid every class member
+ * who can post to pin messages (`viewer_access.can_manage_pin_settings`).
+ */
+export async function updateClassConversationSettings(
+  tenantID: string,
+  conversationID: string,
+  input: UpdateClassConversationSettingsRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<Conversation> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/conversations/{conversation_id}/class-settings",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<Conversation>(
+    data as Conversation | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-SYNC-05A: acknowledges reactions on the viewer's own messages so
+ * `unseen_reaction_count` clears on every device; never touches unread state.
+ */
+export async function markConversationReactionsRead(
+  tenantID: string,
+  conversationID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<MarkConversationReactionsReadResponse> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/conversations/{conversation_id}/reactions/read",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: {},
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<MarkConversationReactionsReadResponse>(
+    data as MarkConversationReactionsReadResponse | undefined,
     error,
     response,
   );

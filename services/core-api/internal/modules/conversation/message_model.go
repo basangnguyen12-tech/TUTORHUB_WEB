@@ -203,6 +203,9 @@ type MessagePage struct {
 	// MarksCursor is the viewer's private marks position read before the
 	// page (MSG-SYNC-04); pass it as marks_after.
 	MarksCursor string `json:"marks_cursor,omitempty"`
+	// MSG-SYNC-05A: the viewer's bounded unseen-reaction indicator.
+	UnseenReactionCount     int        `json:"unseen_reaction_count"`
+	UnseenReactionMessageID *uuid.UUID `json:"unseen_reaction_message_id,omitempty"`
 }
 
 // ChangesInput asks for shared changes after a watermark and, with
@@ -232,6 +235,10 @@ type ChangesPage struct {
 	// first) and the encoded position this page covers.
 	ViewerMarks []ViewerMessageMark
 	MarksCursor string
+	// MSG-SYNC-05A: the viewer's unseen-reaction indicator, computed with
+	// the unread state (UnreadComputed) only.
+	UnseenReactionCount     int
+	UnseenReactionMessageID *uuid.UUID
 
 	marksPosition marksPosition
 }
@@ -262,10 +269,15 @@ func (page ChangesPage) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(struct {
 		changesBody
-		UnreadCount       int               `json:"unread_count"`
-		UnreadCountCapped bool              `json:"unread_count_capped"`
-		ReadState         *MessageReadState `json:"read_state"`
-	}{body, page.UnreadCount, page.UnreadCountCapped, page.ReadState})
+		UnreadCount             int               `json:"unread_count"`
+		UnreadCountCapped       bool              `json:"unread_count_capped"`
+		ReadState               *MessageReadState `json:"read_state"`
+		UnseenReactionCount     int               `json:"unseen_reaction_count"`
+		UnseenReactionMessageID *uuid.UUID        `json:"unseen_reaction_message_id,omitempty"`
+	}{
+		body, page.UnreadCount, page.UnreadCountCapped, page.ReadState,
+		page.UnseenReactionCount, page.UnseenReactionMessageID,
+	})
 }
 
 // MessageContextInput bounds the neighbours around a target (0..50 each).
@@ -325,4 +337,6 @@ type messageRepositoryPage struct {
 	ActivitySeq       int64
 	// MarksPosition is the viewer's marks position read before the page.
 	MarksPosition marksPosition
+	// UnseenReactions is the viewer's indicator read with the page.
+	UnseenReactions unseenReactions
 }

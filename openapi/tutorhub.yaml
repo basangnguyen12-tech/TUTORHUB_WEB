@@ -5064,6 +5064,102 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/class-settings:
+    put:
+      operationId: updateClassConversationSettings
+      summary: Allow or forbid class members to pin messages
+      description: MSG-SYNC-05A (ADR-0048 v2 §6, D5 extension). Only class moderators (viewer_access.can_manage_pin_settings, the class owner, co-teachers, teaching assistants and organization admins of a non-archived class) may change allow_member_pins. When it is true, every class member who can post receives can_pin_messages for PUT .../pin and pin_on_create. Idempotent; it never writes audit or outbox records and does not advance activity_seq. A direct or room conversation returns 409 conversation_kind_mismatch, an archived class 409 conversation_read_only, a member without moderator authority 403 pin_settings_forbidden.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateClassConversationSettingsRequest"
+      responses:
+        "200":
+          description: Updated class conversation projection
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/reactions/read:
+    post:
+      operationId: markConversationReactionsRead
+      summary: Acknowledge reactions on the viewer's own messages
+      description: MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Monotonically advances the viewer's "reactions seen" watermark of the conversation past every reaction committed so far, clearing unseen_reaction_count on all of the viewer's devices. The body may be absent or an empty object. Read access is enough (works while room chat is paused, in archived classes and closed rooms); an unreadable conversation returns 404 conversation_not_found. It never changes activity_seq, updated_at, unread_count or notifications. More than 120 requests per actor per minute return 429 with Retry-After.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkConversationReactionsReadRequest"
+      responses:
+        "200":
+          description: The viewer's advanced reactions-seen watermark
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkConversationReactionsReadResponse"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "429":
+          description: The actor reaction read rate limit was reached
+          headers:
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/conversations/{conversation_id}/attachments:
     post:
       operationId: uploadConversationAttachment
@@ -14973,10 +15069,13 @@ components:
           description: MSG-SYNC-02 (ADR-0048 v2 §3, D7). True when the viewer may add or remove reactions on active messages. It follows the conversation's write gate (both direct members active, class not archived, room open with the viewer live in the active RoomInstance) but, unlike can_post_messages, stays true while a room host has turned participant chat off. Always sent by servers implementing MSG-SYNC-02. It also gates poll votes and poll closing (MSG-SYNC-03, D7).
         can_pin_messages:
           type: boolean
-          description: MSG-SYNC-03 (ADR-0048 v2 §4, D5). True when the viewer may pin and unpin messages for everyone (and use pin_on_create). Both members of a direct conversation that can post; in class conversations only can_moderate_messages viewers; in room conversations only moderators who can post. Always sent by servers implementing MSG-SYNC-03.
+          description: MSG-SYNC-03 (ADR-0048 v2 §4, D5). True when the viewer may pin and unpin messages for everyone (and use pin_on_create). Both members of a direct conversation that can post; in class conversations only can_moderate_messages viewers, or every member who can post while allow_member_pins is true (MSG-SYNC-05A); in room conversations only moderators who can post. Always sent by servers implementing MSG-SYNC-03.
         can_create_polls:
           type: boolean
           description: MSG-SYNC-03 (D3/D4). True when the viewer may send a poll embed. Every member that can post in a class or room conversation (it follows the room posting switch); always false in direct conversations. Always sent by servers implementing MSG-SYNC-03.
+        can_manage_pin_settings:
+          type: boolean
+          description: MSG-SYNC-05A (ADR-0048 v2 §6). True when the viewer may change allow_member_pins with PUT .../class-settings; exactly can_moderate_messages on class conversations and always false on direct and room conversations. Always sent by servers implementing MSG-SYNC-05A.
     Conversation:
       type: object
       additionalProperties: false
@@ -15036,6 +15135,18 @@ components:
           description: MSG-SYNC-01 shared-change watermark. It increases by one on every send, edit, recall or moderation in the conversation (recalls leave updated_at unchanged), on every effective reaction change (MSG-SYNC-02) and on every poll vote, poll option, poll close, pin and unpin (MSG-SYNC-03), and is the after_seq starting point of GET /changes.
         last_message:
           $ref: "#/components/schemas/ConversationLastMessage"
+        allow_member_pins:
+          type: boolean
+          description: MSG-SYNC-05A (ADR-0048 v2 §6, D5 extension). Present only on class conversations (false until a class moderator turns it on); when true every class member who can post may pin and unpin messages.
+        unseen_reaction_count:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: MSG-SYNC-05A (ADR-0048 v2 §6, D10 extension). Bounded count (at most 99) of the viewer's own active messages, not hidden by the viewer, that received a reaction from another member after the viewer last acknowledged reactions with POST .../reactions/read. Present on list, detail, create and class-settings responses; it never affects unread_count or list order.
+        unseen_reaction_message_id:
+          type: string
+          format: uuid
+          description: MSG-SYNC-05A. The newest (highest sequence) message counted by unseen_reaction_count; present only when unseen_reaction_count is greater than zero.
         created_at:
           type: string
           format: date-time
@@ -15524,6 +15635,15 @@ components:
           minLength: 1
           maxLength: 512
           description: MSG-SYNC-04. The viewer's private marks position read before this page; pass it as marks_after to GET /changes to receive star and hide changes made on the viewer's other devices. Messages the viewer hid are never included in items.
+        unseen_reaction_count:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: MSG-SYNC-05A. Same bounded semantics as Conversation.unseen_reaction_count, read with this page.
+        unseen_reaction_message_id:
+          type: string
+          format: uuid
+          description: MSG-SYNC-05A. Present only when unseen_reaction_count is greater than zero.
     ConversationChangesPage:
       type: object
       additionalProperties: false
@@ -15570,6 +15690,15 @@ components:
           minLength: 1
           maxLength: 512
           description: MSG-SYNC-04. The viewer's marks position this response covers; pass it as the next marks_after. When more mark changes remain, has_more is true.
+        unseen_reaction_count:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: MSG-SYNC-05A. Present only when items are returned (like unread_count); same bounded semantics as Conversation.unseen_reaction_count.
+        unseen_reaction_message_id:
+          type: string
+          format: uuid
+          description: MSG-SYNC-05A. Present only when unseen_reaction_count is present and greater than zero.
         poll_after_ms:
           type: integer
           minimum: 1000
@@ -16448,6 +16577,31 @@ components:
       properties:
         participant_chat_enabled:
           type: boolean
+    UpdateClassConversationSettingsRequest:
+      type: object
+      additionalProperties: false
+      required: [allow_member_pins]
+      description: MSG-SYNC-05A class conversation settings.
+      properties:
+        allow_member_pins:
+          type: boolean
+    MarkConversationReactionsReadRequest:
+      type: object
+      additionalProperties: false
+      description: An empty object (the body may also be omitted).
+    MarkConversationReactionsReadResponse:
+      type: object
+      additionalProperties: false
+      required: [seen_at, unseen_reaction_count]
+      properties:
+        seen_at:
+          type: string
+          format: date-time
+          description: The viewer's reactions-seen watermark after the request; it never moves backward.
+        unseen_reaction_count:
+          type: integer
+          const: 0
+          description: Always 0 right after acknowledging.
     UploadConversationAttachmentRequest:
       type: object
       additionalProperties: false

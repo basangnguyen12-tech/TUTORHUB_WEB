@@ -153,6 +153,19 @@ SELECT
 				"starred", "starred_at", "hidden", "hidden_at", "updated_at",
 			},
 		},
+		{
+			// MSG-SYNC-05A: the student-pin switch upsert; identity columns
+			// stay immutable after INSERT.
+			relation: "tutorhub.class_conversation_settings",
+			updateColumns: []string{
+				"allow_member_pins", "updated_by_user_id", "updated_at",
+			},
+		},
+		{
+			// MSG-SYNC-05A: the monotonic "reactions seen" watermark.
+			relation:      "tutorhub.conversation_reaction_reads",
+			updateColumns: []string{"seen_at", "updated_at"},
+		},
 	} {
 		var selected, inserted, updated, deleted, truncated, referenced, triggered bool
 		var columnSelected, columnInserted, columnUpdated bool
@@ -188,7 +201,7 @@ SELECT
 		"room_conversation_settings", "message_attachments", "message_embeds",
 		"message_reactions", "message_reaction_mutations",
 		"message_polls", "message_poll_options", "message_poll_votes", "message_pins",
-		"message_user_marks",
+		"message_user_marks", "class_conversation_settings", "conversation_reaction_reads",
 	}
 	var publicTableGrants, publicColumnGrants int
 	if err := migrationPool.QueryRow(ctx, `
@@ -315,7 +328,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
     tutorhub.message_pins,
-    tutorhub.message_user_marks
+    tutorhub.message_user_marks,
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
 FROM tutorhub_conversation_runtime_ci;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -333,7 +348,9 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
     tutorhub.message_pins,
-    tutorhub.message_user_marks
+    tutorhub.message_user_marks,
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -351,7 +368,9 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_poll_options,
     tutorhub.message_poll_votes,
     tutorhub.message_pins,
-    tutorhub.message_user_marks
+    tutorhub.message_user_marks,
+    tutorhub.class_conversation_settings,
+    tutorhub.conversation_reaction_reads
 TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -401,6 +420,14 @@ TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (starred, starred_at, hidden, hidden_at, updated_at)
 ON TABLE tutorhub.message_user_marks
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (allow_member_pins, updated_by_user_id, updated_at)
+ON TABLE tutorhub.class_conversation_settings
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (seen_at, updated_at)
+ON TABLE tutorhub.conversation_reaction_reads
 TO tutorhub_conversation_runtime_ci;
 `); err != nil {
 		t.Fatalf("provision isolated CI conversation ACL role: %v", err)

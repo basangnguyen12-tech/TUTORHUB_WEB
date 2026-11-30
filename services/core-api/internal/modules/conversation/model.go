@@ -84,6 +84,9 @@ type ViewerAccess struct {
 	// CanCreatePolls (MSG-SYNC-03, D3/D4): every member that can post in a
 	// class or room conversation; never in direct conversations.
 	CanCreatePolls bool `json:"can_create_polls"`
+	// CanManagePinSettings (MSG-SYNC-05A) allows toggling allow_member_pins:
+	// exactly CanModerateMessages on class conversations, never elsewhere.
+	CanManagePinSettings bool `json:"can_manage_pin_settings"`
 }
 
 type Conversation struct {
@@ -106,8 +109,15 @@ type Conversation struct {
 	ActivitySeq int64 `json:"activity_seq"`
 	// LastMessage is the newest message preview (list and detail only).
 	LastMessage *ConversationLastMessage `json:"last_message,omitempty"`
-	CreatedAt   time.Time                `json:"created_at"`
-	UpdatedAt   time.Time                `json:"updated_at"`
+	// AllowMemberPins (MSG-SYNC-05A) is the class student-pin switch; it is
+	// present only on class conversations.
+	AllowMemberPins *bool `json:"allow_member_pins,omitempty"`
+	// UnseenReactionCount (MSG-SYNC-05A) is present only when computed for
+	// this response, so a projection that skips it never reports a false 0.
+	UnseenReactionCount     *int       `json:"unseen_reaction_count,omitempty"`
+	UnseenReactionMessageID *uuid.UUID `json:"unseen_reaction_message_id,omitempty"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UpdatedAt               time.Time  `json:"updated_at"`
 
 	// roomSourceModerator records durable source moderation authority found
 	// while projecting a room row; it is never serialized.
@@ -162,6 +172,9 @@ type ServiceAPI interface {
 	UpdateViewerMarks(context.Context, AccessContext, uuid.UUID, UpdateViewerMarksInput) (ViewerMarksUpdate, error)
 	ListStarredMessages(context.Context, AccessContext, uuid.UUID, ListStarredMessagesInput) (StarredMessagesPage, error)
 	UpdateRoomSettings(context.Context, AccessContext, uuid.UUID, RoomSettingsInput) (Conversation, error)
+	// MSG-SYNC-05A class pin setting and unseen reactions.
+	UpdateClassSettings(context.Context, AccessContext, uuid.UUID, ClassSettingsInput) (Conversation, error)
+	MarkReactionsRead(context.Context, AccessContext, uuid.UUID) (ReactionReadState, error)
 	UploadAttachment(context.Context, AccessContext, uuid.UUID, UploadAttachmentInput) (AttachmentUploadResult, error)
 	ReadAttachmentContent(context.Context, AccessContext, uuid.UUID, uuid.UUID) (AttachmentContent, error)
 	ListStickerPacks(context.Context, AccessContext) (StickerPacks, error)
