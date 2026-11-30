@@ -146,25 +146,116 @@ textarea:focus-visible {
   padding: 32px 20px;
 }
 
+/* LOADING-UX-01: mirrors the static `.th-boot` splash in index.html (same
+   size, colours and timing) so the hand-off between them never jumps. The
+   status line sits outside the flow so the logo stays centred either way. */
 .app-loading {
-  gap: 14px;
-  align-content: center;
-  color: var(--color-text-muted);
+  background: var(--color-canvas);
 }
 
-.app-loading__mark {
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--radius-md);
+.app-loading__stack {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+}
+
+.app-loading__logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  animation: app-loading-breathe 2.4s ease-in-out infinite;
+}
+
+.app-loading__track {
+  position: relative;
+  width: 112px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.app-loading__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
   background: var(--color-accent);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 800;
+  animation: app-loading-slide 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-.app-loading__mark {
-  width: 42px;
-  height: 42px;
+.app-loading__status {
+  position: absolute;
+  top: calc(100% + 20px);
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 40px));
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.app-loading__status p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Only says something when loading takes more than a second. */
+.app-loading__label {
+  animation: app-loading-reveal 320ms var(--ease-standard) 1s both;
+}
+
+@keyframes app-loading-breathe {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes app-loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(280%);
+  }
+}
+
+@keyframes app-loading-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-loading-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loading__logo,
+  .app-loading__label {
+    animation: none;
+  }
+
+  .app-loading__bar {
+    width: 100%;
+    animation: app-loading-pulse 1.6s ease-in-out infinite;
+  }
 }
 
 /* NAV-SIDEBAR-SAAS-01: SaaS-style sidebar — workspace switcher on top,
@@ -1228,29 +1319,65 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
+/* LOADING-UX-01: top progress bar. Jumps ahead quickly, then trickles and
+   never reaches the end on its own; `--done` fills it and fades it out. */
 .route-progress {
   position: fixed;
   top: 0;
   right: 0;
   left: 0;
-  z-index: 3;
+  z-index: 20;
   height: 3px;
+  border-radius: 0 999px 999px 0;
   background: var(--color-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  pointer-events: none;
+  transform: scaleX(0.92);
   transform-origin: left;
-  animation: route-progress 900ms ease-in-out infinite;
+  animation: route-progress-trickle 12s ease-out both;
 }
 
-@keyframes route-progress {
+.route-progress--done {
+  opacity: 0;
+  transform: scaleX(1);
+  animation: none;
+  transition:
+    transform 200ms var(--ease-standard),
+    opacity 220ms var(--ease-standard) 200ms;
+}
+
+@keyframes route-progress-trickle {
   0% {
-    transform: scaleX(0.15);
+    transform: scaleX(0);
   }
 
-  50% {
-    transform: scaleX(0.72);
+  4% {
+    transform: scaleX(0.4);
+  }
+
+  10% {
+    transform: scaleX(0.6);
+  }
+
+  30% {
+    transform: scaleX(0.78);
   }
 
   100% {
+    transform: scaleX(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-progress {
+    opacity: 0.7;
     transform: scaleX(1);
+    animation: none;
+  }
+
+  .route-progress--done {
+    opacity: 0;
+    transition: none;
   }
 }
 
@@ -1258,6 +1385,86 @@ textarea:focus-visible {
   width: min(100%, 1240px);
   margin: 0 auto;
   padding: 44px 40px 56px;
+}
+
+/* LOADING-UX-01: content-area skeleton inside the shell. Fades in after a
+   short delay so fast page loads never flash it. */
+.page-skeleton {
+  animation: page-skeleton-in 200ms var(--ease-standard) 150ms both;
+}
+
+.page-skeleton .th-skeleton-group {
+  gap: 28px;
+}
+
+.page-skeleton__heading {
+  display: grid;
+  gap: 12px;
+}
+
+.page-skeleton__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.page-skeleton__toolbar-end {
+  margin-left: auto;
+}
+
+.page-skeleton__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.page-skeleton__card {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.page-skeleton__rows {
+  display: grid;
+  gap: 14px;
+}
+
+.page-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-skeleton__avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.page-skeleton__row-text {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+@keyframes page-skeleton-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-skeleton {
+    animation: none;
+  }
 }
 
 .page-heading {

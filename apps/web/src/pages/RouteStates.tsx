@@ -1,7 +1,9 @@
 import { Button } from "@tutorhub/ui";
 import { LogIn, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 import { Link } from "react-router";
+import { dismissBootSplash, retainBootSplash } from "../app/bootSplash";
 import { useI18n } from "../app/i18n";
 import { useSession } from "../app/session";
 
@@ -11,15 +13,59 @@ interface StatusPageProps {
   retry?: boolean;
 }
 
+/** After this long the loader says so and offers a reload. */
+const LOADING_SLOW_AFTER_MS = 8_000;
+
+/**
+ * LOADING-UX-01: full-screen loader for app boot and pages outside the shell.
+ * Mirrors the static splash in index.html (logo, progress track) so the
+ * hand-off is invisible; its label only fades in after a second.
+ */
 export function LoadingScreen() {
   const { t } = useI18n();
+  const [isSlow, setIsSlow] = useState(false);
+
+  useEffect(() => retainBootSplash(), []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      dismissBootSplash();
+      setIsSlow(true);
+    }, LOADING_SLOW_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
-    <main className="app-loading" aria-live="polite">
-      <div className="app-loading__mark" aria-hidden="true">
-        TH
+    <main className="app-loading" aria-busy="true">
+      <div className="app-loading__stack">
+        <img
+          alt=""
+          className="app-loading__logo"
+          height={56}
+          src="/images/brand/tutorhub-logo-128.png"
+          width={56}
+        />
+        <span aria-hidden="true" className="app-loading__track">
+          <span className="app-loading__bar" />
+        </span>
+        <div className="app-loading__status" role="status">
+          {isSlow ? (
+            <>
+              <p>{t("app.loadingSlow")}</p>
+              <Button
+                leadingIcon={<RefreshCw />}
+                onClick={() => window.location.reload()}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            </>
+          ) : (
+            <p className="app-loading__label">{t("app.loading")}</p>
+          )}
+        </div>
       </div>
-      <p>{t("app.loading")}</p>
     </main>
   );
 }

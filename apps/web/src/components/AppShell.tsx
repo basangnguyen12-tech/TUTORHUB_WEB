@@ -1,6 +1,7 @@
 import { Button, IconButton } from "@tutorhub/ui";
 import { Building2, Menu, RefreshCw, X } from "lucide-react";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -18,6 +19,7 @@ import {
 import { useAutoHideScrollbars } from "../app/autoHideScrollbars";
 import { getVisibleNavigationItems, navigationItems } from "../app/routes";
 import { useI18n } from "../app/i18n";
+import { usePageChunkPending } from "../app/lazyPage";
 import { useOnlineStatus } from "../app/onlineStatus";
 import { isAdminMFARequired, useStepUpRequest } from "../app/security";
 import { useSession } from "../app/session";
@@ -25,6 +27,8 @@ import { useWorkspaceActions } from "../app/workspaces";
 import { useTenantCapabilities } from "../app/tenantCapabilities";
 import { AdminMfaRequiredNotice } from "./AdminMfaRequiredNotice";
 import { AppSidebar, WorkspaceSwitcher } from "./AppSidebar";
+import { PageSkeleton } from "./PageSkeleton";
+import { RouteProgressBar } from "./RouteProgressBar";
 import { StepUpAuthDialog } from "./StepUpAuthDialog";
 import { SystemSettingsProvider } from "./SystemSettingsCard";
 
@@ -63,6 +67,7 @@ export function AppShell() {
   });
   const location = useLocation();
   const navigation = useNavigation();
+  const pageChunkPending = usePageChunkPending();
   const isOnline = useOnlineStatus();
   const stepUp = useStepUpRequest();
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
@@ -256,9 +261,9 @@ export function AppShell() {
         )}
 
         <main id="main-content" tabIndex={-1}>
-          {navigation.state !== "idle" && (
-            <div className="route-progress" aria-live="polite" />
-          )}
+          <RouteProgressBar
+            active={navigation.state !== "idle" || pageChunkPending}
+          />
           {!activeTenant && (
             <section
               aria-labelledby="tenantless-notice-title"
@@ -282,7 +287,13 @@ export function AppShell() {
             </section>
           )}
           <SystemSettingsProvider value={systemSettings}>
-            <Outlet />
+            {/* LOADING-UX-01: a page chunk loading on first paint shows the
+                skeleton here instead of replacing the whole shell. Later
+                navigations run in a transition and keep the current page
+                up while the progress bar runs. */}
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet />
+            </Suspense>
           </SystemSettingsProvider>
         </main>
       </div>

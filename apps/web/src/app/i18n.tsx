@@ -381,7 +381,10 @@ const messages = {
     "calendar.schedulingAssistant.reason.optionalUnknown":
       "Tùy chọn chưa rõ: {count}",
     "calendar.schedulingAssistant.useTime": "Dùng giờ này",
-    "app.loading": "Đang mở không gian học tập...",
+    "app.loading": "Đang mở không gian học tập…",
+    "app.loadingPage": "Đang tải trang…",
+    "app.loadingSlow":
+      "Kết nối đang chậm hơn bình thường. Bạn có thể tải lại trang.",
     "brand.product": "TutorHub",
     "brand.version": "V2",
     "nav.home": "Tổng quan",
@@ -5229,7 +5232,10 @@ const messages = {
     "calendar.schedulingAssistant.reason.optionalUnknown":
       "Optional unknown: {count}",
     "calendar.schedulingAssistant.useTime": "Use this time",
-    "app.loading": "Opening your learning workspace...",
+    "app.loading": "Opening your learning workspace…",
+    "app.loadingPage": "Loading page…",
+    "app.loadingSlow":
+      "This is taking longer than usual. You can reload the page.",
     "brand.product": "TutorHub",
     "brand.version": "V2",
     "nav.home": "Overview",

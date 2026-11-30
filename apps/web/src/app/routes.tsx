@@ -4,8 +4,9 @@ import { Navigate, Outlet, type RouteObject, useLocation } from "react-router";
 import type { CurrentUser } from "@tutorhub/api-client";
 import { Button, ErrorState } from "@tutorhub/ui";
 import { RefreshCw } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { AppShell } from "../components/AppShell";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { DashboardPage } from "../pages/AppPages";
 import {
   ClassroomDetailPage,
@@ -38,59 +39,60 @@ import {
 } from "../pages/RouteStates";
 import { useSession } from "./session";
 import { useI18n, type TranslationKey } from "./i18n";
+import { lazyPage } from "./lazyPage";
 import { useTenantCapabilities } from "./tenantCapabilities";
 
-const SignInPage = lazy(() =>
+const SignInPage = lazyPage(() =>
   import("../pages/SignInPage").then((module) => ({
     default: module.SignInPage,
   })),
 );
-const AccountLinkPage = lazy(() =>
+const AccountLinkPage = lazyPage(() =>
   import("../pages/AccountLinkPage").then((module) => ({
     default: module.AccountLinkPage,
   })),
 );
-const CompleteRegistrationPage = lazy(() =>
+const CompleteRegistrationPage = lazyPage(() =>
   import("../pages/CompleteRegistrationPage").then((module) => ({
     default: module.CompleteRegistrationPage,
   })),
 );
-const DataDeletionStatusPage = lazy(() =>
+const DataDeletionStatusPage = lazyPage(() =>
   import("../pages/DataDeletionStatusPage").then((module) => ({
     default: module.DataDeletionStatusPage,
   })),
 );
-const ClassroomPreJoinPage = lazy(() =>
+const ClassroomPreJoinPage = lazyPage(() =>
   import("../pages/LiveKitPages").then((module) => ({
     default: module.ClassroomPreJoinPage,
   })),
 );
-const CalendarPage = lazy(() =>
+const CalendarPage = lazyPage(() =>
   import("../pages/CalendarPage").then((module) => ({
     default: module.CalendarPage,
   })),
 );
-const ConversationsPage = lazy(() =>
+const ConversationsPage = lazyPage(() =>
   import("../pages/ConversationsPage").then((module) => ({
     default: module.ConversationsPage,
   })),
 );
-const AvailabilityPollManagementPage = lazy(() =>
+const AvailabilityPollManagementPage = lazyPage(() =>
   import("../pages/AvailabilityPollManagementPage").then((module) => ({
     default: module.AvailabilityPollManagementPage,
   })),
 );
-const ClassroomRoomPage = lazy(() =>
+const ClassroomRoomPage = lazyPage(() =>
   import("../pages/LiveKitPages").then((module) => ({
     default: module.ClassroomRoomPage,
   })),
 );
-const MediaSpacePreJoinPage = lazy(() =>
+const MediaSpacePreJoinPage = lazyPage(() =>
   import("../pages/MediaSpacePages").then((module) => ({
     default: module.MediaSpacePreJoinPage,
   })),
 );
-const MediaSpaceRoomPage = lazy(() =>
+const MediaSpaceRoomPage = lazyPage(() =>
   import("../pages/MediaSpaceRoomPage").then((module) => ({
     default: module.MediaSpaceRoomPage,
   })),
@@ -217,7 +219,7 @@ function NotificationFeatureRoute() {
   const capabilities = useTenantCapabilities(tenantID, Boolean(tenantID));
 
   if (capabilities.isPending) {
-    return <LoadingScreen />;
+    return <PageSkeleton />;
   }
   if (capabilities.isError) {
     return (
@@ -252,7 +254,7 @@ function AvailabilityPollFeatureRoute() {
   const capabilities = useTenantCapabilities(tenantID, Boolean(tenantID));
 
   if (capabilities.isPending) {
-    return <LoadingScreen />;
+    return <PageSkeleton />;
   }
   if (capabilities.isError) {
     return (
