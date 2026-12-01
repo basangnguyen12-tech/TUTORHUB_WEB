@@ -368,14 +368,15 @@ test("P2-12 closes admin, instructor, and learner workflows through the real UI"
             name: "Create workspace",
           }),
         );
-        const primaryWorkspaceSelector = adminPage.getByRole("combobox", {
-          name: "Active workspace",
+        // NAV-SIDEBAR-SAAS-02: a menu button named after the active workspace.
+        const primaryWorkspaceSelector = adminPage.getByRole("button", {
+          name: /^Active workspace: /,
         });
         await expect(primaryWorkspaceDialog).toBeHidden();
         await expect(primaryWorkspaceSelector).toBeVisible();
-        await expect(
-          primaryWorkspaceSelector.locator("option:checked"),
-        ).toHaveText(workspaceName);
+        await expect(primaryWorkspaceSelector).toHaveAccessibleName(
+          `Active workspace: ${workspaceName}`,
+        );
       }
 
       await adminPage.goto("/app/workspace");
@@ -405,16 +406,23 @@ test("P2-12 closes admin, instructor, and learner workflows through the real UI"
         adminPage,
         createDialog.getByRole("button", { name: "Create workspace" }),
       );
-      const workspaceSelector = adminPage.getByRole("combobox", {
-        name: "Active workspace",
+      const workspaceSelector = adminPage.getByRole("button", {
+        name: /^Active workspace: /,
       });
       await expect(workspaceSelector).toBeVisible();
-      await expect(workspaceSelector.locator("option:checked")).toHaveText(
-        alternateWorkspaceName,
+      await expect(workspaceSelector).toHaveAccessibleName(
+        `Active workspace: ${alternateWorkspaceName}`,
       );
-      await workspaceSelector.selectOption({ label: updatedWorkspaceName });
+      await workspaceSelector.click();
+      await adminPage
+        .getByRole("menu")
+        .getByRole("menuitemradio", { name: updatedWorkspaceName, exact: true })
+        .click();
       await expect(adminPage).toHaveURL(/\/app\/home$/);
-      await expect(workspaceSelector.locator("option:checked")).toHaveText(
+      await expect(workspaceSelector).toHaveAccessibleName(
+        `Active workspace: ${updatedWorkspaceName}`,
+      );
+      await expect(adminPage.locator(".workspace-select")).toContainText(
         updatedWorkspaceName,
       );
     });

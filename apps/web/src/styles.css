@@ -300,6 +300,7 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--color-border);
 }
 
+/* NAV-SIDEBAR-SAAS-02: "TutorHub" title over the active workspace name. */
 .app-switcher {
   position: relative;
   display: flex;
@@ -311,25 +312,66 @@ textarea:focus-visible {
   padding: 6px;
   border-radius: var(--radius-md);
   color: var(--color-text);
+}
+
+.app-switcher--interactive,
+.app-switcher--empty {
+  padding: 0;
+}
+
+.app-switcher__trigger,
+.app-switcher__choose {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
   transition: background var(--duration-fast) var(--ease-standard);
 }
 
-.app-switcher--interactive:hover,
-.app-switcher--empty:hover {
+.app-switcher__trigger {
+  appearance: none;
+  cursor: pointer;
+}
+
+.app-switcher__trigger:hover:not(:disabled),
+.app-switcher__choose:hover {
   background: var(--color-canvas);
 }
 
-.app-switcher:has(.app-switcher__select:focus-visible) {
+.app-switcher__trigger[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+}
+
+.app-switcher__trigger:focus-visible,
+.app-switcher__choose:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
-.app-switcher--busy {
-  opacity: 0.6;
+/* Pending switch: locked in place, no fade of the whole face. */
+.app-switcher__trigger:disabled {
+  cursor: progress;
+}
+
+.app-switcher--busy .app-switcher__text,
+.app-switcher--busy .app-switcher__chevron {
+  opacity: 0.7;
 }
 
 /* Real TutorHub logo (64px copy of the sign-in/favicon asset), decorative
-   here: the "TutorHub" line beside it carries the brand name. */
+   here: the "TutorHub" title beside it carries the brand name. */
 .app-switcher__logo {
   display: block;
   width: 28px;
@@ -345,19 +387,26 @@ textarea:focus-visible {
   gap: 1px;
 }
 
-.app-switcher__text strong {
+.app-switcher__text strong,
+.app-switcher__text small {
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.app-switcher__text strong {
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.25;
 }
 
 .app-switcher__text small {
   color: var(--color-text-muted);
   font-size: 12px;
-  line-height: 1.2;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 .app-switcher__chevron {
@@ -365,51 +414,147 @@ textarea:focus-visible {
   height: 16px;
   flex: none;
   color: var(--color-text-muted);
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
-/* The native select stays the real control, laid transparently on top. */
-.app-switcher__select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  appearance: none;
-  cursor: pointer;
-  font: inherit;
-  opacity: 0;
+.app-switcher__trigger:hover:not(:disabled) .app-switcher__chevron,
+.app-switcher__trigger[aria-expanded="true"] .app-switcher__chevron {
+  color: var(--color-text);
 }
 
-.app-switcher__select:disabled {
-  cursor: progress;
-}
+/* Workspace popover (portalled, so the sidebar's overflow never clips it):
+   a white floating card with a soft layered shadow and airy rows. */
+.th-menu-content.app-switcher-menu {
+  --app-switcher-menu-row-hover: #f3f5f8;
+  --app-switcher-menu-badge-bg: #eef1f5;
+  --app-switcher-menu-badge-ink: #475467;
 
-.app-switcher--empty {
-  padding: 0;
-}
-
-.app-switcher__choose {
   display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 10px;
+  min-width: max(248px, var(--radix-dropdown-menu-trigger-width, 220px));
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: var(--radix-dropdown-menu-content-available-height, 360px);
+  flex-direction: column;
   padding: 6px;
-  border-radius: inherit;
-  color: inherit;
-  text-decoration: none;
+  border: 1px solid rgb(15 23 42 / 0.08);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow:
+    0 12px 32px -4px rgb(15 23 42 / 0.12),
+    0 2px 6px rgb(15 23 42 / 0.05);
+  color: var(--color-text);
 }
 
-.app-switcher__choose:focus-visible {
+[data-theme="dark"] .th-menu-content.app-switcher-menu {
+  --app-switcher-menu-row-hover: rgb(255 255 255 / 0.06);
+  --app-switcher-menu-badge-bg: rgb(255 255 255 / 0.08);
+  --app-switcher-menu-badge-ink: var(--color-text-muted);
+
+  border-color: rgb(255 255 255 / 0.1);
+  background: var(--color-surface-raised);
+  box-shadow:
+    0 12px 32px -4px rgb(0 0 0 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.th-menu-content.app-switcher-menu .app-switcher-menu__label {
+  flex: none;
+  padding: 6px 10px 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.app-switcher-menu__list {
+  display: grid;
+  min-height: 0;
+  max-height: min(
+    300px,
+    var(--radix-dropdown-menu-content-available-height, 300px)
+  );
+  flex: 0 1 auto;
+  gap: 1px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+}
+
+/* Own row layout (badge, name, check); the default radio dot column goes. */
+.th-menu-content.app-switcher-menu .app-switcher-menu__item {
+  min-width: 0;
+  min-height: 38px;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--color-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.th-menu-content.app-switcher-menu
+  .app-switcher-menu__item
+  .th-menu-item__indicator {
+  display: none;
+}
+
+.th-menu-content.app-switcher-menu .app-switcher-menu__item[data-highlighted] {
+  background: var(--app-switcher-menu-row-hover);
+  color: var(--color-text);
+}
+
+/* Hover keeps the calm grey row; keyboard focus adds a crisp inset ring
+   (the shared 3px halo would also show on hover, since Radix focuses the
+   hovered row). */
+.th-menu-content.app-switcher-menu .app-switcher-menu__item:focus-visible {
+  outline: none;
+}
+
+.th-menu-content.app-switcher-menu[data-input="keyboard"]
+  .app-switcher-menu__item[data-highlighted] {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
 
-.app-switcher--empty .app-switcher__text strong {
-  font-size: 13px;
+.app-switcher-menu__monogram {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--app-switcher-menu-badge-bg);
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.05);
+  color: var(--app-switcher-menu-badge-ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.app-switcher-menu__item[data-state="checked"] .app-switcher-menu__monogram {
+  background: var(--color-accent-soft);
+  box-shadow: none;
+  color: var(--color-accent);
+}
+
+.app-switcher-menu__name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-switcher-menu__item[data-state="checked"] .app-switcher-menu__name {
+  font-weight: 600;
+}
+
+.app-switcher-menu__check {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-left: auto;
+  color: var(--color-accent);
 }
 
 .app-sidebar__close,
@@ -731,6 +876,14 @@ textarea:focus-visible {
     flex: 0 0 auto;
   }
 
+  .app-sidebar--collapsed .app-switcher__trigger,
+  .app-sidebar--collapsed .app-switcher__choose {
+    width: 40px;
+    min-height: 40px;
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+
   .app-sidebar--collapsed .app-navigation {
     gap: 12px;
   }
@@ -758,12 +911,18 @@ textarea:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .app-sidebar,
-  .app-switcher,
+  .app-switcher__trigger,
+  .app-switcher__choose,
+  .app-switcher__chevron,
   .app-navigation__link,
   .app-sidebar__footer,
   .app-sidebar__close,
   .app-sidebar__collapse {
     transition: none;
+  }
+
+  .app-switcher-menu__list {
+    scroll-behavior: auto;
   }
 }
 
@@ -778,9 +937,21 @@ textarea:focus-visible {
   .app-sidebar__footer:focus-visible,
   .app-sidebar__close:focus-visible,
   .app-sidebar__collapse:focus-visible,
-  .app-switcher:has(.app-switcher__select:focus-visible) {
+  .app-switcher__trigger:focus-visible {
     outline: 3px solid Highlight;
     outline-offset: -3px;
+  }
+
+  .app-switcher__trigger[aria-expanded="true"],
+  .th-menu-content.app-switcher-menu
+    .app-switcher-menu__item[data-highlighted] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .app-switcher-menu__monogram {
+    border: 1px solid CanvasText;
+    box-shadow: none;
   }
 
   .user-avatar {

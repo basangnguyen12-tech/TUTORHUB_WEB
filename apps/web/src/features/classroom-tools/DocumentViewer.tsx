@@ -23,7 +23,6 @@ import {
   MoreHorizontal,
   MoveHorizontal,
   NotebookPen,
-  PanelLeft,
   Plus,
   RefreshCw,
   Scan,
@@ -48,6 +47,7 @@ import {
 import { createPortal } from "react-dom";
 import { useI18n } from "../../app/i18n";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
+import { SidebarToggleIcon } from "../../components/SidebarToggleIcon";
 import { RoomDocumentBytesError } from "../../app/roomDocuments";
 import { useRoomStudyNotes } from "../../app/roomStudyNotes";
 import { StudyNotesPanel } from "./StudyNotesPanel";
@@ -1205,7 +1205,7 @@ export function DocumentViewer({
         >
           {isPDF ? (
             <MenuItem onSelect={() => setThumbsOpen(!showThumbs)}>
-              <PanelLeft aria-hidden="true" />
+              <SidebarToggleIcon side="left" />
               {showThumbs
                 ? t("classroomTools.files.viewer.hideThumbnails")
                 : t("classroomTools.files.viewer.showThumbnails")}

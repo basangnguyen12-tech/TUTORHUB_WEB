@@ -648,9 +648,12 @@ describe("web shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Tổng quan hôm nay" }),
     ).toBeInTheDocument();
+    // NAV-SIDEBAR-SAAS-02: the switcher face names the active workspace.
     expect(
-      screen.getByRole("combobox", { name: "Workspace đang hoạt động" }),
-    ).toHaveValue(secondMembership.id);
+      screen.getByRole("button", {
+        name: "Workspace đang hoạt động: Second Workspace",
+      }),
+    ).toHaveAttribute("aria-haspopup", "menu");
   });
 
   it("thông báo pending, retry đúng workspace và về home sau khi switch", async () => {
@@ -719,18 +722,22 @@ describe("web shell", () => {
       memberships: [activeMembership, secondMembership],
     });
 
-    const workspaceSelect = screen.getByRole("combobox", {
-      name: "Workspace đang hoạt động",
+    const workspaceTrigger = screen.getByRole("button", {
+      name: "Workspace đang hoạt động: TutorHub Test",
     });
-    fireEvent.change(workspaceSelect, {
-      target: { value: secondMembership.id },
-    });
+    fireEvent.pointerDown(workspaceTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(
+      within(await screen.findByRole("menu")).getByRole("menuitemradio", {
+        name: "Second Workspace",
+      }),
+    );
 
     expect(
       await screen.findByText("Đang chuyển workspace..."),
     ).toBeInTheDocument();
-    expect(workspaceSelect).toBeDisabled();
-    expect(workspaceSelect).toHaveAttribute("aria-busy", "true");
+    expect(workspaceTrigger).toBeDisabled();
+    expect(workspaceTrigger).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("menu")).toBeNull();
 
     await waitFor(() => expect(switchAttempt).toBe(1));
     await act(async () => {

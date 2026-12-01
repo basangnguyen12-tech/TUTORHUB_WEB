@@ -1,9 +1,11 @@
 import { TooltipProvider } from "@tutorhub/ui";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import type { ReactElement } from "react";
@@ -16,7 +18,9 @@ import {
   SIDEBAR_COLLAPSED_KEY,
   WorkspaceSwitcher,
   type AppSidebarProps,
+  type WorkspaceSwitcherProps,
 } from "./AppSidebar";
+import { SidebarToggleIcon } from "./SidebarToggleIcon";
 
 const adminItems = getVisibleNavigationItems(["tenant.view"]);
 const studentItems = getVisibleNavigationItems([]);
@@ -62,6 +66,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 function navigationLinkTexts() {
@@ -164,10 +169,18 @@ describe("AppSidebar", () => {
 
     const collapse = screen.getByRole("button", { name: "Thu gọn thanh bên" });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
+    // NAV-SIDEBAR-SAAS-02: the Claude glyph, never lucide's panel icons.
+    expect(
+      collapse.querySelector('svg.sidebar-toggle-icon[data-side="left"]'),
+    ).not.toBeNull();
+    expect(collapse.querySelector("[class*='lucide-panel']")).toBeNull();
     fireEvent.click(collapse);
 
     const expand = screen.getByRole("button", { name: "Mở rộng thanh bên" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(
+      expand.querySelector('svg.sidebar-toggle-icon[data-side="left"]'),
+    ).not.toBeNull();
     expect(
       screen.getByRole("complementary", { name: "Điều hướng chính" }),
     ).toHaveClass("app-sidebar--collapsed");
@@ -256,44 +269,229 @@ describe("AppSidebar", () => {
   });
 });
 
+describe("SidebarToggleIcon", () => {
+  it("draws the Claude frame with a detached bar on the panel side", () => {
+    const { container, rerender } = render(<SidebarToggleIcon />);
+    const icon = container.querySelector("svg")!;
+    expect(icon).toHaveAttribute("viewBox", "0 0 24 24");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).toHaveAttribute("focusable", "false");
+    expect(icon).toHaveAttribute("data-side", "left");
+    // Landscape rounded frame; no divider or chevron path besides the bar.
+    const frame = icon.querySelector("rect")!;
+    expect(Number(frame.getAttribute("width"))).toBeGreaterThan(
+      Number(frame.getAttribute("height")),
+    );
+    expect(frame).toHaveAttribute("rx", "3");
+    const paths = icon.querySelectorAll("path");
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toHaveAttribute("d", "M7.5 9v6");
+
+    rerender(<SidebarToggleIcon className="extra" side="right" />);
+    expect(container.querySelector("svg")).toHaveClass(
+      "sidebar-toggle-icon",
+      "extra",
+    );
+    expect(container.querySelector("path")).toHaveAttribute("d", "M16.5 9v6");
+  });
+});
+
 describe("WorkspaceSwitcher", () => {
   const first = { id: "tenant-1", name: "Trung tâm A" };
   const second = { id: "tenant-2", name: "Trung tâm B" };
 
-  it("shows a read-only name when only one workspace exists", () => {
-    renderWithProviders(
-      <WorkspaceSwitcher
-        activeTenant={first}
-        isPending={false}
-        onSelect={vi.fn()}
-        options={[first]}
-      />,
-    );
-
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByText("Trung tâm A")).toBeInTheDocument();
-    const logo = document.querySelector("img.app-switcher__logo");
-    expect(logo).toHaveAttribute("src", "/images/brand/tutorhub-logo-64.png");
-    expect(logo).toHaveAttribute("alt", "");
-  });
-
-  it("switches through the native select and locks it while pending", () => {
+  function renderSwitcher(props: Partial<WorkspaceSwitcherProps> = {}) {
     const onSelect = vi.fn();
-    const { rerender } = renderWithProviders(
+    const view = renderWithProviders(
       <WorkspaceSwitcher
         activeTenant={first}
         isPending={false}
         onSelect={onSelect}
         options={[first, second]}
+        {...props}
       />,
     );
+    return { ...view, onSelect };
+  }
 
-    const select = screen.getByRole("combobox", {
-      name: "Workspace đang hoạt động",
+  function trigger(name = "Trung tâm A") {
+    return screen.getByRole("button", {
+      name: `Workspace đang hoạt động: ${name}`,
     });
-    expect(select).toHaveValue("tenant-1");
-    fireEvent.change(select, { target: { value: "tenant-2" } });
+  }
+
+  function openWithPointer(button: HTMLElement) {
+    fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    return screen.findByRole("menu");
+  }
+
+  it("shows TutorHub over a read-only name when only one workspace exists", () => {
+    renderSwitcher({ options: [first] });
+
+    expect(
+      screen.queryByRole("button", { name: /Workspace đang hoạt động/ }),
+    ).toBeNull();
+    const switcher = document.querySelector(".workspace-select")!;
+    expect(switcher).toHaveClass("app-switcher--static");
+    expect(switcher.querySelector("strong")).toHaveTextContent("TutorHub");
+    const subtitle = switcher.querySelector("small")!;
+    expect(subtitle).toHaveTextContent("Workspace đang hoạt động: Trung tâm A");
+    expect(subtitle).toHaveAttribute("title", "Trung tâm A");
+    const logo = document.querySelector("img.app-switcher__logo");
+    expect(logo).toHaveAttribute("src", "/images/brand/tutorhub-logo-64.png");
+    expect(logo).toHaveAttribute("alt", "");
+  });
+
+  it("puts TutorHub first and the active workspace second on the trigger", () => {
+    renderSwitcher();
+
+    const button = trigger();
+    expect(button).toHaveAttribute("aria-haspopup", "menu");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveClass("app-switcher__trigger");
+    expect(button.closest(".workspace-select")).toHaveTextContent(
+      "Trung tâm A",
+    );
+    const title = button.querySelector(".app-switcher__text > strong");
+    const subtitle = button.querySelector(".app-switcher__text > small");
+    // Title first, subtitle second.
+    expect(title?.nextElementSibling).toBe(subtitle);
+    expect(title).toHaveTextContent("TutorHub");
+    expect(subtitle).toHaveTextContent("Trung tâm A");
+    expect(subtitle).toHaveAttribute("title", "Trung tâm A");
+    expect(button.querySelector(".app-switcher__chevron")).not.toBeNull();
+    expect(document.querySelector("select")).toBeNull();
+  });
+
+  it("switches from the portalled white popover with the mouse", async () => {
+    const { onSelect } = renderSwitcher();
+
+    const button = trigger();
+    const menu = await openWithPointer(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(button.closest(".workspace-select")).toHaveClass(
+      "app-switcher--open",
+    );
+    expect(menu).toHaveClass("th-menu-content", "app-switcher-menu");
+    expect(menu).toHaveAttribute("data-side", "bottom");
+    // Pointer: calm grey hover rows, no keyboard focus ring.
+    expect(menu).toHaveAttribute("data-input", "pointer");
+    // Portalled out of the sidebar, so its overflow never clips the card.
+    expect(document.querySelector(".workspace-select")!.contains(menu)).toBe(
+      false,
+    );
+    expect(within(menu).getByText("Không gian làm việc")).toHaveClass(
+      "th-menu-label",
+    );
+
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((row) => row.textContent),
+    ).toEqual(["TTrung tâm A", "TTrung tâm B"]);
+    const activeRow = within(menu).getByRole("menuitemradio", {
+      name: "Trung tâm A",
+    });
+    const otherRow = within(menu).getByRole("menuitemradio", {
+      name: "Trung tâm B",
+    });
+    expect(activeRow).toHaveAttribute("aria-checked", "true");
+    expect(activeRow.querySelector(".app-switcher-menu__check")).not.toBeNull();
+    expect(otherRow).toHaveAttribute("aria-checked", "false");
+    expect(otherRow.querySelector(".app-switcher-menu__check")).toBeNull();
+    expect(otherRow.querySelector(".app-switcher-menu__name")).toHaveAttribute(
+      "title",
+      "Trung tâm B",
+    );
+
+    fireEvent.click(otherRow);
     expect(onSelect).toHaveBeenCalledWith("tenant-2");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("only closes the menu when the active workspace is picked again", async () => {
+    const { onSelect } = renderSwitcher();
+
+    const menu = await openWithPointer(trigger());
+    fireEvent.click(
+      within(menu).getByRole("menuitemradio", { name: "Trung tâm A" }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("works from the keyboard and returns focus to the trigger", async () => {
+    const { onSelect } = renderSwitcher();
+
+    const button = trigger();
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(menu).toHaveAttribute("data-input", "keyboard");
+    const active = within(menu).getByRole("menuitemradio", {
+      name: "Trung tâm A",
+    });
+    const other = within(menu).getByRole("menuitemradio", {
+      name: "Trung tâm B",
+    });
+    await waitFor(() => expect(active).toHaveFocus());
+
+    // Radix roving focus moves focus on the next task.
+    fireEvent.keyDown(active, { key: "ArrowDown" });
+    await waitFor(() => expect(other).toHaveFocus());
+    fireEvent.keyDown(other, { key: "Home" });
+    await waitFor(() => expect(active).toHaveFocus());
+    fireEvent.keyDown(active, { key: "End" });
+    await waitFor(() => expect(other).toHaveFocus());
+    fireEvent.keyDown(other, { key: "ArrowDown" });
+    await waitFor(() => expect(active).toHaveFocus());
+
+    fireEvent.keyDown(active, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(button).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    const reopened = await screen.findByRole("menu");
+    const firstRow = within(reopened).getByRole("menuitemradio", {
+      name: "Trung tâm A",
+    });
+    const secondRow = within(reopened).getByRole("menuitemradio", {
+      name: "Trung tâm B",
+    });
+    await waitFor(() => expect(firstRow).toHaveFocus());
+    fireEvent.keyDown(firstRow, { key: "ArrowDown" });
+    await waitFor(() => expect(secondRow).toHaveFocus());
+    fireEvent.keyDown(secondRow, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith("tenant-2");
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("draws a Unicode-safe monogram for every row", async () => {
+    const options = [
+      { id: "a", name: "  đại học KMA" },
+      { id: "b", name: "123 Trường" },
+      { id: "c", name: "🎓 Ánh Dương" },
+      { id: "d", name: "!!!" },
+    ];
+    renderSwitcher({ activeTenant: options[0], options });
+
+    // Accessible names collapse the leading spaces.
+    const menu = await openWithPointer(trigger("đại học KMA"));
+    expect(
+      Array.from(menu.querySelectorAll(".app-switcher-menu__monogram")).map(
+        (badge) => badge.textContent,
+      ),
+    ).toEqual(["Đ", "1", "Á", "#"]);
+    for (const badge of menu.querySelectorAll(".app-switcher-menu__monogram")) {
+      expect(badge).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
+  it("locks the trigger while a switch is pending", () => {
+    const { onSelect, rerender } = renderSwitcher();
 
     rerender(
       <I18nProvider>
@@ -309,26 +507,73 @@ describe("WorkspaceSwitcher", () => {
         </TooltipProvider>
       </I18nProvider>,
     );
-    const pendingSelect = screen.getByRole("combobox", {
-      name: "Workspace đang hoạt động",
-    });
-    expect(pendingSelect).toBeDisabled();
-    expect(pendingSelect).toHaveAttribute("aria-busy", "true");
+    const button = trigger();
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button.closest(".workspace-select")).toHaveClass(
+      "app-switcher--busy",
+    );
+    expect(button).toHaveTextContent("Trung tâm A");
+
+    fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    fireEvent.keyDown(button, { key: "Enter" });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("links to the workspace chooser when no workspace is active", () => {
-    renderWithProviders(
-      <WorkspaceSwitcher
-        activeTenant={null}
-        isPending={false}
-        onSelect={vi.fn()}
-        options={[]}
-      />,
+    renderSwitcher({ activeTenant: null, options: [] });
+
+    const link = screen.getByRole("link", { name: "Chọn hoặc tạo workspace" });
+    expect(link).toHaveAttribute("href", "/app/home");
+    expect(link.querySelector("strong")).toHaveTextContent("TutorHub");
+    expect(link.querySelector("small")).toHaveTextContent(
+      "Chọn hoặc tạo workspace",
     );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("opens to the right of the collapsed icon rail without the tooltip", async () => {
+    // The tooltip arrow measures itself; jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    const onSelect = vi.fn();
+    renderSidebar({
+      workspaceSwitcher: (
+        <WorkspaceSwitcher
+          activeTenant={first}
+          isPending={false}
+          onSelect={onSelect}
+          options={[first, second]}
+        />
+      ),
+    });
 
     expect(
-      screen.getByRole("link", { name: "Chọn hoặc tạo workspace" }),
-    ).toHaveAttribute("href", "/app/home");
-    expect(screen.queryByRole("combobox")).toBeNull();
+      screen.getByRole("complementary", { name: "Điều hướng chính" }),
+    ).toHaveClass("app-sidebar--collapsed");
+    const button = trigger();
+    // The rail shows only the logo, so focus reveals the name beside it.
+    act(() => button.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Workspace đang hoạt động: Trung tâm A",
+    );
+
+    fireEvent.keyDown(button, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(menu).toHaveAttribute("data-side", "right");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    fireEvent.click(
+      within(menu).getByRole("menuitemradio", { name: "Trung tâm B" }),
+    );
+    expect(onSelect).toHaveBeenCalledWith("tenant-2");
   });
 });

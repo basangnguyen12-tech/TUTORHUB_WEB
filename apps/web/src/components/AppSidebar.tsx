@@ -1,29 +1,47 @@
-import { Tooltip, TooltipProvider } from "@tutorhub/ui";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+  Tooltip,
+  TooltipProvider,
+} from "@tutorhub/ui";
 import {
   Building2,
   CalendarDays,
+  Check,
   ChevronsUpDown,
   Circle,
   GraduationCap,
   House,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   Settings,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactElement } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import { Link, NavLink } from "react-router";
 import { useI18n, type TranslationKey } from "../app/i18n";
 import type { NavigationItem } from "../app/routes";
+import { SidebarToggleIcon } from "./SidebarToggleIcon";
 import { UserAvatar } from "./UserAvatar";
 
 /**
  * NAV-SIDEBAR-SAAS-01: modern SaaS sidebar (workspace switcher on top, grouped
  * icon + label items, desktop icon-rail collapse, mobile drawer). Which items
  * show is still decided by `getVisibleNavigationItems`; this file only groups
- * and renders them.
+ * and renders them. NAV-SIDEBAR-SAAS-02: white SaaS workspace popover and the
+ * Claude-style collapse glyph.
  */
 
 /**
@@ -143,8 +161,27 @@ export interface WorkspaceSwitcherProps {
 }
 
 /**
- * Keeps the native `<select>` (combobox semantics, keyboard and screen reader
- * behaviour) laid transparently over a Cloudflare-style switcher face.
+ * True while the desktop sidebar is the icon rail. `AppShell` builds the
+ * switcher element, so the rail state reaches it through context rather
+ * than props.
+ */
+const SidebarCollapsedContext = createContext(false);
+
+const MONOGRAM_CHARACTER = /[\p{L}\p{N}]/u;
+
+/** First letter or digit of a name (whole code point), for the row badge. */
+function workspaceMonogram(name: string, locale: string) {
+  const character = Array.from(name.normalize("NFC")).find((candidate) =>
+    MONOGRAM_CHARACTER.test(candidate),
+  );
+  return character ? character.toLocaleUpperCase(locale) : "#";
+}
+
+/**
+ * NAV-SIDEBAR-SAAS-02: "TutorHub" is the title and the active workspace the
+ * subtitle. With two or more workspaces the face is a menu button that opens
+ * a portalled white popover (never clipped by the sidebar's overflow), to
+ * the right of the trigger on the collapsed icon rail.
  */
 export function WorkspaceSwitcher({
   activeTenant,
@@ -152,67 +189,159 @@ export function WorkspaceSwitcher({
   isPending,
   onSelect,
 }: WorkspaceSwitcherProps) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
+  const collapsed = useContext(SidebarCollapsedContext);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Radix focuses a row on hover too, so `:focus-visible` cannot tell mouse
+  // from keyboard: the last input decides whether rows get a focus ring.
+  const [menuInput, setMenuInput] = useState<"keyboard" | "pointer">("pointer");
 
   if (!activeTenant) {
+    const chooseLabel = t("shell.chooseWorkspace");
+    const chooseLink = (
+      <Link
+        aria-label={chooseLabel}
+        className="app-switcher__choose"
+        title={collapsed ? undefined : chooseLabel}
+        to="/app/home"
+      >
+        <BrandLogo />
+        <span className="app-switcher__text">
+          <strong>{t("brand.product")}</strong>
+          <small>{chooseLabel}</small>
+        </span>
+      </Link>
+    );
     return (
       <div className="workspace-select app-switcher app-switcher--empty">
-        <Link
-          className="app-switcher__choose"
-          title={t("shell.chooseWorkspace")}
-          to="/app/home"
-        >
-          <BrandLogo />
-          <span className="app-switcher__text">
-            <strong>{t("shell.chooseWorkspace")}</strong>
-          </span>
-        </Link>
+        {collapsed ? (
+          <Tooltip content={chooseLabel} side="right">
+            {chooseLink}
+          </Tooltip>
+        ) : (
+          chooseLink
+        )}
       </div>
     );
   }
 
   const canSwitch = options.length > 1;
 
+  if (!canSwitch) {
+    return (
+      <div className="workspace-select app-switcher app-switcher--static">
+        <BrandLogo />
+        <span className="app-switcher__text">
+          <strong>{t("brand.product")}</strong>
+          <small title={activeTenant.name}>
+            <span className="visually-hidden">
+              {t("workspace.activeLabel")}:{" "}
+            </span>
+            {activeTenant.name}
+          </small>
+        </span>
+      </div>
+    );
+  }
+
+  const triggerLabel = `${t("workspace.activeLabel")}: ${activeTenant.name}`;
+  const isOpen = menuOpen && !isPending;
+  // `aria-expanded` (not `data-state`) styles the open face: on the rail the
+  // Tooltip trigger's Slot passes its own `data-state` down to the button.
+  const trigger = (
+    <MenuTrigger asChild>
+      <button
+        aria-busy={isPending || undefined}
+        aria-label={triggerLabel}
+        className="app-switcher__trigger"
+        disabled={isPending}
+        onKeyDown={() => setMenuInput("keyboard")}
+        onPointerDown={() => setMenuInput("pointer")}
+        type="button"
+      >
+        <BrandLogo />
+        <span className="app-switcher__text">
+          <strong>{t("brand.product")}</strong>
+          <small title={activeTenant.name}>{activeTenant.name}</small>
+        </span>
+        <ChevronsUpDown
+          aria-hidden="true"
+          className="app-switcher__chevron"
+          strokeWidth={1.75}
+        />
+      </button>
+    </MenuTrigger>
+  );
+
   return (
     <div
-      className={`workspace-select app-switcher${canSwitch ? " app-switcher--interactive" : ""}${isPending ? " app-switcher--busy" : ""}`}
-      title={activeTenant.name}
+      className={`workspace-select app-switcher app-switcher--interactive${isOpen ? " app-switcher--open" : ""}${isPending ? " app-switcher--busy" : ""}`}
     >
-      <BrandLogo />
-      <span
-        aria-hidden={canSwitch ? true : undefined}
-        className="app-switcher__text"
-      >
-        {!canSwitch && (
-          <span className="visually-hidden">
-            {t("workspace.activeLabel")}:{" "}
-          </span>
+      <Menu onOpenChange={setMenuOpen} open={isOpen}>
+        {/* The tooltip closes on pointerdown and when focus moves into the
+            menu, and the modal menu blocks hover, so it never covers the
+            open popover. */}
+        {collapsed ? (
+          <Tooltip content={triggerLabel} side="right">
+            {trigger}
+          </Tooltip>
+        ) : (
+          trigger
         )}
-        <strong>{activeTenant.name}</strong>
-        <small>{t("brand.product")}</small>
-      </span>
-      {canSwitch && (
-        <>
-          <ChevronsUpDown
-            aria-hidden="true"
-            className="app-switcher__chevron"
-          />
-          <select
-            aria-busy={isPending || undefined}
-            aria-label={t("workspace.activeLabel")}
-            className="app-switcher__select"
-            disabled={isPending}
-            onChange={(event) => onSelect(event.target.value)}
+        <MenuContent
+          align="start"
+          className="app-switcher-menu"
+          collisionPadding={12}
+          data-input={menuInput}
+          loop
+          onKeyDown={() => setMenuInput("keyboard")}
+          onPointerMove={(event) => {
+            if (event.pointerType !== "touch") setMenuInput("pointer");
+          }}
+          side={collapsed ? "right" : "bottom"}
+          sideOffset={collapsed ? 8 : 6}
+        >
+          <MenuLabel className="app-switcher-menu__label">
+            {t("workspace.menuLabel")}
+          </MenuLabel>
+          <MenuRadioGroup
+            className="app-switcher-menu__list"
+            onValueChange={(tenantID) => {
+              // Picking the active workspace again only closes the menu.
+              if (tenantID !== activeTenant.id) onSelect(tenantID);
+            }}
             value={activeTenant.id}
           >
-            {options.map((tenant) => (
-              <option key={tenant.id} value={tenant.id}>
-                {tenant.name}
-              </option>
-            ))}
-          </select>
-        </>
-      )}
+            {options.map((tenant) => {
+              const isActive = tenant.id === activeTenant.id;
+              return (
+                <MenuRadioItem
+                  className="app-switcher-menu__item"
+                  key={tenant.id}
+                  value={tenant.id}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="app-switcher-menu__monogram"
+                  >
+                    {workspaceMonogram(tenant.name, language)}
+                  </span>
+                  <span className="app-switcher-menu__name" title={tenant.name}>
+                    {tenant.name}
+                  </span>
+                  {isActive && (
+                    <Check
+                      aria-hidden="true"
+                      className="app-switcher-menu__check"
+                      strokeWidth={2.25}
+                    />
+                  )}
+                </MenuRadioItem>
+              );
+            })}
+          </MenuRadioGroup>
+        </MenuContent>
+      </Menu>
     </div>
   );
 }
@@ -331,7 +460,9 @@ export function AppSidebar({
         id={sidebarID}
       >
         <div className="app-sidebar__header">
-          {workspaceSwitcher}
+          <SidebarCollapsedContext.Provider value={collapsed}>
+            {workspaceSwitcher}
+          </SidebarCollapsedContext.Provider>
           <button
             aria-label={t("shell.closeNavigation")}
             className="app-sidebar__close"
@@ -401,11 +532,8 @@ export function AppSidebar({
               onClick={toggleCollapsed}
               type="button"
             >
-              {collapsed ? (
-                <PanelLeftOpen aria-hidden="true" />
-              ) : (
-                <PanelLeftClose aria-hidden="true" />
-              )}
+              {/* Claude.ai: the same glyph in both states. */}
+              <SidebarToggleIcon side="left" />
             </button>
           </Tooltip>
         </div>

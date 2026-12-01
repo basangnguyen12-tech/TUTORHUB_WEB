@@ -46,8 +46,6 @@ import {
   Mic,
   MicOff,
   Minimize2,
-  PanelRightClose,
-  PanelRightOpen,
   PhoneOff,
   Pin,
   PinOff,
@@ -106,6 +104,7 @@ import {
 } from "../../app/visualEffects";
 import { VisualEffectsPicker } from "../../components/VisualEffectsPicker";
 import { MediaLobbyWaitingCountContext } from "../../components/MediaLobbyPanel";
+import { SidebarToggleIcon } from "../../components/SidebarToggleIcon";
 import { ClassroomToolsPopover } from "../classroom-tools/ClassroomToolsPopover";
 import type { ClassroomToolID } from "../classroom-tools/registry";
 import {
@@ -1832,7 +1831,9 @@ export function ClassroomMediaShell({
                 size="sm"
                 variant="quiet"
               >
-                {stageFocusActive ? <PanelRightOpen /> : <PanelRightClose />}
+                {/* NAV-SIDEBAR-SAAS-02: one Claude-style glyph for both
+                    states; the label and data-active carry the state. */}
+                <SidebarToggleIcon side="right" />
               </IconButton>
             )}
             <IconButton
