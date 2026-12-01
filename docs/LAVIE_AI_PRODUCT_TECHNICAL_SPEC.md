@@ -4,22 +4,22 @@
 | :------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Mã tài liệu**     | `SPEC-LAVIE-AI-V2`                                                                                                                                                                                                                                         |
 | **Ngày lập**        | `2026-12-01` (v1) · **cập nhật `2026-12-02` (v2, đồng bộ `LAVIE-00`)**                                                                                                                                                                                     |
-| **Trạng thái**      | `Draft — Chờ Chủ dự án phê duyệt` cùng `ADR-0049 (Proposed)`                                                                                                                                                                                               |
+| **Trạng thái**      | `Accepted — Đồng bộ ADR-0049 (Chủ dự án phê duyệt 2026-12-02)`                                                                                                                                                                                             |
 | **Vị trí sản phẩm** | Tab **Tin nhắn** (`/app/messages`) & Liên thông Lớp học TutorHub V2                                                                                                                                                                                        |
 | **Tham chiếu gốc**  | [`LAVIE_00_RESEARCH_AND_IMPLEMENTATION_PLAN.md`](LAVIE_00_RESEARCH_AND_IMPLEMENTATION_PLAN.md), [`ADR-0049`](adr/0049-lavie-ai-assistant-architecture.md), `MASTER_PLAN.md` §18, ADR-0015, ADR-0026/0027, ADR-0029, ADR-0042, ADR-0043, ADR-0045, ADR-0046 |
 
-> **Thay đổi chính so với v1 (theo nghiên cứu `LAVIE-00`)**
+> **Thay đổi chính so với v1 (theo nghiên cứu `LAVIE-00` & phê duyệt của Chủ dự án `2026-12-02`)**
 >
-> | Chủ đề          | v1                                     | v2                                                                                                                                                             |
-> | :-------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-> | Nhà cung cấp    | Gateway Codex Responses API, có Gemini | **OpenAI API chính thức** (chính), **Anthropic** (dự phòng). **Không** dùng gateway bán lại token gói ChatGPT; **không** dùng Gemini API cho luồng có học sinh |
-> | Chế độ mặc định | `⚡ Giải chi tiết`                     | Học sinh: **`🎓 Gia sư`**; giáo viên: `⚡ Giải chi tiết`                                                                                                       |
-> | Giọng nói       | Web Speech + Whisper                   | STT phía server (`gpt-transcribe`); không dùng Web Speech recognition; voice realtime WebRTC trực tiếp                                                         |
-> | Artifact        | Chưa có định dạng                      | Thẻ `<lavie-artifact>` thô trong luồng Markdown, parser phía server; sandbox ở origin riêng                                                                    |
-> | Xuất PDF        | Thư viện                               | Print stylesheet (0 byte bundle)                                                                                                                               |
-> | Tạo ảnh         | Workers AI FLUX, lát 4                 | `gpt-image-2` có moderation, chỉ giáo viên mặc định, lát 06                                                                                                    |
-> | Lộ trình        | 5 lát                                  | 7 lát + `LAVIE-EVAL-01`; thêm **Lavie trong lớp học** (lát 04)                                                                                                 |
-> | Pháp lý         | Nghị định 13/2023                      | **Luật 91/2025/QH15** + NĐ 356/2025 (thay NĐ 13 từ 1/1/2026), **Luật AI 134/2025/QH15** (từ 1/3/2026)                                                          |
+> | Chủ đề          | v1                                     | v2 (Đã chốt)                                                                                                                                                                                           |
+> | :-------------- | :------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+> | Nhà cung cấp    | Gateway Codex Responses API, có Gemini | **OpenAI API chính thức** (chính) + **Anthropic** (dự phòng) khi mở cho học sinh; cho phép `LAVIE_OPENAI_BASE_URL` tùy chỉnh **chỉ khi chủ dự án test cá nhân** (`APP_ENV != production`); loại Gemini |
+> | Chế độ mặc định | `⚡ Giải chi tiết`                     | Học sinh (`13+`): mặc định **`🎓 Gia sư`** (vẫn chuyển sang `⚡ Giải chi tiết` được trừ khi lớp/tổ chức khóa); giáo viên: `⚡ Giải chi tiết`                                                           |
+> | Giọng nói       | Web Speech + Whisper                   | STT phía server (`gpt-transcribe`); không dùng Web Speech recognition; voice realtime WebRTC trực tiếp                                                                                                 |
+> | Artifact        | Chưa có định dạng                      | Thẻ `<lavie-artifact>` thô trong luồng Markdown, parser phía server; sandbox ở origin riêng (`tutorhub-sandbox.pages.dev`)                                                                             |
+> | Xuất PDF        | Thư viện                               | Print stylesheet (0 byte bundle)                                                                                                                                                                       |
+> | Tạo ảnh         | Workers AI FLUX, lát 4                 | `gpt-image-2` bật cho **cả Học sinh và Giáo viên** kèm kiểm duyệt tự động hai chiều, lát 06                                                                                                            |
+> | Lộ trình        | 5 lát                                  | 7 lát + `LAVIE-EVAL-01`; thêm **Lavie trong lớp học** (lát 04)                                                                                                                                         |
+> | Pháp lý         | Nghị định 13/2023                      | **Luật 91/2025/QH15** + NĐ 356/2025 (thay NĐ 13 từ 1/1/2026), **Luật AI 134/2025/QH15** (từ 1/3/2026)                                                                                                  |
 
 ---
 
@@ -162,7 +162,7 @@ Tệp xuất có dòng chân trang "Tạo bởi Lavie AI".
 1. Kích hoạt: gõ tự nhiên hoặc chip **`🎨 Tạo ảnh`** (tỷ lệ `1:1`, `16:9`, `9:16`).
 2. Server gọi `gpt-image-2` với moderation, rồi moderation ảnh kết quả, lưu B2 theo `tenant_id` (90 ngày).
 3. UI: thẻ shimmer khi đang tạo, Lightbox, `Tải ảnh (.png)`, `Tạo lại / Chỉnh sửa`.
-4. **Mặc định chỉ bật cho giáo viên**; tổ chức có thể bật cho học sinh. Ảnh gắn nhãn **"Ảnh do AI tạo"** và metadata nguồn gốc (Luật AI 134/2025).
+4. **Bật sẵn cho cả Học sinh và Giáo viên** khi workspace bật tính năng tạo ảnh (tổ chức có thể tắt riêng nếu muốn), bắt buộc qua kiểm duyệt nội dung tự động hai chiều và áp dụng hồ sơ an toàn vị thành niên cho học sinh. Ảnh gắn nhãn **"Ảnh do AI tạo"** và metadata nguồn gốc (Luật AI 134/2025).
 
 ### `FR-LAVIE-08` — Giọng nói (Lát 05)
 
@@ -233,7 +233,7 @@ Mọi bề mặt hỗ trợ `vi` / `en`, Light/Dark, `prefers-reduced-motion`, `
    - `store:false`; `safety_identifier` = HMAC-SHA256 của `(tenant_id, user_id)`.
    - Không gửi email, số điện thoại, tên, OIDC subject, IP hay ID nội bộ dạng thô.
    - Không bao giờ đưa key xuống trình duyệt (voice dùng ephemeral secret ngắn hạn có cấu hình khóa).
-   - Chỉ dùng **nhà cung cấp chính thức có DPA**; cấm gateway hoặc kênh bán lại.
+   - Khi mở cho học sinh thật / `APP_ENV == "production"`, bắt buộc dùng **nhà cung cấp chính thức có DPA**; `LAVIE_OPENAI_BASE_URL` tùy chỉnh chỉ được phép ở môi trường test cá nhân của chủ dự án (`APP_ENV != "production"`, `LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY=true`) chưa có dữ liệu học sinh thật.
 3. **`NFR-LAVIE-03` — Sandbox**:
    - iframe `sandbox="allow-scripts"` (cấm `allow-same-origin`, `allow-top-navigation*`, `allow-popups*`, `allow-forms`, `allow-modals`, `allow-downloads`).
    - Đặt trên **origin riêng không cùng site** với `tutorhub.vn`; CSP `connect-src 'none'`; thư viện tĩnh từ sandbox origin.
@@ -270,16 +270,16 @@ Mọi bề mặt hỗ trợ `vi` / `en`, Light/Dark, `prefers-reduced-motion`, `
 
 Năng lực AI nằm sau các port trong `internal/modules/lavie`. Tên model thật chỉ nằm trong cấu hình alias. Model là **tạm thời** cho tới khi `LAVIE-EVAL-01` chốt bằng số liệu.
 
-| Năng lực         | Port                        | Chính                                                                                            | Dự phòng                                | Ghi chú                                       |
-| :--------------- | :-------------------------- | :----------------------------------------------------------------------------------------------- | :-------------------------------------- | :-------------------------------------------- |
-| Chat, code, tool | `ChatProvider`              | OpenAI Responses: `fast`=`gpt-6-luna`, `standard`=`gpt-6.1-terra`, `deep`=`gpt-6.2-sol`          | Anthropic Claude Haiku 5.5 / Sonnet 5.5 | Dev/CI/E2E: adapter `fake` tất định           |
-| Vision           | `ChatProvider`              | Cùng model chat (`input_image`)                                                                  | Anthropic vision                        | Ảnh đã resize và xóa EXIF ở client            |
-| Tạo ảnh          | `ImageProvider`             | `gpt-image-2` (moderation)                                                                       | Tắt                                     | Mặc định chỉ giáo viên                        |
-| STT              | `TranscribeProvider`        | `gpt-transcribe`                                                                                 | `gpt-4o-mini-transcribe`                | Không Web Speech recognition; không lưu audio |
-| TTS              | (client) / `SpeechProvider` | `speechSynthesis` trình duyệt → neural TTS server (chọn sau thử nghe)                            | Trình duyệt                             | `tts-1`/`gpt-4o-mini-tts` tắt 2027-01-06      |
-| Voice realtime   | `VoiceSessionIssuer`        | `gpt-live-1.1` qua WebRTC trực tiếp                                                              | `gpt-realtime-2.1-mini`                 | Audio không đi qua Render                     |
-| Moderation       | `ModerationProvider`        | `omni-moderation-latest`                                                                         | Bộ lọc nội bộ + safety của model        | Miễn phí                                      |
-| **Không dùng**   | —                           | Gemini API (điều khoản cấm dịch vụ có người dưới 18 truy cập); gateway bán lại token gói ChatGPT | —                                       | Xem LAVIE-00 §3                               |
+| Năng lực         | Port                        | Chính                                                                                            | Dự phòng                                | Ghi chú                                           |
+| :--------------- | :-------------------------- | :----------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------------------------------ |
+| Chat, code, tool | `ChatProvider`              | OpenAI Responses: `fast`=`gpt-6-luna`, `standard`=`gpt-6.1-terra`, `deep`=`gpt-6.2-sol`          | Anthropic Claude Haiku 5.5 / Sonnet 5.5 | Dev/CI/E2E: adapter `fake` tất định               |
+| Vision           | `ChatProvider`              | Cùng model chat (`input_image`)                                                                  | Anthropic vision                        | Ảnh đã resize và xóa EXIF ở client                |
+| Tạo ảnh          | `ImageProvider`             | `gpt-image-2` (moderation hai chiều)                                                             | Tắt                                     | Bật cho cả học sinh & giáo viên khi bật tính năng |
+| STT              | `TranscribeProvider`        | `gpt-transcribe`                                                                                 | `gpt-4o-mini-transcribe`                | Không Web Speech recognition; không lưu audio     |
+| TTS              | (client) / `SpeechProvider` | `speechSynthesis` trình duyệt → neural TTS server (chọn sau thử nghe)                            | Trình duyệt                             | `tts-1`/`gpt-4o-mini-tts` tắt 2027-01-06          |
+| Voice realtime   | `VoiceSessionIssuer`        | `gpt-live-1.1` qua WebRTC trực tiếp                                                              | `gpt-realtime-2.1-mini`                 | Audio không đi qua Render                         |
+| Moderation       | `ModerationProvider`        | `omni-moderation-latest`                                                                         | Bộ lọc nội bộ + safety của model        | Miễn phí                                          |
+| **Không dùng**   | —                           | Gemini API (điều khoản cấm dịch vụ có người dưới 18 truy cập); gateway bán lại token gói ChatGPT | —                                       | Xem LAVIE-00 §3                                   |
 
 ---
 

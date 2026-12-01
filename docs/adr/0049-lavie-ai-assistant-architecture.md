@@ -1,6 +1,6 @@
 # ADR 0049: Lavie AI — monolith orchestration, official providers, SSE streaming, inline artifacts and minor-safe defaults
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-02
 - Scope: `LAVIE-01..07` (trợ lý Lavie AI trong `/app/messages`), `LAVIE-EVAL-01`
 - Extends: ADR-0003 (Go modular monolith), ADR-0005 (BFF session), ADR-0011 (Render + Pages proxy), ADR-0015 (feature/quota), ADR-0018 (outbox worker), ADR-0026/0027 (B2 upload intent/presigned), ADR-0029 (client drafts), ADR-0043 (opaque sandbox), ADR-0045 (Files/PDF), ADR-0046 (message embeds)
@@ -31,12 +31,13 @@ Nghiên cứu LAVIE-00 rút ra năm dữ kiện ràng buộc quyết định:
 
 ### 2. Nhà cung cấp
 
-- **OpenAI API chính thức** (Responses API) là nhà cung cấp chính; **Anthropic** là dự phòng. Fallback chỉ diễn ra trước token đầu tiên, tối đa một lần, và ghi nhận provider thật.
-- Mọi request đặt `store:false`, gửi `safety_identifier` = HMAC-SHA256 của `(tenant_id, user_id)` với khóa riêng. Không gửi tên, email, OIDC subject, IP hay ID nội bộ dạng thô.
+- **OpenAI API chính thức** (`https://api.openai.com/v1/responses`) là nhà cung cấp chính; **Anthropic** là dự phòng. Fallback chỉ diễn ra trước token đầu tiên, tối đa một lần, và ghi nhận provider thật.
+- Khi gọi OpenAI chính thức: mọi request đặt `store:false`, gửi `safety_identifier` = HMAC-SHA256 của `(tenant_id, user_id)` với khóa riêng. Không bao giờ gửi tên, email, OIDC subject, IP hay ID nội bộ dạng thô tới bất kỳ endpoint nào.
 - **Gemini API không được dùng** trong luồng có học sinh. Vertex AI chỉ được đưa vào sau khi pháp chế xác nhận điều khoản GA.
-- **Gateway bán lại token từ gói ChatGPT và mọi kênh không chính thức tương tự bị cấm** ở repo, CI, staging, alpha và production.
-- Dev/CI/E2E dùng adapter `fake`.
-- Trước khi mở cho học sinh thật: OpenAI/Anthropic DPA, yêu cầu ZDR (bắt buộc trước khi xử lý dữ liệu trẻ dưới 13 tuổi), cập nhật thông báo quyền riêng tư, và hồ sơ TIA/DPIA theo Luật 91/2025.
+- **Chính sách `LAVIE_OPENAI_BASE_URL` (Quyết định chủ dự án `2026-12-02`)**:
+  - Cho phép cấu hình `LAVIE_OPENAI_BASE_URL` tùy chỉnh (gọi `{TrimRight(baseURL, "/")}/responses`, bắt buộc HTTPS host công khai hợp lệ) kèm `LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY=true` **chỉ ở môi trường `APP_ENV != "production"` để chủ dự án tự kiểm thử cá nhân khi chưa có dữ liệu học sinh thật** (cho phép tắt gửi `store`/`safety_identifier` nếu endpoint tùy chỉnh từ chối trường mở rộng và dùng `LAVIE_MODERATION_PROVIDER=local_only`).
+  - Khi `APP_ENV == "production"` hoặc khi mở cho bất kỳ học sinh thật nào: **bắt buộc** dùng OpenAI/Anthropic chính thức (`LAVIE_OPENAI_BASE_URL` khác `https://api.openai.com/v1` hoặc bật cờ custom ở `production` sẽ bị từ chối fail-closed `503`). CI và E2E luôn dùng adapter `fake`.
+- Trước khi mở cho học sinh thật (độ tuổi tối thiểu **13+**): OpenAI/Anthropic DPA, yêu cầu ZDR, cập nhật thông báo quyền riêng tư, và hồ sơ TIA/DPIA theo Luật 91/2025.
 
 ### 3. Streaming
 
@@ -73,8 +74,9 @@ Nghiên cứu LAVIE-00 rút ra năm dữ kiện ràng buộc quyết định:
 
 ### 7. An toàn và liêm chính học thuật
 
-- Vai trò học sinh luôn áp dụng hồ sơ vị thành niên, không phụ thuộc ngày sinh. Chế độ mặc định của học sinh là Gia sư (Socratic).
-- Tổ chức và lớp có thể khóa lời giải đầy đủ. Khóa thi theo lớp được thực thi ở server.
+- Độ tuổi tối thiểu sử dụng Lavie là **13+**. Vai trò học sinh luôn áp dụng hồ sơ vị thành niên, không phụ thuộc ngày sinh. Chế độ mặc định của học sinh là **Gia sư (Socratic)**, nhưng học sinh vẫn chuyển sang **Giải chi tiết** được trừ khi tổ chức hoặc lớp khóa `lavie_student_full_solutions`.
+- Tổ chức và lớp có thể khóa lời giải đầy đủ. Khóa thi theo lớp (`exam_lock_until`) được thực thi ở server.
+- Tạo ảnh AI (từ Lát 06, khi workspace bật `lavie_image_generation`): bật sẵn cho **cả Học sinh và Giáo viên**, bắt buộc qua kiểm duyệt tự động hai chiều (moderation prompt đầu vào + moderation ảnh kết quả + hồ sơ an toàn vị thành niên với học sinh).
 - Moderation đầu vào chạy song song và giữ token tới khi có kết quả. Vi phạm nặng ⇒ `blocked`, kèm tài nguyên hỗ trợ (Tổng đài 111), và sự kiện an toàn không chứa nội dung.
 - Nội dung tệp, tin nhắn và kết quả tool là dữ liệu không tin cậy, được bọc tách khỏi chỉ thị.
 - Tool chỉ đọc. Mọi hành động ghi cần người dùng xác nhận và server tái kiểm quyền.
