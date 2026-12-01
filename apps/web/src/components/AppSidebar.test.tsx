@@ -179,7 +179,7 @@ describe("AppSidebar", () => {
     const expand = screen.getByRole("button", { name: "Mở rộng thanh bên" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     expect(
-      expand.querySelector('svg.sidebar-toggle-icon[data-side="left"]'),
+      expand.querySelector('svg.sidebar-toggle-icon[data-side="right"]'),
     ).not.toBeNull();
     expect(
       screen.getByRole("complementary", { name: "Điều hướng chính" }),

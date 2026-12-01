@@ -1205,7 +1205,7 @@ export function DocumentViewer({
         >
           {isPDF ? (
             <MenuItem onSelect={() => setThumbsOpen(!showThumbs)}>
-              <SidebarToggleIcon side="left" />
+              <SidebarToggleIcon side={showThumbs ? "left" : "right"} />
               {showThumbs
                 ? t("classroomTools.files.viewer.hideThumbnails")
                 : t("classroomTools.files.viewer.showThumbnails")}

@@ -8,8 +8,8 @@ export interface SidebarToggleIconProps extends SVGProps<SVGSVGElement> {
 /**
  * NAV-SIDEBAR-SAAS-02: Claude-style sidebar toggle — a landscape rounded
  * frame (no divider reaching its edges, no chevron) with a short, detached
- * bar on the panel side. One glyph for both states, like Claude.ai; the
- * button's label and `aria-expanded` carry the state.
+ * bar placed on the target direction (`side="left"` when collapsing/opening
+ * leftward, `side="right"` when expanding/collapsing rightward).
  *
  * Geometry measured from the reference capture on a 24px grid: frame ≈ 1.4:1,
  * bar ≈ two thirds of the inner height, centred. Sized like a lucide icon

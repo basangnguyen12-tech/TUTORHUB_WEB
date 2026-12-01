@@ -1831,9 +1831,8 @@ export function ClassroomMediaShell({
                 size="sm"
                 variant="quiet"
               >
-                {/* NAV-SIDEBAR-SAAS-02: one Claude-style glyph for both
-                    states; the label and data-active carry the state. */}
-                <SidebarToggleIcon side="right" />
+                {/* Collapsing the right rail points right; restoring it points left. */}
+                <SidebarToggleIcon side={stageFocusActive ? "left" : "right"} />
               </IconButton>
             )}
             <IconButton

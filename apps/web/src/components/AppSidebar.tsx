@@ -532,8 +532,8 @@ export function AppSidebar({
               onClick={toggleCollapsed}
               type="button"
             >
-              {/* Claude.ai: the same glyph in both states. */}
-              <SidebarToggleIcon side="left" />
+              {/* Expanded collapses leftward ("left"); collapsed expands rightward ("right"). */}
+              <SidebarToggleIcon side={collapsed ? "right" : "left"} />
             </button>
           </Tooltip>
         </div>
