@@ -18,6 +18,7 @@ type HTTPMetrics interface {
 }
 
 type Metrics struct {
+	lavie                   lavieMetrics
 	startedAt               time.Time
 	requestsTotal           atomic.Int64
 	requestsInFlight        atomic.Int64
@@ -138,6 +139,7 @@ func (metrics *Metrics) Handler() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
+		metrics.writeLavie(w)
 
 		writeMetric(w, "# HELP tutorhub_process_uptime_seconds Process uptime in seconds.\n")
 		writeMetric(w, "# TYPE tutorhub_process_uptime_seconds gauge\n")

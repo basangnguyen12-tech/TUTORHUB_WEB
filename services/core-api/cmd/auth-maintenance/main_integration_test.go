@@ -100,3 +100,51 @@ func TestMaintenanceCLIBatchesOnDisposableDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestLavieMaintenanceCommandUsesDedicatedLogin(t *testing.T) {
+	raw := os.Getenv("AUTH_TEST_DATABASE_URL")
+	if raw == "" || os.Getenv("AUTH_TEST_DISPOSABLE") != "true" {
+		t.Skip("requires the owner of an isolated disposable database")
+	}
+	ctx := t.Context()
+	if err := migrationrunner.Up(ctx, raw); err != nil {
+		t.Fatal("apply migrations")
+	}
+	owner, err := pgx.Connect(ctx, raw)
+	if err != nil {
+		t.Fatal("connect disposable owner")
+	}
+	defer owner.Close(ctx)
+	roleName := "lavie_job_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	role := pgx.Identifier{roleName}.Sanitize()
+	password := uuid.NewString()
+	if _, err := owner.Exec(ctx, "CREATE ROLE "+role+" LOGIN PASSWORD '"+password+"'"); err != nil {
+		t.Fatal("create disposable maintenance login")
+	}
+	defer func() {
+		if _, err := owner.Exec(ctx, "DROP OWNED BY "+role+"; DROP ROLE "+role); err != nil {
+			t.Error("clean disposable maintenance login")
+		}
+	}()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("parse disposable URL")
+	}
+	u.User = url.UserPassword(roleName, password)
+	var output bytes.Buffer
+	if code := runMaintenance(ctx, nil, u.String(), &output, true); code != 1 || !strings.Contains(output.String(), "Lavie maintenance batch failed") {
+		t.Fatal("unprovisioned Lavie purge should fail closed")
+	}
+	if _, err := owner.Exec(ctx, "GRANT USAGE ON SCHEMA tutorhub TO "+role+"; GRANT EXECUTE ON FUNCTION tutorhub.purge_lavie_expired(integer) TO "+role); err != nil {
+		t.Fatal("provision dedicated retention login")
+	}
+	if code := run(ctx, nil, u.String(), &output); code != 1 {
+		t.Fatal("Lavie login could run auth maintenance")
+	}
+	if code := runMaintenance(ctx, []string{"--batch-size", "1", "--max-batches", "1"}, u.String(), &output, true); code != 0 || !strings.Contains(output.String(), "threads_removed") {
+		t.Fatal("dedicated Lavie retention failed")
+	}
+	if strings.Contains(output.String(), roleName) || strings.Contains(output.String(), password) {
+		t.Fatal("maintenance output leaked a credential")
+	}
+}

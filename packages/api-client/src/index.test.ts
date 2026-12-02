@@ -843,6 +843,8 @@ describe("getHealth", () => {
         code_snippet_library: { enabled: false },
         classroom_files_tool: { enabled: false },
         classroom_pdf_collaboration: { enabled: false },
+        lavie_ai: { enabled: false },
+        lavie_student_full_solutions: { enabled: true },
         chat_stickers: { enabled: true },
       },
       quotas: {
@@ -951,6 +953,13 @@ describe("getHealth", () => {
           remaining: 200,
           used: 0,
         },
+        lavie_runs_per_member_per_day: { limit: 50, used: 0, remaining: 50 },
+        lavie_deep_runs_per_member_per_day: { limit: 5, used: 0, remaining: 5 },
+        lavie_tokens_per_tenant_per_month: {
+          limit: 5000000,
+          used: 0,
+          remaining: 5000000,
+        },
         code_storage_bytes_per_tenant: {
           limit: 52428800,
           remaining: 52428800,
@@ -1023,6 +1032,8 @@ describe("getHealth", () => {
         code_snippet_library: false,
         classroom_files_tool: false,
         classroom_pdf_collaboration: false,
+        lavie_ai: false,
+        lavie_student_full_solutions: true,
         chat_stickers: true,
       },
       quotas: {
@@ -1052,6 +1063,9 @@ describe("getHealth", () => {
         whiteboard_storage_bytes_per_tenant: 1073741824,
         whiteboard_operations_per_minute: 6000,
         code_snippets_per_member: 200,
+        lavie_runs_per_member_per_day: 50,
+        lavie_deep_runs_per_member_per_day: 5,
+        lavie_tokens_per_tenant_per_month: 5000000,
         code_storage_bytes_per_tenant: 52428800,
       },
     };

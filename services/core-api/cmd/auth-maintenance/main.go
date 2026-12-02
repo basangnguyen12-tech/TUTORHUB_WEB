@@ -24,10 +24,18 @@ var retentionTables = [...]string{
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	os.Exit(run(ctx, os.Args[1:], os.Getenv("DATABASE_AUTH_MAINTENANCE_URL"), os.Stdout))
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "lavie" {
+		os.Exit(runMaintenance(ctx, args[1:], os.Getenv("DATABASE_LAVIE_MAINTENANCE_URL"), os.Stdout, true))
+	}
+	os.Exit(run(ctx, args, os.Getenv("DATABASE_AUTH_MAINTENANCE_URL"), os.Stdout))
 }
 
 func run(ctx context.Context, args []string, rawURL string, output io.Writer) int {
+	return runMaintenance(ctx, args, rawURL, output, false)
+}
+
+func runMaintenance(ctx context.Context, args []string, rawURL string, output io.Writer, lavie bool) int {
 	log := slog.New(slog.NewJSONHandler(output, nil))
 	flags := flag.NewFlagSet("auth-maintenance", flag.ContinueOnError)
 	// The default flag parser echoes invalid arguments, which may include a DSN.
@@ -36,16 +44,24 @@ func run(ctx context.Context, args []string, rawURL string, output io.Writer) in
 	limit := flags.Int("max-batches", 10, "maximum batches per invocation (1..100)")
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		log.Info("auth-maintenance [--batch-size 1..5000] [--max-batches 1..100]")
+		log.Info("auth-maintenance [lavie] [--batch-size 1..5000] [--max-batches 1..100]")
 		return 0
 	}
 	if err != nil || flags.NArg() != 0 || *size < 1 || *size > 5000 || *limit < 1 || *limit > 100 {
 		log.Error("invalid auth maintenance arguments")
 		return 2
 	}
-	cfg, err := directdb.Config(rawURL, "tutorhub-auth-maintenance")
+	applicationName := "tutorhub-auth-maintenance"
+	invalidURL := "DATABASE_AUTH_MAINTENANCE_URL must be a direct PostgreSQL URL"
+	batchFailure := "auth maintenance batch failed"
+	if lavie {
+		applicationName = "tutorhub-lavie-maintenance"
+		invalidURL = "DATABASE_LAVIE_MAINTENANCE_URL must be a direct PostgreSQL URL"
+		batchFailure = "Lavie maintenance batch failed"
+	}
+	cfg, err := directdb.Config(rawURL, applicationName)
 	if err != nil {
-		log.Error("DATABASE_AUTH_MAINTENANCE_URL must be a direct PostgreSQL URL")
+		log.Error(invalidURL)
 		return 2
 	}
 	conn, err := pgx.ConnectConfig(ctx, cfg)
@@ -54,8 +70,13 @@ func run(ctx context.Context, args []string, rawURL string, output io.Writer) in
 		return 1
 	}
 	defer conn.Close(ctx)
-	if err := purgeBatches(ctx, log, conn, *size, *limit); err != nil {
-		log.Error("auth maintenance batch failed")
+	if lavie {
+		err = purgeLavieBatches(ctx, log, conn, *size, *limit)
+	} else {
+		err = purgeBatches(ctx, log, conn, *size, *limit)
+	}
+	if err != nil {
+		log.Error(batchFailure)
 		return 1
 	}
 	return 0
@@ -63,6 +84,26 @@ func run(ctx context.Context, args []string, rawURL string, output io.Writer) in
 
 type retentionConnection interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func purgeLavieBatches(ctx context.Context, log *slog.Logger, conn retentionConnection, size, limit int) error {
+	for range limit {
+		batchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		var removed int
+		err := conn.QueryRow(batchCtx, "SELECT tutorhub.purge_lavie_expired($1)", size).Scan(&removed)
+		cancel()
+		if err != nil {
+			return err
+		}
+		if removed < 0 || removed > size {
+			return errors.New("invalid Lavie retention count")
+		}
+		log.Info("Lavie maintenance batch", "threads_removed", removed)
+		if removed < size {
+			break
+		}
+	}
+	return nil
 }
 
 func purgeBatches(ctx context.Context, log *slog.Logger, conn retentionConnection, size, limit int) error {

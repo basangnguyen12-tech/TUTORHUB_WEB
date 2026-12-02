@@ -49,6 +49,12 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 	}
 	adminContext := tenancy.Context{TenantID: fixture.tenantID, ActorID: fixture.adminID}
 
+	if _, err := outer.Exec(ctx, `INSERT INTO tutorhub.lavie_usage_daily
+		(tenant_id, user_id, usage_date, runs, deep_runs, reserved_tokens, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens)
+		VALUES ($1,$2,'2026-07-20',3,1,90,100,10,20,5),($1,$2,'2026-07-19',6,2,0,40,0,40,0),
+		       ($1,$2,'2026-06-30',80,4,0,1000,0,500,0)`, fixture.tenantID, fixture.adminID); err != nil {
+		t.Fatal("seed Lavie daily/monthly usage", err)
+	}
 	defaults, err := service.GetCapabilities(ctx, adminContext)
 	if err != nil {
 		t.Fatalf("read default capabilities: %v", err)
@@ -65,6 +71,13 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 	)
 	assertFeatureCapability(t, defaults, FeatureClassroomMediaRooms, false, ValueSourceCatalogDefault)
 	assertFeatureCapability(t, defaults, FeatureInstantStudyRooms, false, ValueSourceCatalogDefault)
+	assertFeatureCapability(t, defaults, FeatureLavieAI, false, ValueSourceCatalogDefault)
+	assertFeatureCapability(t, defaults, FeatureLavieStudentFullSolutions, true, ValueSourceCatalogDefault)
+	assertQuotaCapability(t, defaults, QuotaLavieRunsPerMemberPerDay, 50, 3, ValueSourceCatalogDefault)
+	assertQuotaCapability(t, defaults, QuotaLavieDeepRunsPerMemberPerDay, 5, 1, ValueSourceCatalogDefault)
+	// Billable independent components are input + output. Cached/reasoning
+	// subsets are already counted; in-flight reservations consume capacity.
+	assertQuotaCapability(t, defaults, QuotaLavieTokensPerTenantPerMonth, 5000000, 290, ValueSourceCatalogDefault)
 	assertQuotaCapability(t, defaults, QuotaMembers, 100, 1, ValueSourceCatalogDefault)
 	assertQuotaCapability(t, defaults, QuotaActiveMediaSpaces, 10, 0, ValueSourceCatalogDefault)
 
@@ -82,11 +95,16 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 			{Key: FeatureClassManagement, Enabled: false},
 			{Key: FeatureClassroomMediaRooms, Enabled: false},
 			{Key: FeatureInstantStudyRooms, Enabled: true},
+			{Key: FeatureLavieAI, Enabled: true},
+			{Key: FeatureLavieStudentFullSolutions, Enabled: false},
 		},
 		QuotaOverrides: []QuotaOverride{
 			{Key: QuotaMembers, Limit: 2},
 			{Key: QuotaActiveClasses, Limit: 1},
 			{Key: QuotaInviteCreationsPerHour, Limit: 1},
+			{Key: QuotaLavieRunsPerMemberPerDay, Limit: 500},
+			{Key: QuotaLavieDeepRunsPerMemberPerDay, Limit: 50},
+			{Key: QuotaLavieTokensPerTenantPerMonth, Limit: 500000000},
 		},
 	})
 	if err != nil {
@@ -104,6 +122,11 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 	)
 	assertQuotaCapability(t, updated, QuotaMembers, 2, 1, ValueSourceTenantOverride)
 	assertFeatureCapability(t, updated, FeatureInstantStudyRooms, false, ValueSourceTenantOverride)
+	assertFeatureCapability(t, updated, FeatureLavieAI, true, ValueSourceTenantOverride)
+	assertFeatureCapability(t, updated, FeatureLavieStudentFullSolutions, false, ValueSourceTenantOverride)
+	assertQuotaCapability(t, updated, QuotaLavieRunsPerMemberPerDay, 500, 3, ValueSourceTenantOverride)
+	assertQuotaCapability(t, updated, QuotaLavieDeepRunsPerMemberPerDay, 50, 1, ValueSourceTenantOverride)
+	assertQuotaCapability(t, updated, QuotaLavieTokensPerTenantPerMonth, 500000000, 290, ValueSourceTenantOverride)
 	if _, err := service.PutOverrides(ctx, adminContext, PutOverridesInput{
 		ExpectedVersion: 0,
 	}); !errors.Is(err, ErrVersionConflict) {
@@ -129,6 +152,13 @@ VALUES ($1, $2, $3, 'active', $4)`,
 	); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("student override error = %v, want access denied", err)
 	}
+	studentCaps, err := service.GetCapabilities(ctx, tenancy.Context{TenantID: fixture.tenantID, ActorID: studentID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertQuotaCapability(t, studentCaps, QuotaLavieRunsPerMemberPerDay, 500, 0, ValueSourceTenantOverride)
+	assertQuotaCapability(t, studentCaps, QuotaLavieDeepRunsPerMemberPerDay, 50, 0, ValueSourceTenantOverride)
+	assertQuotaCapability(t, studentCaps, QuotaLavieTokensPerTenantPerMonth, 500000000, 290, ValueSourceTenantOverride)
 	other := insertFeatureControlFixture(t, ctx, outer, "other")
 	if _, err := service.GetCapabilities(
 		ctx,

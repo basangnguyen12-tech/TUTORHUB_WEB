@@ -105,6 +105,7 @@ type Config struct {
 	CalendarProtectedData CalendarProtectedDataConfig
 	Collaboration         CollaborationConfig
 	FeatureControls       FeatureControlConfig
+	Lavie                 LavieConfig
 }
 
 type DatabaseConfig struct {
@@ -272,6 +273,7 @@ type CollaborationConfig struct {
 }
 
 type FeatureControlConfig struct {
+	EnableLavieAI                                 bool
 	DisableMembershipInvitations                  bool
 	DisableClassManagement                        bool
 	DisableClassInviteLinks                       bool
@@ -420,6 +422,7 @@ func load(lookup lookupEnv) (Config, error) {
 	cfg.CalendarProtectedData = calendarProtectedDataConfig(lookup, &validationErrors)
 	cfg.Collaboration = collaborationConfig(lookup, cfg.Environment, &validationErrors)
 	cfg.FeatureControls = featureControlConfig(lookup, &validationErrors)
+	cfg.Lavie = lavieConfig(lookup, cfg.Environment)
 	if !cfg.LiveKit.Enabled {
 		cfg.FeatureControls.EnableClassroomMediaRooms = false
 		cfg.FeatureControls.EnableInstantStudyRooms = false
@@ -611,6 +614,7 @@ func featureControlConfig(
 	validationErrors *[]error,
 ) FeatureControlConfig {
 	configuration := FeatureControlConfig{
+		EnableLavieAI: strings.EqualFold(strings.TrimSpace(valueOrDefault(lookup, "FEATURE_CONTROL_ENABLE_LAVIE_AI", "false")), "true"),
 		DisableMembershipInvitations: boolValue(
 			lookup,
 			"FEATURE_CONTROL_DISABLE_MEMBERSHIP_INVITATIONS",

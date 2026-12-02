@@ -1,0 +1,209 @@
+package lavie
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/tutorhub-v2/core-api/internal/config"
+)
+
+var ErrProviderUnavailable = errors.New("lavie provider unavailable")
+
+// Never format an entire upstream event or request into a log message.
+type privatePayload struct{}
+
+func (privatePayload) String() string       { return "[redacted]" }
+func (privatePayload) GoString() string     { return "[redacted]" }
+func (privatePayload) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+
+type ChatProvider interface {
+	Stream(context.Context, ChatRequest) (ChatStream, error)
+}
+type ModerationProvider interface {
+	Check(ctx context.Context, text string, privateValues []string) (ModerationResult, error)
+}
+type ModerationResult struct {
+	Blocked  bool
+	Category string
+}
+type ChatStream interface {
+	Next() (ChatEvent, error)
+	Close() error
+}
+type ChatTurn struct {
+	privatePayload
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+type ChatRequest struct {
+	privatePayload
+	TenantID, UserID, Mode, Role, Locale, Alias string
+	Input                                       []ChatTurn
+	PrivateValues                               []string
+	Title                                       bool
+	SuppressFullSolutions                       bool
+}
+type ChatEvent struct {
+	privatePayload
+	Kind, Text, FinishReason string
+	Usage                    TokenUsage
+}
+type TokenUsage struct {
+	Input       int64 `json:"input_tokens"`
+	CachedInput int64 `json:"cached_input_tokens"`
+	Output      int64 `json:"output_tokens"`
+	Reasoning   int64 `json:"reasoning_tokens"`
+	cacheWrite  int64
+}
+
+func NewProviders(environment string, cfg config.LavieConfig) (ChatProvider, ModerationProvider, error) {
+	if cfg.Invalid || cfg.BudgetMicros <= 0 ||
+		(environment != "test" && environment != "development" && environment != "staging" && environment != "production") ||
+		cfg.ModelFast == "" || cfg.ModelStandard == "" || cfg.ModelDeep == "" ||
+		!cfg.Rates("fast").Valid() || !cfg.Rates("standard").Valid() || !cfg.Rates("deep").Valid() {
+		return nil, nil, ErrProviderUnavailable
+	}
+	if environment == "production" && (cfg.Provider != "openai" || cfg.CustomOwnerTest || cfg.BaseURL != config.LavieOfficialURL || cfg.ModerationProvider != "openai") {
+		return nil, nil, ErrProviderUnavailable
+	}
+	if cfg.Provider == "fake" {
+		return fakeProvider{}, localModeration{}, nil
+	}
+	if cfg.Provider != "openai" || cfg.APIKey == "" {
+		return nil, nil, ErrProviderUnavailable
+	}
+	base, official, err := validateBase(cfg.BaseURL, cfg.CustomOwnerTest)
+	if err != nil || (official && len(cfg.SafetyIDKey) < 32) {
+		return nil, nil, ErrProviderUnavailable
+	}
+	p := &openAIProvider{base: base, official: official, cfg: cfg, client: publicClient()}
+	switch cfg.ModerationProvider {
+	case "local_only":
+		if official || !cfg.CustomOwnerTest {
+			return nil, nil, ErrProviderUnavailable
+		}
+		return p, localModeration{}, nil
+	case "openai":
+		if !official {
+			// Keep an owner-test gateway credential bound to its own origin.
+			if cfg.ModerationAPIKey == "" {
+				return nil, nil, ErrProviderUnavailable
+			}
+			m := *p
+			m.cfg.APIKey = cfg.ModerationAPIKey
+			m.base = config.LavieOfficialURL
+			m.official = true
+			return p, &m, nil
+		}
+		return p, p, nil
+	default:
+		return nil, nil, ErrProviderUnavailable
+	}
+}
+
+const contextBudget = 24_000
+const PolicyVersion = "v1"
+
+func maxOutput(req ChatRequest) int64 {
+	if req.Title {
+		return 128
+	}
+	if req.Mode == "deep" {
+		return 8192
+	}
+	return 4096
+}
+
+// Bound even adversarial UTF-8 input without a tokenizer. A byte is a
+// conservative token bound and each structured record reserves framing space.
+func PrepareChat(req ChatRequest) (ChatRequest, error) {
+	if len(req.Input) == 0 || (req.Alias != "fast" && req.Alias != "standard" && req.Alias != "deep") ||
+		(req.Mode != "tutor" && req.Mode != "solve" && req.Mode != "deep") {
+		return ChatRequest{}, ErrProviderUnavailable
+	}
+	remaining := contextBudget - len(instructions(req)) - 64
+	scrub := newScrubber(append(append([]string{}, req.PrivateValues...), req.TenantID, req.UserID))
+	kept := make([]ChatTurn, 0, min(len(req.Input), 500))
+	for i := len(req.Input) - 1; i >= 0; i-- {
+		m := req.Input[i]
+		if m.Role != "assistant" && m.Role != "user" {
+			return ChatRequest{}, ErrProviderUnavailable
+		}
+		m.Content = scrub.clean(m.Content)
+		if len(m.Content)+16 > remaining {
+			if len(kept) > 0 {
+				break
+			}
+			// A single large user turn can exceed the entire conservative
+			// window. Keep a UTF-8-aligned prefix and preserve the original in DB.
+			end := remaining - 16
+			for end > 0 && !utf8.RuneStart(m.Content[end]) {
+				end--
+			}
+			m.Content = m.Content[:end]
+		}
+		kept = append(kept, m)
+		remaining -= len(m.Content) + 16
+	}
+	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
+		kept[i], kept[j] = kept[j], kept[i]
+	}
+	// Remove the orphan response when an old turn would only fit in part.
+	if len(kept) > 1 && kept[0].Role == "assistant" {
+		kept = kept[1:]
+	}
+	req.Input = kept
+	return req, nil
+}
+
+func inputEstimate(req ChatRequest) int64 {
+	n := int64(64 + len(instructions(req)))
+	for _, m := range req.Input {
+		n += int64(16 + len(m.Content))
+	}
+	return min(n, contextBudget)
+}
+
+func Reservation(req ChatRequest, cfg config.LavieConfig) (tokens, costMicros int64) {
+	u := TokenUsage{Input: inputEstimate(req), Output: maxOutput(req)}
+	rates := cfg.Rates(req.Alias)
+	rates.Input = max(rates.Input, rates.CacheWrite, rates.CachedInput)
+	return u.Input + u.Output, CostMicros(rates, u)
+}
+
+// Reads and writes are disjoint subsets of input; reasoning is part of output.
+// Each provider request rounds its cost once at the persisted microdollar unit.
+func CostMicros(rates config.LavieRates, u TokenUsage) int64 {
+	return ((u.Input-u.CachedInput-u.cacheWrite)*rates.Input + u.CachedInput*rates.CachedInput +
+		u.cacheWrite*rates.CacheWrite + u.Output*rates.Output + 999_999) / 1_000_000
+}
+
+func SupportMessage(locale, category string) string {
+	if category == "self_harm" {
+		if strings.HasPrefix(strings.ToLower(locale), "en") {
+			return "I’m glad you told me. Please reach out to a trusted adult who can stay with you. In Vietnam, children can contact the National Child Protection Helpline (111). If you are in immediate danger, seek emergency assistance now."
+		}
+		return "Cảm ơn em đã chia sẻ. Hãy tìm một người lớn em tin tưởng để ở bên và giúp em ngay lúc này. Ở Việt Nam, em có thể liên hệ Tổng đài quốc gia bảo vệ trẻ em 111. Nếu đang gặp nguy hiểm trước mắt, hãy nhờ người gần em gọi cấp cứu."
+	}
+	if strings.HasPrefix(strings.ToLower(locale), "en") {
+		return "I can help you explore this topic safely. Could you describe what you would like to learn?"
+	}
+	return "Mình có thể cùng bạn tìm hiểu chủ đề này theo cách an toàn. Bạn muốn học điều gì về chủ đề này?"
+}
+
+// Only preserve the numeric status and bounded backoff. Upstream bodies can
+// contain private text or credentials and must never escape this adapter.
+type providerHTTPError struct {
+	status     int
+	retryAfter time.Duration
+}
+
+func (e *providerHTTPError) Error() string {
+	return fmt.Sprintf("lavie provider unavailable (HTTP %d)", e.status)
+}
+func (e *providerHTTPError) Unwrap() error { return ErrProviderUnavailable }

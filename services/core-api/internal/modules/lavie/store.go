@@ -1,0 +1,339 @@
+package lavie
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
+	"github.com/tutorhub-v2/core-api/internal/policy"
+)
+
+var (
+	ErrInvalid     = errors.New("invalid Lavie request")
+	ErrMissing     = errors.New("Lavie resource not found")
+	ErrConflict    = errors.New("Lavie conflict")
+	ErrForbidden   = errors.New("Lavie permission denied")
+	ErrUnavailable = errors.New("Lavie unavailable")
+	ErrBudget      = errors.New("Lavie deployment budget exhausted")
+)
+
+type Actor struct {
+	Tenant, User  uuid.UUID
+	Locale        string
+	PrivateValues []string
+}
+type Thread struct {
+	ID            uuid.UUID  `json:"id"`
+	Title         string     `json:"title"`
+	TitleSource   string     `json:"title_source"`
+	DefaultMode   string     `json:"default_mode"`
+	PinnedAt      *time.Time `json:"pinned_at"`
+	Leaf          *uuid.UUID `json:"current_leaf_message_id"`
+	LastMessageAt time.Time  `json:"last_message_at"`
+	Version       int64      `json:"version"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+type Message struct {
+	ID        uuid.UUID  `json:"id"`
+	Parent    *uuid.UUID `json:"parent_message_id"`
+	Role      string     `json:"role"`
+	Status    string     `json:"status"`
+	Mode      string     `json:"mode"`
+	Content   string     `json:"content"`
+	Alias     string     `json:"model_alias"`
+	Reasoning *string    `json:"reasoning_summary,omitempty"`
+	Rating    *int16     `json:"feedback_rating,omitempty"`
+	Reason    *string    `json:"feedback_reason,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	Siblings  []string   `json:"sibling_ids"`
+}
+type Detail struct {
+	Thread   Thread    `json:"thread"`
+	Messages []Message `json:"messages"`
+}
+type ThreadList struct {
+	Items      []Thread `json:"items"`
+	NextCursor *string  `json:"next_cursor"`
+}
+type Patch struct {
+	Title  *string `json:"title"`
+	Pinned *bool   `json:"pinned"`
+	Mode   *string `json:"default_mode"`
+}
+type Limit struct {
+	Used  int64 `json:"used"`
+	Limit int64 `json:"limit"`
+}
+type Usage struct {
+	Runs  Limit     `json:"runs"`
+	Deep  Limit     `json:"deep_runs"`
+	Reset time.Time `json:"reset_at"`
+}
+type Store struct {
+	db       featurecontrol.DBTX
+	features featurecontrol.Enforcer
+	quotas   featurecontrol.QuotaResolver
+	timeout  time.Duration
+}
+
+func NewStore(db featurecontrol.DBTX, features featurecontrol.Enforcer, quotas featurecontrol.QuotaResolver, timeout time.Duration) *Store {
+	return &Store{db, features, quotas, timeout}
+}
+
+func (s *Store) transaction(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err = fn(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+type target struct {
+	thread, message *uuid.UUID
+	includingHidden bool
+}
+
+func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(context.Context, pgx.Tx, string) error) error {
+	return s.transaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		var role string
+		err := tx.QueryRow(ctx, `SELECT m.role FROM tutorhub.memberships m JOIN tutorhub.tenants t ON t.id=m.tenant_id
+ WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active' AND t.status='active'
+ AND ($3::uuid IS NULL OR EXISTS (
+   SELECT 1 FROM tutorhub.lavie_threads th WHERE th.tenant_id=$1 AND th.owner_user_id=$2 AND th.id=$3 AND ($5 OR th.hidden_at IS NULL)))
+ AND ($4::uuid IS NULL OR EXISTS (
+   SELECT 1 FROM tutorhub.lavie_messages msg JOIN tutorhub.lavie_threads th ON th.id=msg.thread_id AND th.tenant_id=msg.tenant_id AND th.owner_user_id=msg.owner_user_id
+   WHERE msg.tenant_id=$1 AND msg.owner_user_id=$2 AND msg.id=$4 AND ($3::uuid IS NULL OR msg.thread_id=$3) AND th.hidden_at IS NULL))
+ FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden).Scan(&role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrMissing
+		}
+		if err != nil {
+			return err
+		}
+		switch policy.OrganizationRole(role) {
+		case policy.OrganizationRoleStudent, policy.OrganizationRoleTeacher, policy.OrganizationRoleAdmin:
+		default:
+			return ErrForbidden
+		}
+		if err = s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieAI); err != nil {
+			return err
+		}
+		return fn(ctx, tx, role)
+	})
+}
+func validMode(s string) bool { return s == "tutor" || s == "solve" || s == "deep" }
+func validText(s string, max int) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= max
+}
+
+const threadCols = "id,title,title_source,default_mode,pinned_at,current_leaf_message_id,last_message_at,version,created_at,updated_at"
+const owner = "tenant_id=$1 AND owner_user_id=$2"
+
+func scanThread(row pgx.Row) (v Thread, err error) {
+	err = row.Scan(&v.ID, &v.Title, &v.TitleSource, &v.DefaultMode, &v.PinnedAt, &v.Leaf, &v.LastMessageAt, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+	return
+}
+func threadAt(ctx context.Context, tx pgx.Tx, a Actor, id uuid.UUID, lock bool) (Thread, error) {
+	q := "SELECT " + threadCols + " FROM tutorhub.lavie_threads WHERE " + owner + " AND id=$3 AND hidden_at IS NULL"
+	if lock {
+		q += " FOR UPDATE"
+	}
+	return scanThread(tx.QueryRow(ctx, q, a.Tenant, a.User, id))
+}
+
+const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m.model_alias,m.reasoning_summary,m.feedback_rating,m.feedback_reason,m.created_at,
+ ARRAY(SELECT b.id::text FROM tutorhub.lavie_messages b WHERE b.tenant_id=m.tenant_id AND b.thread_id=m.thread_id AND b.owner_user_id=m.owner_user_id AND b.parent_message_id IS NOT DISTINCT FROM m.parent_message_id ORDER BY b.created_at,b.id)`
+
+func scanMessage(row pgx.Row) (m Message, err error) {
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings)
+	return
+}
+func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {
+	return scanMessage(tx.QueryRow(ctx, "SELECT "+messageCols+` FROM tutorhub.lavie_messages m WHERE m.tenant_id=$1 AND m.owner_user_id=$2 AND m.thread_id=$3 AND m.id=$4`, a.Tenant, a.User, thread, id))
+}
+func pathTo(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID, leaf *uuid.UUID) ([]Message, error) {
+	result := []Message{}
+	if leaf == nil {
+		return result, nil
+	}
+	rows, err := tx.Query(ctx, `WITH RECURSIVE path(id,parent,depth) AS (
+ SELECT id,parent_message_id,1 FROM tutorhub.lavie_messages WHERE tenant_id=$1 AND owner_user_id=$2 AND thread_id=$3 AND id=$4
+ UNION ALL SELECT m.id,m.parent_message_id,p.depth+1 FROM path p JOIN tutorhub.lavie_messages m ON m.id=p.parent
+ WHERE m.tenant_id=$1 AND m.owner_user_id=$2 AND m.thread_id=$3 AND p.depth<500)
+ SELECT `+messageCols+` FROM path p JOIN tutorhub.lavie_messages m ON m.id=p.id AND m.tenant_id=$1 AND m.owner_user_id=$2 AND m.thread_id=$3 ORDER BY p.depth DESC`, a.Tenant, a.User, thread, *leaf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		m, e := scanMessage(rows)
+		if e != nil {
+			return nil, e
+		}
+		result = append(result, m)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(result) == 0 {
+		return nil, ErrMissing
+	}
+	if result[0].Parent != nil {
+		return nil, ErrConflict
+	}
+	return result, nil
+}
+
+type pageCursor struct {
+	Pinned *time.Time `json:"p"`
+	Last   time.Time  `json:"l"`
+	ID     uuid.UUID  `json:"i"`
+}
+
+func (s *Store) List(ctx context.Context, a Actor, q, cursor string, limit int) (ThreadList, error) {
+	out := ThreadList{Items: []Thread{}}
+	var c pageCursor
+	if limit < 1 || limit > 100 || utf8.RuneCountInString(q) > 120 || strings.ContainsRune(q, 0) || len(cursor) > 512 {
+		return out, ErrInvalid
+	}
+	if cursor != "" {
+		b, err := base64.RawURLEncoding.DecodeString(cursor)
+		if err != nil || json.Unmarshal(b, &c) != nil || c.ID == uuid.Nil || c.Last.IsZero() {
+			return out, ErrInvalid
+		}
+	}
+	err := s.scoped(ctx, a, target{}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		rows, err := tx.Query(ctx, "SELECT "+threadCols+" FROM tutorhub.lavie_threads WHERE "+owner+` AND hidden_at IS NULL AND strpos(lower(title), lower($3))>0
+ AND ($4::boolean OR (coalesce(pinned_at,'-infinity'::timestamptz),last_message_at,id)<(coalesce($5::timestamptz,'-infinity'::timestamptz),$6,$7))
+ ORDER BY pinned_at DESC NULLS LAST,last_message_at DESC,id DESC LIMIT $8`, a.Tenant, a.User, q, cursor == "", c.Pinned, c.Last, c.ID, limit+1)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			t, e := scanThread(rows)
+			if e != nil {
+				return e
+			}
+			out.Items = append(out.Items, t)
+		}
+		return rows.Err()
+	})
+	if len(out.Items) > limit {
+		last := out.Items[limit-1]
+		b, _ := json.Marshal(pageCursor{last.PinnedAt, last.LastMessageAt, last.ID})
+		v := base64.RawURLEncoding.EncodeToString(b)
+		out.NextCursor = &v
+		out.Items = out.Items[:limit]
+	}
+	return out, err
+}
+func (s *Store) Detail(ctx context.Context, a Actor, id uuid.UUID) (d Detail, err error) {
+	err = s.scoped(ctx, a, target{thread: &id}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		var e error
+		d.Thread, e = threadAt(ctx, tx, a, id, false)
+		if e != nil {
+			return e
+		}
+		if e = expireAbandoned(ctx, tx, a, id); e != nil {
+			return e
+		}
+		d.Messages, e = pathTo(ctx, tx, a, id, d.Thread.Leaf)
+		return e
+	})
+	return
+}
+func (s *Store) Patch(ctx context.Context, a Actor, id uuid.UUID, version int64, p Patch) (t Thread, err error) {
+	if p.Title == nil && p.Pinned == nil && p.Mode == nil || p.Title != nil && !validText(*p.Title, 60) || p.Mode != nil && !validMode(*p.Mode) {
+		return t, ErrInvalid
+	}
+	err = s.scoped(ctx, a, target{thread: &id}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		v, e := threadAt(ctx, tx, a, id, true)
+		if e != nil {
+			return e
+		}
+		if v.Version != version {
+			return ErrConflict
+		}
+		t, e = scanThread(tx.QueryRow(ctx, `UPDATE tutorhub.lavie_threads SET title=coalesce($4,title),title_source=CASE WHEN $4::text IS NULL THEN title_source ELSE 'user' END,
+ pinned_at=CASE $5::boolean WHEN true THEN coalesce(pinned_at,now()) WHEN false THEN NULL ELSE pinned_at END,
+ default_mode=coalesce($6,default_mode),version=version+1,updated_at=now() WHERE `+owner+" AND id=$3 RETURNING "+threadCols, a.Tenant, a.User, id, p.Title, p.Pinned, p.Mode))
+		return e
+	})
+	return
+}
+func (s *Store) Hide(ctx context.Context, a Actor, id uuid.UUID) error {
+	return s.scoped(ctx, a, target{thread: &id, includingHidden: true}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		var hidden *time.Time
+		if err := tx.QueryRow(ctx, "SELECT hidden_at FROM tutorhub.lavie_threads WHERE "+owner+" AND id=$3 FOR UPDATE", a.Tenant, a.User, id).Scan(&hidden); err != nil {
+			return err
+		}
+		if hidden != nil {
+			return nil
+		}
+		_, err := tx.Exec(ctx, "UPDATE tutorhub.lavie_threads SET hidden_at=now(),retention_until=now()+interval '30 days',updated_at=now(),version=version+1 WHERE "+owner+" AND id=$3", a.Tenant, a.User, id)
+		return err
+	})
+}
+func (s *Store) Branch(ctx context.Context, a Actor, id, node uuid.UUID) (d Detail, err error) {
+	err = s.scoped(ctx, a, target{thread: &id, message: &node}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		if _, e := threadAt(ctx, tx, a, id, true); e != nil {
+			return e
+		}
+		var leaf uuid.UUID
+		e := tx.QueryRow(ctx, `WITH RECURSIVE branch(id,created_at,depth) AS (
+ SELECT id,created_at,1 FROM tutorhub.lavie_messages WHERE tenant_id=$1 AND owner_user_id=$2 AND thread_id=$3 AND id=$4
+ UNION ALL SELECT m.id,m.created_at,b.depth+1 FROM branch b JOIN tutorhub.lavie_messages m ON m.parent_message_id=b.id WHERE m.tenant_id=$1 AND m.owner_user_id=$2 AND m.thread_id=$3 AND b.depth<500)
+ SELECT id FROM branch b WHERE NOT EXISTS(SELECT 1 FROM tutorhub.lavie_messages m WHERE m.tenant_id=$1 AND m.owner_user_id=$2 AND m.thread_id=$3 AND m.parent_message_id=b.id)
+ ORDER BY created_at DESC,id DESC LIMIT 1`, a.Tenant, a.User, id, node).Scan(&leaf)
+		if e != nil {
+			return e
+		}
+		d.Thread, e = scanThread(tx.QueryRow(ctx, "UPDATE tutorhub.lavie_threads SET current_leaf_message_id=$4,version=version+1,updated_at=now() WHERE "+owner+" AND id=$3 RETURNING "+threadCols, a.Tenant, a.User, id, leaf))
+		if e != nil {
+			return e
+		}
+		d.Messages, e = pathTo(ctx, tx, a, id, &leaf)
+		return e
+	})
+	return
+}
+
+const ownAssistant = `m.tenant_id=$1 AND m.owner_user_id=$2 AND m.id=$3 AND m.role='assistant'
+ AND EXISTS(SELECT 1 FROM tutorhub.lavie_threads t WHERE t.tenant_id=$1 AND t.owner_user_id=$2 AND t.id=m.thread_id AND t.hidden_at IS NULL)`
+
+func (s *Store) Feedback(ctx context.Context, a Actor, id uuid.UUID, rating *int16, reason *string) error {
+	if rating != nil && *rating != -1 && *rating != 1 || reason != nil && (utf8.RuneCountInString(*reason) > 240 || strings.ContainsRune(*reason, 0)) {
+		return ErrInvalid
+	}
+	if rating == nil {
+		reason = nil
+	}
+	return s.scoped(ctx, a, target{message: &id}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		tag, e := tx.Exec(ctx, `UPDATE tutorhub.lavie_messages m SET feedback_rating=$4,feedback_reason=$5,feedback_at=CASE WHEN $4::smallint IS NULL THEN NULL ELSE now() END,updated_at=now() WHERE `+ownAssistant, a.Tenant, a.User, id, rating, reason)
+		if e == nil && tag.RowsAffected() == 0 {
+			return ErrMissing
+		}
+		return e
+	})
+}
+func (s *Store) ownsAssistant(ctx context.Context, a Actor, id uuid.UUID) error {
+	return s.scoped(ctx, a, target{message: &id}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+		var exists bool
+		return tx.QueryRow(ctx, "SELECT true FROM tutorhub.lavie_messages m WHERE "+ownAssistant, a.Tenant, a.User, id).Scan(&exists)
+	})
+}

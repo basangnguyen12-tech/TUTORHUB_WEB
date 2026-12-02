@@ -61,6 +61,8 @@ type tenantFeatureCapabilitiesResponse struct {
 	ClassroomFilesTool         featureCapabilityResponse `json:"classroom_files_tool"`
 	ClassroomPDFCollaboration  featureCapabilityResponse `json:"classroom_pdf_collaboration"`
 	ChatStickers               featureCapabilityResponse `json:"chat_stickers"`
+	LavieAI                    featureCapabilityResponse `json:"lavie_ai"`
+	LavieStudentFullSolutions  featureCapabilityResponse `json:"lavie_student_full_solutions"`
 }
 
 type tenantQuotaCapabilitiesResponse struct {
@@ -91,6 +93,9 @@ type tenantQuotaCapabilitiesResponse struct {
 	WhiteboardOperationsPerMinute              quotaCapabilityResponse `json:"whiteboard_operations_per_minute"`
 	CodeSnippetsPerMember                      quotaCapabilityResponse `json:"code_snippets_per_member"`
 	CodeStorageBytesPerTenant                  quotaCapabilityResponse `json:"code_storage_bytes_per_tenant"`
+	LavieRunsPerMemberPerDay                   quotaCapabilityResponse `json:"lavie_runs_per_member_per_day"`
+	LavieDeepRunsPerMemberPerDay               quotaCapabilityResponse `json:"lavie_deep_runs_per_member_per_day"`
+	LavieTokensPerTenantPerMonth               quotaCapabilityResponse `json:"lavie_tokens_per_tenant_per_month"`
 }
 
 type tenantOperationCapabilitiesResponse struct {
@@ -143,6 +148,8 @@ type updateTenantFeatureControlValuesRequest struct {
 	ClassroomFilesTool         *bool `json:"classroom_files_tool"`
 	ClassroomPDFCollaboration  *bool `json:"classroom_pdf_collaboration"`
 	ChatStickers               *bool `json:"chat_stickers"`
+	LavieAI                    *bool `json:"lavie_ai"`
+	LavieStudentFullSolutions  *bool `json:"lavie_student_full_solutions"`
 }
 
 type updateTenantQuotaControlValuesRequest struct {
@@ -173,6 +180,9 @@ type updateTenantQuotaControlValuesRequest struct {
 	WhiteboardOperationsPerMinute              *int64 `json:"whiteboard_operations_per_minute"`
 	CodeSnippetsPerMember                      *int64 `json:"code_snippets_per_member"`
 	CodeStorageBytesPerTenant                  *int64 `json:"code_storage_bytes_per_tenant"`
+	LavieRunsPerMemberPerDay                   *int64 `json:"lavie_runs_per_member_per_day"`
+	LavieDeepRunsPerMemberPerDay               *int64 `json:"lavie_deep_runs_per_member_per_day"`
+	LavieTokensPerTenantPerMonth               *int64 `json:"lavie_tokens_per_tenant_per_month"`
 }
 
 func (request updateTenantFeatureControlsRequest) complete() bool {
@@ -194,6 +204,8 @@ func (request updateTenantFeatureControlsRequest) complete() bool {
 		request.Features.CodeSnippetLibrary != nil &&
 		request.Features.ClassroomFilesTool != nil &&
 		request.Features.ClassroomPDFCollaboration != nil &&
+		request.Features.LavieAI != nil &&
+		request.Features.LavieStudentFullSolutions != nil &&
 		request.Features.ChatStickers != nil &&
 		request.Quotas != nil && request.Quotas.Members != nil &&
 		request.Quotas.ActiveClasses != nil &&
@@ -221,6 +233,9 @@ func (request updateTenantFeatureControlsRequest) complete() bool {
 		request.Quotas.WhiteboardStorageBytesPerTenant != nil &&
 		request.Quotas.WhiteboardOperationsPerMinute != nil &&
 		request.Quotas.CodeSnippetsPerMember != nil &&
+		request.Quotas.LavieRunsPerMemberPerDay != nil &&
+		request.Quotas.LavieDeepRunsPerMemberPerDay != nil &&
+		request.Quotas.LavieTokensPerTenantPerMonth != nil &&
 		request.Quotas.CodeStorageBytesPerTenant != nil
 }
 
@@ -317,6 +332,8 @@ func (handlers featureControlHandlers) update(w http.ResponseWriter, r *http.Req
 				{Key: featurecontrol.FeatureClassroomFilesTool, Enabled: *request.Features.ClassroomFilesTool},
 				{Key: featurecontrol.FeatureClassroomPDFCollaboration, Enabled: *request.Features.ClassroomPDFCollaboration},
 				{Key: featurecontrol.FeatureChatStickers, Enabled: *request.Features.ChatStickers},
+				{Key: featurecontrol.FeatureLavieAI, Enabled: *request.Features.LavieAI},
+				{Key: featurecontrol.FeatureLavieStudentFullSolutions, Enabled: *request.Features.LavieStudentFullSolutions},
 			},
 			QuotaOverrides: []featurecontrol.QuotaOverride{
 				{Key: featurecontrol.QuotaMembers, Limit: *request.Quotas.Members},
@@ -346,6 +363,9 @@ func (handlers featureControlHandlers) update(w http.ResponseWriter, r *http.Req
 				{Key: featurecontrol.QuotaWhiteboardOperationsPerMinute, Limit: *request.Quotas.WhiteboardOperationsPerMinute},
 				{Key: featurecontrol.QuotaCodeSnippetsPerMember, Limit: *request.Quotas.CodeSnippetsPerMember},
 				{Key: featurecontrol.QuotaCodeStorageBytesPerTenant, Limit: *request.Quotas.CodeStorageBytesPerTenant},
+				{Key: featurecontrol.QuotaLavieRunsPerMemberPerDay, Limit: *request.Quotas.LavieRunsPerMemberPerDay},
+				{Key: featurecontrol.QuotaLavieDeepRunsPerMemberPerDay, Limit: *request.Quotas.LavieDeepRunsPerMemberPerDay},
+				{Key: featurecontrol.QuotaLavieTokensPerTenantPerMonth, Limit: *request.Quotas.LavieTokensPerTenantPerMonth},
 			},
 		},
 	)
@@ -493,6 +513,8 @@ func mapTenantCapabilities(
 	classroomFilesToolFeature, classroomFilesToolOK := features[featurecontrol.FeatureClassroomFilesTool]
 	classroomPDFCollaborationFeature, classroomPDFCollaborationOK := features[featurecontrol.FeatureClassroomPDFCollaboration]
 	chatStickersFeature, chatStickersOK := features[featurecontrol.FeatureChatStickers]
+	lavieAIFeature, lavieAIOK := features[featurecontrol.FeatureLavieAI]
+	lavieStudentFullSolutionsFeature, lavieStudentFullSolutionsOK := features[featurecontrol.FeatureLavieStudentFullSolutions]
 	membersQuota, membersOK := quotas[featurecontrol.QuotaMembers]
 	classesQuota, classesOK := quotas[featurecontrol.QuotaActiveClasses]
 	invitesQuota, invitesOK := quotas[featurecontrol.QuotaInviteCreationsPerHour]
@@ -520,6 +542,9 @@ func mapTenantCapabilities(
 	whiteboardOperationsQuota, whiteboardOperationsOK := quotas[featurecontrol.QuotaWhiteboardOperationsPerMinute]
 	codeSnippetsPerMemberQuota, codeSnippetsPerMemberOK := quotas[featurecontrol.QuotaCodeSnippetsPerMember]
 	codeStorageBytesQuota, codeStorageBytesOK := quotas[featurecontrol.QuotaCodeStorageBytesPerTenant]
+	lavieRunsPerMemberPerDayQuota, lavieRunsPerMemberPerDayOK := quotas[featurecontrol.QuotaLavieRunsPerMemberPerDay]
+	lavieDeepRunsPerMemberPerDayQuota, lavieDeepRunsPerMemberPerDayOK := quotas[featurecontrol.QuotaLavieDeepRunsPerMemberPerDay]
+	lavieTokensPerTenantPerMonthQuota, lavieTokensPerTenantPerMonthOK := quotas[featurecontrol.QuotaLavieTokensPerTenantPerMonth]
 	if !membershipOK || !classOK || !inviteOK || !sessionOK || !recurrenceOK || !notificationOK ||
 		!availabilityPollOK || !conversationOK || !fileUploadOK || !membersOK || !classesOK || !invitesOK || !activePollsOK ||
 		!pollRangeOK || !pollSlotsOK || !pollParticipantsOK || !pollCreationsOK || !pollCapabilitiesOK ||
@@ -531,6 +556,8 @@ func mapTenantCapabilities(
 		!whiteboardStorageBytesOK || !whiteboardOperationsOK ||
 		!classroomCodeToolOK || !classroomCodeCollaborationOK ||
 		!codeSnippetLibraryOK || !classroomFilesToolOK || !classroomPDFCollaborationOK || !chatStickersOK ||
+		!lavieAIOK || !lavieStudentFullSolutionsOK || !lavieRunsPerMemberPerDayOK ||
+		!lavieDeepRunsPerMemberPerDayOK || !lavieTokensPerTenantPerMonthOK ||
 		!codeSnippetsPerMemberOK || !codeStorageBytesOK {
 		return tenantCapabilitiesResponse{}, errors.New("feature control snapshot is incomplete")
 	}
@@ -556,6 +583,8 @@ func mapTenantCapabilities(
 			CodeSnippetLibrary:         mapFeatureCapability(codeSnippetLibraryFeature, capabilities.AllowedAction.ManageControls),
 			ClassroomFilesTool:         mapFeatureCapability(classroomFilesToolFeature, capabilities.AllowedAction.ManageControls),
 			ClassroomPDFCollaboration:  mapFeatureCapability(classroomPDFCollaborationFeature, capabilities.AllowedAction.ManageControls),
+			LavieAI:                    mapFeatureCapability(lavieAIFeature, capabilities.AllowedAction.ManageControls),
+			LavieStudentFullSolutions:  mapFeatureCapability(lavieStudentFullSolutionsFeature, capabilities.AllowedAction.ManageControls),
 			ChatStickers:               mapFeatureCapability(chatStickersFeature, capabilities.AllowedAction.ManageControls),
 		},
 		Quotas: tenantQuotaCapabilitiesResponse{
@@ -585,6 +614,9 @@ func mapTenantCapabilities(
 			WhiteboardStorageBytesPerTenant:            mapQuotaCapability(whiteboardStorageBytesQuota, capabilities.AllowedAction.ManageControls),
 			WhiteboardOperationsPerMinute:              mapQuotaCapability(whiteboardOperationsQuota, capabilities.AllowedAction.ManageControls),
 			CodeSnippetsPerMember:                      mapQuotaCapability(codeSnippetsPerMemberQuota, capabilities.AllowedAction.ManageControls),
+			LavieRunsPerMemberPerDay:                   mapQuotaCapability(lavieRunsPerMemberPerDayQuota, capabilities.AllowedAction.ManageControls),
+			LavieDeepRunsPerMemberPerDay:               mapQuotaCapability(lavieDeepRunsPerMemberPerDayQuota, capabilities.AllowedAction.ManageControls),
+			LavieTokensPerTenantPerMonth:               mapQuotaCapability(lavieTokensPerTenantPerMonthQuota, capabilities.AllowedAction.ManageControls),
 			CodeStorageBytesPerTenant:                  mapQuotaCapability(codeStorageBytesQuota, capabilities.AllowedAction.ManageControls),
 		},
 	}

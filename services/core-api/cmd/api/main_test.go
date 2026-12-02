@@ -48,7 +48,7 @@ func TestFeatureControlGuardrailsOmitFeaturesThatAreNotForcedOff(t *testing.T) {
 	}
 	guardrails := featureControlGuardrails(configuration)
 
-	if len(guardrails.ForcedOffFeatures) != 3 ||
+	if len(guardrails.ForcedOffFeatures) != 4 || !guardrails.ForcedOffFeatures[featurecontrol.FeatureLavieAI] ||
 		!guardrails.ForcedOffFeatures[featurecontrol.FeatureClassManagement] {
 		t.Fatalf("unexpected forced-off feature map: %+v", guardrails.ForcedOffFeatures)
 	}
@@ -68,6 +68,7 @@ func TestFeatureControlGuardrailsForceOffClassSessionScheduling(t *testing.T) {
 
 	guardrails := featureControlGuardrails(config.FeatureControlConfig{
 		DisableClassSessionScheduling:                 true,
+		EnableLavieAI:                                 true,
 		EnableClassSessionRecurrence:                  true,
 		EnableInAppNotifications:                      true,
 		EnableClassroomMediaRooms:                     true,
@@ -110,6 +111,7 @@ func TestFeatureControlGuardrailsForceOffConversations(t *testing.T) {
 
 	guardrails := featureControlGuardrails(config.FeatureControlConfig{
 		DisableConversations:                          true,
+		EnableLavieAI:                                 true,
 		EnableClassSessionRecurrence:                  true,
 		EnableInAppNotifications:                      true,
 		EnableClassroomMediaRooms:                     true,
@@ -148,6 +150,7 @@ func TestFeatureControlGuardrailsForceOffMediaAndApplyCeilings(t *testing.T) {
 	t.Parallel()
 
 	guardrails := featureControlGuardrails(config.FeatureControlConfig{
+		EnableLavieAI:                    true,
 		EnableClassSessionRecurrence:     true,
 		EnableInAppNotifications:         true,
 		EnableClassroomWhiteboards:       true,
@@ -198,6 +201,7 @@ func TestFeatureControlGuardrailsForceOffClassroomWhiteboards(t *testing.T) {
 	t.Parallel()
 
 	guardrails := featureControlGuardrails(config.FeatureControlConfig{
+		EnableLavieAI:                    true,
 		EnableClassSessionRecurrence:     true,
 		EnableInAppNotifications:         true,
 		EnableClassroomMediaRooms:        true,

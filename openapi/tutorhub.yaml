@@ -2810,6 +2810,325 @@ paths:
           $ref: "#/components/responses/AuthUnavailableResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/threads:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+    get:
+      operationId: listLavieThreads
+      summary: List the caller's visible threads using an opaque cursor. Search treats percent and underscore literally.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 120 }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LavieThreadList"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - name: thread_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getLavieThread
+      summary: Read the active branch of a private thread, from root to current leaf.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LavieThreadDetail"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+    patch:
+      operationId: updateLavieThread
+      summary: Update the thread when If-Match matches its current version.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+        - name: If-Match
+          in: header
+          required: true
+          description: Strong entity tag containing the expected decimal thread version.
+          schema: { type: string, example: '"3"' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LavieThreadPatch"
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LavieThread"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+    delete:
+      operationId: hideLavieThread
+      summary: Hide an owned thread idempotently.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Operation completed
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/branch:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - name: thread_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: selectLavieBranch
+      summary: Select the newest leaf descending from the specified message.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LavieBranchRequest"
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LavieThreadDetail"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/runs:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+    post:
+      operationId: startLavieRun
+      summary: Start or replay an idempotent generation on the caller's conversation branch.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LavieRunRequest"
+      responses:
+        "200":
+          description: lavie.v1 named SSE frames. Heartbeat comments carry no data. A completed run ends with run.completed or run.error.
+          headers:
+            X-Accel-Buffering:
+              schema: { type: string, const: "no" }
+            Cache-Control:
+              schema: { type: string, const: "no-store, no-transform" }
+          content:
+            text/event-stream:
+              schema: { type: string }
+              x-sse-events:
+                run.started: { $ref: "#/components/schemas/LavieEventStarted" }
+                reasoning.status:
+                  { $ref: "#/components/schemas/LavieEventReasoning" }
+                text.delta: { $ref: "#/components/schemas/LavieEventText" }
+                thread.updated:
+                  { $ref: "#/components/schemas/LavieEventUpdated" }
+                run.completed:
+                  { $ref: "#/components/schemas/LavieEventCompleted" }
+                run.error: { $ref: "#/components/schemas/LavieEventError" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "429":
+          $ref: "#/components/responses/LavieQuotaResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/runs/{assistant_message_id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - name: assistant_message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: cancelLavieRun
+      summary: Cancel the owned assistant run idempotently.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      responses:
+        "204":
+          description: Operation completed
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/messages/{message_id}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - name: message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: setLavieFeedback
+      summary: Set or clear feedback on an owned assistant message.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LavieFeedbackRequest"
+      responses:
+        "204":
+          description: Operation completed
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/usage:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+    get:
+      operationId: getLavieUsage
+      summary: Read the caller's daily use and effective limits in Asia/Ho_Chi_Minh.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LavieDailyUsage"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/tenants/{tenant_id}/capabilities:
     get:
       operationId: getTenantCapabilities
@@ -12095,6 +12414,17 @@ components:
       name: tutorhub_session
       description: Opaque TutorHub BFF session cookie; secure deployments use the __Host- prefix.
   parameters:
+    LavieTenantID:
+      name: tenant_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LavieActiveTenantID:
+      name: X-Active-Tenant-ID
+      in: header
+      required: true
+      description: Assert the active BFF tenant matching the tenant path.
+      schema: { type: string, format: uuid }
     SSOTenantID:
       name: tenant_id
       in: path
@@ -12278,6 +12608,17 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    LavieQuotaResponse:
+      description: A pre-stream quota or budget limit has been reached.
+      headers:
+        Retry-After:
+          required: true
+          description: Seconds until retry.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     TooManyRequestsResponse:
       description: Authentication rate limit exceeded
       headers:
@@ -12451,6 +12792,230 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    LavieMode: { type: string, enum: [tutor, solve, deep] }
+    LavieModelAlias: { type: string, enum: [fast, standard, deep] }
+    LavieThread:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          title,
+          title_source,
+          default_mode,
+          pinned_at,
+          current_leaf_message_id,
+          last_message_at,
+          version,
+          created_at,
+          updated_at,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, maxLength: 60 }
+        title_source: { type: string, enum: [auto, user] }
+        default_mode: { $ref: "#/components/schemas/LavieMode" }
+        pinned_at: { type: [string, "null"], format: date-time }
+        current_leaf_message_id: { type: [string, "null"], format: uuid }
+        last_message_at: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    LavieMessage:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          parent_message_id,
+          role,
+          status,
+          mode,
+          content,
+          model_alias,
+          created_at,
+          sibling_ids,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        parent_message_id: { type: [string, "null"], format: uuid }
+        role: { type: string, enum: [user, assistant] }
+        status:
+          {
+            type: string,
+            enum: [complete, streaming, interrupted, failed, blocked],
+          }
+        mode: { $ref: "#/components/schemas/LavieMode" }
+        content: { type: string }
+        model_alias: { $ref: "#/components/schemas/LavieModelAlias" }
+        created_at: { type: string, format: date-time }
+        sibling_ids: { type: array, items: { type: string, format: uuid } }
+        reasoning_summary: { type: [string, "null"] }
+        feedback_rating: { type: [integer, "null"], enum: [-1, 1, null] }
+        feedback_reason: { type: [string, "null"], maxLength: 240 }
+    LavieThreadList:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          { type: array, items: { $ref: "#/components/schemas/LavieThread" } }
+        next_cursor: { type: [string, "null"] }
+    LavieThreadDetail:
+      type: object
+      additionalProperties: false
+      required: [thread, messages]
+      properties:
+        thread: { $ref: "#/components/schemas/LavieThread" }
+        messages:
+          { type: array, items: { $ref: "#/components/schemas/LavieMessage" } }
+    LavieThreadPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 60 }
+        pinned: { type: boolean }
+        default_mode: { $ref: "#/components/schemas/LavieMode" }
+    LavieBranchRequest:
+      type: object
+      additionalProperties: false
+      required: [message_id]
+      properties:
+        message_id: { type: string, format: uuid }
+    LavieUsageCounter:
+      type: object
+      additionalProperties: false
+      required: [used, limit]
+      properties:
+        used: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+    LavieDailyUsage:
+      type: object
+      additionalProperties: false
+      required: [runs, deep_runs, reset_at]
+      properties:
+        runs: { $ref: "#/components/schemas/LavieUsageCounter" }
+        deep_runs: { $ref: "#/components/schemas/LavieUsageCounter" }
+        reset_at: { type: string, format: date-time }
+    LavieRunUsage:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          input_tokens,
+          cached_input_tokens,
+          output_tokens,
+          reasoning_tokens,
+          cost_micros_usd,
+        ]
+      properties:
+        input_tokens: { type: integer, minimum: 0 }
+        cached_input_tokens: { type: integer, minimum: 0 }
+        output_tokens: { type: integer, minimum: 0 }
+        reasoning_tokens: { type: integer, minimum: 0 }
+        cost_micros_usd: { type: integer, minimum: 0 }
+    LavieFeedbackRequest:
+      type: object
+      additionalProperties: false
+      required: [rating]
+      properties:
+        rating: { type: [integer, "null"], enum: [-1, 1, null] }
+        reason: { type: string, maxLength: 240 }
+    LavieRunRequest:
+      type: object
+      additionalProperties: false
+      description: For send, an optional parent selects an assistant turn within thread_id. Edit and regenerate name the original user or assistant message respectively. Regeneration reuses the original question. A new client_thread_id makes first-thread creation idempotent.
+      dependentRequired:
+        parent_message_id: [thread_id]
+      oneOf:
+        - properties:
+            action: { const: send }
+            text: { type: string }
+          required: [action, text]
+        - properties:
+            action: { const: edit }
+            text: { type: string }
+            thread_id: { type: string, format: uuid }
+            parent_message_id: { type: string, format: uuid }
+          required: [action, text, thread_id, parent_message_id]
+        - properties:
+            action: { const: regenerate }
+            text: false
+            thread_id: { type: string, format: uuid }
+            parent_message_id: { type: string, format: uuid }
+          required: [action, thread_id, parent_message_id]
+      required: [action, mode, idempotency_key]
+      properties:
+        action: { type: string, enum: [send, edit, regenerate] }
+        mode: { $ref: "#/components/schemas/LavieMode" }
+        idempotency_key: { type: string, format: uuid }
+        thread_id: { type: string, format: uuid }
+        client_thread_id: { type: string, format: uuid }
+        parent_message_id: { type: string, format: uuid }
+        text: { type: string, minLength: 1, maxLength: 16000 }
+    LavieEventStarted:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          run_id,
+          thread_id,
+          thread_created,
+          user_message,
+          assistant_message_id,
+          mode,
+          model_alias,
+        ]
+      properties:
+        run_id: { type: string, format: uuid }
+        thread_id: { type: string, format: uuid }
+        thread_created: { type: boolean }
+        user_message: { $ref: "#/components/schemas/LavieMessage" }
+        assistant_message_id: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/LavieMode" }
+        model_alias: { $ref: "#/components/schemas/LavieModelAlias" }
+    LavieEventText:
+      type: object
+      additionalProperties: false
+      required: [seq, text]
+      properties:
+        seq: { type: integer, minimum: 0 }
+        text: { type: string }
+    LavieEventReasoning:
+      type: object
+      additionalProperties: false
+      required: [state, elapsed_ms]
+      properties:
+        state: { type: string, enum: [thinking, done] }
+        elapsed_ms: { type: integer, minimum: 0 }
+        summary_delta: { type: string }
+    LavieEventUpdated:
+      type: object
+      additionalProperties: false
+      required: [thread_id, title]
+      properties:
+        thread_id: { type: string, format: uuid }
+        title: { type: string }
+    LavieEventCompleted:
+      type: object
+      additionalProperties: false
+      required: [status, finish_reason, usage, assistant_message]
+      properties:
+        status: { type: string, enum: [complete, interrupted, blocked] }
+        finish_reason: { type: string }
+        usage: { $ref: "#/components/schemas/LavieRunUsage" }
+        assistant_message: { $ref: "#/components/schemas/LavieMessage" }
+    LavieEventError:
+      type: object
+      additionalProperties: false
+      required: [type, title, code, retryable]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        code: { type: string }
+        retryable: { type: boolean }
+        retry_after_s: { type: integer, minimum: 0 }
     EmptyObject:
       type: object
       additionalProperties: false
@@ -14039,6 +14604,8 @@ components:
       type: object
       additionalProperties: false
       required:
+        - lavie_ai
+        - lavie_student_full_solutions
         - membership_invitations
         - class_management
         - class_invite_links
@@ -14058,6 +14625,9 @@ components:
         - classroom_pdf_collaboration
         - chat_stickers
       properties:
+        lavie_ai: { $ref: "#/components/schemas/FeatureCapability" }
+        lavie_student_full_solutions:
+          { $ref: "#/components/schemas/FeatureCapability" }
         membership_invitations:
           $ref: "#/components/schemas/FeatureCapability"
         class_management:
@@ -14098,6 +14668,9 @@ components:
       type: object
       additionalProperties: false
       required:
+        - lavie_runs_per_member_per_day
+        - lavie_deep_runs_per_member_per_day
+        - lavie_tokens_per_tenant_per_month
         - members
         - active_classes
         - invite_creations_per_hour
@@ -14126,6 +14699,12 @@ components:
         - code_snippets_per_member
         - code_storage_bytes_per_tenant
       properties:
+        lavie_runs_per_member_per_day:
+          { $ref: "#/components/schemas/QuotaCapability" }
+        lavie_deep_runs_per_member_per_day:
+          { $ref: "#/components/schemas/QuotaCapability" }
+        lavie_tokens_per_tenant_per_month:
+          { $ref: "#/components/schemas/QuotaCapability" }
         members:
           $ref: "#/components/schemas/QuotaCapability"
         active_classes:
@@ -14314,6 +14893,8 @@ components:
       type: object
       additionalProperties: false
       required:
+        - lavie_ai
+        - lavie_student_full_solutions
         - membership_invitations
         - class_management
         - class_invite_links
@@ -14333,6 +14914,8 @@ components:
         - classroom_pdf_collaboration
         - chat_stickers
       properties:
+        lavie_ai: { type: boolean }
+        lavie_student_full_solutions: { type: boolean }
         membership_invitations:
           type: boolean
         class_management:
@@ -16827,6 +17410,9 @@ components:
       type: object
       additionalProperties: false
       required:
+        - lavie_runs_per_member_per_day
+        - lavie_deep_runs_per_member_per_day
+        - lavie_tokens_per_tenant_per_month
         - members
         - active_classes
         - invite_creations_per_hour
@@ -16855,6 +17441,12 @@ components:
         - code_snippets_per_member
         - code_storage_bytes_per_tenant
       properties:
+        lavie_runs_per_member_per_day:
+          { type: integer, minimum: 1, maximum: 500 }
+        lavie_deep_runs_per_member_per_day:
+          { type: integer, minimum: 1, maximum: 50 }
+        lavie_tokens_per_tenant_per_month:
+          { type: integer, minimum: 1, maximum: 500000000 }
         members:
           type: integer
           minimum: 1

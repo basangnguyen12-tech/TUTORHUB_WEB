@@ -2071,6 +2071,13 @@ const messages = {
       "Công cụ Tài liệu (PDF/ảnh) trong lớp học",
     "capabilities.featureClassroomPdfCollaboration":
       "Trình chiếu PDF và chú thích cộng tác trong lớp học",
+    "capabilities.featureLavieAI": "Trợ lý Lavie AI",
+    "capabilities.featureLavieStudentFullSolutions":
+      "Cho học sinh xem lời giải chi tiết",
+    "capabilities.quotaLavieDailyRuns": "Lượt Lavie mỗi thành viên mỗi ngày",
+    "capabilities.quotaLavieDailyDeepRuns":
+      "Lượt suy luận sâu mỗi thành viên mỗi ngày",
+    "capabilities.quotaLavieMonthlyTokens": "Token Lavie mỗi tổ chức mỗi tháng",
     "capabilities.featureChatStickers":
       "Sticker trong tin nhắn và chat phòng học",
     "capabilities.featureInstantStudyRooms": "Phòng học nhóm tức thời",
@@ -6936,6 +6943,14 @@ const messages = {
       "Classroom Documents (PDF/image) tool",
     "capabilities.featureClassroomPdfCollaboration":
       "Classroom PDF presentation and collaborative annotations",
+    "capabilities.featureLavieAI": "Lavie AI assistant",
+    "capabilities.featureLavieStudentFullSolutions":
+      "Full solutions for students",
+    "capabilities.quotaLavieDailyRuns": "Lavie runs per member per day",
+    "capabilities.quotaLavieDailyDeepRuns":
+      "Deep Lavie runs per member per day",
+    "capabilities.quotaLavieMonthlyTokens":
+      "Lavie tokens per workspace per month",
     "capabilities.featureChatStickers": "Stickers in messages and room chat",
     "capabilities.featureInstantStudyRooms": "Instant study rooms",
     "capabilities.featureInAppNotifications": "In-app notifications",

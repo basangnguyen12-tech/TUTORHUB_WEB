@@ -1,12 +1,105 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/tutorhub-v2/core-api/internal/config"
 	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
+	"github.com/tutorhub-v2/core-api/internal/platform/tenancy"
 )
+
+type recordingFeatureControlWriter struct {
+	featurecontrol.ServiceAPI
+	writes []featurecontrol.PutOverridesInput
+}
+
+func (writer *recordingFeatureControlWriter) PutOverrides(_ context.Context, _ tenancy.Context, input featurecontrol.PutOverridesInput) (featurecontrol.Capabilities, error) {
+	writer.writes = append(writer.writes, input)
+	return featurecontrol.Capabilities{}, featurecontrol.ErrVersionConflict
+}
+
+func TestFeatureControlPUTRequiresAllLavieSettingsBeforeWrite(t *testing.T) {
+	tenant := uuid.New()
+	writer := &recordingFeatureControlWriter{}
+	handler := NewHandlerWithOptions(config.Config{Environment: "test", WebOrigin: "http://localhost:5173"}, slog.New(slog.NewTextHandler(io.Discard, nil)), Options{
+		Identity: classIdentityService(tenant, uuid.New(), nil), FeatureControls: writer,
+	})
+	features, quotas := map[string]bool{}, map[string]int64{}
+	catalog := featurecontrol.NewDefaultCatalog()
+	for _, def := range catalog.Features() {
+		features[string(def.Key)] = def.DefaultEnabled
+	}
+	for _, def := range catalog.Quotas() {
+		quotas[string(def.Key)] = def.DefaultLimit
+	}
+	send := func(want int) {
+		t.Helper()
+		body, err := json.Marshal(map[string]any{"expected_version": 0, "features": features, "quotas": quotas})
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := performClassMutation(handler, http.MethodPut, "/api/v1/tenants/"+tenant.String()+"/feature-controls", string(body))
+		if response.Code != want || (want == http.StatusBadRequest && !strings.Contains(response.Body.String(), "feature_control_invalid")) {
+			t.Fatalf("feature control PUT returned %d: %s", response.Code, response.Body.String())
+		}
+	}
+	// Every individual omission must fail before replace-all, even when the
+	// remaining values are valid. This includes the previously accepted client.
+	for _, key := range []string{"lavie_ai", "lavie_student_full_solutions"} {
+		old := features[key]
+		delete(features, key)
+		send(http.StatusBadRequest)
+		features[key] = old
+	}
+	for _, key := range []string{"lavie_runs_per_member_per_day", "lavie_deep_runs_per_member_per_day", "lavie_tokens_per_tenant_per_month"} {
+		old := quotas[key]
+		delete(quotas, key)
+		send(http.StatusBadRequest)
+		quotas[key] = old
+	}
+	// A previously deployed client sends several old controls and none of the
+	// five new ones. Preserve tenant overrides by rejecting that whole body.
+	for key := range features {
+		if strings.HasPrefix(key, "lavie_") {
+			delete(features, key)
+		}
+	}
+	for key := range quotas {
+		if strings.HasPrefix(key, "lavie_") {
+			delete(quotas, key)
+		}
+	}
+	send(http.StatusBadRequest)
+	if len(writer.writes) != 0 {
+		t.Fatal("an incomplete control snapshot reached the service")
+	}
+	features["lavie_ai"] = true
+	features["lavie_student_full_solutions"] = false
+	quotas["lavie_runs_per_member_per_day"] = 99
+	quotas["lavie_deep_runs_per_member_per_day"] = 7
+	quotas["lavie_tokens_per_tenant_per_month"] = 12345
+	send(http.StatusConflict)
+	if len(writer.writes) != 1 || len(writer.writes[0].FeatureOverrides) != len(features) || len(writer.writes[0].QuotaOverrides) != len(quotas) {
+		t.Fatal("complete snapshot did not propagate all controls")
+	}
+	for _, v := range writer.writes[0].FeatureOverrides {
+		if v.Enabled != features[string(v.Key)] {
+			t.Fatalf("wrong configured value for %s", v.Key)
+		}
+	}
+	for _, v := range writer.writes[0].QuotaOverrides {
+		if v.Limit != quotas[string(v.Key)] {
+			t.Fatalf("wrong configured value for %s", v.Key)
+		}
+	}
+}
 
 func TestMapTenantCapabilitiesProjectsEveryCatalogFeatureAndQuota(t *testing.T) {
 	t.Parallel()

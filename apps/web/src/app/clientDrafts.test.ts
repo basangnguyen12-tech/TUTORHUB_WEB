@@ -35,6 +35,7 @@ function draft(): TenantFeatureControlDraft {
 describe("principal-bound client drafts", () => {
   afterEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
   });
 
   it("round-trips a bounded feature-control draft only in the exact scope", () => {
@@ -52,6 +53,30 @@ describe("principal-bound client drafts", () => {
         tenantID: crypto.randomUUID(),
       }),
     ).toBeNull();
+  });
+
+  it("ignores a legacy localStorage draft and removes its pre-Lavie sessionStorage copy", () => {
+    expect(writeTenantFeatureControlDraft(scope, draft(), 1000)).toBe(true);
+    const key = sessionStorage.key(0)!;
+    const legacy = JSON.parse(sessionStorage.getItem(key)!) as {
+      value: {
+        features: Record<string, boolean>;
+        quotas: Record<string, string>;
+      };
+    };
+    delete legacy.value.features.lavie_ai;
+    delete legacy.value.features.lavie_student_full_solutions;
+    delete legacy.value.quotas.lavie_runs_per_member_per_day;
+    delete legacy.value.quotas.lavie_deep_runs_per_member_per_day;
+    delete legacy.value.quotas.lavie_tokens_per_tenant_per_month;
+    const serialized = JSON.stringify(legacy);
+    sessionStorage.removeItem(key);
+    localStorage.setItem(key, serialized);
+    expect(readTenantFeatureControlDraft(scope, 1001)).toBeNull();
+
+    sessionStorage.setItem(key, serialized);
+    expect(readTenantFeatureControlDraft(scope, 1001)).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
   });
 
   it("deletes expired and malformed records without throwing", () => {

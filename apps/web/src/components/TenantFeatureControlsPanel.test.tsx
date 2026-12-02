@@ -194,7 +194,14 @@ describe("TenantFeatureControlsPanel", () => {
     );
     await expect(updateRequest?.clone().json()).resolves.toEqual(
       expect.objectContaining({
+        features: expect.objectContaining({
+          lavie_ai: false,
+          lavie_student_full_solutions: true,
+        }),
         quotas: expect.objectContaining({
+          lavie_runs_per_member_per_day: 50,
+          lavie_deep_runs_per_member_per_day: 5,
+          lavie_tokens_per_tenant_per_month: 5000000,
           message_sends_per_hour: 6000,
           messages_per_tenant: 120000,
         }),

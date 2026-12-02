@@ -17,6 +17,7 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/modules/discovery"
 	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
 	"github.com/tutorhub-v2/core-api/internal/modules/identity"
+	"github.com/tutorhub-v2/core-api/internal/modules/lavie"
 	"github.com/tutorhub-v2/core-api/internal/modules/media"
 	"github.com/tutorhub-v2/core-api/internal/modules/notification"
 	"github.com/tutorhub-v2/core-api/internal/platform/devinbox"
@@ -47,6 +48,7 @@ type Options struct {
 	Enrollment            classroom.EnrollmentServiceAPI
 	Audit                 audit.ServiceAPI
 	FeatureControls       featurecontrol.ServiceAPI
+	Lavie                 *lavie.Service
 	Media                 media.ServiceAPI
 	MediaSpaces           media.LifecycleServiceAPI
 	MediaJoinAttempts     media.JoinAttemptServiceAPI
@@ -117,6 +119,7 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 	accountAuth := auth
 	schoolSSOHandlers{auth: accountAuth, service: options.SchoolSSO}.register(mux, options.Audit)
 	auth.tenantAccess = true
+	lavieHandlers{auth: auth, service: options.Lavie}.register(mux)
 	federation := federationHandlers{auth: accountAuth, limiter: options.AuthRateLimiter}
 	nativeAuth := nativeAuthHandlers{auth: accountAuth, service: options.NativeAuth, limiter: options.AuthRateLimiter}
 	nativeAuth.registerPasskeyRoutes(mux)

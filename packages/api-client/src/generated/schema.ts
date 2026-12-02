@@ -4321,6 +4321,166 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/messages/{message_id}/feedback": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly message_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /** Set or clear feedback on an owned assistant message. */
+    readonly put: operations["setLavieFeedback"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/runs": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Start or replay an idempotent generation on the caller's conversation branch. */
+    readonly post: operations["startLavieRun"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/runs/{assistant_message_id}/cancel": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly assistant_message_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Cancel the owned assistant run idempotently. */
+    readonly post: operations["cancelLavieRun"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/threads": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    /** List the caller's visible threads using an opaque cursor. Search treats percent and underscore literally. */
+    readonly get: operations["listLavieThreads"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    /** Read the active branch of a private thread, from root to current leaf. */
+    readonly get: operations["getLavieThread"];
+    readonly put?: never;
+    readonly post?: never;
+    /** Hide an owned thread idempotently. */
+    readonly delete: operations["hideLavieThread"];
+    readonly options?: never;
+    readonly head?: never;
+    /** Update the thread when If-Match matches its current version. */
+    readonly patch: operations["updateLavieThread"];
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/branch": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Select the newest leaf descending from the specified message. */
+    readonly post: operations["selectLavieBranch"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/usage": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    /** Read the caller's daily use and effective limits in Asia/Ho_Chi_Minh. */
+    readonly get: operations["getLavieUsage"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/tenants/{tenant_id}/private-alpha-enrollment": {
     readonly parameters: {
       readonly query?: never;
@@ -6759,6 +6919,169 @@ export type components = {
       readonly enrollment: components["schemas"]["ClassEnrollment"] | null;
       readonly joined: boolean;
     };
+    readonly LavieBranchRequest: {
+      /** Format: uuid */
+      readonly message_id: string;
+    };
+    readonly LavieDailyUsage: {
+      readonly deep_runs: components["schemas"]["LavieUsageCounter"];
+      /** Format: date-time */
+      readonly reset_at: string;
+      readonly runs: components["schemas"]["LavieUsageCounter"];
+    };
+    readonly LavieEventCompleted: {
+      readonly assistant_message: components["schemas"]["LavieMessage"];
+      readonly finish_reason: string;
+      /** @enum {string} */
+      readonly status: "complete" | "interrupted" | "blocked";
+      readonly usage: components["schemas"]["LavieRunUsage"];
+    };
+    readonly LavieEventError: {
+      readonly code: string;
+      readonly retry_after_s?: number;
+      readonly retryable: boolean;
+      readonly title: string;
+      readonly type: string;
+    };
+    readonly LavieEventReasoning: {
+      readonly elapsed_ms: number;
+      /** @enum {string} */
+      readonly state: "thinking" | "done";
+      readonly summary_delta?: string;
+    };
+    readonly LavieEventStarted: {
+      /** Format: uuid */
+      readonly assistant_message_id: string;
+      readonly mode: components["schemas"]["LavieMode"];
+      readonly model_alias: components["schemas"]["LavieModelAlias"];
+      /** Format: uuid */
+      readonly run_id: string;
+      readonly thread_created: boolean;
+      /** Format: uuid */
+      readonly thread_id: string;
+      readonly user_message: components["schemas"]["LavieMessage"];
+    };
+    readonly LavieEventText: {
+      readonly seq: number;
+      readonly text: string;
+    };
+    readonly LavieEventUpdated: {
+      /** Format: uuid */
+      readonly thread_id: string;
+      readonly title: string;
+    };
+    readonly LavieFeedbackRequest: {
+      /** @enum {integer|null} */
+      readonly rating: -1 | 1 | null;
+      readonly reason?: string;
+    };
+    readonly LavieMessage: {
+      readonly content: string;
+      /** Format: date-time */
+      readonly created_at: string;
+      /** @enum {integer|null} */
+      readonly feedback_rating?: -1 | 1 | null;
+      readonly feedback_reason?: string | null;
+      /** Format: uuid */
+      readonly id: string;
+      readonly mode: components["schemas"]["LavieMode"];
+      readonly model_alias: components["schemas"]["LavieModelAlias"];
+      /** Format: uuid */
+      readonly parent_message_id: string | null;
+      readonly reasoning_summary?: string | null;
+      /** @enum {string} */
+      readonly role: "user" | "assistant";
+      readonly sibling_ids: readonly string[];
+      /** @enum {string} */
+      readonly status:
+        "complete" | "streaming" | "interrupted" | "failed" | "blocked";
+    };
+    /** @enum {string} */
+    readonly LavieMode: "tutor" | "solve" | "deep";
+    /** @enum {string} */
+    readonly LavieModelAlias: "fast" | "standard" | "deep";
+    /** @description For send, an optional parent selects an assistant turn within thread_id. Edit and regenerate name the original user or assistant message respectively. Regeneration reuses the original question. A new client_thread_id makes first-thread creation idempotent. */
+    readonly LavieRunRequest: {
+      /** @enum {string} */
+      readonly action: "send" | "edit" | "regenerate";
+      /** Format: uuid */
+      readonly client_thread_id?: string;
+      /** Format: uuid */
+      readonly idempotency_key: string;
+      readonly mode: components["schemas"]["LavieMode"];
+      /** Format: uuid */
+      readonly parent_message_id?: string;
+      readonly text?: string;
+      /** Format: uuid */
+      readonly thread_id?: string;
+    } & (
+      | {
+          /** @constant */
+          readonly action: "send";
+          readonly text: string;
+        }
+      | {
+          /** @constant */
+          readonly action: "edit";
+          /** Format: uuid */
+          readonly parent_message_id: string;
+          readonly text: string;
+          /** Format: uuid */
+          readonly thread_id: string;
+        }
+      | {
+          /** @constant */
+          readonly action: "regenerate";
+          /** Format: uuid */
+          readonly parent_message_id: string;
+          readonly text?: never;
+          /** Format: uuid */
+          readonly thread_id: string;
+        }
+    );
+    readonly LavieRunUsage: {
+      readonly cached_input_tokens: number;
+      readonly cost_micros_usd: number;
+      readonly input_tokens: number;
+      readonly output_tokens: number;
+      readonly reasoning_tokens: number;
+    };
+    readonly LavieThread: {
+      /** Format: date-time */
+      readonly created_at: string;
+      /** Format: uuid */
+      readonly current_leaf_message_id: string | null;
+      readonly default_mode: components["schemas"]["LavieMode"];
+      /** Format: uuid */
+      readonly id: string;
+      /** Format: date-time */
+      readonly last_message_at: string;
+      /** Format: date-time */
+      readonly pinned_at: string | null;
+      readonly title: string;
+      /** @enum {string} */
+      readonly title_source: "auto" | "user";
+      /** Format: date-time */
+      readonly updated_at: string;
+      readonly version: number;
+    };
+    readonly LavieThreadDetail: {
+      readonly messages: readonly components["schemas"]["LavieMessage"][];
+      readonly thread: components["schemas"]["LavieThread"];
+    };
+    readonly LavieThreadList: {
+      readonly items: readonly components["schemas"]["LavieThread"][];
+      readonly next_cursor: string | null;
+    };
+    readonly LavieThreadPatch: {
+      readonly default_mode?: components["schemas"]["LavieMode"];
+      readonly pinned?: boolean;
+      readonly title?: string;
+    };
+    readonly LavieUsageCounter: {
+      readonly limit: number;
+      readonly used: number;
+    };
     readonly LinkIntentConfirmResponse: {
       /** @description Server-sanitized relative return path from the original OAuth flow */
       readonly return_to: string;
@@ -8891,6 +9214,8 @@ export type components = {
       readonly file_uploads: components["schemas"]["FeatureCapability"];
       readonly in_app_notifications: components["schemas"]["FeatureCapability"];
       readonly instant_study_rooms: components["schemas"]["FeatureCapability"];
+      readonly lavie_ai: components["schemas"]["FeatureCapability"];
+      readonly lavie_student_full_solutions: components["schemas"]["FeatureCapability"];
       readonly membership_invitations: components["schemas"]["FeatureCapability"];
     };
     readonly TenantFeatureControlValues: {
@@ -8911,6 +9236,8 @@ export type components = {
       readonly file_uploads: boolean;
       readonly in_app_notifications: boolean;
       readonly instant_study_rooms: boolean;
+      readonly lavie_ai: boolean;
+      readonly lavie_student_full_solutions: boolean;
       readonly membership_invitations: boolean;
     };
     readonly TenantListResponse: {
@@ -8959,6 +9286,9 @@ export type components = {
       readonly file_upload_intents_per_hour: components["schemas"]["QuotaCapability"];
       readonly files_per_tenant: components["schemas"]["QuotaCapability"];
       readonly invite_creations_per_hour: components["schemas"]["QuotaCapability"];
+      readonly lavie_deep_runs_per_member_per_day: components["schemas"]["QuotaCapability"];
+      readonly lavie_runs_per_member_per_day: components["schemas"]["QuotaCapability"];
+      readonly lavie_tokens_per_tenant_per_month: components["schemas"]["QuotaCapability"];
       readonly media_participants_per_space: components["schemas"]["QuotaCapability"];
       readonly media_space_starts_per_hour: components["schemas"]["QuotaCapability"];
       readonly members: components["schemas"]["QuotaCapability"];
@@ -8990,6 +9320,9 @@ export type components = {
       readonly file_upload_intents_per_hour: number;
       readonly files_per_tenant: number;
       readonly invite_creations_per_hour: number;
+      readonly lavie_deep_runs_per_member_per_day: number;
+      readonly lavie_runs_per_member_per_day: number;
+      readonly lavie_tokens_per_tenant_per_month: number;
       readonly media_participants_per_space: number;
       readonly media_space_starts_per_hour: number;
       readonly members: number;
@@ -9513,6 +9846,17 @@ export type components = {
         readonly "application/problem+json": components["schemas"]["Problem"];
       };
     };
+    /** @description A pre-stream quota or budget limit has been reached. */
+    readonly LavieQuotaResponse: {
+      headers: {
+        /** @description Seconds until retry. */
+        readonly "Retry-After": number;
+        readonly [name: string]: unknown;
+      };
+      content: {
+        readonly "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
     /** @description The resource is absent or outside the active tenant/class scope */
     readonly NotFoundResponse: {
       headers: {
@@ -9609,6 +9953,9 @@ export type components = {
     /** @description Active workspace assertion used to prevent confused-deputy mutations and reads. */
     readonly ExpectedTenantID: string;
     readonly FederationProvider: "oidc" | "google" | "facebook" | "microsoft";
+    /** @description Assert the active BFF tenant matching the tenant path. */
+    readonly LavieActiveTenantID: string;
+    readonly LavieTenantID: string;
     /** @description Opaque RoomInstance-scoped participant key; never a user, session, or provider identity. */
     readonly MediaParticipantKeyPath: string;
     /** @description Opaque settings record ID. */
@@ -18805,6 +19152,324 @@ export interface operations {
       readonly 403: components["responses"]["ForbiddenResponse"];
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly setLavieFeedback: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly message_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieFeedbackRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Operation completed */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly startLavieRun: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieRunRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description lavie.v1 named SSE frames. Heartbeat comments carry no data. A completed run ends with run.completed or run.error. */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store, no-transform";
+          readonly "X-Accel-Buffering"?: "no";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "text/event-stream": string;
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 429: components["responses"]["LavieQuotaResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly cancelLavieRun: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly assistant_message_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Operation completed */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listLavieThreads: {
+    readonly parameters: {
+      readonly query?: {
+        readonly cursor?: string;
+        readonly limit?: number;
+        readonly q?: string;
+      };
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieThreadList"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly getLavieThread: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieThreadDetail"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly hideLavieThread: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Operation completed */
+      readonly 204: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content?: never;
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly updateLavieThread: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Strong entity tag containing the expected decimal thread version. */
+        readonly "If-Match": string;
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieThreadPatch"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieThread"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly selectLavieBranch: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieBranchRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieThreadDetail"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly getLavieUsage: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieDailyUsage"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };
   };

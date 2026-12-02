@@ -74,6 +74,7 @@ func (repository *PostgresRepository) GetCapabilities(
 		queryContext,
 		transaction,
 		tenantContext.TenantID,
+		tenantContext.ActorID,
 		authorization.canManageControls,
 		now,
 	)
@@ -181,6 +182,7 @@ WHERE tenant_id = $1`,
 		queryContext,
 		transaction,
 		tenantContext.TenantID,
+		tenantContext.ActorID,
 		true,
 		now,
 	)
@@ -540,7 +542,7 @@ FOR SHARE`,
 func (repository *PostgresRepository) readCapabilities(
 	ctx context.Context,
 	transaction Transaction,
-	tenantID uuid.UUID,
+	tenantID, actorID uuid.UUID,
 	canManage bool,
 	now time.Time,
 ) (Capabilities, error) {
@@ -609,6 +611,7 @@ func (repository *PostgresRepository) readCapabilities(
 			ctx,
 			transaction,
 			tenantID,
+			actorID,
 			definition.Key,
 			now,
 		)
@@ -789,12 +792,14 @@ ORDER BY quota_key`,
 func readQuotaUsage(
 	ctx context.Context,
 	transaction Transaction,
-	tenantID uuid.UUID,
+	tenantID, actorID uuid.UUID,
 	key QuotaKey,
 	now time.Time,
 ) (int64, time.Time, time.Time, error) {
 	var query string
 	switch key {
+	case QuotaLavieRunsPerMemberPerDay, QuotaLavieDeepRunsPerMemberPerDay, QuotaLavieTokensPerTenantPerMonth:
+		return readLavieQuotaUsage(ctx, transaction, tenantID, actorID, key, now)
 	case QuotaMembers:
 		query = `SELECT count(*) FROM tutorhub.memberships WHERE tenant_id = $1 AND status = 'active'`
 	case QuotaActiveClasses:
@@ -888,6 +893,30 @@ WHERE tenant_id = $1 AND quota_key = $2 AND window_started_at = $3`,
 		return 0, time.Time{}, time.Time{}, fmt.Errorf("read %s quota usage: %w", key, err)
 	}
 	return used, time.Time{}, time.Time{}, nil
+}
+
+// Usage dates are stored as Vietnam civil dates by the reservation transaction.
+func readLavieQuotaUsage(ctx context.Context, tx Transaction, tenantID, actorID uuid.UUID, key QuotaKey, now time.Time) (int64, time.Time, time.Time, error) {
+	local := now.In(time.FixedZone("Asia/Ho_Chi_Minh", 7*60*60))
+	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, local.Location())
+	end := start.AddDate(0, 0, 1)
+	var used int64
+	var err error
+	if key == QuotaLavieTokensPerTenantPerMonth {
+		start = start.AddDate(0, 0, 1-local.Day())
+		end = start.AddDate(0, 1, 0)
+		err = tx.QueryRow(ctx, `SELECT coalesce(sum(input_tokens + output_tokens + reserved_tokens),0)
+            FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND usage_date >= $2::date AND usage_date < $3::date`,
+			tenantID, start.Format(time.DateOnly), end.Format(time.DateOnly)).Scan(&used)
+	} else {
+		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT CASE WHEN $4 THEN deep_runs ELSE runs END
+            FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date),0)`,
+			tenantID, actorID, start.Format(time.DateOnly), key == QuotaLavieDeepRunsPerMemberPerDay).Scan(&used)
+	}
+	if err != nil {
+		return 0, time.Time{}, time.Time{}, fmt.Errorf("read Lavie quota %q: %w", key, err)
+	}
+	return used, start.UTC(), end.UTC(), nil
 }
 
 func readControlRevision(

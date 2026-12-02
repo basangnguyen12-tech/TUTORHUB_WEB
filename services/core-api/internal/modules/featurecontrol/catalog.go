@@ -37,7 +37,9 @@ const (
 	FeatureClassroomPDFCollaboration FeatureKey = "classroom_pdf_collaboration"
 	// MSG-STICKER-01 (ADR-0047): curated sticker messages stay default-on;
 	// tenant admins may turn them off.
-	FeatureChatStickers FeatureKey = "chat_stickers"
+	FeatureChatStickers              FeatureKey = "chat_stickers"
+	FeatureLavieAI                   FeatureKey = "lavie_ai"
+	FeatureLavieStudentFullSolutions FeatureKey = "lavie_student_full_solutions"
 )
 
 type QuotaKey string
@@ -70,6 +72,9 @@ const (
 	QuotaWhiteboardOperationsPerMinute              QuotaKey = "whiteboard_operations_per_minute"
 	QuotaCodeSnippetsPerMember                      QuotaKey = "code_snippets_per_member"
 	QuotaCodeStorageBytesPerTenant                  QuotaKey = "code_storage_bytes_per_tenant"
+	QuotaLavieRunsPerMemberPerDay                   QuotaKey = "lavie_runs_per_member_per_day"
+	QuotaLavieDeepRunsPerMemberPerDay               QuotaKey = "lavie_deep_runs_per_member_per_day"
+	QuotaLavieTokensPerTenantPerMonth               QuotaKey = "lavie_tokens_per_tenant_per_month"
 )
 
 type ValueSource string
@@ -107,6 +112,9 @@ type Catalog struct {
 }
 
 var featureDefinitions = map[FeatureKey]FeatureDefinition{
+	FeatureLavieAI:                   {Key: FeatureLavieAI, DefaultEnabled: false},
+	FeatureLavieStudentFullSolutions: {Key: FeatureLavieStudentFullSolutions, DefaultEnabled: true},
+
 	FeatureMembershipInvitations: {
 		Key: FeatureMembershipInvitations, DefaultEnabled: true,
 	},
@@ -164,6 +172,10 @@ var featureDefinitions = map[FeatureKey]FeatureDefinition{
 }
 
 var quotaDefinitions = map[QuotaKey]QuotaDefinition{
+	QuotaLavieRunsPerMemberPerDay:     {Key: QuotaLavieRunsPerMemberPerDay, DefaultLimit: 50, MinimumLimit: 1, MaximumLimit: 500},
+	QuotaLavieDeepRunsPerMemberPerDay: {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
+	QuotaLavieTokensPerTenantPerMonth: {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
+
 	QuotaMembers: {
 		Key: QuotaMembers, DefaultLimit: 100, MinimumLimit: 1, MaximumLimit: 10000,
 	},

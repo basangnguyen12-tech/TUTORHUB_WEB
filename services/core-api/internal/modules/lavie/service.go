@@ -1,0 +1,480 @@
+package lavie
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/tutorhub-v2/core-api/internal/config"
+)
+
+type Emit func(event string, data any) error
+type Observer interface {
+	LavieRun(outcome, mode, alias string, ttft time.Duration)
+	LavieUsage(alias string, input, cached, output, reasoning, cost int64)
+	LavieProviderError(provider, code string)
+}
+type Service struct {
+	*Store
+	cfg        config.LavieConfig
+	chat       ChatProvider
+	moderation ModerationProvider
+	metrics    Observer
+	mu         sync.Mutex
+	runs       map[uuid.UUID]context.CancelFunc
+}
+
+func NewService(store *Store, cfg config.LavieConfig, chat ChatProvider, moderation ModerationProvider, metrics Observer) *Service {
+	return &Service{Store: store, cfg: cfg, chat: chat, moderation: moderation, metrics: metrics, runs: map[uuid.UUID]context.CancelFunc{}}
+}
+func (s *Service) Cancel(ctx context.Context, a Actor, id uuid.UUID) error {
+	if err := s.ownsAssistant(ctx, a, id); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if stop := s.runs[id]; stop != nil {
+		stop()
+	}
+	return nil
+}
+func RunDuration(mode string) time.Duration {
+	if mode == "deep" {
+		return 8 * time.Minute
+	}
+	return 5 * time.Minute
+}
+
+type upstreamEvent struct {
+	ready bool
+	event ChatEvent
+	err   error
+}
+
+type receipt struct {
+	usage TokenUsage
+	known bool
+}
+
+// One goroutine owns the provider stream. Its buffered receipt is independent
+// of SSE backpressure so even a disconnected client can settle actual usage.
+func (s *Service) pump(ctx context.Context, req ChatRequest, o *outcome) (<-chan upstreamEvent, func()) {
+	ctx, stop := context.WithCancel(ctx)
+	events := make(chan upstreamEvent)
+	receiptCh := make(chan receipt, 1)
+	reserved, cost := Reservation(req, s.cfg)
+	o.UnknownTokens += reserved
+	o.UnknownCost += cost
+	go func() {
+		var bill receipt
+		defer close(events)
+		defer func() { receiptCh <- bill }()
+		send := func(v upstreamEvent) bool {
+			select {
+			case events <- v:
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		}
+		stream, err := s.chat.Stream(ctx, req)
+		if err != nil {
+			var h *providerHTTPError
+			bill.known = s.cfg.Provider == "fake" || (errors.As(err, &h) && h.status >= 400 && h.status < 500)
+			send(upstreamEvent{err: err})
+			return
+		}
+		defer stream.Close()
+		if precise, ok := stream.(interface{ UsageSoFar() TokenUsage }); ok {
+			defer func() { bill = receipt{precise.UsageSoFar(), true} }()
+		}
+		if !send(upstreamEvent{ready: true}) {
+			return
+		}
+		for {
+			ev, err := stream.Next()
+			terminal := ev.Kind == "completed" || ev.Kind == "incomplete"
+			if terminal && err == nil {
+				bill = receipt{ev.Usage, true}
+			}
+			if !send(upstreamEvent{event: ev, err: err}) || terminal || err != nil {
+				return
+			}
+		}
+	}()
+	return events, func() {
+		stop()
+		select {
+		case bill := <-receiptCh:
+			if bill.known {
+				o.UnknownTokens -= reserved
+				o.UnknownCost -= cost
+				u := bill.usage
+				o.Tokens.Input += u.Input
+				o.Tokens.Output += u.Output
+				o.Tokens.CachedInput += u.CachedInput
+				o.Tokens.Reasoning += u.Reasoning
+				actualCost := CostMicros(s.cfg.Rates(req.Alias), u)
+				o.Cost += actualCost
+				if s.metrics != nil {
+					s.metrics.LavieUsage(req.Alias, u.Input, u.CachedInput, u.Output, u.Reasoning, actualCost)
+				}
+			}
+		case <-time.After(time.Second):
+			// An adapter that fails to honor cancellation retains its reservation.
+		}
+	}
+}
+
+type verdict struct {
+	result ModerationResult
+	err    error
+}
+
+func (s *Service) check(ctx context.Context, text string, private []string) (ModerationResult, error) {
+	checkCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	return s.moderation.Check(checkCtx, text, private)
+}
+
+func startPayload(r pendingRun) any {
+	return map[string]any{"run_id": r.Assistant.ID, "thread_id": r.ThreadID, "thread_created": r.Created, "user_message": r.User, "assistant_message_id": r.Assistant.ID, "mode": r.Assistant.Mode, "model_alias": r.Assistant.Alias}
+}
+func emitError(emit Emit, code string) error {
+	return emit("run.error", map[string]any{"type": "urn:tutorhub:problem:http-503", "title": "Lavie run failed", "code": code, "retryable": true})
+}
+func emitComplete(emit Emit, m Message, reason string, u TokenUsage, cost int64) error {
+	return emit("run.completed", map[string]any{"status": m.Status, "finish_reason": reason, "assistant_message": m, "usage": map[string]int64{"input_tokens": u.Input, "cached_input_tokens": u.CachedInput, "output_tokens": u.Output, "reasoning_tokens": u.Reasoning, "cost_micros_usd": cost}})
+}
+func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) error {
+	r, err := s.beginRun(parent, a, in, s.cfg)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(parent, RunDuration(in.Mode))
+	defer cancel()
+	if r.Replay {
+		return s.replay(ctx, a, r, emit)
+	}
+	s.mu.Lock()
+	s.runs[r.Assistant.ID] = cancel
+	s.mu.Unlock()
+	defer func() { s.mu.Lock(); delete(s.runs, r.Assistant.ID); s.mu.Unlock() }()
+	started := time.Now()
+	o := outcome{Status: "failed", Reason: "provider_error", Code: "lavie_provider_error"}
+	opened := false
+	err = s.generate(ctx, a, r, &o, started, emit, &opened)
+	if err != nil && (ctx.Err() != nil || errors.Is(err, errClientWrite)) {
+		o.Status = "interrupted"
+		o.Reason = "cancelled"
+		o.Code = ""
+	}
+	if r.Title && o.Status == "complete" && ctx.Err() == nil {
+		s.title(ctx, a, r, &o)
+	}
+	cancel()
+	// Request cancellation must not cancel the write that persists partial output
+	// and settles its reservation. The update is guarded by status='streaming'.
+	var m Message
+	var title string
+	var saveErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		m, title, saveErr = s.finish(context.WithoutCancel(parent), a, r, o)
+		if saveErr == nil {
+			break
+		}
+	}
+	if saveErr != nil {
+		if opened {
+			return emitError(emit, "lavie_unavailable")
+		}
+		return ErrUnavailable
+	}
+	if s.metrics != nil {
+		s.metrics.LavieRun(o.Status, in.Mode, r.Assistant.Alias, time.Duration(o.TTFT)*time.Millisecond)
+		if o.Code != "" {
+			s.metrics.LavieProviderError(s.cfg.Provider, o.Code)
+		}
+	}
+	if !opened {
+		if _, ok := RetryAfter(err); ok {
+			return err
+		}
+		return ErrUnavailable
+	}
+	if title != "" {
+		if e := emit("thread.updated", map[string]any{"thread_id": r.ThreadID, "title": title}); e != nil {
+			return e
+		}
+	}
+	if o.Status == "failed" {
+		return emitError(emit, o.Code)
+	}
+	return emitComplete(emit, m, o.Reason, o.Tokens, o.Cost)
+}
+
+var errClientWrite = errors.New("lavie client disconnected")
+
+func block(o *outcome, locale, category string) {
+	o.Status = "blocked"
+	o.Reason = "safety"
+	o.Code = ""
+	o.Category = category
+	o.Text = SupportMessage(locale, category)
+	o.Summary = ""
+}
+
+// Start moderation concurrently with the provider connection. Hold all deltas
+// until both are ready. Closing the request cancels both external calls.
+func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcome, start time.Time, emit Emit, opened *bool) error {
+	src, settle := s.pump(ctx, r.Request, o)
+	defer settle()
+	gateCtx, stopGate := context.WithTimeout(ctx, 2*time.Second)
+	defer stopGate()
+	gate := make(chan verdict, 1)
+	go func() { v, e := s.moderation.Check(gateCtx, r.User.Content, a.PrivateValues); gate <- verdict{v, e} }()
+	writes := func(event string, data any) error {
+		if err := emit(event, data); err != nil {
+			return errClientWrite
+		}
+		return nil
+	}
+	expired := gateCtx.Done()
+	wait := src
+	for wait != nil || gate != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-expired:
+			return ErrUnavailable
+		case v := <-gate:
+			if v.err != nil {
+				return v.err
+			}
+			gate = nil
+			expired = nil
+			if v.result.Blocked {
+				block(o, a.Locale, v.result.Category)
+				*opened = true
+				return writes("run.started", startPayload(r))
+			}
+		case v, ok := <-wait:
+			if !ok {
+				return ErrUnavailable
+			}
+			if v.err != nil {
+				var h *providerHTTPError
+				if errors.As(v.err, &h) && h.status == 429 {
+					return quotaError{time.Now().Add(h.retryAfter)}
+				}
+				return ErrUnavailable
+			}
+			if !v.ready {
+				return ErrUnavailable
+			}
+			wait = nil
+		}
+	}
+	*opened = true
+	if err := writes("run.started", startPayload(r)); err != nil {
+		return err
+	}
+	output := moderatedOutput{svc: s, actor: a, out: o, emit: writes, start: start}
+	if r.Request.Mode == "deep" {
+		if err := output.reasoning("thinking", ""); err != nil {
+			return err
+		}
+	}
+	flush := time.NewTicker(350 * time.Millisecond)
+	defer flush.Stop()
+	checkpoint := time.NewTicker(3 * time.Second)
+	defer checkpoint.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-flush.C:
+			if err := output.flush(ctx); err != nil || o.Status == "blocked" {
+				return err
+			}
+		case <-checkpoint.C:
+			if err := s.checkpoint(ctx, a, r.Assistant.ID, o.Text, o.Summary); err != nil {
+				return err
+			}
+		case v, ok := <-src:
+			if !ok || v.err != nil {
+				if err := output.flush(ctx); err != nil || o.Status == "blocked" {
+					return err
+				}
+				return ErrUnavailable
+			}
+			e := v.event
+			switch e.Kind {
+			case "text", "reasoning":
+				if err := output.add(ctx, e); err != nil || o.Status == "blocked" {
+					return err
+				}
+			case "completed", "incomplete":
+				if err := output.flush(ctx); err != nil || o.Status == "blocked" {
+					return err
+				}
+				if o.Text != "" || o.Summary != "" {
+					verdict, err := s.check(ctx, o.Text+"\n"+o.Summary, a.PrivateValues)
+					if err != nil {
+						return err
+					}
+					if verdict.Blocked {
+						block(o, a.Locale, verdict.Category)
+						return nil
+					}
+				}
+				if output.thinking {
+					if err := output.reasoning("done", ""); err != nil {
+						return err
+					}
+				}
+				o.Status = "complete"
+				if e.Kind == "incomplete" {
+					o.Status = "interrupted"
+				}
+				o.Reason = e.FinishReason
+				o.Code = ""
+				return nil
+			default:
+				return ErrUnavailable
+			}
+		}
+	}
+}
+
+type moderatedOutput struct {
+	svc      *Service
+	actor    Actor
+	out      *outcome
+	emit     Emit
+	start    time.Time
+	kind     string
+	pending  strings.Builder
+	seq      int
+	thinking bool
+}
+
+func (m *moderatedOutput) reasoning(state, summary string) error {
+	data := map[string]any{"state": state, "elapsed_ms": time.Since(m.start).Milliseconds()}
+	if summary != "" {
+		data["summary_delta"] = summary
+	}
+	m.thinking = state == "thinking"
+	return m.emit("reasoning.status", data)
+}
+
+func (m *moderatedOutput) add(ctx context.Context, e ChatEvent) error {
+	if e.Text == "" {
+		return nil
+	}
+	if !utf8.ValidString(e.Text) || strings.ContainsRune(e.Text, 0) {
+		return ErrUnavailable
+	}
+	if e.Kind != m.kind {
+		if err := m.flush(ctx); err != nil || m.out.Status == "blocked" {
+			return err
+		}
+		m.kind = e.Kind
+	}
+	total, limit := len(m.out.Text), 65536
+	if e.Kind == "reasoning" {
+		total, limit = len(m.out.Summary), 16384
+	}
+	if len(e.Text) > limit-total-m.pending.Len() {
+		return ErrUnavailable
+	}
+	m.pending.WriteString(e.Text)
+	if m.pending.Len() >= 1024 {
+		return m.flush(ctx)
+	}
+	return nil
+}
+
+func (m *moderatedOutput) flush(ctx context.Context) error {
+	if m.pending.Len() == 0 {
+		return nil
+	}
+	text := m.pending.String()
+	m.pending.Reset()
+	previous := m.out.Text
+	if m.kind == "reasoning" {
+		previous = m.out.Summary
+	}
+	// Include the preceding context so a safety signal split across adjacent
+	// batches can still be classified. Never checkpoint an unchecked delta.
+	offset := max(0, len(previous)-1024)
+	for offset < len(previous) && !utf8.RuneStart(previous[offset]) {
+		offset++
+	}
+	v, err := m.svc.check(ctx, previous[offset:]+text, m.actor.PrivateValues)
+	if err != nil {
+		return err
+	}
+	if v.Blocked {
+		block(m.out, m.actor.Locale, v.Category)
+		return nil
+	}
+	if m.kind == "reasoning" {
+		m.out.Summary += text
+		return m.reasoning("thinking", text)
+	}
+	if m.thinking {
+		if err := m.reasoning("done", ""); err != nil {
+			return err
+		}
+	}
+	m.seq++
+	if m.seq == 1 {
+		m.out.TTFT = max(1, time.Since(m.start).Milliseconds())
+	}
+	m.out.Text += text
+	return m.emit("text.delta", map[string]any{"seq": m.seq, "text": text})
+}
+
+func (s *Service) title(ctx context.Context, a Actor, r pendingRun, o *outcome) {
+	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
+	defer stop()
+	src, settle := s.pump(ctx, r.TitleRequest, o)
+	defer settle()
+	var title strings.Builder
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case v, ok := <-src:
+			if !ok || v.err != nil {
+				return
+			}
+			switch v.event.Kind {
+			case "text":
+				if title.Len()+len(v.event.Text) > 4096 {
+					return
+				}
+				title.WriteString(v.event.Text)
+			case "completed":
+				text := strings.Join(strings.Fields(title.String()), " ")
+				text = newScrubber(a.PrivateValues).clean(text)
+				runes := []rune(text)
+				text = string(runes[:min(60, len(runes))])
+				if text != "" && !strings.ContainsRune(text, 0) {
+					check, err := s.check(ctx, text, a.PrivateValues)
+					if err == nil && !check.Blocked {
+						o.Title = text
+					}
+				}
+				return
+			case "incomplete":
+				return
+			}
+		}
+	}
+}

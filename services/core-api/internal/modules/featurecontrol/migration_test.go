@@ -174,6 +174,9 @@ func TestCodeSnippetLibraryFeatureQuotaMigrationExtendsAndRestoresAllowlists(t *
 	}
 	// Every previously valid key must survive the forward constraint rewrite.
 	for _, key := range QuotaKeys() {
+		if key == QuotaLavieDeepRunsPerMemberPerDay || key == QuotaLavieRunsPerMemberPerDay || key == QuotaLavieTokensPerTenantPerMonth {
+			continue // introduced by 000066
+		}
 		if !strings.Contains(up, "'"+string(key)+"'") {
 			t.Fatalf("forward quota allowlist dropped %q", key)
 		}
@@ -210,6 +213,8 @@ func TestCodeSnippetLibraryFeatureQuotaMigrationExtendsAndRestoresAllowlists(t *
 // featuresIntroducedAfter000055 lists catalog keys whose override allowlist
 // entry is added by a later forward migration.
 var featuresIntroducedAfter000055 = map[FeatureKey]bool{
+	FeatureLavieAI:                   true,
+	FeatureLavieStudentFullSolutions: true,
 	FeatureClassroomFilesTool:        true,
 	FeatureClassroomPDFCollaboration: true,
 	FeatureChatStickers:              true,
@@ -217,13 +222,17 @@ var featuresIntroducedAfter000055 = map[FeatureKey]bool{
 
 // featuresIntroducedAfter000056 lists catalog keys added by 000057 or later.
 var featuresIntroducedAfter000056 = map[FeatureKey]bool{
+	FeatureLavieAI:                   true,
+	FeatureLavieStudentFullSolutions: true,
 	FeatureClassroomPDFCollaboration: true,
 	FeatureChatStickers:              true,
 }
 
 // featuresIntroducedAfter000057 lists catalog keys added by 000058 or later.
 var featuresIntroducedAfter000057 = map[FeatureKey]bool{
-	FeatureChatStickers: true,
+	FeatureLavieAI:                   true,
+	FeatureLavieStudentFullSolutions: true,
+	FeatureChatStickers:              true,
 }
 
 func TestClassroomFilesToolFeatureMigrationExtendsAndRestoresAllowlist(t *testing.T) {
@@ -377,6 +386,9 @@ func TestChatStickersFeatureMigrationExtendsAndRestoresAllowlist(t *testing.T) {
 	}
 	upAllowlist := featureAllowlistBlock(t, up)
 	for _, definition := range catalog.Features() {
+		if definition.Key == FeatureLavieAI || definition.Key == FeatureLavieStudentFullSolutions {
+			continue // introduced by 000066
+		}
 		if !strings.Contains(upAllowlist, "'"+string(definition.Key)+"'") {
 			t.Fatalf("forward feature allowlist dropped %q", definition.Key)
 		}
@@ -398,5 +410,54 @@ func TestChatStickersFeatureMigrationExtendsAndRestoresAllowlist(t *testing.T) {
 	); normalizeSQLWhitespace(upAllowlist) != expected {
 		t.Fatalf("forward allowlist must equal 000057 plus chat_stickers:\n got %s\nwant %s",
 			normalizeSQLWhitespace(upAllowlist), expected)
+	}
+}
+
+func TestLavieMigrationPreservesCatalogAndRestoresFeatureAllowlist(t *testing.T) {
+	t.Parallel()
+	read := func(name string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	up := read("000066_lavie_core.up.sql")
+	down := read("000066_lavie_core.down.sql")
+	oldFeatures := read("000060_message_embed_stickers.up.sql")
+	oldQuotas := read("000055_code_snippets_and_scratchpads.up.sql")
+	if normalizeSQLWhitespace(featureAllowlistBlock(t, down)) != normalizeSQLWhitespace(featureAllowlistBlock(t, oldFeatures)) {
+		t.Fatal("down must restore the pre-Lavie feature allowlist")
+	}
+	// Both the key allowlist and numeric bounds must revert atomically.
+	marker := "ADD CONSTRAINT tenant_quota_overrides_key_valid CHECK"
+	quotaChecks := func(sql string) string {
+		t.Helper()
+		_, after, ok := strings.Cut(sql, marker)
+		if !ok {
+			t.Fatal("missing quota checks")
+		}
+		block, _, ok := strings.Cut(after, ";")
+		if !ok {
+			t.Fatal("missing quota check terminator")
+		}
+		return normalizeSQLWhitespace(block)
+	}
+	if quotaChecks(down) != quotaChecks(oldQuotas) {
+		t.Fatal("down must restore the pre-Lavie quota allowlist and limits")
+	}
+	features := featureAllowlistBlock(t, up)
+	for _, d := range NewDefaultCatalog().Features() {
+		if !strings.Contains(features, "'"+string(d.Key)+"'") {
+			t.Fatalf("missing feature %s", d.Key)
+		}
+	}
+	quotas := quotaChecks(up)
+	for _, d := range NewDefaultCatalog().Quotas() {
+		fragment := "quota_key = '" + string(d.Key) + "' AND limit_value BETWEEN " + strconv.FormatInt(d.MinimumLimit, 10) + " AND " + strconv.FormatInt(d.MaximumLimit, 10) + ")"
+		if !strings.Contains(quotas, fragment) {
+			t.Fatalf("missing quota bounds for %s", d.Key)
+		}
 	}
 }

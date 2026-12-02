@@ -20,6 +20,11 @@ import (
 const requestIDHeader = "X-Request-ID"
 
 func requestTelemetryPath(path string) string {
+	// Lavie resource IDs and search terms are not diagnostic dimensions.
+	// Also redact malformed resource IDs before routing or validating them.
+	if strings.HasPrefix(path, "/api/v1/tenants/") && strings.Contains(path, "/lavie/") {
+		return "/api/v1/tenants/{tenant_id}/lavie/{resource}"
+	}
 	const deletionStatus = "/api/v1/auth/oauth/facebook/data-deletion/"
 	if strings.HasPrefix(path, deletionStatus) {
 		return deletionStatus + "{code}"

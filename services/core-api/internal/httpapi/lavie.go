@@ -1,0 +1,255 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
+	"github.com/tutorhub-v2/core-api/internal/modules/identity"
+	"github.com/tutorhub-v2/core-api/internal/modules/lavie"
+)
+
+type lavieHandlers struct {
+	auth    authHandlers
+	service *lavie.Service
+}
+type lavieEndpoint func(http.ResponseWriter, *http.Request, lavie.Actor) error
+
+func (h lavieHandlers) register(mux *http.ServeMux) {
+	const prefix = "/api/v1/tenants/{tenant_id}/lavie/"
+	for _, route := range []struct {
+		method, path string
+		endpoint     lavieEndpoint
+	}{
+		{"GET", "threads", h.list}, {"GET", "threads/{thread_id}", h.thread}, {"PATCH", "threads/{thread_id}", h.patch}, {"DELETE", "threads/{thread_id}", h.hide},
+		{"POST", "threads/{thread_id}/branch", h.branch}, {"POST", "runs", h.run}, {"POST", "runs/{assistant_message_id}/cancel", h.cancel}, {"PUT", "messages/{message_id}/feedback", h.feedback}, {"GET", "usage", h.usage},
+	} {
+		mux.Handle(route.method+" "+prefix+route.path, featureControlResponseHeaders(h.guard(route.endpoint)))
+	}
+}
+func (h lavieHandlers) guard(next lavieEndpoint) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.auth.available(w, r) {
+			return
+		}
+		var p identity.Principal
+		var ok bool
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			p, ok = h.auth.authenticatedPrincipal(w, r)
+		} else {
+			token, has := h.auth.sessionToken(w, r)
+			if !has {
+				return
+			}
+			p, ok = h.auth.csrfPrincipal(w, r, token)
+		}
+		if !ok {
+			return
+		}
+		scoped, ok := activeTenantContext(p, r.PathValue("tenant_id"))
+		assertion := r.Header.Values("X-Active-Tenant-ID")
+		if !ok || len(assertion) != 1 || assertion[0] != scoped.TenantID.String() {
+			lavieProblem(w, r, lavie.ErrMissing)
+			return
+		}
+		if h.service == nil {
+			lavieProblem(w, r, lavie.ErrUnavailable)
+			return
+		}
+		a := lavie.Actor{Tenant: scoped.TenantID, User: scoped.ActorID, Locale: p.User.Locale, PrivateValues: []string{p.User.DisplayName, p.User.Email, p.IdentityID.String(), p.SessionID.String()}}
+		if err := next(w, r, a); err != nil {
+			lavieProblem(w, r, err)
+		}
+	}
+}
+func lavieProblem(w http.ResponseWriter, r *http.Request, err error) {
+	status, code := http.StatusServiceUnavailable, "lavie_unavailable"
+	switch {
+	case errors.Is(err, lavie.ErrBudget):
+		code = "lavie_budget_exhausted"
+	case errors.Is(err, lavie.ErrInvalid):
+		status, code = 422, "validation_error"
+	case errors.Is(err, pgx.ErrNoRows) || errors.Is(err, lavie.ErrMissing) || errors.Is(err, featurecontrol.ErrTenantNotFound):
+		status, code = 404, "not_found"
+	case errors.Is(err, lavie.ErrConflict):
+		status, code = 409, "version_conflict"
+	case errors.Is(err, featurecontrol.ErrFeatureDisabled):
+		status, code = 403, "feature_disabled"
+	case errors.Is(err, lavie.ErrForbidden):
+		status, code = 403, "forbidden"
+	default:
+		if d, ok := lavie.RetryAfter(err); ok {
+			status, code = 429, "quota_exceeded"
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(d.Seconds())))))
+		}
+	}
+	writeCodedProblem(w, r, status, code, http.StatusText(status), "")
+}
+func lavieID(r *http.Request, key string) (uuid.UUID, error) {
+	id, ok := parseResourceUUID(r.PathValue(key))
+	if !ok {
+		return uuid.Nil, lavie.ErrMissing
+	}
+	return id, nil
+}
+func lavieJSON(w http.ResponseWriter, r *http.Request, out any, limit int64) error {
+	if e := decodeJSONRequest(w, r, out, limit); e != nil {
+		return lavie.ErrInvalid
+	}
+	return nil
+}
+func (h lavieHandlers) list(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	q := r.URL.Query()
+	limit := 30
+	var err error
+	if q.Has("limit") {
+		limit, err = strconv.Atoi(q.Get("limit"))
+		if err != nil {
+			return lavie.ErrInvalid
+		}
+	}
+	v, e := h.service.List(r.Context(), a, q.Get("q"), q.Get("cursor"), limit)
+	if e == nil {
+		writeJSON(h.auth.logger, w, 200, v)
+	}
+	return e
+}
+func (h lavieHandlers) thread(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	id, e := lavieID(r, "thread_id")
+	if e != nil {
+		return e
+	}
+	v, e := h.service.Detail(r.Context(), a, id)
+	if e == nil {
+		writeJSON(h.auth.logger, w, 200, v)
+	}
+	return e
+}
+func (h lavieHandlers) patch(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	id, e := lavieID(r, "thread_id")
+	if e != nil {
+		return e
+	}
+	raw := r.Header.Get("If-Match")
+	if len(raw) < 3 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return lavie.ErrInvalid
+	}
+	version, e := strconv.ParseInt(raw[1:len(raw)-1], 10, 64)
+	if e != nil || version < 1 {
+		return lavie.ErrInvalid
+	}
+	var p lavie.Patch
+	if e = lavieJSON(w, r, &p, 2048); e != nil {
+		return e
+	}
+	v, e := h.service.Patch(r.Context(), a, id, version, p)
+	if e == nil {
+		writeJSON(h.auth.logger, w, 200, v)
+	}
+	return e
+}
+func (h lavieHandlers) hide(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	id, e := lavieID(r, "thread_id")
+	if e != nil {
+		return e
+	}
+	if e = h.service.Hide(r.Context(), a, id); e == nil {
+		w.WriteHeader(204)
+	}
+	return e
+}
+func (h lavieHandlers) branch(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	id, e := lavieID(r, "thread_id")
+	if e != nil {
+		return e
+	}
+	var body struct {
+		Message uuid.UUID `json:"message_id"`
+	}
+	if e = lavieJSON(w, r, &body, 1024); e != nil || body.Message == uuid.Nil {
+		return lavie.ErrInvalid
+	}
+	v, e := h.service.Branch(r.Context(), a, id, body.Message)
+	if e == nil {
+		writeJSON(h.auth.logger, w, 200, v)
+	}
+	return e
+}
+func (h lavieHandlers) run(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	// A regenerate request reuses the stored question. Distinguish an absent
+	// text field from an explicit empty string or JSON null.
+	var body struct {
+		lavie.RunInput
+		Text json.RawMessage `json:"text"`
+	}
+	if e := lavieJSON(w, r, &body, 200<<10); e != nil {
+		return e
+	}
+	in := body.RunInput
+	if len(body.Text) > 0 && (in.Action == "regenerate" || json.Unmarshal(body.Text, &in.Text) != nil) {
+		return lavie.ErrInvalid
+	}
+	ctx, stop := context.WithCancel(r.Context())
+	defer stop()
+	writer := newSSEWriter(ctx, w, 15*time.Second, stop)
+	defer writer.Close()
+	e := h.service.Run(ctx, a, in, func(event string, data any) error {
+		err := writer.Event(event, data)
+		if err != nil {
+			stop()
+		}
+		return err
+	})
+	writer.mu.Lock()
+	opened := writer.opened
+	writer.mu.Unlock()
+	if opened {
+		return nil
+	}
+	return e
+}
+func (h lavieHandlers) cancel(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	id, e := lavieID(r, "assistant_message_id")
+	if e != nil {
+		return e
+	}
+	if e = h.service.Cancel(r.Context(), a, id); e == nil {
+		w.WriteHeader(204)
+	}
+	return e
+}
+func (h lavieHandlers) feedback(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	id, e := lavieID(r, "message_id")
+	if e != nil {
+		return e
+	}
+	var body struct {
+		Rating json.RawMessage `json:"rating"`
+		Reason *string         `json:"reason"`
+	}
+	if e = lavieJSON(w, r, &body, 3072); e != nil {
+		return e
+	}
+	var rating *int16
+	if len(body.Rating) == 0 || json.Unmarshal(body.Rating, &rating) != nil {
+		return lavie.ErrInvalid
+	}
+	if e = h.service.Feedback(r.Context(), a, id, rating, body.Reason); e == nil {
+		w.WriteHeader(204)
+	}
+	return e
+}
+func (h lavieHandlers) usage(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	v, e := h.service.Usage(r.Context(), a)
+	if e == nil {
+		writeJSON(h.auth.logger, w, 200, v)
+	}
+	return e
+}

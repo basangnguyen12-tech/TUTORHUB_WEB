@@ -29,6 +29,8 @@ import {
 } from "../app/tenantCapabilities";
 
 const featureLabelKeys: Record<FeatureKey, TranslationKey> = {
+  lavie_ai: "capabilities.featureLavieAI",
+  lavie_student_full_solutions: "capabilities.featureLavieStudentFullSolutions",
   availability_polls: "capabilities.featureAvailabilityPolls",
   class_invite_links: "capabilities.featureClassInviteLinks",
   class_session_scheduling: "capabilities.featureClassSessionScheduling",
@@ -51,6 +53,9 @@ const featureLabelKeys: Record<FeatureKey, TranslationKey> = {
 };
 
 const quotaLabelKeys: Record<QuotaKey, TranslationKey> = {
+  lavie_runs_per_member_per_day: "capabilities.quotaLavieDailyRuns",
+  lavie_deep_runs_per_member_per_day: "capabilities.quotaLavieDailyDeepRuns",
+  lavie_tokens_per_tenant_per_month: "capabilities.quotaLavieMonthlyTokens",
   active_availability_polls: "capabilities.quotaActiveAvailabilityPolls",
   active_classes: "capabilities.quotaActiveClasses",
   active_study_meetings: "capabilities.quotaActiveStudyMeetings",
@@ -103,6 +108,11 @@ function controlsDraft(capabilities: TenantCapabilities): ControlsDraft {
       version: capabilities.version,
     },
     features: {
+      lavie_ai: configuredFeature(capabilities, "lavie_ai"),
+      lavie_student_full_solutions: configuredFeature(
+        capabilities,
+        "lavie_student_full_solutions",
+      ),
       availability_polls: configuredFeature(capabilities, "availability_polls"),
       class_invite_links: configuredFeature(capabilities, "class_invite_links"),
       class_session_scheduling: configuredFeature(
@@ -159,6 +169,15 @@ function controlsDraft(capabilities: TenantCapabilities): ControlsDraft {
       ),
     },
     quotas: {
+      lavie_runs_per_member_per_day: String(
+        configuredQuota(capabilities, "lavie_runs_per_member_per_day"),
+      ),
+      lavie_deep_runs_per_member_per_day: String(
+        configuredQuota(capabilities, "lavie_deep_runs_per_member_per_day"),
+      ),
+      lavie_tokens_per_tenant_per_month: String(
+        configuredQuota(capabilities, "lavie_tokens_per_tenant_per_month"),
+      ),
       active_availability_polls: String(
         configuredQuota(capabilities, "active_availability_polls"),
       ),
@@ -495,6 +514,15 @@ function TenantFeatureControlsForm({
     event.preventDefault();
     const errors: Partial<Record<QuotaKey, string>> = {};
     const quotas = {
+      lavie_runs_per_member_per_day: Number(
+        draft.quotas.lavie_runs_per_member_per_day,
+      ),
+      lavie_deep_runs_per_member_per_day: Number(
+        draft.quotas.lavie_deep_runs_per_member_per_day,
+      ),
+      lavie_tokens_per_tenant_per_month: Number(
+        draft.quotas.lavie_tokens_per_tenant_per_month,
+      ),
       active_availability_polls: Number(draft.quotas.active_availability_polls),
       active_classes: Number(draft.quotas.active_classes),
       active_study_meetings: Number(draft.quotas.active_study_meetings),

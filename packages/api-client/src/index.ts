@@ -1,5 +1,6 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./generated/schema";
+import { readLavieStream, type LavieStreamEvent } from "./lavieStream";
 
 let currentCSRFToken: string | null = null;
 
@@ -2086,6 +2087,256 @@ export async function getTenant(
   );
 
   return requireData<Tenant>(data as Tenant | undefined, error, response);
+}
+
+export { readLavieStream, type LavieStreamEvent } from "./lavieStream";
+export type LavieThread = components["schemas"]["LavieThread"];
+export type LavieThreadDetail = components["schemas"]["LavieThreadDetail"];
+export type LavieThreadList = components["schemas"]["LavieThreadList"];
+export type LavieThreadPatch = components["schemas"]["LavieThreadPatch"];
+export type LavieMessage = components["schemas"]["LavieMessage"];
+export type LavieRunRequest = components["schemas"]["LavieRunRequest"];
+export type LavieFeedbackRequest =
+  components["schemas"]["LavieFeedbackRequest"];
+export type LavieDailyUsage = components["schemas"]["LavieDailyUsage"];
+export type LavieMode = components["schemas"]["LavieMode"];
+export type LavieModelAlias = components["schemas"]["LavieModelAlias"];
+
+function lavieScope(tenantID: string) {
+  requireTenantScope(tenantID);
+  return { "X-Active-Tenant-ID": tenantID };
+}
+
+function lavieWriteScope(tenantID: string, csrfToken: string) {
+  if (!csrfToken.trim()) throw new TypeError("A CSRF token is required.");
+  return { ...lavieScope(tenantID), "X-CSRF-Token": csrfToken };
+}
+
+export async function listLavieThreads(
+  tenantID: string,
+  query: { cursor?: string; limit?: number; q?: string } = {},
+  options: APIRequestOptions = {},
+): Promise<LavieThreadList> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/threads",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieScope(tenantID),
+        query,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieThreadList | undefined, error, response);
+}
+
+export async function getLavieThread(
+  tenantID: string,
+  threadID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieThreadDetail> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, thread_id: threadID },
+        header: lavieScope(tenantID),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieThreadDetail | undefined, error, response);
+}
+
+export async function updateLavieThread(
+  tenantID: string,
+  threadID: string,
+  input: LavieThreadPatch,
+  version: number,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieThread> {
+  if (!Number.isSafeInteger(version) || version < 1)
+    throw new TypeError("Invalid thread version.");
+  const { data, error, response } = await createTutorHubClient(options).PATCH(
+    "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, thread_id: threadID },
+        header: {
+          ...lavieWriteScope(tenantID, csrfToken),
+          "If-Match": `"${version}"`,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieThread | undefined, error, response);
+}
+
+export async function hideLavieThread(
+  tenantID: string,
+  threadID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  const { error, response } = await createTutorHubClient(options).DELETE(
+    "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, thread_id: threadID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
+}
+
+export async function selectLavieBranch(
+  tenantID: string,
+  threadID: string,
+  messageID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieThreadDetail> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/branch",
+    {
+      params: {
+        path: { tenant_id: tenantID, thread_id: threadID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: { message_id: messageID },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieThreadDetail | undefined, error, response);
+}
+
+export async function startLavieRun(
+  tenantID: string,
+  input: LavieRunRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<AsyncGenerator<LavieStreamEvent>> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/runs",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "text/event-stream" },
+      signal: options.signal,
+      cache: "no-store",
+      parseAs: "stream",
+    },
+  );
+  const stream = requireData(data, error, response);
+  if (
+    !stream ||
+    response.headers
+      .get("Content-Type")
+      ?.split(";")[0]
+      ?.trim()
+      .toLowerCase() !== "text/event-stream"
+  ) {
+    await stream?.cancel();
+    throw new Error("Expected a Lavie event stream.");
+  }
+  return readLavieStream(stream);
+}
+
+export async function cancelLavieRun(
+  tenantID: string,
+  assistantMessageID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  const { error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/runs/{assistant_message_id}/cancel",
+    {
+      params: {
+        path: { tenant_id: tenantID, assistant_message_id: assistantMessageID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
+}
+
+export async function setLavieFeedback(
+  tenantID: string,
+  messageID: string,
+  input: LavieFeedbackRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  const { error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/tenants/{tenant_id}/lavie/messages/{message_id}/feedback",
+    {
+      params: {
+        path: { tenant_id: tenantID, message_id: messageID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
+}
+
+export async function getLavieUsage(
+  tenantID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieDailyUsage> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/usage",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieScope(tenantID),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieDailyUsage | undefined, error, response);
 }
 
 export async function getTenantCapabilities(

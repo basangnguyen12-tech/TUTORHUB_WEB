@@ -7,7 +7,7 @@ thay đổi schema, migration hoặc repository phải đọc tài liệu này t
 
 - System of record: Neon PostgreSQL.
 - Schema ứng dụng: `tutorhub`.
-- Migration mới nhất trong source là `000052_auth_resend_provider`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
+- Migration mới nhất trong source là `000066_lavie_core`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
   local schema/static/integration-tag compile PASS; Neon disposable/shared chưa forward. Shared
   staging vẫn ở `36 false`, media force-off và whiteboard production force-off. P4-01 đến P4-12 và
   Phase 4 đã `DONE`; P4-12 không thêm migration hoặc rollback.
@@ -181,6 +181,10 @@ ngoài UI thread ở các client native về sau.
 | `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                                  |
 | `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`                  |
 | `conversation_reaction_reads`      | Mốc đơn điệu "đã xem cảm xúc" của người xem theo hội thoại; chỉ báo cảm xúc chưa xem cho tác giả, không `DELETE`        |
+| `lavie_threads`                    | Hội thoại riêng, con trỏ lá hiện tại, thời hạn giữ và version theo tenant/người dùng                                |
+| `lavie_messages`                   | Các nhánh hội thoại, checkpoint nội dung, idempotency, feedback và quyết toán theo lượt                             |
+| `lavie_usage_daily`                | Lượt, token, chi phí thực tế và giữ chỗ của thành viên theo ngày Việt Nam                                           |
+| `lavie_safety_events`              | Mã phân loại an toàn và quyết định xử lý, runtime chỉ có quyền chèn                                                 |
 | `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                          |
 | `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof         |
 | `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                         |
@@ -2095,6 +2099,76 @@ Runtime có **0** quyền `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` hay tabl
 Rollback `000065.down` khóa hai bảng, chặn hạ cấp bằng `restrict_violation` nếu còn lớp `allow_member_pins = true` hoặc còn
 bất kỳ hàng `conversation_reaction_reads` nào, rồi gỡ `message_reactions_tapped_idx`, `messages_author_active_idx`,
 `conversation_reaction_reads`, `class_conversation_settings` theo thứ tự ngược.
+
+## Lavie AI, migration 000066
+
+Các bảng `lavie_threads`, `lavie_messages` và `lavie_safety_events` ràng buộc cùng tenant và chủ sở hữu. Khóa cha và lá hiện tại thuộc cùng thread. Bảng `lavie_usage_daily` dùng ngày dân sự Việt Nam. Bộ đếm giữ chỗ token và chi phí ngăn các lượt đồng thời tiêu vượt ngân sách. Message lưu digest 32 byte để so đối lệnh gửi lại. Sự kiện an toàn chỉ chứa các nhãn máy cùng khóa tham chiếu.
+
+Sau khi áp dụng `000066_lavie_core.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
+
+<!-- lavie-acl-begin -->
+
+```sql
+BEGIN;
+SELECT set_config('lavie_acl.runtime', :'runtime_role', true),
+       set_config('lavie_acl.maintenance', :'lavie_maintenance_role', true);
+
+DO $acl$
+DECLARE
+    runtime_name text := current_setting('lavie_acl.runtime');
+    maintenance_name text := current_setting('lavie_acl.maintenance');
+    target text;
+    rel text;
+    cols text;
+    updates text;
+BEGIN
+    IF runtime_name = maintenance_name THEN
+        RAISE EXCEPTION 'runtime and Lavie maintenance must be distinct';
+    END IF;
+    FOREACH target IN ARRAY ARRAY[runtime_name, maintenance_name] LOOP
+        IF NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname = target
+            AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolcreaterole AND NOT r.rolcreatedb
+            AND NOT r.rolreplication AND NOT r.rolbypassrls AND r.rolname <> current_user
+            AND NOT has_schema_privilege(r.oid, 'tutorhub', 'CREATE')
+            AND NOT EXISTS (SELECT FROM pg_auth_members m WHERE m.member = r.oid)
+            AND NOT EXISTS (SELECT FROM pg_class c WHERE c.relnamespace = 'tutorhub'::regnamespace
+                            AND c.relowner = r.oid)
+            AND NOT EXISTS (SELECT FROM pg_proc f WHERE f.pronamespace = 'tutorhub'::regnamespace
+                            AND f.proowner = r.oid)) THEN
+            RAISE EXCEPTION 'unsafe Lavie runtime or maintenance role';
+        END IF;
+    END LOOP;
+    FOR rel, updates IN VALUES
+        ('lavie_threads', 'title, title_source, default_mode, pinned_at, current_leaf_message_id, last_message_at, hidden_at, retention_until, version, updated_at'),
+        ('lavie_messages', 'status, content, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
+        ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, updated_at'),
+        ('lavie_safety_events', '')
+    LOOP
+        SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO STRICT cols
+        FROM pg_attribute a WHERE a.attrelid = format('tutorhub.%I', rel)::regclass
+          AND a.attnum > 0 AND NOT a.attisdropped;
+        EXECUTE format('REVOKE ALL ON tutorhub.%I FROM PUBLIC, %I, %I', rel, runtime_name, maintenance_name);
+        EXECUTE format('REVOKE ALL (%s) ON tutorhub.%I FROM PUBLIC, %I, %I', cols, rel, runtime_name, maintenance_name);
+        IF rel = 'lavie_safety_events' THEN
+            EXECUTE format('GRANT INSERT ON tutorhub.%I TO %I', rel, runtime_name);
+        ELSE
+            EXECUTE format('GRANT SELECT, INSERT ON tutorhub.%I TO %I', rel, runtime_name);
+            EXECUTE format('GRANT UPDATE (%s) ON tutorhub.%I TO %I', updates, rel, runtime_name);
+        END IF;
+    END LOOP;
+    EXECUTE format('GRANT USAGE ON SCHEMA tutorhub TO %I, %I', runtime_name, maintenance_name);
+    EXECUTE format('REVOKE ALL ON FUNCTION tutorhub.purge_lavie_expired(integer) FROM PUBLIC, %I, %I', runtime_name, maintenance_name);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION tutorhub.purge_lavie_expired(integer) TO %I', maintenance_name);
+END
+$acl$;
+COMMIT;
+```
+
+<!-- lavie-acl-end -->
+
+Runtime chỉ chèn sự kiện an toàn, có thể cập nhật đúng các cột liệt kê của ba bảng khác và có 0 quyền `DELETE`/`TRUNCATE`. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lần gọi hàm xóa tối đa 5.000 thread hết hạn hoặc đã ẩn 30 ngày, cascade message và sự kiện an toàn của chính thread, giữ lại bộ đếm usage. Gatekeeper cấu hình lịch mỗi giờ khi triển khai.
+
+Rollback `000066 → 000065` giữ khóa chặn ghi và trả SQLSTATE `23001` nếu tồn tại bất kỳ dòng nào ở bốn bảng hoặc năm override Lavie. Khi kho trống, rollback phục hồi chính xác hai catalog trước 000066.
 
 ## Quy tắc thay đổi schema
 

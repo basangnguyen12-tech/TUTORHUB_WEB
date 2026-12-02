@@ -25,6 +25,7 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/modules/discovery"
 	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
 	"github.com/tutorhub-v2/core-api/internal/modules/identity"
+	"github.com/tutorhub-v2/core-api/internal/modules/lavie"
 	"github.com/tutorhub-v2/core-api/internal/modules/media"
 	"github.com/tutorhub-v2/core-api/internal/modules/notification"
 	"github.com/tutorhub-v2/core-api/internal/platform/database"
@@ -139,6 +140,7 @@ func run() int {
 	var featureControlService featurecontrol.ServiceAPI
 	var featureControlEnforcer featurecontrol.Enforcer
 	var featureControlQuotas featurecontrol.QuotaResolver
+	var lavieService *lavie.Service
 	if pool != nil {
 		catalog, err := featurecontrol.NewCatalog(featureControlGuardrails(cfg.FeatureControls))
 		if err != nil {
@@ -169,6 +171,13 @@ func run() int {
 			metrics,
 		)
 		featureControlQuotas = featureControlRepository
+		chat, moderation, lavieErr := lavie.NewProviders(cfg.Environment, cfg.Lavie)
+		if lavieErr == nil {
+			store := lavie.NewStore(pool, featureControlEnforcer, featureControlQuotas, cfg.Database.QueryTimeout)
+			lavieService = lavie.NewService(store, cfg.Lavie, chat, moderation, metrics)
+		} else if cfg.FeatureControls.EnableLavieAI {
+			logger.Warn("Lavie provider configuration unavailable")
+		}
 	}
 	var auditService audit.ServiceAPI
 	if pool != nil {
@@ -869,6 +878,7 @@ func run() int {
 		Enrollment:            enrollmentService,
 		Audit:                 auditService,
 		FeatureControls:       featureControlService,
+		Lavie:                 lavieService,
 		Notifications:         notificationService,
 		Conversations:         conversationService,
 		Content:               contentService,
@@ -959,6 +969,9 @@ func schoolSSOResolver(auth config.AuthenticationConfig) identity.DNSTXTResolver
 
 func featureControlGuardrails(configuration config.FeatureControlConfig) featurecontrol.Guardrails {
 	forcedOff := make(map[featurecontrol.FeatureKey]bool, 9)
+	if !configuration.EnableLavieAI {
+		forcedOff[featurecontrol.FeatureLavieAI] = true
+	}
 	if configuration.DisableMembershipInvitations {
 		forcedOff[featurecontrol.FeatureMembershipInvitations] = true
 	}
