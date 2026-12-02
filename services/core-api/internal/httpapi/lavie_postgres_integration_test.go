@@ -4,6 +4,8 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net"
@@ -55,7 +57,7 @@ func TestLavieHTTPPostgres(t *testing.T) {
 	exec("INSERT INTO tutorhub.users(id,email,display_name,locale,timezone,status) VALUES($1,$2,'Lavie HTTP','vi','Asia/Ho_Chi_Minh','active')", user, user.String()+"@example.test")
 	exec("INSERT INTO tutorhub.memberships(tenant_id,user_id,role,status,joined_at) VALUES($1,$2,'student','active',now())", tenant, user)
 	defer func() {
-		for _, rel := range []string{"lavie_threads", "lavie_usage_daily", "tenant_feature_overrides", "tenant_quota_overrides", "memberships"} {
+		for _, rel := range []string{"lavie_attachments", "lavie_threads", "lavie_usage_daily", "tenant_feature_overrides", "tenant_quota_overrides", "memberships"} {
 			exec("DELETE FROM tutorhub."+rel+" WHERE tenant_id=$1", tenant)
 		}
 		exec("DELETE FROM tutorhub.tenants WHERE id=$1", tenant)
@@ -72,20 +74,30 @@ func TestLavieHTTPPostgres(t *testing.T) {
 	}
 	p := identity.Principal{SessionID: uuid.New(), User: identity.User{ID: user, Locale: "vi"}, ActiveTenant: &identity.Tenant{ID: tenant, Role: "student"}}
 	var logs bytes.Buffer
-	svc := lavie.NewService(lavie.NewStore(db, controls, controls, 5*time.Second), lc, chat, mod, nil)
-	h := NewHandlerWithOptions(config.Config{Environment: "test"}, slog.New(slog.NewTextHandler(&logs, nil)), Options{Identity: &fakeIdentityService{principal: p}, Lavie: svc})
+	store := lavie.NewStore(db, controls, controls, 5*time.Second)
+	svc := lavie.NewService(store, lc, chat, mod, nil).WithAttachments(lavie.NewAttachmentService(store, "test", nil))
+	identityService := &fakeIdentityService{principal: p}
+	h := NewHandlerWithOptions(config.Config{Environment: "test"}, slog.New(slog.NewTextHandler(&logs, nil)), Options{Identity: identityService, Lavie: svc})
 	request := func(method, path string, body any) *httptest.ResponseRecorder {
 		t.Helper()
-		data, e := json.Marshal(body)
-		if e != nil {
-			t.Fatal(e)
+		data, raw := body.([]byte)
+		if !raw {
+			var err error
+			data, err = json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
-		req := httptest.NewRequest(method, "/api/v1/tenants/"+tenant.String()+"/lavie/"+path, bytes.NewReader(data))
+		active := identityService.principal.ActiveTenant.ID.String()
+		req := httptest.NewRequest(method, "/api/v1/tenants/"+active+"/lavie/"+path, bytes.NewReader(data))
 		req.AddCookie(&http.Cookie{Name: "tutorhub_session", Value: "session-token"})
 		req.AddCookie(&http.Cookie{Name: "tutorhub_csrf", Value: "csrf-token"})
-		req.Header.Set("X-Active-Tenant-ID", tenant.String())
+		req.Header.Set("X-Active-Tenant-ID", active)
 		req.Header.Set(csrfHeader, "csrf-token")
 		req.Header.Set("Content-Type", "application/json")
+		if raw && method == http.MethodPut {
+			req.Header.Set("Content-Type", "application/octet-stream")
+		}
 		w := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder(), flushed: make(chan struct{}, 1)}
 		h.ServeHTTP(w, req)
 		if w.Header().Get(requestIDHeader) == "" {
@@ -105,6 +117,87 @@ func TestLavieHTTPPostgres(t *testing.T) {
 	}
 	problem(request("POST", "runs", send("disabled")), 403, "feature_disabled")
 	exec("INSERT INTO tutorhub.tenant_feature_overrides(tenant_id,feature_key,enabled,updated_by,created_at,updated_at) VALUES($1,'lavie_ai',true,$2,now(),now())", tenant, user)
+	{
+		exec("INSERT INTO tutorhub.tenant_feature_overrides(tenant_id,feature_key,enabled,updated_by) VALUES($1,'file_uploads',true,$2)", tenant, user)
+		payload := []byte("sample attachment text")
+		sum := sha256.Sum256(payload)
+		intent := map[string]any{"client_attachment_id": uuid.New(), "kind": "text", "display_name": "private_fixture_name.txt",
+			"declared_media_type": "text/plain", "expected_size_bytes": len(payload), "checksum_sha256": hex.EncodeToString(sum[:])}
+		svc.WithAttachments(lavie.NewAttachmentService(store, "staging", nil))
+		problem(request("POST", "attachments/intents", intent), 503, "lavie_storage_unavailable")
+		if resp := request("POST", "runs", send("text without B2")); resp.Code != 200 {
+			t.Fatalf("text-only chat without storage returned %d", resp.Code)
+		}
+		svc.WithAttachments(lavie.NewAttachmentService(store, "test", nil))
+		resp := request("POST", "attachments/intents", intent)
+		var result struct {
+			Attachment struct {
+				ID      string
+				Version int64
+			}
+			Upload struct{ URL string }
+		}
+		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &result) != nil || result.Attachment.ID == "" || result.Attachment.Version < 1 {
+			t.Fatalf("intent %d %s", resp.Code, resp.Body.String())
+		}
+		path := "attachments/" + result.Attachment.ID
+		fin := map[string]any{"expected_version": result.Attachment.Version}
+		if resp = request("POST", "attachments/intents", intent); resp.Code != 200 || !strings.Contains(resp.Body.String(), result.Attachment.ID) {
+			t.Fatalf("intent replay %d", resp.Code)
+		}
+		if resp = request("PUT", path+"/upload-bytes", payload); resp.Code != 204 {
+			t.Fatalf("PUT %d %s", resp.Code, resp.Body.String())
+		}
+		problem(request("POST", path+"/finalize", []byte("{\"expected_version\":1,\"extracted_text\":\"\xff\"}")), 422, "invalid_extracted_text")
+		if resp = request("POST", path+"/finalize", fin); resp.Code != 200 || !strings.Contains(resp.Body.String(), `"ready"`) {
+			t.Fatalf("finalize %d %s", resp.Code, resp.Body.String())
+		}
+		other, foreign := uuid.New(), uuid.New()
+		exec("INSERT INTO tutorhub.users(id,email,display_name,locale,timezone,status) VALUES($1,$2,'Other','vi','UTC','active')", other, other.String()+"@example.test")
+		exec("INSERT INTO tutorhub.tenants(id,slug,name,locale,timezone,status) VALUES($1,$2,'Other','vi','UTC','active')", foreign, "lv-"+foreign.String())
+		defer func() {
+			identityService.principal = p
+			exec("DELETE FROM tutorhub.tenant_feature_overrides WHERE tenant_id=$1", foreign)
+			exec("DELETE FROM tutorhub.memberships WHERE user_id=$1", other)
+			exec("DELETE FROM tutorhub.users WHERE id=$1", other)
+			exec("DELETE FROM tutorhub.tenants WHERE id=$1", foreign)
+		}()
+		for _, scope := range []uuid.UUID{tenant, foreign} {
+			exec("INSERT INTO tutorhub.memberships(tenant_id,user_id,role,status,joined_at) VALUES($1,$2,'student','active',now())", scope, other)
+			if scope == foreign {
+				// Conceal foreign IDs even when this tenant has disabled Lavie.
+				exec("INSERT INTO tutorhub.tenant_feature_overrides(tenant_id,feature_key,enabled,updated_by) VALUES($1,'file_uploads',true,$2),($1,'lavie_ai',false,$2)", scope, other)
+			}
+			identityService.principal.User.ID = other
+			identityService.principal.ActiveTenant = &identity.Tenant{ID: scope, Role: "student"}
+			problem(request("POST", path+"/finalize", fin), 404, "not_found")
+			problem(request("GET", path+"/download-capability", nil), 404, "not_found")
+			problem(request("POST", "runs", map[string]any{"mode": "tutor", "action": "send", "attachment_ids": []string{result.Attachment.ID}, "idempotency_key": uuid.New()}), 404, "not_found")
+		}
+		identityService.principal = p
+		var cap struct{ URL string }
+		resp = request("GET", path+"/download-capability", nil)
+		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &cap) != nil || !strings.Contains(cap.URL, "/lavie/") {
+			t.Fatalf("download capability %d", resp.Code)
+		}
+		_, contentPath, _ := strings.Cut(cap.URL, "/lavie/")
+		resp = request("GET", contentPath, nil)
+		if resp.Code != 200 || !bytes.Equal(resp.Body.Bytes(), payload) || resp.Header().Get("Content-Security-Policy") != "sandbox" || resp.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("inline content %d", resp.Code)
+		}
+		if resp = request("GET", path+"/content", nil); resp.Code == 200 {
+			t.Fatal("content without issued capability")
+		}
+		input := map[string]any{"mode": "tutor", "action": "send", "attachment_ids": []string{result.Attachment.ID}, "idempotency_key": uuid.New()}
+		resp = request("POST", "runs", input)
+		if resp.Code != 200 || !strings.Contains(resp.Body.String(), result.Attachment.ID) {
+			t.Fatalf("send file %d %s", resp.Code, resp.Body.String())
+		}
+		input["idempotency_key"] = uuid.New()
+		if resp = request("POST", "runs", input); resp.Code == 200 {
+			t.Fatal("attachment bound twice")
+		}
+	}
 	problem(request("POST", "runs", send("")), 422, "validation_error")
 	problem(request("POST", "runs", send("#error-before")), 503, "lavie_unavailable")
 	mid := request("POST", "runs", send("#error-mid"))
@@ -124,7 +217,7 @@ func TestLavieHTTPPostgres(t *testing.T) {
 	}
 	request("GET", "threads?q="+secretText, nil)
 	request("GET", "threads/"+secretText, nil)
-	if strings.Contains(logs.String(), secretText) {
+	if strings.Contains(logs.String(), secretText) || strings.Contains(logs.String(), "private_fixture_name") || strings.Contains(logs.String(), "sample attachment text") {
 		t.Fatal("Lavie private text in request logs")
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 type testModerator func(context.Context, string, []string) (ModerationResult, error)
 
-func (m testModerator) Check(ctx context.Context, text string, values []string) (ModerationResult, error) {
+func (m testModerator) Check(ctx context.Context, text string, values []string, images ...ChatImage) (ModerationResult, error) {
 	return m(ctx, text, values)
 }
 

@@ -2104,7 +2104,11 @@ bất kỳ hàng `conversation_reaction_reads` nào, rồi gỡ `message_reactio
 
 Các bảng `lavie_threads`, `lavie_messages` và `lavie_safety_events` ràng buộc cùng tenant và chủ sở hữu. Khóa cha và lá hiện tại thuộc cùng thread. Bảng `lavie_usage_daily` dùng ngày dân sự Việt Nam. Bộ đếm giữ chỗ token và chi phí ngăn các lượt đồng thời tiêu vượt ngân sách. Message lưu digest 32 byte để so đối lệnh gửi lại. Sự kiện an toàn chỉ chứa các nhãn máy cùng khóa tham chiếu.
 
-Sau khi áp dụng `000066_lavie_core.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
+### Migration 000067 · Tệp đính kèm và trích dẫn
+
+`lavie_attachments` quản lý upload theo tenant, chủ sở hữu và mã idempotency. Finalize xác minh nội dung và chốt version B2. Khi sửa một câu hỏi, nhánh mới có metadata riêng và dùng lại version B2 với hạn lưu gốc. Tin nhắn người dùng có thể giữ snapshot trích dẫn. Message và usage ngày có thêm bộ đếm `images_in`.
+
+Sau khi áp dụng `000067_lavie_attachments_and_quotes.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
 
 <!-- lavie-acl-begin -->
 
@@ -2140,8 +2144,9 @@ BEGIN
     END LOOP;
     FOR rel, updates IN VALUES
         ('lavie_threads', 'title, title_source, default_mode, pinned_at, current_leaf_message_id, last_message_at, hidden_at, retention_until, version, updated_at'),
-        ('lavie_messages', 'status, content, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
-        ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, updated_at'),
+        ('lavie_messages', 'status, content, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
+        ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, updated_at'),
+        ('lavie_attachments', 'thread_id, message_id, parent_attachment_id, width_px, height_px, page_count, extracted_text, storage_version_id, inline_bytes, status, rejection_reason, version, updated_at'),
         ('lavie_safety_events', '')
     LOOP
         SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO STRICT cols
@@ -2166,7 +2171,9 @@ COMMIT;
 
 <!-- lavie-acl-end -->
 
-Runtime chỉ chèn sự kiện an toàn, có thể cập nhật đúng các cột liệt kê của ba bảng khác và có 0 quyền `DELETE`/`TRUNCATE`. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lần gọi hàm xóa tối đa 5.000 thread hết hạn hoặc đã ẩn 30 ngày, cascade message và sự kiện an toàn của chính thread, giữ lại bộ đếm usage. Gatekeeper cấu hình lịch mỗi giờ khi triển khai.
+Runtime chỉ chèn sự kiện an toàn, có thể cập nhật đúng các cột liệt kê của bốn bảng khác và có 0 quyền `DELETE`/`TRUNCATE`. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô chọn tối đa 5.000 thread và attachment, ngoài các hàng con được xóa theo FK. Thread hết hạn hoặc đã ẩn 30 ngày được purge trước. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
+
+Rollback `000067 → 000066` khóa các bảng và trả SQLSTATE `23001` nếu còn attachment, snapshot hoặc usage ảnh trên message/ngày. Khi kho trống, rollback khôi phục hàm purge và schema của 000066.
 
 Rollback `000066 → 000065` giữ khóa chặn ghi và trả SQLSTATE `23001` nếu tồn tại bất kỳ dòng nào ở bốn bảng hoặc năm override Lavie. Khi kho trống, rollback phục hồi chính xác hai catalog trước 000066.
 

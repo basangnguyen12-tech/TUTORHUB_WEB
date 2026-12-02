@@ -16,13 +16,15 @@ import (
 )
 
 type RunInput struct {
-	Action       string     `json:"action"`
-	Mode         string     `json:"mode"`
-	Thread       *uuid.UUID `json:"thread_id,omitempty"`
-	ClientThread *uuid.UUID `json:"client_thread_id,omitempty"`
-	Parent       *uuid.UUID `json:"parent_message_id,omitempty"`
-	Text         string     `json:"text,omitempty"`
-	Key          uuid.UUID  `json:"idempotency_key"`
+	Action        string      `json:"action"`
+	Mode          string      `json:"mode"`
+	Thread        *uuid.UUID  `json:"thread_id,omitempty"`
+	ClientThread  *uuid.UUID  `json:"client_thread_id,omitempty"`
+	Parent        *uuid.UUID  `json:"parent_message_id,omitempty"`
+	Text          string      `json:"text,omitempty"`
+	Key           uuid.UUID   `json:"idempotency_key"`
+	AttachmentIDs []uuid.UUID `json:"attachment_ids,omitempty"`
+	Quote         *QuoteRef   `json:"quote,omitempty"`
 }
 
 func (in RunInput) valid() bool {
@@ -34,13 +36,25 @@ func (in RunInput) valid() bool {
 			return false
 		}
 	}
+	if len(in.AttachmentIDs) > 12 || in.Quote != nil && (in.Quote.ConversationID == uuid.Nil || in.Quote.MessageID == uuid.Nil) {
+		return false
+	}
+	seen := make(map[uuid.UUID]bool, len(in.AttachmentIDs))
+	for _, id := range in.AttachmentIDs {
+		if id == uuid.Nil || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	hasSource := len(in.AttachmentIDs) > 0 || in.Quote != nil
+	hasContent := validText(in.Text, 16000) || in.Text == "" && hasSource
 	switch in.Action {
 	case "send":
-		return validText(in.Text, 16000) && (in.Parent == nil || in.Thread != nil)
+		return hasContent && (in.Parent == nil || in.Thread != nil)
 	case "edit":
-		return in.Thread != nil && in.Parent != nil && validText(in.Text, 16000)
+		return in.Thread != nil && in.Parent != nil && hasContent
 	case "regenerate":
-		return in.Thread != nil && in.Parent != nil && in.Text == ""
+		return in.Thread != nil && in.Parent != nil && in.Text == "" && !hasSource
 	}
 	return false
 }
@@ -52,6 +66,7 @@ type pendingRun struct {
 	Request                ChatRequest
 	TitleRequest           ChatRequest
 	Reserved, ReservedCost int64
+	ModerationText         string
 }
 
 func digest(in RunInput) []byte {
@@ -94,7 +109,7 @@ func (s *Store) daily(ctx context.Context, tx pgx.Tx, a Actor, now time.Time) (u
 		return u, err
 	}
 	u.Deep.Limit = q.Limit
-	err = tx.QueryRow(ctx, `SELECT coalesce(sum(runs),0)::bigint,coalesce(sum(deep_runs),0)::bigint FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly)).Scan(&u.Runs.Used, &u.Deep.Used)
+	err = tx.QueryRow(ctx, `SELECT coalesce(sum(runs),0)::bigint,coalesce(sum(deep_runs),0)::bigint,coalesce(sum(images_in),0)::bigint FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly)).Scan(&u.Runs.Used, &u.Deep.Used, &u.ImagesIn)
 	return
 }
 func (s *Store) Usage(ctx context.Context, a Actor) (u Usage, err error) {
@@ -151,11 +166,11 @@ func (s *Store) reserve(ctx context.Context, tx pgx.Tx, a Actor, run pendingRun,
  reserved_cost_micros_usd=lavie_usage_daily.reserved_cost_micros_usd+excluded.reserved_cost_micros_usd,updated_at=now()`, a.Tenant, a.User, date, deep, run.Reserved, run.ReservedCost)
 	return err
 }
-func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.LavieConfig) (r pendingRun, err error) {
+func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.LavieConfig, quote *MessageQuote) (r pendingRun, err error) {
 	if !in.valid() {
 		return r, ErrInvalid
 	}
-	err = s.scoped(ctx, a, target{thread: in.Thread, message: in.Parent}, func(ctx context.Context, tx pgx.Tx, role string) error {
+	err = s.scoped(ctx, a, target{thread: in.Thread, message: in.Parent, attachments: in.AttachmentIDs}, func(ctx context.Context, tx pgx.Tx, role string) error {
 		suppressSolutions := false
 		if policy.OrganizationRole(role) == policy.OrganizationRoleStudent {
 			if e := s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieStudentFullSolutions); e != nil {
@@ -267,29 +282,47 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 			alias = "deep"
 		}
 		req := ChatRequest{TenantID: a.Tenant.String(), UserID: a.User.String(), Role: role, Locale: a.Locale, Mode: in.Mode, Alias: alias, PrivateValues: a.PrivateValues, SuppressFullSolutions: suppressSolutions}
-		for i, m := range path {
-			// A previously blocked question must not re-enter the provider context
-			// when the learner continues down the same branch.
-			if m.Role == "user" && i+1 < len(path) && path[i+1].Status == "blocked" {
-				continue
-			}
-			if m.Status == "complete" || m.Status == "interrupted" {
-				req.Input = append(req.Input, ChatTurn{Role: m.Role, Content: m.Content})
-			}
-		}
 		if in.Action != "regenerate" {
-			req.Input = append(req.Input, ChatTurn{Role: "user", Content: in.Text})
+			id = uuid.New()
+			var quoteConversation, quoteMessage, quoteKind, quoteExcerpt any
+			if quote != nil {
+				quoteConversation, quoteMessage, quoteKind, quoteExcerpt = quote.ConversationID, quote.MessageID, quote.Kind, quote.Excerpt
+			}
+			_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_messages(id,tenant_id,owner_user_id,thread_id,parent_message_id,role,status,mode,content,model_alias,
+			 quoted_conversation_id,quoted_message_id,quoted_kind,quoted_excerpt)
+			 VALUES($1,$2,$3,$4,$5,'user','complete',$6,$7,$8,$9,$10,$11,$12)`, id, a.Tenant, a.User, r.ThreadID, parent, in.Mode, in.Text, alias, quoteConversation, quoteMessage, quoteKind, quoteExcerpt)
+			if e != nil {
+				return e
+			}
+			var original *uuid.UUID
+			if in.Action == "edit" {
+				original = in.Parent
+			}
+			if e = bindSources(ctx, tx, a, r.ThreadID, id, original, in.AttachmentIDs); e != nil {
+				return e
+			}
+			r.User, e = messageAt(ctx, tx, a, r.ThreadID, id)
+			if e != nil {
+				return e
+			}
+			path = append(path, r.User)
 		}
-		r.Request, e = PrepareChat(req)
+		r.Request, r.ModerationText, e = s.buildRunContext(ctx, tx, a, r.ThreadID, path, req)
 		if e != nil {
 			return e
 		}
 		r.Reserved, r.ReservedCost = Reservation(r.Request, cfg)
 		if r.Title {
 			title := req
+			title.PrivateValues = r.Request.PrivateValues
+			title.PrivateValues = r.Request.PrivateValues
 			title.Title = true
 			title.Alias = "fast"
-			title.Input = []ChatTurn{{Role: "user", Content: in.Text}}
+			titleText := in.Text
+			if titleText == "" {
+				titleText = "A learning question about reference material."
+			}
+			title.Input = []ChatTurn{{Role: "user", Content: titleText}}
 			r.TitleRequest, e = PrepareChat(title)
 			if e != nil {
 				return e
@@ -305,21 +338,10 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 		if e = s.reserve(ctx, tx, a, r, cfg.BudgetMicros, now); e != nil {
 			return e
 		}
-		if in.Action != "regenerate" {
-			id = uuid.New()
-			_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_messages(id,tenant_id,owner_user_id,thread_id,parent_message_id,role,status,mode,content,model_alias)
- VALUES($1,$2,$3,$4,$5,'user','complete',$6,$7,$8)`, id, a.Tenant, a.User, r.ThreadID, parent, in.Mode, in.Text, alias)
-			if e != nil {
-				return e
-			}
-			r.User, e = messageAt(ctx, tx, a, r.ThreadID, id)
-			if e != nil {
-				return e
-			}
-		}
+
 		id = uuid.New()
 		_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_messages(id,tenant_id,owner_user_id,thread_id,parent_message_id,role,status,mode,content,model_alias,provider,provider_model,prompt_policy_version,idempotency_key,request_digest,reserved_tokens,reserved_cost_micros_usd)
- VALUES($1,$2,$3,$4,$5,'assistant','streaming',$6,'',$7,$8,$9,'v1',$10,$11,$12,$13)`, id, a.Tenant, a.User, r.ThreadID, r.User.ID, in.Mode, alias, cfg.Provider, cfg.Model(alias), in.Key, digest(in), r.Reserved, r.ReservedCost)
+ VALUES($1,$2,$3,$4,$5,'assistant','streaming',$6,'',$7,$8,$9,$14,$10,$11,$12,$13)`, id, a.Tenant, a.User, r.ThreadID, r.User.ID, in.Mode, alias, cfg.Provider, cfg.Model(alias), in.Key, digest(in), r.Reserved, r.ReservedCost, PolicyVersion)
 		if e != nil {
 			return e
 		}
@@ -340,6 +362,7 @@ type outcome struct {
 	// Keep the unresolved portion of an upstream request reserved if it ended
 	// without provider usage. Never present a local estimate as billed tokens.
 	UnknownTokens, UnknownCost int64
+	ImagesIn                   int64
 }
 
 func (s *Store) checkpoint(ctx context.Context, a Actor, id uuid.UUID, text, summary string) error {
@@ -357,15 +380,15 @@ func (s *Store) finish(ctx context.Context, a Actor, r pendingRun, o outcome) (m
 			return e
 		}
 		tag, e := tx.Exec(ctx, `UPDATE tutorhub.lavie_messages SET status=$4,content=$5,reasoning_summary=NULLIF($6,''),finish_reason=$7,error_code=NULLIF($8,''),
- input_tokens=$9,cached_input_tokens=$10,output_tokens=$11,reasoning_tokens=$12,cost_micros_usd=$13,ttft_ms=$14,reserved_tokens=$15,reserved_cost_micros_usd=$16,completed_at=now(),updated_at=now()
- WHERE `+owner+" AND id=$3 AND status='streaming'", a.Tenant, a.User, r.Assistant.ID, o.Status, o.Text, o.Summary, o.Reason, o.Code, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.TTFT, o.UnknownTokens, o.UnknownCost)
+ input_tokens=$9,cached_input_tokens=$10,output_tokens=$11,reasoning_tokens=$12,cost_micros_usd=$13,ttft_ms=$14,reserved_tokens=$15,reserved_cost_micros_usd=$16,images_in=$17,completed_at=now(),updated_at=now()
+ WHERE `+owner+" AND id=$3 AND status='streaming'", a.Tenant, a.User, r.Assistant.ID, o.Status, o.Text, o.Summary, o.Reason, o.Code, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.TTFT, o.UnknownTokens, o.UnknownCost, o.ImagesIn)
 		if e != nil {
 			return e
 		}
 		if tag.RowsAffected() == 1 {
 			tag, e = tx.Exec(ctx, `UPDATE tutorhub.lavie_usage_daily SET reserved_tokens=reserved_tokens-$4+$5,reserved_cost_micros_usd=reserved_cost_micros_usd-$6+$7,
- input_tokens=input_tokens+$8,cached_input_tokens=cached_input_tokens+$9,output_tokens=output_tokens+$10,reasoning_tokens=reasoning_tokens+$11,cost_micros_usd=cost_micros_usd+$12,updated_at=now()
- WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, r.Assistant.CreatedAt.In(localDay).Format(time.DateOnly), r.Reserved, o.UnknownTokens, r.ReservedCost, o.UnknownCost, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost)
+ input_tokens=input_tokens+$8,cached_input_tokens=cached_input_tokens+$9,output_tokens=output_tokens+$10,reasoning_tokens=reasoning_tokens+$11,cost_micros_usd=cost_micros_usd+$12,images_in=images_in+$13,updated_at=now()
+ WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, r.Assistant.CreatedAt.In(localDay).Format(time.DateOnly), r.Reserved, o.UnknownTokens, r.ReservedCost, o.UnknownCost, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.ImagesIn)
 			if e != nil {
 				return e
 			}

@@ -82,8 +82,9 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	exec(block)
 	wantUpdates := map[string][]string{
 		"lavie_threads":       strings.Fields("title title_source default_mode pinned_at current_leaf_message_id last_message_at hidden_at retention_until version updated_at"),
-		"lavie_messages":      strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
-		"lavie_usage_daily":   strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd updated_at"),
+		"lavie_messages":      strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
+		"lavie_usage_daily":   strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in updated_at"),
+		"lavie_attachments":   strings.Fields("thread_id message_id parent_attachment_id width_px height_px page_count extracted_text storage_version_id inline_bytes status rejection_reason version updated_at"),
 		"lavie_safety_events": nil,
 	}
 	for table, columns := range wantUpdates {
@@ -132,6 +133,19 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	mustFail("DELETE FROM tutorhub.lavie_threads WHERE false", "42501")
 	mustFail("SELECT tutorhub.purge_lavie_expired(1)", "42501")
 	exec("RESET ROLE")
+	v67, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000067_lavie_attachments_and_quotes.down.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	down67 := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(string(v67)), "BEGIN;"), "COMMIT;")
+	exec("UPDATE tutorhub.lavie_messages SET images_in=1 WHERE id=$1", msg)
+	mustFail(down67, "23001")
+	exec("UPDATE tutorhub.lavie_messages SET images_in=0, quoted_conversation_id=$2, quoted_message_id=$3, quoted_kind='text', quoted_excerpt='snapshot' WHERE id=$1", msg, uuid.New(), uuid.New())
+	mustFail(down67, "23001")
+	exec("UPDATE tutorhub.lavie_messages SET quoted_conversation_id=NULL, quoted_message_id=NULL, quoted_kind=NULL, quoted_excerpt=NULL WHERE id=$1", msg)
+	exec("INSERT INTO tutorhub.lavie_usage_daily(tenant_id,user_id,usage_date,images_in) VALUES($1,$2,current_date,1)", tenant, user)
+	mustFail(down67, "23001")
+	exec("DELETE FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1", tenant)
 	downSQL, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000066_lavie_core.down.sql"))
 	if err != nil {
 		t.Fatal(err)
@@ -166,6 +180,16 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	exec("DELETE FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1", tenant)
 	exec("INSERT INTO tutorhub.tenant_feature_overrides(tenant_id,feature_key,enabled,updated_by) VALUES($1,'lavie_ai',true,$2)", tenant, user)
 	mustFail(down, "23001")
+	exec("SET LOCAL ROLE " + runtime)
+	exec(`INSERT INTO tutorhub.lavie_attachments(tenant_id, owner_user_id, client_attachment_id, kind, display_name,
+		media_type,size_bytes,expected_checksum_sha256,storage_backend,upload_expires_at)
+		VALUES($1,$2,gen_random_uuid(),'text','note.txt','text/plain',1,repeat('0',64),'inline_dev',now())`, tenant, user)
+	exec("RESET ROLE")
+	mustFail(down67, "23001")
+	exec("SET LOCAL ROLE " + maintenance)
+	if err := tx.QueryRow(ctx, "SELECT tutorhub.purge_lavie_expired(1)").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expired pending attachment: count=%d err=%v", count, err)
+	}
 }
 
 // The operational runbook and test use the same SQL grants. Role names come

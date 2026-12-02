@@ -2101,6 +2101,20 @@ export type LavieFeedbackRequest =
 export type LavieDailyUsage = components["schemas"]["LavieDailyUsage"];
 export type LavieMode = components["schemas"]["LavieMode"];
 export type LavieModelAlias = components["schemas"]["LavieModelAlias"];
+export type LavieAttachment = components["schemas"]["LavieAttachment"];
+export type LavieAttachmentKind = components["schemas"]["LavieAttachmentKind"];
+export type LavieAttachmentIntentRequest =
+  components["schemas"]["LavieAttachmentIntentRequest"];
+export type LavieAttachmentIntent =
+  components["schemas"]["LavieAttachmentIntent"];
+export type LavieAttachmentFinalizeRequest =
+  components["schemas"]["LavieAttachmentFinalizeRequest"];
+export type LavieUploadCapability =
+  components["schemas"]["LavieUploadCapability"];
+export type LavieDownloadCapability =
+  components["schemas"]["LavieDownloadCapability"];
+export type LavieQuoteReference = components["schemas"]["LavieQuoteReference"];
+export type LavieMessageQuote = components["schemas"]["LavieMessageQuote"];
 
 function lavieScope(tenantID: string) {
   requireTenantScope(tenantID);
@@ -2110,6 +2124,194 @@ function lavieScope(tenantID: string) {
 function lavieWriteScope(tenantID: string, csrfToken: string) {
   if (!csrfToken.trim()) throw new TypeError("A CSRF token is required.");
   return { ...lavieScope(tenantID), "X-CSRF-Token": csrfToken };
+}
+
+export async function createLavieAttachmentIntent(
+  tenantID: string,
+  input: LavieAttachmentIntentRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieAttachmentIntent> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/attachments/intents",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function finalizeLavieAttachment(
+  tenantID: string,
+  attachmentID: string,
+  input: LavieAttachmentFinalizeRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieAttachment> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/attachments/{attachment_id}/finalize",
+    {
+      params: {
+        path: { tenant_id: tenantID, attachment_id: attachmentID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function issueLavieAttachmentDownload(
+  tenantID: string,
+  attachmentID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieDownloadCapability> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/attachments/{attachment_id}/download-capability",
+    {
+      params: {
+        path: { tenant_id: tenantID, attachment_id: attachmentID },
+        header: lavieScope(tenantID),
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+function lavieTransferTarget(
+  tenantID: string,
+  attachmentID: string,
+  capabilityURL: string,
+  path: "upload-bytes" | "content",
+  options: APIRequestOptions,
+) {
+  requireTenantScope(tenantID);
+  const baseURL = resolveBaseUrl(options.baseUrl ?? "/api");
+  const url = new URL(capabilityURL, baseURL);
+  const inline = url.origin === new URL(baseURL).origin;
+  const expected = `/api/v1/tenants/${encodeURIComponent(tenantID)}/lavie/attachments/${encodeURIComponent(attachmentID)}/${path}`;
+  if (
+    url.username ||
+    url.password ||
+    url.hash ||
+    (inline ? url.pathname !== expected : url.protocol !== "https:")
+  ) {
+    throw new TypeError("Invalid Lavie transfer capability.");
+  }
+  return { url, inline };
+}
+
+async function fetchLavieTransfer(
+  request: Request,
+  inline: boolean,
+  options: APIRequestOptions,
+) {
+  const response = await (options.fetch ?? globalThis.fetch)(request);
+  if (!response.ok) {
+    const problem: unknown = inline
+      ? await response.json().catch(() => undefined)
+      : undefined;
+    throw new APIRequestError(
+      response.status,
+      isProblem(problem) ? problem : undefined,
+      retryAfterSeconds(response),
+    );
+  }
+  return response;
+}
+
+/** Upload the selected blob and return B2's version ID when exposed by CORS. */
+export async function uploadLavieAttachmentBytes(
+  tenantID: string,
+  intent: LavieAttachmentIntent,
+  bytes: Blob,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<string | undefined> {
+  const { attachment, upload } = intent;
+  if (bytes.size !== upload.content_length_bytes || upload.method !== "PUT") {
+    throw new TypeError("Invalid Lavie upload size or method.");
+  }
+  const { url, inline } = lavieTransferTarget(
+    tenantID,
+    attachment.id,
+    upload.url,
+    "upload-bytes",
+    options,
+  );
+  const headers = new Headers(upload.required_headers);
+  // The browser sets Content-Length from the Blob and Host from the signed URL.
+  headers.delete("Content-Length");
+  headers.delete("Host");
+  if (inline) {
+    for (const [name, value] of Object.entries(
+      lavieWriteScope(tenantID, csrfToken),
+    ))
+      headers.set(name, value);
+  } else {
+    for (const name of [
+      "Authorization",
+      "Cookie",
+      "X-CSRF-Token",
+      "X-Active-Tenant-ID",
+    ])
+      headers.delete(name);
+  }
+  const response = await fetchLavieTransfer(
+    new Request(url, {
+      method: "PUT",
+      body: bytes,
+      headers,
+      credentials: inline ? "include" : "omit",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: options.signal,
+    }),
+    inline,
+    options,
+  );
+  return response.headers.get("x-amz-version-id") ?? undefined;
+}
+
+/** Read the exact issued URL, preserving its signature or inline capability. */
+export async function getLavieAttachmentContent(
+  tenantID: string,
+  attachmentID: string,
+  capability: LavieDownloadCapability,
+  options: APIRequestOptions = {},
+): Promise<Blob> {
+  const { url, inline } = lavieTransferTarget(
+    tenantID,
+    attachmentID,
+    capability.url,
+    "content",
+    options,
+  );
+  const response = await fetchLavieTransfer(
+    new Request(url, {
+      method: "GET",
+      headers: inline ? lavieScope(tenantID) : {},
+      credentials: inline ? "include" : "omit",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: options.signal,
+    }),
+    inline,
+    options,
+  );
+  return response.blob();
 }
 
 export async function listLavieThreads(

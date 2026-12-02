@@ -256,6 +256,11 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 	setQuota := func(k string, n int) {
 		exec(`INSERT INTO tutorhub.tenant_quota_overrides(tenant_id,quota_key,limit_value,updated_by,created_at,updated_at) VALUES($1,$2,$3,$4,now(),now()) ON CONFLICT(tenant_id,quota_key) DO UPDATE SET limit_value=excluded.limit_value`, actor.Tenant, k, n, actor.User)
 	}
+	t.Run("Vision attachment branches and immutable quote", func(t *testing.T) {
+		setQuota("lavie_runs_per_member_per_day", 50)
+		setFeature(actor.Tenant, "file_uploads", true)
+		visionBranchFixture(t, db, svc, actor, other, foreign, func(enabled bool) { setFeature(actor.Tenant, "file_uploads", enabled) })
+	})
 	setQuota("lavie_runs_per_member_per_day", 2)
 	var wg sync.WaitGroup
 	results := make(chan error, 6)

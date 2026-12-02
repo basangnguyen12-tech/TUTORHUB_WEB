@@ -1,12 +1,93 @@
 package main
 
 import (
+	"errors"
+	"net"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/tutorhub-v2/core-api/internal/config"
+	"github.com/tutorhub-v2/core-api/internal/modules/conversation"
 	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
+	"github.com/tutorhub-v2/core-api/internal/modules/lavie"
+	"github.com/tutorhub-v2/core-api/internal/policy"
 )
+
+// The fixture lives in a single rolled-back transaction on the migrated PG17 test database.
+func TestLavieQuoteConversationPostgres(t *testing.T) {
+	dsn := os.Getenv("DATABASE_MIGRATION_URL")
+	if dsn == "" {
+		t.Skip("requires disposable PostgreSQL")
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil || (cfg.Host != "localhost" && !net.ParseIP(cfg.Host).IsLoopback()) {
+		t.Skip("requires loopback PostgreSQL")
+	}
+	ctx := t.Context()
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant, author, peer, outsider := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec("INSERT INTO tutorhub.tenants(id,slug,name,locale,timezone,status) VALUES($1,$2,'Quote test','vi','UTC','active')", tenant, "lv-"+tenant.String())
+	for _, id := range []uuid.UUID{author, peer, outsider} {
+		exec("INSERT INTO tutorhub.users(id,email,display_name,locale,timezone,status) VALUES($1,$2,'Fixture Author','vi','UTC','active')", id, id.String()+"@example.test")
+		exec("INSERT INTO tutorhub.memberships(tenant_id,user_id,role,status,joined_at) VALUES($1,$2,'student','active',now())", tenant, id)
+	}
+	ref := lavie.QuoteRef{ConversationID: uuid.New(), MessageID: uuid.New()}
+	exec(`INSERT INTO tutorhub.conversations(id,tenant_id,kind,direct_user_low_id,direct_user_high_id,created_by_user_id)
+		VALUES($1,$2,'direct',least($3::uuid,$4::uuid),greatest($3::uuid,$4::uuid),$3)`, ref.ConversationID, tenant, author, peer)
+	exec(`INSERT INTO tutorhub.messages(id,tenant_id,conversation_id,author_user_id,client_message_id,sequence,request_fingerprint,content)
+		VALUES($1,$2,$3,$4,gen_random_uuid(),1,decode(repeat('ab',32),'hex'),$5)`, ref.MessageID, tenant, ref.ConversationID, author, "```go\nvar n = 1\n```")
+	controls, err := featurecontrol.NewPostgresRepository(tx, 5*time.Second, policy.NewEngine(), featurecontrol.NewDefaultCatalog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := conversation.NewPostgresRepository(tx, 5*time.Second, policy.NewEngine(), controls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := conversation.NewService(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := conversationQuotes{service}
+	read := func(id uuid.UUID) (lavie.QuoteSource, error) {
+		return reader.ReadQuote(ctx, lavie.Actor{User: id, Tenant: tenant, OrganizationRole: "student"}, ref)
+	}
+	if quote, err := read(peer); err != nil || quote.Kind != "code" || quote.Text != "var n = 1" || quote.AuthorName != "Fixture Author" {
+		t.Fatalf("active quote: %+v %v", quote, err)
+	}
+	if _, err := read(outsider); !errors.Is(err, lavie.ErrMissing) {
+		t.Fatalf("inaccessible conversation: %v", err)
+	}
+	exec(`INSERT INTO tutorhub.message_user_marks(tenant_id,user_id,conversation_id,message_id,hidden,hidden_at,created_at,updated_at)
+		VALUES($1,$2,$3,$4,true,now(),now(),now())`, tenant, peer, ref.ConversationID, ref.MessageID)
+	if _, err := read(peer); !errors.Is(err, lavie.ErrMissing) {
+		t.Fatalf("hidden message: %v", err)
+	}
+	for _, kind := range []string{"recalled", "moderated"} {
+		exec("UPDATE tutorhub.messages SET state='deleted',content=NULL,deleted_at=now(),updated_at=now(),deleted_by_user_id=$2,deletion_kind=$3,version=version+1 WHERE id=$1", ref.MessageID, author, kind)
+		if _, err := read(author); !errors.Is(err, lavie.ErrMessageUnavailable) {
+			t.Fatalf("%s message: %v", kind, err)
+		}
+	}
+}
 
 func TestFeatureControlGuardrailsOmitFeaturesThatAreNotForcedOff(t *testing.T) {
 	t.Parallel()

@@ -3,14 +3,67 @@ package lavie
 import (
 	_ "embed"
 	"net/netip"
+	"net/url"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tutorhub-v2/core-api/internal/policy"
 )
 
-//go:embed prompts/v1/system.md
+//go:embed prompts/v2/system.md
 var basePolicy string
+
+type untrustedPart struct{ source, kind, text string }
+
+var frameTag = regexp.MustCompile(`(?i)</?untrusted_content`)
+
+func neutralizeTags(s string) string {
+	return frameTag.ReplaceAllStringFunc(s, func(tag string) string {
+		return "<\\" + tag[1:]
+	})
+}
+
+func utf8Prefix(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	end := max(0, limit)
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
+}
+
+// Reserve space for every closing tag before trimming a large document or
+// quote. Only source/kind values validated by the server are interpolated.
+func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool) {
+	text := neutralizeTags(scrub.clean(m.Content))
+	const end = "</untrusted_content>"
+	headers := make([]string, len(m.sources))
+	for i, src := range m.sources {
+		headers[i] = "\n<untrusted_content source=\"" + src.source + "\" kind=\"" + src.kind + "\">"
+		limit -= len(headers[i]) + len(end)
+	}
+	if limit < 0 {
+		return "", true
+	}
+	var b strings.Builder
+	part := utf8Prefix(text, limit)
+	truncated := len(part) != len(text)
+	b.WriteString(part)
+	limit -= len(part)
+	for i, src := range m.sources {
+		b.WriteString(headers[i])
+		text = neutralizeTags(scrub.clean(src.text))
+		part = utf8Prefix(text, limit)
+		b.WriteString(part)
+		b.WriteString(end)
+		truncated = truncated || len(part) != len(text)
+		limit -= len(part)
+	}
+	return b.String(), truncated
+}
 
 func instructions(req ChatRequest) string {
 	locale := "Respond in Vietnamese."
@@ -47,6 +100,36 @@ var introducedIdentifiers = regexp.MustCompile(`(?i)(?:\bmy (?:full )?name is\s+
 
 type scrubber struct{ known *regexp.Regexp }
 
+var contentURL = regexp.MustCompile(`(?i)(?:https?:)?//[^\s<>"']+`)
+
+func scrubStorageURL(candidate string) string {
+	u, err := url.Parse(candidate)
+	if err != nil {
+		return candidate
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "backblazeb2.com" || strings.HasSuffix(host, ".backblazeb2.com") {
+		return "[redacted]"
+	}
+	// S3-compatible buckets can use custom domains. Preserve public teaching
+	// links while removing signed capabilities regardless of host or key case.
+	var key, signature bool
+	for k := range u.Query() {
+		switch strings.ToLower(k) {
+		case "x-amz-signature":
+			return "[redacted]"
+		case "awsaccesskeyid":
+			key = true
+		case "signature":
+			signature = true
+		}
+	}
+	if key && signature {
+		return "[redacted]"
+	}
+	return candidate
+}
+
 func newScrubber(values []string) scrubber {
 	names := make([]string, 0, len(values))
 	for _, v := range values {
@@ -62,6 +145,7 @@ func newScrubber(values []string) scrubber {
 	return s
 }
 func (s scrubber) clean(text string) string {
+	text = contentURL.ReplaceAllStringFunc(text, scrubStorageURL)
 	if s.known != nil {
 		text = s.known.ReplaceAllString(text, "[redacted]")
 	}

@@ -30,6 +30,11 @@ func (h lavieHandlers) register(mux *http.ServeMux) {
 	}{
 		{"GET", "threads", h.list}, {"GET", "threads/{thread_id}", h.thread}, {"PATCH", "threads/{thread_id}", h.patch}, {"DELETE", "threads/{thread_id}", h.hide},
 		{"POST", "threads/{thread_id}/branch", h.branch}, {"POST", "runs", h.run}, {"POST", "runs/{assistant_message_id}/cancel", h.cancel}, {"PUT", "messages/{message_id}/feedback", h.feedback}, {"GET", "usage", h.usage},
+		{"POST", "attachments/intents", h.intent},
+		{"PUT", "attachments/{attachment_id}/upload-bytes", h.upload},
+		{"POST", "attachments/{attachment_id}/finalize", h.finalize},
+		{"GET", "attachments/{attachment_id}/download-capability", h.download},
+		{"GET", "attachments/{attachment_id}/content", h.content},
 	} {
 		mux.Handle(route.method+" "+prefix+route.path, featureControlResponseHeaders(h.guard(route.endpoint)))
 	}
@@ -63,7 +68,7 @@ func (h lavieHandlers) guard(next lavieEndpoint) http.HandlerFunc {
 			lavieProblem(w, r, lavie.ErrUnavailable)
 			return
 		}
-		a := lavie.Actor{Tenant: scoped.TenantID, User: scoped.ActorID, Locale: p.User.Locale, PrivateValues: []string{p.User.DisplayName, p.User.Email, p.IdentityID.String(), p.SessionID.String()}}
+		a := lavie.Actor{Tenant: scoped.TenantID, User: scoped.ActorID, OrganizationRole: p.ActiveTenant.Role, Locale: p.User.Locale, PrivateValues: []string{p.User.DisplayName, p.User.Email, p.IdentityID.String(), p.SessionID.String()}}
 		if err := next(w, r, a); err != nil {
 			lavieProblem(w, r, err)
 		}
@@ -71,7 +76,14 @@ func (h lavieHandlers) guard(next lavieEndpoint) http.HandlerFunc {
 }
 func lavieProblem(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusServiceUnavailable, "lavie_unavailable"
+	var validation *lavie.AttachmentError
 	switch {
+	case errors.Is(err, lavie.ErrStorageUnavailable):
+		code = "lavie_storage_unavailable"
+	case errors.Is(err, lavie.ErrMessageUnavailable):
+		status, code = 409, "message_unavailable"
+	case errors.As(err, &validation):
+		status, code = 422, validation.Code
 	case errors.Is(err, lavie.ErrBudget):
 		code = "lavie_budget_exhausted"
 	case errors.Is(err, lavie.ErrInvalid):
@@ -193,7 +205,7 @@ func (h lavieHandlers) run(w http.ResponseWriter, r *http.Request, a lavie.Actor
 		return e
 	}
 	in := body.RunInput
-	if len(body.Text) > 0 && (in.Action == "regenerate" || json.Unmarshal(body.Text, &in.Text) != nil) {
+	if len(body.Text) > 0 && (in.Action == "regenerate" || body.Text[0] != '"' || json.Unmarshal(body.Text, &in.Text) != nil) {
 		return lavie.ErrInvalid
 	}
 	ctx, stop := context.WithCancel(r.Context())

@@ -73,6 +73,9 @@ func TestLavieRequiresSessionTenantAssertionAndCSRF(t *testing.T) {
 		{"session", "GET", "usage", tenant.String(), false, false, 401}, {"assertion", "GET", "threads", "", true, false, 404},
 		{"wrong tenant", "GET", "threads", uuid.NewString(), true, false, 404}, {"csrf", "POST", "runs", tenant.String(), true, false, 403},
 		{"configured service required", "POST", "runs", tenant.String(), true, true, 503},
+		{"upload needs CSRF", "PUT", "attachments/" + uuid.NewString() + "/upload-bytes", tenant.String(), true, false, 403},
+		{"finalize needs CSRF", "POST", "attachments/" + uuid.NewString() + "/finalize", tenant.String(), true, false, 403},
+		{"download needs session", "GET", "attachments/" + uuid.NewString() + "/download-capability", tenant.String(), false, false, 401},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			req := httptest.NewRequest(test.method, "/api/v1/tenants/"+tenant.String()+"/lavie/"+test.path, bytes.NewBufferString("{}"))

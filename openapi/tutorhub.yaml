@@ -2810,6 +2810,181 @@ paths:
           $ref: "#/components/responses/AuthUnavailableResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/attachments/intents:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+    post:
+      operationId: createLavieAttachmentIntent
+      summary: Create or replay an upload intent. Requires lavie_ai, file_uploads and the hourly intent quota.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { $ref: "#/components/schemas/LavieAttachmentIntentRequest" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieAttachmentIntent" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "429":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/attachments/{attachment_id}/upload-bytes:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - $ref: "#/components/parameters/LavieAttachmentID"
+    put:
+      operationId: uploadLavieAttachmentBytes
+      summary: Upload raw bytes to a pending inline_dev intent in development or test.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          "*/*":
+            schema: { type: string, format: binary }
+      responses:
+        "204":
+          description: Bytes received. Finalize the intent to verify them.
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/attachments/{attachment_id}/finalize:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - $ref: "#/components/parameters/LavieAttachmentID"
+    post:
+      operationId: finalizeLavieAttachment
+      summary: Verify uploaded bytes and mark the attachment ready. Validation can return exif_metadata_present, checksum_mismatch, pdf_active_content, unsupported_media_type or page_limit_exceeded.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { $ref: "#/components/schemas/LavieAttachmentFinalizeRequest" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieAttachment" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/attachments/{attachment_id}/download-capability:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - $ref: "#/components/parameters/LavieAttachmentID"
+    get:
+      operationId: issueLavieAttachmentDownload
+      summary: Issue a two-minute capability to download an owned attachment.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieDownloadCapability" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/attachments/{attachment_id}/content:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - $ref: "#/components/parameters/LavieAttachmentID"
+    get:
+      operationId: getLavieAttachmentContent
+      summary: Read an owned inline_dev attachment with its short-lived capability.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: cap
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Successful private response
+          headers:
+            Content-Security-Policy:
+              schema: { type: string, const: sandbox }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+          content:
+            "*/*":
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/tenants/{tenant_id}/lavie/threads:
     parameters:
       - $ref: "#/components/parameters/LavieTenantID"
@@ -12419,6 +12594,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    LavieAttachmentID:
+      name: attachment_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     LavieActiveTenantID:
       name: X-Active-Tenant-ID
       in: header
@@ -12821,6 +13001,116 @@ components:
         version: { type: integer, minimum: 1 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    LavieAttachmentKind:
+      {
+        type: string,
+        enum: [image, pdf, pdf_page_image, document, spreadsheet, code, text],
+      }
+    LavieAttachment:
+      type: object
+      additionalProperties: false
+      required:
+        [id, kind, display_name, media_type, size_bytes, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/LavieAttachmentKind" }
+        display_name: { type: string, minLength: 1, maxLength: 255 }
+        media_type: { type: string, minLength: 3, maxLength: 127 }
+        size_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+        width_px: { type: integer, minimum: 1, maximum: 4096 }
+        height_px: { type: integer, minimum: 1, maximum: 4096 }
+        page_count: { type: integer, minimum: 1, maximum: 50 }
+        status:
+          { type: string, enum: [pending, ready, attached, rejected, expired] }
+        version: { type: integer, minimum: 1 }
+    LavieAttachmentIntentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          client_attachment_id,
+          kind,
+          display_name,
+          declared_media_type,
+          expected_size_bytes,
+          checksum_sha256,
+        ]
+      properties:
+        client_attachment_id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/LavieAttachmentKind" }
+        display_name: { type: string, minLength: 1, maxLength: 255 }
+        declared_media_type: { type: string, minLength: 3, maxLength: 127 }
+        expected_size_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+        checksum_sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        parent_attachment_id: { type: string, format: uuid }
+        page_number: { type: integer, minimum: 1, maximum: 50 }
+      allOf:
+        - if: { properties: { kind: { const: pdf_page_image } } }
+          then: { required: [parent_attachment_id, page_number] }
+        - if: { properties: { kind: { const: pdf } } }
+          else: { properties: { expected_size_bytes: { maximum: 10485760 } } }
+    LavieUploadCapability:
+      type: object
+      additionalProperties: false
+      required:
+        [method, url, expires_at, content_length_bytes, required_headers]
+      properties:
+        method: { type: string, const: PUT }
+        url: { type: string, format: uri-reference }
+        expires_at: { type: string, format: date-time }
+        content_length_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+        required_headers:
+          { type: object, additionalProperties: { type: string } }
+    LavieAttachmentIntent:
+      type: object
+      additionalProperties: false
+      required: [attachment, upload]
+      properties:
+        attachment: { $ref: "#/components/schemas/LavieAttachment" }
+        upload: { $ref: "#/components/schemas/LavieUploadCapability" }
+    LavieAttachmentFinalizeRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: { type: integer, minimum: 1 }
+        storage_version_id: { type: string, minLength: 1 }
+        extracted_text:
+          {
+            type: string,
+            maxLength: 204800,
+            description: At most 200 KiB of UTF-8 text.,
+          }
+        page_count: { type: integer, minimum: 1, maximum: 50 }
+    LavieDownloadCapability:
+      type: object
+      additionalProperties: false
+      required: [method, url, expires_at]
+      properties:
+        method: { type: string, const: GET }
+        url: { type: string, format: uri-reference }
+        expires_at: { type: string, format: date-time }
+    LavieQuoteReference:
+      type: object
+      additionalProperties: false
+      required: [conversation_id, message_id]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        message_id: { type: string, format: uuid }
+    LavieMessageQuote:
+      type: object
+      additionalProperties: false
+      required: [conversation_id, message_id, kind, excerpt]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        message_id: { type: string, format: uuid }
+        kind: { type: string, enum: [text, code] }
+        excerpt:
+          {
+            type: string,
+            maxLength: 16384,
+            description: Scrubbed snapshot of at most 16 KiB of UTF-8.,
+          }
     LavieMessage:
       type: object
       additionalProperties: false
@@ -12853,6 +13143,13 @@ components:
         reasoning_summary: { type: [string, "null"] }
         feedback_rating: { type: [integer, "null"], enum: [-1, 1, null] }
         feedback_reason: { type: [string, "null"], maxLength: 240 }
+        attachments:
+          {
+            type: array,
+            maxItems: 12,
+            items: { $ref: "#/components/schemas/LavieAttachment" },
+          }
+        quote: { $ref: "#/components/schemas/LavieMessageQuote" }
     LavieThreadList:
       type: object
       additionalProperties: false
@@ -12897,6 +13194,7 @@ components:
       properties:
         runs: { $ref: "#/components/schemas/LavieUsageCounter" }
         deep_runs: { $ref: "#/components/schemas/LavieUsageCounter" }
+        images_in: { type: integer, minimum: 0 }
         reset_at: { type: string, format: date-time }
     LavieRunUsage:
       type: object
@@ -12931,20 +13229,35 @@ components:
       oneOf:
         - properties:
             action: { const: send }
-            text: { type: string }
-          required: [action, text]
+          required: [action]
         - properties:
             action: { const: edit }
-            text: { type: string }
-            thread_id: { type: string, format: uuid }
-            parent_message_id: { type: string, format: uuid }
-          required: [action, text, thread_id, parent_message_id]
-        - properties:
-            action: { const: regenerate }
-            text: false
             thread_id: { type: string, format: uuid }
             parent_message_id: { type: string, format: uuid }
           required: [action, thread_id, parent_message_id]
+        - properties:
+            action: { const: regenerate }
+            text: false
+            attachment_ids: false
+            quote: false
+            thread_id: { type: string, format: uuid }
+            parent_message_id: { type: string, format: uuid }
+          required: [action, thread_id, parent_message_id]
+      allOf:
+        - anyOf:
+            - required: [action]
+              properties: { action: { const: regenerate } }
+            - required: [text]
+              properties: { text: { type: string, minLength: 1 } }
+            - required: [attachment_ids]
+              properties:
+                attachment_ids:
+                  type: array
+                  minItems: 1
+                  items: { type: string, format: uuid }
+            - required: [quote]
+              properties:
+                { quote: { $ref: "#/components/schemas/LavieQuoteReference" } }
       required: [action, mode, idempotency_key]
       properties:
         action: { type: string, enum: [send, edit, regenerate] }
@@ -12953,7 +13266,13 @@ components:
         thread_id: { type: string, format: uuid }
         client_thread_id: { type: string, format: uuid }
         parent_message_id: { type: string, format: uuid }
-        text: { type: string, minLength: 1, maxLength: 16000 }
+        text: { type: string, maxLength: 16000 }
+        attachment_ids:
+          type: array
+          uniqueItems: true
+          maxItems: 12
+          items: { type: string, format: uuid }
+        quote: { $ref: "#/components/schemas/LavieQuoteReference" }
     LavieEventStarted:
       type: object
       additionalProperties: false

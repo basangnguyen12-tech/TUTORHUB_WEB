@@ -24,6 +24,11 @@ import {
   getCurrentCSRFToken,
   getHealth,
   getLoginURL,
+  createLavieAttachmentIntent,
+  finalizeLavieAttachment,
+  issueLavieAttachmentDownload,
+  uploadLavieAttachmentBytes,
+  getLavieAttachmentContent,
   getNotificationPreference,
   getNotificationUnreadCount,
   getProfile,
@@ -88,6 +93,8 @@ import type {
   ClassSession,
   ClassroomClass,
   CurrentUser,
+  LavieAttachmentIntent,
+  LavieAttachmentIntentRequest,
   Notification,
   NotificationPreference,
   ReplaceSessionAudienceRequest,
@@ -102,6 +109,160 @@ import type {
   UpdateTenantFeatureControlsRequest,
   UpdateTenantRequest,
 } from "./index";
+
+describe("Lavie attachment transfers", () => {
+  const tenant = "03551348-e8a7-477d-8496-ee6af2eb5829";
+  const id = "81b4fb59-b8f6-4e81-b34a-b81d1109d169";
+  const prefix = `/api/v1/tenants/${tenant}/lavie/attachments`;
+  const expires = "2026-12-02T00:01:00Z";
+  const content = new Blob(["abc"], { type: "text/plain" });
+  const intent: LavieAttachmentIntent = {
+    attachment: {
+      id,
+      kind: "text",
+      media_type: "text/plain",
+      display_name: "notes.txt",
+      size_bytes: 3,
+      status: "pending",
+      version: 1,
+    },
+    upload: {
+      url: `${prefix}/${id}/upload-bytes`,
+      method: "PUT",
+      required_headers: { "Content-Type": "text/plain" },
+      content_length_bytes: 3,
+      expires_at: expires,
+    },
+  };
+
+  it("binds intent/finalize mutations and the capability read to the BFF session", async () => {
+    const requests: Request[] = [];
+    const options = {
+      baseUrl: "https://bff.example/api",
+      fetch: async (request: Request) => {
+        requests.push(request);
+        return Response.json(request.url.endsWith("intents") ? intent : {});
+      },
+    };
+    const input: LavieAttachmentIntentRequest = {
+      client_attachment_id: id,
+      kind: "text",
+      display_name: "notes.txt",
+      declared_media_type: "text/plain",
+      expected_size_bytes: 3,
+      checksum_sha256: "a".repeat(64),
+    };
+    expect(
+      await createLavieAttachmentIntent(tenant, input, "csrf", options),
+    ).toEqual(intent);
+    await finalizeLavieAttachment(
+      tenant,
+      id,
+      { expected_version: 1, extracted_text: "abc" },
+      "csrf",
+      options,
+    );
+    await issueLavieAttachmentDownload(tenant, id, options);
+    expect(requests.map((r) => [r.method, new URL(r.url).pathname])).toEqual([
+      ["POST", prefix + "/intents"],
+      ["POST", prefix + "/" + id + "/finalize"],
+      ["GET", prefix + "/" + id + "/download-capability"],
+    ]);
+    expect(await requests[0]!.json()).toEqual(input);
+    expect(await requests[1]!.json()).toEqual({
+      expected_version: 1,
+      extracted_text: "abc",
+    });
+    for (const r of requests) {
+      expect(r.credentials).toBe("include");
+      expect(r.headers.get("X-Active-Tenant-ID")).toBe(tenant);
+      expect(r.headers.get("X-CSRF-Token")).toBe(
+        r.method === "GET" ? null : "csrf",
+      );
+    }
+  });
+
+  it.each([true, false])(
+    "uses server headers on PUT and preserves the issued download URL (inline=%s)",
+    async (inline) => {
+      const requests: Request[] = [];
+      const options = {
+        baseUrl: "https://bff.example/api",
+        fetch: async (r: Request) => {
+          requests.push(r);
+          return r.method === "GET"
+            ? new Response(content)
+            : new Response(null, {
+                status: 204,
+                headers: inline ? {} : { "x-amz-version-id": "v1" },
+              });
+        },
+      };
+      const external = "https://objects.example/signed?signature=opaque";
+      const upload = {
+        ...intent.upload,
+        url: inline ? intent.upload.url : external,
+        required_headers: {
+          ...intent.upload.required_headers,
+          "X-Active-Tenant-ID": tenant,
+          "X-CSRF-Token": "untrusted",
+        },
+      };
+      const version = await uploadLavieAttachmentBytes(
+        tenant,
+        { ...intent, upload },
+        content,
+        "csrf",
+        options,
+      );
+      expect(version).toBe(inline ? undefined : "v1");
+      const url = inline ? `${prefix}/${id}/content?cap=opaque` : external;
+      const blob = await getLavieAttachmentContent(
+        tenant,
+        id,
+        { method: "GET", url, expires_at: expires },
+        options,
+      );
+      expect(await blob.text()).toBe("abc");
+      expect(requests[1]!.url).toBe(
+        inline ? "https://bff.example" + url : external,
+      );
+      expect(await requests[0]!.text()).toBe("abc");
+      expect(requests[0]!.headers.get("Content-Type")).toBe("text/plain");
+      expect(requests[0]!.headers.get("X-CSRF-Token")).toBe(
+        inline ? "csrf" : null,
+      );
+      for (const r of requests) {
+        expect(r.headers.get("X-Active-Tenant-ID")).toBe(
+          inline ? tenant : null,
+        );
+        expect(r.credentials).toBe(inline ? "include" : "omit");
+        expect(r.redirect).toBe("error");
+        expect(r.referrerPolicy).toBe("no-referrer");
+      }
+    },
+  );
+
+  it("rejects misdirected inline URLs and mismatched lengths before fetch", async () => {
+    const options = { baseUrl: "https://bff.example/api", fetch: vi.fn() };
+    await expect(
+      uploadLavieAttachmentBytes(tenant, intent, new Blob(), "csrf", options),
+    ).rejects.toThrow("size");
+    await expect(
+      uploadLavieAttachmentBytes(
+        tenant,
+        {
+          ...intent,
+          upload: { ...intent.upload, url: "/api/v1/another-route" },
+        },
+        content,
+        "csrf",
+        options,
+      ),
+    ).rejects.toThrow("capability");
+    expect(options.fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe("calendar API client", () => {
   afterEach(() => {

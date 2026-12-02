@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/tutorhub-v2/core-api/internal/config"
 )
 
@@ -25,7 +25,7 @@ type ChatProvider interface {
 	Stream(context.Context, ChatRequest) (ChatStream, error)
 }
 type ModerationProvider interface {
-	Check(ctx context.Context, text string, privateValues []string) (ModerationResult, error)
+	Check(ctx context.Context, text string, privateValues []string, images ...ChatImage) (ModerationResult, error)
 }
 type ModerationResult struct {
 	Blocked  bool
@@ -37,8 +37,16 @@ type ChatStream interface {
 }
 type ChatTurn struct {
 	privatePayload
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role    string      `json:"role"`
+	Content string      `json:"content"`
+	Images  []ChatImage `json:"-"`
+	sources []untrustedPart
+}
+type ChatImage struct {
+	privatePayload
+	MediaType    string
+	Data         []byte
+	attachmentID uuid.UUID
 }
 type ChatRequest struct {
 	privatePayload
@@ -47,6 +55,7 @@ type ChatRequest struct {
 	PrivateValues                               []string
 	Title                                       bool
 	SuppressFullSolutions                       bool
+	prepared                                    bool
 }
 type ChatEvent struct {
 	privatePayload
@@ -107,7 +116,9 @@ func NewProviders(environment string, cfg config.LavieConfig) (ChatProvider, Mod
 }
 
 const contextBudget = 24_000
-const PolicyVersion = "v1"
+const PolicyVersion = "v2"
+const imageTokens = 1500
+const maxChatImages = 8
 
 func maxOutput(req ChatRequest) int64 {
 	if req.Title {
@@ -126,7 +137,11 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 		(req.Mode != "tutor" && req.Mode != "solve" && req.Mode != "deep") {
 		return ChatRequest{}, ErrProviderUnavailable
 	}
+	if req.prepared {
+		return req, nil
+	}
 	remaining := contextBudget - len(instructions(req)) - 64
+	imagesLeft := maxChatImages
 	scrub := newScrubber(append(append([]string{}, req.PrivateValues...), req.TenantID, req.UserID))
 	kept := make([]ChatTurn, 0, min(len(req.Input), 500))
 	for i := len(req.Input) - 1; i >= 0; i-- {
@@ -134,21 +149,26 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 		if m.Role != "assistant" && m.Role != "user" {
 			return ChatRequest{}, ErrProviderUnavailable
 		}
-		m.Content = scrub.clean(m.Content)
-		if len(m.Content)+16 > remaining {
-			if len(kept) > 0 {
-				break
+		if len(m.Images) > imagesLeft {
+			if i == len(req.Input)-1 {
+				return ChatRequest{}, ErrInvalid
 			}
-			// A single large user turn can exceed the entire conservative
-			// window. Keep a UTF-8-aligned prefix and preserve the original in DB.
-			end := remaining - 16
-			for end > 0 && !utf8.RuneStart(m.Content[end]) {
-				end--
-			}
-			m.Content = m.Content[:end]
+			m.Images = m.Images[:imagesLeft]
+			m.Content += "\n[Ảnh đính kèm ở lượt trước]"
 		}
+		available := remaining - 16 - len(m.Images)*imageTokens
+		if available < 0 {
+			break
+		}
+		content, truncated := turnContent(m, scrub, available)
+		if truncated && len(kept) > 0 {
+			break
+		}
+		m.Content = content
+		m.sources = nil
 		kept = append(kept, m)
-		remaining -= len(m.Content) + 16
+		imagesLeft -= len(m.Images)
+		remaining -= len(m.Content) + 16 + len(m.Images)*imageTokens
 	}
 	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
 		kept[i], kept[j] = kept[j], kept[i]
@@ -158,13 +178,14 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 		kept = kept[1:]
 	}
 	req.Input = kept
+	req.prepared = true
 	return req, nil
 }
 
 func inputEstimate(req ChatRequest) int64 {
 	n := int64(64 + len(instructions(req)))
 	for _, m := range req.Input {
-		n += int64(16 + len(m.Content))
+		n += int64(16 + len(m.Content) + len(m.Images)*imageTokens)
 	}
 	return min(n, contextBudget)
 }

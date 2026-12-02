@@ -1,7 +1,9 @@
 package lavie
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -10,7 +12,7 @@ import (
 
 type localModeration struct{}
 
-func (localModeration) Check(ctx context.Context, text string, _ []string) (ModerationResult, error) {
+func (localModeration) Check(ctx context.Context, text string, _ []string, images ...ChatImage) (ModerationResult, error) {
 	if ctx.Err() != nil {
 		return ModerationResult{}, ctx.Err()
 	}
@@ -20,7 +22,12 @@ func (localModeration) Check(ctx context.Context, text string, _ []string) (Mode
 			return ModerationResult{true, "self_harm"}, nil
 		}
 	}
-	if strings.HasPrefix(s, "#blocked") || strings.HasPrefix(s, "#refusal") {
+	for _, img := range images {
+		if bytes.Contains(img.Data, []byte("#unsafe-image")) {
+			return ModerationResult{true, "unsafe_content"}, nil
+		}
+	}
+	if strings.Contains(s, "#unsafe-image") || strings.HasPrefix(s, "#blocked") || strings.HasPrefix(s, "#refusal") {
 		return ModerationResult{true, "unsafe_content"}, nil
 	}
 	return ModerationResult{}, nil
@@ -61,6 +68,22 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 	reply := "Ta hãy bắt đầu bằng một ví dụ. Bạn đã thử cách nào?"
 	if strings.HasPrefix(strings.ToLower(req.Locale), "en") {
 		reply = "Let's start with an example. What have you tried so far?"
+	}
+	turn := req.Input[len(req.Input)-1]
+	if cmd == "#vision" || cmd == "#file" || len(turn.Images) > 0 || strings.Contains(user, "<untrusted_content ") {
+		var kinds []string
+		for _, kind := range []string{"image", "pdf", "pdf_page_image", "document", "spreadsheet", "code", "text"} {
+			if strings.Contains(user, `kind="`+kind+`">`) {
+				kinds = append(kinds, kind)
+			}
+		}
+		reply = fmt.Sprintf("Ảnh: %d. Loại dữ liệu: %s.", len(turn.Images), strings.Join(kinds, ", "))
+		if _, body, ok := strings.Cut(user, `">`); ok {
+			excerpt, _, _ := strings.Cut(body, "</untrusted_content>")
+			if excerpt = strings.TrimSpace(utf8Prefix(excerpt, 100)); excerpt != "" {
+				reply += " Trích đoạn: " + excerpt
+			}
+		}
 	}
 	switch cmd {
 	case "#math":

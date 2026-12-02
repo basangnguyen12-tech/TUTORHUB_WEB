@@ -20,6 +20,8 @@ type Observer interface {
 }
 type Service struct {
 	*Store
+	*AttachmentService
+	quotes     QuoteReader
 	cfg        config.LavieConfig
 	chat       ChatProvider
 	moderation ModerationProvider
@@ -30,6 +32,11 @@ type Service struct {
 
 func NewService(store *Store, cfg config.LavieConfig, chat ChatProvider, moderation ModerationProvider, metrics Observer) *Service {
 	return &Service{Store: store, cfg: cfg, chat: chat, moderation: moderation, metrics: metrics, runs: map[uuid.UUID]context.CancelFunc{}}
+}
+func (s *Service) WithQuoteReader(r QuoteReader) *Service { s.quotes = r; return s }
+func (s *Service) WithAttachments(files *AttachmentService) *Service {
+	s.AttachmentService = files
+	return s
 }
 func (s *Service) Cancel(ctx context.Context, a Actor, id uuid.UUID) error {
 	if err := s.ownsAssistant(ctx, a, id); err != nil {
@@ -151,7 +158,14 @@ func emitComplete(emit Emit, m Message, reason string, u TokenUsage, cost int64)
 	return emit("run.completed", map[string]any{"status": m.Status, "finish_reason": reason, "assistant_message": m, "usage": map[string]int64{"input_tokens": u.Input, "cached_input_tokens": u.CachedInput, "output_tokens": u.Output, "reasoning_tokens": u.Reasoning, "cost_micros_usd": cost}})
 }
 func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) error {
-	r, err := s.beginRun(parent, a, in, s.cfg)
+	if !in.valid() {
+		return ErrInvalid
+	}
+	quote, err := s.snapshotQuote(parent, a, in.Quote)
+	if err != nil {
+		return err
+	}
+	r, err := s.beginRun(parent, a, in, s.cfg, quote)
 	if err != nil {
 		return err
 	}
@@ -160,6 +174,8 @@ func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) e
 	if r.Replay {
 		return s.replay(ctx, a, r, emit)
 	}
+	// Use the same redaction inputs for output moderation and title checks.
+	a.PrivateValues = r.Request.PrivateValues
 	s.mu.Lock()
 	s.runs[r.Assistant.ID] = cancel
 	s.mu.Unlock()
@@ -167,7 +183,10 @@ func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) e
 	started := time.Now()
 	o := outcome{Status: "failed", Reason: "provider_error", Code: "lavie_provider_error"}
 	opened := false
-	err = s.generate(ctx, a, r, &o, started, emit, &opened)
+	err = s.loadImages(ctx, a, r.Request.Input)
+	if err == nil {
+		err = s.generate(ctx, a, r, &o, started, emit, &opened)
+	}
 	if err != nil && (ctx.Err() != nil || errors.Is(err, errClientWrite)) {
 		o.Status = "interrupted"
 		o.Reason = "cancelled"
@@ -204,6 +223,9 @@ func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) e
 		if _, ok := RetryAfter(err); ok {
 			return err
 		}
+		if errors.Is(err, ErrStorageUnavailable) {
+			return err
+		}
 		return ErrUnavailable
 	}
 	if title != "" {
@@ -215,6 +237,54 @@ func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) e
 		return emitError(emit, o.Code)
 	}
 	return emitComplete(emit, m, o.Reason, o.Tokens, o.Cost)
+}
+
+func (s *Service) loadImages(ctx context.Context, a Actor, turns []ChatTurn) error {
+	for i := range turns {
+		turn := &turns[i]
+		loaded := turn.Images[:0]
+		omitted := false
+		for _, img := range turn.Images {
+			var err error
+			if s.AttachmentService == nil {
+				err = ErrStorageUnavailable
+			} else {
+				img.Data, err = s.AttachmentService.ReadImage(ctx, a, img.attachmentID)
+			}
+			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if i == len(turns)-1 {
+					return err
+				}
+				omitted = true
+				continue
+			}
+			loaded = append(loaded, img)
+		}
+		turn.Images = loaded
+		if omitted {
+			turn.Content += "\n[Ảnh đính kèm ở lượt trước]"
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkInput(ctx context.Context, text string, private []string, images []ChatImage) (ModerationResult, error) {
+	// Large extracts can exceed a single moderation request. Check every byte
+	// with a small overlap across chunks and include images in the first call.
+	text = newScrubber(private).clean(text)
+	for {
+		part := utf8Prefix(text, 24000)
+		v, err := s.moderation.Check(ctx, part, private, images...)
+		if err != nil || v.Blocked || len(part) == len(text) {
+			return v, err
+		}
+		advance := len(utf8Prefix(part, len(part)-256))
+		text = text[advance:]
+		images = nil
+	}
 }
 
 var errClientWrite = errors.New("lavie client disconnected")
@@ -231,12 +301,27 @@ func block(o *outcome, locale, category string) {
 // Start moderation concurrently with the provider connection. Hold all deltas
 // until both are ready. Closing the request cancels both external calls.
 func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcome, start time.Time, emit Emit, opened *bool) error {
+	for _, turn := range r.Request.Input {
+		o.ImagesIn += int64(len(turn.Images))
+	}
 	src, settle := s.pump(ctx, r.Request, o)
 	defer settle()
-	gateCtx, stopGate := context.WithTimeout(ctx, 2*time.Second)
+	text := r.ModerationText
+	if text == "" {
+		text = r.User.Content
+	}
+	current := r.Request.Input[len(r.Request.Input)-1]
+	timeout := 2 * time.Second
+	if len(current.Images) > 0 || len(text) > 24000 {
+		timeout = 60 * time.Second
+	}
+	gateCtx, stopGate := context.WithTimeout(ctx, timeout)
 	defer stopGate()
 	gate := make(chan verdict, 1)
-	go func() { v, e := s.moderation.Check(gateCtx, r.User.Content, a.PrivateValues); gate <- verdict{v, e} }()
+	go func() {
+		v, e := s.checkInput(gateCtx, text, r.Request.PrivateValues, current.Images)
+		gate <- verdict{v, e}
+	}()
 	writes := func(event string, data any) error {
 		if err := emit(event, data); err != nil {
 			return errClientWrite

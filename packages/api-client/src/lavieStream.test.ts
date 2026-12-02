@@ -80,6 +80,62 @@ async function collect(events: AsyncIterable<LavieStreamEvent>) {
   return result;
 }
 describe("lavie.v1 response reader", () => {
+  const attachment = {
+    id: assistant,
+    kind: "image",
+    display_name: "image.png",
+    media_type: "image/png",
+    size_bytes: 1024,
+    width_px: 32,
+    height_px: 32,
+    status: "attached",
+    version: 2,
+  } as const;
+  const quote = {
+    conversation_id: thread,
+    message_id: tenant,
+    kind: "code",
+    excerpt: "const sum = 1 + 2",
+  } as const;
+  const started = (extra: Record<string, unknown>) =>
+    `event: run.started\ndata: ${JSON.stringify({ run_id: assistant, thread_id: thread, thread_created: false, assistant_message_id: assistant, mode: "tutor", model_alias: "fast", user_message: { ...user, ...extra } })}\n\n`;
+  it("accepts verified attachment metadata and the quote snapshot on a started run", async () => {
+    const data = { attachments: [attachment], quote };
+    const events = await collect(
+      readLavieStream(bytes([encoded(started(data) + frame(done))])),
+    );
+    expect(events[0]).toMatchObject({ data: { user_message: data } });
+  });
+  it.each([
+    { attachments: [{ ...attachment, width_px: 4097 }] },
+    { attachments: [{ ...attachment, size_bytes: 10485761 }] },
+    { attachments: [{ ...attachment, object_key: "private" }] },
+    { attachments: [{ ...attachment, version: null }] },
+    { attachments: [{ ...attachment, kind: "video" }] },
+    { attachments: null },
+    { quote: null },
+    { quote: { ...quote, kind: "file" } },
+    { quote: { ...quote, message_id: "invalid" } },
+    { quote: { ...quote, excerpt: "đ".repeat(8193) } },
+  ])(
+    "rejects invalid nested attachment and quote projections",
+    async (data) => {
+      await expect(
+        collect(readLavieStream(bytes([encoded(started(data) + frame(done))]))),
+      ).rejects.toThrow("Invalid Lavie event payload");
+      const invalid = JSON.stringify({
+        ...done.data,
+        assistant_message: { ...user, ...data },
+      });
+      await expect(
+        collect(
+          readLavieStream(
+            bytes([encoded(`event: run.completed\ndata: ${invalid}\n\n`)]),
+          ),
+        ),
+      ).rejects.toThrow("Invalid Lavie event payload");
+    },
+  );
   it("decodes every event across single-byte UTF-8, CRLF and heartbeat boundaries", async () => {
     const events: LavieStreamEvent[] = [
       {

@@ -25,9 +25,10 @@ var (
 )
 
 type Actor struct {
-	Tenant, User  uuid.UUID
-	Locale        string
-	PrivateValues []string
+	Tenant, User     uuid.UUID
+	Locale           string
+	PrivateValues    []string
+	OrganizationRole string
 }
 type Thread struct {
 	ID            uuid.UUID  `json:"id"`
@@ -42,18 +43,20 @@ type Thread struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type Message struct {
-	ID        uuid.UUID  `json:"id"`
-	Parent    *uuid.UUID `json:"parent_message_id"`
-	Role      string     `json:"role"`
-	Status    string     `json:"status"`
-	Mode      string     `json:"mode"`
-	Content   string     `json:"content"`
-	Alias     string     `json:"model_alias"`
-	Reasoning *string    `json:"reasoning_summary,omitempty"`
-	Rating    *int16     `json:"feedback_rating,omitempty"`
-	Reason    *string    `json:"feedback_reason,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
-	Siblings  []string   `json:"sibling_ids"`
+	ID          uuid.UUID     `json:"id"`
+	Parent      *uuid.UUID    `json:"parent_message_id"`
+	Role        string        `json:"role"`
+	Status      string        `json:"status"`
+	Mode        string        `json:"mode"`
+	Content     string        `json:"content"`
+	Alias       string        `json:"model_alias"`
+	Reasoning   *string       `json:"reasoning_summary,omitempty"`
+	Rating      *int16        `json:"feedback_rating,omitempty"`
+	Reason      *string       `json:"feedback_reason,omitempty"`
+	CreatedAt   time.Time     `json:"created_at"`
+	Siblings    []string      `json:"sibling_ids"`
+	Attachments []Attachment  `json:"attachments,omitempty"`
+	Quote       *MessageQuote `json:"quote,omitempty"`
 }
 type Detail struct {
 	Thread   Thread    `json:"thread"`
@@ -73,9 +76,10 @@ type Limit struct {
 	Limit int64 `json:"limit"`
 }
 type Usage struct {
-	Runs  Limit     `json:"runs"`
-	Deep  Limit     `json:"deep_runs"`
-	Reset time.Time `json:"reset_at"`
+	ImagesIn int64     `json:"images_in"`
+	Runs     Limit     `json:"runs"`
+	Deep     Limit     `json:"deep_runs"`
+	Reset    time.Time `json:"reset_at"`
 }
 type Store struct {
 	db       featurecontrol.DBTX
@@ -105,6 +109,7 @@ func (s *Store) transaction(ctx context.Context, fn func(context.Context, pgx.Tx
 type target struct {
 	thread, message *uuid.UUID
 	includingHidden bool
+	attachments     []uuid.UUID
 }
 
 func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(context.Context, pgx.Tx, string) error) error {
@@ -117,7 +122,10 @@ func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(co
  AND ($4::uuid IS NULL OR EXISTS (
    SELECT 1 FROM tutorhub.lavie_messages msg JOIN tutorhub.lavie_threads th ON th.id=msg.thread_id AND th.tenant_id=msg.tenant_id AND th.owner_user_id=msg.owner_user_id
    WHERE msg.tenant_id=$1 AND msg.owner_user_id=$2 AND msg.id=$4 AND ($3::uuid IS NULL OR msg.thread_id=$3) AND th.hidden_at IS NULL))
- FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden).Scan(&role)
+ AND ($6::uuid[] IS NULL OR cardinality($6::uuid[]) = (
+   SELECT count(*) FROM tutorhub.lavie_attachments att
+   WHERE att.tenant_id=$1 AND att.owner_user_id=$2 AND att.id=ANY($6::uuid[])))
+ FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden, resource.attachments).Scan(&role)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrMissing
 		}
@@ -156,10 +164,13 @@ func threadAt(ctx context.Context, tx pgx.Tx, a Actor, id uuid.UUID, lock bool) 
 }
 
 const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m.model_alias,m.reasoning_summary,m.feedback_rating,m.feedback_reason,m.created_at,
- ARRAY(SELECT b.id::text FROM tutorhub.lavie_messages b WHERE b.tenant_id=m.tenant_id AND b.thread_id=m.thread_id AND b.owner_user_id=m.owner_user_id AND b.parent_message_id IS NOT DISTINCT FROM m.parent_message_id ORDER BY b.created_at,b.id)`
+ ARRAY(SELECT b.id::text FROM tutorhub.lavie_messages b WHERE b.tenant_id=m.tenant_id AND b.thread_id=m.thread_id AND b.owner_user_id=m.owner_user_id AND b.parent_message_id IS NOT DISTINCT FROM m.parent_message_id ORDER BY b.created_at,b.id),
+ CASE WHEN m.quoted_message_id IS NOT NULL THEN jsonb_build_object('conversation_id',m.quoted_conversation_id,'message_id',m.quoted_message_id,'kind',m.quoted_kind,'excerpt',m.quoted_excerpt) END,
+ (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',a.id,'kind',a.kind,'display_name',a.display_name,'media_type',a.media_type,'size_bytes',a.size_bytes,'width_px',a.width_px,'height_px',a.height_px,'page_count',a.page_count,'status',a.status,'version',a.version)) ORDER BY a.created_at,a.id)
+ FROM tutorhub.lavie_attachments a WHERE a.tenant_id=m.tenant_id AND a.owner_user_id=m.owner_user_id AND a.thread_id=m.thread_id AND a.message_id=m.id AND a.kind<>'pdf_page_image' AND a.status='attached' AND a.retention_until>now())`
 
 func scanMessage(row pgx.Row) (m Message, err error) {
-	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings)
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings, &m.Quote, &m.Attachments)
 	return
 }
 func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {

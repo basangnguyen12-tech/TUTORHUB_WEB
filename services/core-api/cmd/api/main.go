@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -48,6 +49,7 @@ func run() int {
 		bootstrapLogger.Error("invalid configuration", "error", err)
 		return 1
 	}
+	configuredFileUploadsDisabled := cfg.FeatureControls.DisableFileUploads
 	cfg.FeatureControls = featureControlsWithRuntimePrerequisites(
 		cfg.FeatureControls,
 		cfg.CalendarProtectedData.Enabled,
@@ -173,8 +175,30 @@ func run() int {
 		featureControlQuotas = featureControlRepository
 		chat, moderation, lavieErr := lavie.NewProviders(cfg.Environment, cfg.Lavie)
 		if lavieErr == nil {
-			store := lavie.NewStore(pool, featureControlEnforcer, featureControlQuotas, cfg.Database.QueryTimeout)
-			lavieService = lavie.NewService(store, cfg.Lavie, chat, moderation, metrics)
+			lavieEnforcer := featureControlEnforcer
+			// Only Lavie has a local upload data plane when B2 is absent.
+			if objectStore == nil && !configuredFileUploadsDisabled && (cfg.Environment == "test" || cfg.Environment == "development") {
+				localControls := cfg.FeatureControls
+				localControls.DisableFileUploads = false
+				localCatalog, err := featurecontrol.NewCatalog(featureControlGuardrails(localControls))
+				if err != nil {
+					logger.Error("initialize local Lavie feature catalog", "error", err)
+					return 1
+				}
+				localRepo, err := featurecontrol.NewPostgresRepository(pool, cfg.Database.QueryTimeout, authorizer, localCatalog)
+				if err != nil {
+					logger.Error("initialize local Lavie feature repository", "error", err)
+					return 1
+				}
+				lavieEnforcer = observability.ObserveFeatureControlEnforcer(localRepo, metrics)
+			}
+			store := lavie.NewStore(pool, lavieEnforcer, featureControlQuotas, cfg.Database.QueryTimeout)
+			var objects lavie.AttachmentStorage
+			if objectStore != nil {
+				objects = objectStore
+			}
+			lavieService = lavie.NewService(store, cfg.Lavie, chat, moderation, metrics).
+				WithAttachments(lavie.NewAttachmentService(store, cfg.Environment, objects))
 		} else if cfg.FeatureControls.EnableLavieAI {
 			logger.Warn("Lavie provider configuration unavailable")
 		}
@@ -239,6 +263,9 @@ func run() int {
 			logger.Error("initialize conversation service", "error", conversationErr)
 			return 1
 		}
+	}
+	if lavieService != nil && conversationService != nil {
+		lavieService.WithQuoteReader(conversationQuotes{conversationService})
 	}
 	var contentService content.ServiceAPI
 	var contentRoomService *content.Service
@@ -1128,6 +1155,49 @@ func featureControlsWithRuntimePrerequisites(
 		configuration.DisableFileUploads = true
 	}
 	return configuration
+}
+
+type conversationQuotes struct {
+	service interface {
+		GetMessageContext(context.Context, conversation.AccessContext, uuid.UUID, uuid.UUID, conversation.MessageContextInput) (conversation.MessageContextWindow, error)
+	}
+}
+
+func (reader conversationQuotes) ReadQuote(ctx context.Context, a lavie.Actor, ref lavie.QuoteRef) (lavie.QuoteSource, error) {
+	access := conversation.AccessContext{
+		TenantID: a.Tenant, ActorID: a.User, MembershipActive: true,
+		OrganizationRoles: []policy.OrganizationRole{policy.OrganizationRole(a.OrganizationRole)},
+	}
+	window, err := reader.service.GetMessageContext(ctx, access, ref.ConversationID, ref.MessageID, conversation.MessageContextInput{})
+	if errors.Is(err, conversation.ErrNotFound) || errors.Is(err, conversation.ErrMessageNotFound) || errors.Is(err, conversation.ErrAccessDenied) {
+		return lavie.QuoteSource{}, lavie.ErrMissing
+	}
+	if err != nil {
+		return lavie.QuoteSource{}, err
+	}
+	for _, m := range window.Items {
+		if m.ID != ref.MessageID || m.ConversationID != ref.ConversationID {
+			continue
+		}
+		if m.State != conversation.MessageStateActive {
+			return lavie.QuoteSource{}, lavie.ErrMessageUnavailable
+		}
+		if m.Content == nil || strings.TrimSpace(*m.Content) == "" {
+			return lavie.QuoteSource{}, lavie.ErrInvalid
+		}
+		body := strings.TrimSpace(*m.Content)
+		kind := "text"
+		opening, rest, multiline := strings.Cut(body, "\n")
+		fenceLen := len(opening) - len(strings.TrimLeft(opening, "`"))
+		if multiline && fenceLen >= 3 {
+			code, closing, found := strings.Cut(rest, "\n"+opening[:fenceLen])
+			if found && strings.TrimSpace(closing) == "" {
+				kind, body = "code", code
+			}
+		}
+		return lavie.QuoteSource{Kind: kind, Text: body, AuthorName: m.Author.DisplayName}, nil
+	}
+	return lavie.QuoteSource{}, lavie.ErrMissing
 }
 
 // shareInstantStudySpace adapts the media instant-space share to the

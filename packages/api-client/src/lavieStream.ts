@@ -34,6 +34,81 @@ function optionalText(value: unknown) {
   return value == null || typeof value === "string";
 }
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const attachmentKinds = new Set<string>([
+  "image",
+  "pdf",
+  "pdf_page_image",
+  "document",
+  "spreadsheet",
+  "code",
+  "text",
+]);
+const attachmentStatuses = new Set<string>([
+  "pending",
+  "ready",
+  "attached",
+  "rejected",
+  "expired",
+]);
+const attachmentKeys = new Set<string>([
+  "id",
+  "kind",
+  "display_name",
+  "media_type",
+  "size_bytes",
+  "width_px",
+  "height_px",
+  "page_count",
+  "status",
+  "version",
+]);
+
+function attachment(value: unknown): value is Schemas["LavieAttachment"] {
+  return (
+    record(value) &&
+    Object.keys(value).every((key) => attachmentKeys.has(key)) &&
+    typeof value.id === "string" &&
+    uuid.test(value.id) &&
+    typeof value.kind === "string" &&
+    attachmentKinds.has(value.kind) &&
+    typeof value.status === "string" &&
+    attachmentStatuses.has(value.status) &&
+    typeof value.display_name === "string" &&
+    value.display_name.length > 0 &&
+    [...value.display_name].length <= 255 &&
+    typeof value.media_type === "string" &&
+    value.media_type.length >= 3 &&
+    value.media_type.length <= 127 &&
+    count(value.size_bytes) &&
+    value.size_bytes >= 1 &&
+    value.size_bytes <= (value.kind === "pdf" ? 26214400 : 10485760) &&
+    count(value.version) &&
+    value.version >= 1 &&
+    [value.width_px, value.height_px].every(
+      (n) => n === undefined || (count(n) && n >= 1 && n <= 4096),
+    ) &&
+    (value.page_count === undefined ||
+      (count(value.page_count) &&
+        value.page_count >= 1 &&
+        value.page_count <= 50))
+  );
+}
+
+function quote(value: unknown): value is Schemas["LavieMessageQuote"] {
+  return (
+    record(value) &&
+    Object.keys(value).length === 4 &&
+    typeof value.conversation_id === "string" &&
+    uuid.test(value.conversation_id) &&
+    typeof value.message_id === "string" &&
+    uuid.test(value.message_id) &&
+    (value.kind === "text" || value.kind === "code") &&
+    typeof value.excerpt === "string" &&
+    new TextEncoder().encode(value.excerpt).length <= 16384
+  );
+}
+
 function message(value: unknown): value is Schemas["LavieMessage"] {
   return (
     record(value) &&
@@ -54,6 +129,11 @@ function message(value: unknown): value is Schemas["LavieMessage"] {
     value.sibling_ids.every((id: unknown) => typeof id === "string") &&
     optionalText(value.reasoning_summary) &&
     optionalText(value.feedback_reason) &&
+    (value.attachments === undefined ||
+      (Array.isArray(value.attachments) &&
+        value.attachments.length <= 12 &&
+        value.attachments.every(attachment))) &&
+    (value.quote === undefined || quote(value.quote)) &&
     (value.feedback_rating == null ||
       value.feedback_rating === -1 ||
       value.feedback_rating === 1)

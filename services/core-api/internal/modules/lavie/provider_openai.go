@@ -31,15 +31,24 @@ func safetyID(key, tenant, user string) string {
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 
-func (p *openAIProvider) post(ctx context.Context, path string, input any) (*http.Response, error) {
-	data, err := json.Marshal(input)
+func (p *openAIProvider) post(ctx context.Context, path string, options map[string]any, encodeInput func(*providerBody)) (*http.Response, error) {
+	fields, err := json.Marshal(options)
+	if err != nil || len(options) == 0 {
+		return nil, ErrProviderUnavailable
+	}
+	var body providerBody
+	body.append(string(fields[:len(fields)-1]))
+	body.append(`,"input":`)
+	encodeInput(&body)
+	body.append("}")
+	if body.err != nil {
+		return nil, ErrProviderUnavailable
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base+path, io.MultiReader(body.parts...))
 	if err != nil {
 		return nil, ErrProviderUnavailable
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base+path, bytes.NewReader(data))
-	if err != nil {
-		return nil, ErrProviderUnavailable
-	}
+	request.ContentLength = body.length
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
 	if path == "/responses" {
@@ -75,7 +84,7 @@ func (p *openAIProvider) Stream(ctx context.Context, req ChatRequest) (ChatStrea
 		return nil, err
 	}
 	input := map[string]any{"model": p.cfg.Model(req.Alias), "stream": true,
-		"instructions": instructions(req), "input": req.Input, "max_output_tokens": maxOutput(req)}
+		"instructions": instructions(req), "max_output_tokens": maxOutput(req)}
 	if req.Mode == "deep" && !req.Title {
 		input["reasoning"] = map[string]string{"effort": "high", "summary": "auto"}
 	} else if req.Title {
@@ -89,7 +98,7 @@ func (p *openAIProvider) Stream(ctx context.Context, req ChatRequest) (ChatStrea
 		input["service_tier"] = "default"
 		input["safety_identifier"] = safetyID(p.cfg.SafetyIDKey, req.TenantID, req.UserID)
 	}
-	resp, err := p.post(ctx, "/responses", input)
+	resp, err := p.post(ctx, "/responses", input, func(b *providerBody) { b.chat(req.Input) })
 	if err != nil {
 		return nil, err
 	}
@@ -215,9 +224,9 @@ func parseResponseEvent(payload []byte) (ChatEvent, error) {
 	}
 }
 
-func (p *openAIProvider) Check(ctx context.Context, text string, privateValues []string) (ModerationResult, error) {
+func (p *openAIProvider) Check(ctx context.Context, text string, privateValues []string, images ...ChatImage) (ModerationResult, error) {
 	text = newScrubber(privateValues).clean(text)
-	resp, err := p.post(ctx, "/moderations", map[string]string{"model": "omni-moderation-latest", "input": text})
+	resp, err := p.post(ctx, "/moderations", map[string]any{"model": "omni-moderation-latest"}, func(b *providerBody) { b.moderation(text, images) })
 	if err != nil {
 		return ModerationResult{}, err
 	}
