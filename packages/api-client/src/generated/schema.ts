@@ -4550,6 +4550,54 @@ export type paths = {
     readonly patch: operations["updateLavieThread"];
     readonly trace?: never;
   };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/artifacts": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    /** List artifacts and version metadata across the caller's visible thread. */
+    readonly get: operations["listLavieThreadArtifacts"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/artifacts/{artifact_id}/versions/{version}": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly artifact_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+        readonly version: number;
+      };
+      readonly cookie?: never;
+    };
+    /** Read one immutable version and its sibling version summaries from the caller's visible thread. */
+    readonly get: operations["getLavieArtifactVersion"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/branch": {
     readonly parameters: {
       readonly query?: never;
@@ -7033,6 +7081,61 @@ export type components = {
       readonly enrollment: components["schemas"]["ClassEnrollment"] | null;
       readonly joined: boolean;
     };
+    readonly LavieArtifact: {
+      /** Format: uuid */
+      readonly artifact_id: string;
+      readonly key: string;
+      readonly language?: string;
+      readonly latest_version: number;
+      readonly title: string;
+      readonly type: components["schemas"]["LavieArtifactType"];
+      readonly versions: readonly components["schemas"]["LavieArtifactVersionSummary"][];
+    };
+    readonly LavieArtifactList: {
+      readonly items: readonly components["schemas"]["LavieArtifact"][];
+    };
+    /** @enum {string} */
+    readonly LavieArtifactType:
+      "html" | "react" | "svg" | "mermaid" | "markdown" | "code" | "quiz";
+    readonly LavieArtifactVersion: {
+      /** Format: uuid */
+      readonly artifact_id: string;
+      readonly bytes: number;
+      /** @description At most 256 KiB of UTF-8 source text. */
+      readonly content: string;
+      /** Format: date-time */
+      readonly created_at: string;
+      readonly key: string;
+      readonly language?: string;
+      /** Format: uuid */
+      readonly message_id: string;
+      /** @description UTF-8 byte offset in the assistant message of the newline immediately before the server-created reference token. */
+      readonly message_offset?: number;
+      readonly sha256: string;
+      readonly title: string;
+      readonly type: components["schemas"]["LavieArtifactType"];
+      readonly valid: boolean;
+      readonly version: number;
+      readonly versions: readonly components["schemas"]["LavieArtifactVersionSummary"][];
+    };
+    readonly LavieArtifactVersionSummary: {
+      /** Format: uuid */
+      readonly artifact_id: string;
+      readonly bytes: number;
+      /** Format: date-time */
+      readonly created_at: string;
+      readonly key: string;
+      readonly language?: string;
+      /** Format: uuid */
+      readonly message_id: string;
+      /** @description UTF-8 byte offset in the assistant message of the newline immediately before the server-created reference token. */
+      readonly message_offset?: number;
+      readonly sha256: string;
+      readonly title: string;
+      readonly type: components["schemas"]["LavieArtifactType"];
+      readonly valid: boolean;
+      readonly version: number;
+    };
     readonly LavieAttachment: {
       readonly display_name: string;
       readonly height_px?: number;
@@ -7099,6 +7202,30 @@ export type components = {
       /** Format: uri-reference */
       readonly url: string;
     };
+    readonly LavieEventArtifactCompleted: {
+      /** Format: uuid */
+      readonly artifact_id: string;
+      readonly bytes: number;
+      readonly key: string;
+      readonly sha256: string;
+      readonly valid: boolean;
+      readonly version: number;
+    };
+    readonly LavieEventArtifactDelta: {
+      /** Format: uuid */
+      readonly artifact_id: string;
+      readonly seq: number;
+      readonly text: string;
+    };
+    readonly LavieEventArtifactStarted: {
+      /** Format: uuid */
+      readonly artifact_id: string;
+      readonly key: string;
+      readonly language?: string;
+      readonly title: string;
+      readonly type: components["schemas"]["LavieArtifactType"];
+      readonly version: number;
+    };
     readonly LavieEventCompleted: {
       readonly assistant_message: components["schemas"]["LavieMessage"];
       readonly finish_reason: string;
@@ -7146,6 +7273,7 @@ export type components = {
       readonly reason?: string;
     };
     readonly LavieMessage: {
+      readonly artifacts?: readonly components["schemas"]["LavieArtifactVersionSummary"][];
       readonly attachments?: readonly components["schemas"]["LavieAttachment"][];
       readonly content: string;
       /** Format: date-time */
@@ -19800,6 +19928,70 @@ export interface operations {
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
       readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly listLavieThreadArtifacts: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieArtifactList"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly getLavieArtifactVersion: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly artifact_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+        readonly thread_id: string;
+        readonly version: number;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieArtifactVersion"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
       readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };

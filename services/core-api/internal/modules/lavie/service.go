@@ -187,7 +187,7 @@ func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) e
 	if err == nil {
 		err = s.generate(ctx, a, r, &o, started, emit, &opened)
 	}
-	if err != nil && (ctx.Err() != nil || errors.Is(err, errClientWrite)) {
+	if o.Status != "blocked" && err != nil && (ctx.Err() != nil || errors.Is(err, errClientWrite)) {
 		o.Status = "interrupted"
 		o.Reason = "cancelled"
 		o.Code = ""
@@ -300,7 +300,7 @@ func block(o *outcome, locale, category string) {
 
 // Start moderation concurrently with the provider connection. Hold all deltas
 // until both are ready. Closing the request cancels both external calls.
-func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcome, start time.Time, emit Emit, opened *bool) error {
+func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcome, start time.Time, emit Emit, opened *bool) (runErr error) {
 	for _, turn := range r.Request.Input {
 		o.ImagesIn += int64(len(turn.Images))
 	}
@@ -369,6 +369,22 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 		return err
 	}
 	output := moderatedOutput{svc: s, actor: a, out: o, emit: writes, start: start}
+	artifacts := artifactOutput{ctx: ctx, run: r, output: &output}
+	output.parser = &artifactParser{sink: &artifacts}
+	defer func() {
+		// Persist the approved prefix even when the client or provider goes away.
+		// A disconnected writer cannot receive the final frame, but replay can.
+		if artifacts.draft != nil {
+			if err := artifacts.End(false); err != nil && runErr == nil {
+				runErr = err
+			}
+		}
+		if artifacts.proseTail != "" && o.Status != "blocked" {
+			if err := artifacts.finishProse(artifactMessageLimit - len(o.Text)); err != nil && runErr == nil {
+				runErr = err
+			}
+		}
+	}()
 	if r.Request.Mode == "deep" {
 		if err := output.reasoning("thinking", ""); err != nil {
 			return err
@@ -387,12 +403,15 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 				return err
 			}
 		case <-checkpoint.C:
+			if artifacts.draft != nil {
+				continue // The open version and its message reference commit together.
+			}
 			if err := s.checkpoint(ctx, a, r.Assistant.ID, o.Text, o.Summary); err != nil {
 				return err
 			}
 		case v, ok := <-src:
 			if !ok || v.err != nil {
-				if err := output.flush(ctx); err != nil || o.Status == "blocked" {
+				if err := output.finishParsing(ctx, &artifacts); err != nil || o.Status == "blocked" {
 					return err
 				}
 				return ErrUnavailable
@@ -404,7 +423,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 					return err
 				}
 			case "completed", "incomplete":
-				if err := output.flush(ctx); err != nil || o.Status == "blocked" {
+				if err := output.finishParsing(ctx, &artifacts); err != nil || o.Status == "blocked" {
 					return err
 				}
 				if o.Text != "" || o.Summary != "" {
@@ -437,15 +456,19 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 }
 
 type moderatedOutput struct {
-	svc      *Service
-	actor    Actor
-	out      *outcome
-	emit     Emit
-	start    time.Time
-	kind     string
-	pending  strings.Builder
-	seq      int
-	thinking bool
+	svc          *Service
+	actor        Actor
+	out          *outcome
+	emit         Emit
+	start        time.Time
+	kind         string
+	pending      strings.Builder
+	parser       *artifactParser
+	previousText string
+	checkedBatch string // raw batch with overlap, valid only during parser callbacks
+	partialRune  string
+	seq          int
+	thinking     bool
 }
 
 func (m *moderatedOutput) reasoning(state, summary string) error {
@@ -461,27 +484,58 @@ func (m *moderatedOutput) add(ctx context.Context, e ChatEvent) error {
 	if e.Text == "" {
 		return nil
 	}
-	if !utf8.ValidString(e.Text) || strings.ContainsRune(e.Text, 0) {
-		return ErrUnavailable
-	}
 	if e.Kind != m.kind {
+		if m.partialRune != "" {
+			return ErrUnavailable
+		}
 		if err := m.flush(ctx); err != nil || m.out.Status == "blocked" {
 			return err
 		}
 		m.kind = e.Kind
 	}
-	total, limit := len(m.out.Text), 65536
-	if e.Kind == "reasoning" {
-		total, limit = len(m.out.Summary), 16384
+	text := m.partialRune + e.Text
+	m.partialRune = ""
+	if !utf8.ValidString(text) {
+		// A provider delta can end inside a UTF-8 code point.
+		last := len(text) - 1
+		for last > 0 && !utf8.RuneStart(text[last]) {
+			last--
+		}
+		if utf8.FullRuneInString(text[last:]) || !utf8.ValidString(text[:last]) {
+			return ErrUnavailable
+		}
+		m.partialRune, text = text[last:], text[:last]
 	}
-	if len(e.Text) > limit-total-m.pending.Len() {
+	if strings.ContainsRune(text, 0) || e.Kind == "reasoning" && len(text) > 16384-len(m.out.Summary)-m.pending.Len() {
 		return ErrUnavailable
 	}
-	m.pending.WriteString(e.Text)
-	if m.pending.Len() >= 1024 {
-		return m.flush(ctx)
+	for text != "" {
+		part := utf8Prefix(text, 8192)
+		m.pending.WriteString(part)
+		text = text[len(part):]
+		if m.pending.Len() >= 1024 {
+			if err := m.flush(ctx); err != nil || m.out.Status == "blocked" {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+func (m *moderatedOutput) finishParsing(ctx context.Context, artifacts *artifactOutput) error {
+	if m.partialRune != "" {
+		return ErrUnavailable
+	}
+	if err := m.flush(ctx); err != nil || m.out.Status == "blocked" {
+		return err
+	}
+	if err := m.parser.Finish(); err != nil {
+		return err
+	}
+	if artifacts.tailFull && artifacts.started == 0 && !artifacts.degraded {
+		return ErrUnavailable // Preserve the existing overflow outcome for ordinary replies.
+	}
+	return artifacts.finishProse(artifactMessageLimit - len(m.out.Text))
 }
 
 func (m *moderatedOutput) flush(ctx context.Context) error {
@@ -490,17 +544,14 @@ func (m *moderatedOutput) flush(ctx context.Context) error {
 	}
 	text := m.pending.String()
 	m.pending.Reset()
-	previous := m.out.Text
+	previous := m.previousText
 	if m.kind == "reasoning" {
 		previous = m.out.Summary
 	}
 	// Include the preceding context so a safety signal split across adjacent
 	// batches can still be classified. Never checkpoint an unchecked delta.
-	offset := max(0, len(previous)-1024)
-	for offset < len(previous) && !utf8.RuneStart(previous[offset]) {
-		offset++
-	}
-	v, err := m.svc.check(ctx, previous[offset:]+text, m.actor.PrivateValues)
+	checked := moderationTail(previous) + text
+	v, err := m.svc.check(ctx, checked, m.actor.PrivateValues)
 	if err != nil {
 		return err
 	}
@@ -517,8 +568,30 @@ func (m *moderatedOutput) flush(ctx context.Context) error {
 			return err
 		}
 	}
+	m.previousText = moderationTail(checked)
+	m.checkedBatch = checked
+	err = m.parser.Feed(text)
+	m.checkedBatch = ""
+	if errors.Is(err, errArtifactBlocked) {
+		return nil
+	}
+	return err
+}
+
+func moderationTail(text string) string {
+	offset := max(0, len(text)-1024)
+	for offset < len(text) && !utf8.RuneStart(text[offset]) {
+		offset++
+	}
+	return text[offset:]
+}
+
+func (m *moderatedOutput) emitText(text string) error {
+	if text == "" {
+		return nil
+	}
 	m.seq++
-	if m.seq == 1 {
+	if m.out.TTFT == 0 {
 		m.out.TTFT = max(1, time.Since(m.start).Milliseconds())
 	}
 	m.out.Text += text

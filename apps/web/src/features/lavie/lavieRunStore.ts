@@ -149,6 +149,10 @@ export function reduceLavieRun(
   // completion that carries the saved answer.
   if (terminal && event.event !== "run.completed") return state;
   switch (event.event) {
+    case "artifact.started":
+    case "artifact.delta":
+    case "artifact.completed":
+      return state;
     case "run.started":
       return {
         ...state,

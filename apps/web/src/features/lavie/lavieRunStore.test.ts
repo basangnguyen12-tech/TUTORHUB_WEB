@@ -65,6 +65,40 @@ function apply(state: LavieRunState, events: LavieStreamEvent[]) {
 }
 
 describe("reduceLavieRun", () => {
+  it("leaves chat state unchanged while an artifact streams", () => {
+    const state = apply(initial(), [started, delta(0, "Intro")]);
+    const events: LavieStreamEvent[] = [
+      {
+        event: "artifact.started",
+        data: {
+          artifact_id: assistantID,
+          key: "plot",
+          type: "svg",
+          title: "Plot",
+          version: 1,
+        },
+      },
+      {
+        event: "artifact.delta",
+        data: { artifact_id: assistantID, seq: 0, text: "<svg/>" },
+      },
+      {
+        event: "artifact.completed",
+        data: {
+          artifact_id: assistantID,
+          key: "plot",
+          version: 1,
+          valid: true,
+          bytes: 6,
+          sha256: "a".repeat(64),
+        },
+      },
+    ];
+    for (const event of events) {
+      expect(reduceLavieRun(state, { type: "event", event })).toBe(state);
+    }
+  });
+
   it("walks started → reasoning → deltas → title → completed", () => {
     let state = apply(initial(), [
       started,

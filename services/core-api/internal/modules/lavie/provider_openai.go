@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tutorhub-v2/core-api/internal/config"
 )
@@ -190,7 +191,9 @@ func parseResponseEvent(payload []byte) (ChatEvent, error) {
 			IncompleteDetails struct{ Reason string } `json:"incomplete_details"`
 		}
 	}
-	if json.Unmarshal(payload, &frame) != nil || frame.Type == "" {
+	// encoding/json replaces invalid input bytes with U+FFFD. Reject the
+	// original frame before parsing so an artifact's source remains exact.
+	if !utf8.Valid(payload) || json.Unmarshal(payload, &frame) != nil || frame.Type == "" {
 		return ChatEvent{}, ErrProviderUnavailable
 	}
 	switch frame.Type {

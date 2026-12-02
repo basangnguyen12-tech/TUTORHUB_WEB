@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -43,20 +44,21 @@ type Thread struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type Message struct {
-	ID          uuid.UUID     `json:"id"`
-	Parent      *uuid.UUID    `json:"parent_message_id"`
-	Role        string        `json:"role"`
-	Status      string        `json:"status"`
-	Mode        string        `json:"mode"`
-	Content     string        `json:"content"`
-	Alias       string        `json:"model_alias"`
-	Reasoning   *string       `json:"reasoning_summary,omitempty"`
-	Rating      *int16        `json:"feedback_rating,omitempty"`
-	Reason      *string       `json:"feedback_reason,omitempty"`
-	CreatedAt   time.Time     `json:"created_at"`
-	Siblings    []string      `json:"sibling_ids"`
-	Attachments []Attachment  `json:"attachments,omitempty"`
-	Quote       *MessageQuote `json:"quote,omitempty"`
+	ID          uuid.UUID                `json:"id"`
+	Parent      *uuid.UUID               `json:"parent_message_id"`
+	Role        string                   `json:"role"`
+	Status      string                   `json:"status"`
+	Mode        string                   `json:"mode"`
+	Content     string                   `json:"content"`
+	Alias       string                   `json:"model_alias"`
+	Reasoning   *string                  `json:"reasoning_summary,omitempty"`
+	Rating      *int16                   `json:"feedback_rating,omitempty"`
+	Reason      *string                  `json:"feedback_reason,omitempty"`
+	CreatedAt   time.Time                `json:"created_at"`
+	Siblings    []string                 `json:"sibling_ids"`
+	Attachments []Attachment             `json:"attachments,omitempty"`
+	Artifacts   []ArtifactVersionSummary `json:"artifacts,omitempty"`
+	Quote       *MessageQuote            `json:"quote,omitempty"`
 }
 type Detail struct {
 	Thread   Thread    `json:"thread"`
@@ -86,10 +88,13 @@ type Store struct {
 	features featurecontrol.Enforcer
 	quotas   featurecontrol.QuotaResolver
 	timeout  time.Duration
+
+	artifactMu   sync.Mutex
+	artifactKeys map[artifactLockKey]*artifactKeyLock
 }
 
 func NewStore(db featurecontrol.DBTX, features featurecontrol.Enforcer, quotas featurecontrol.QuotaResolver, timeout time.Duration) *Store {
-	return &Store{db, features, quotas, timeout}
+	return &Store{db: db, features: features, quotas: quotas, timeout: timeout}
 }
 
 func (s *Store) transaction(ctx context.Context, fn func(context.Context, pgx.Tx) error) error {
@@ -110,6 +115,7 @@ type target struct {
 	thread, message *uuid.UUID
 	includingHidden bool
 	attachments     []uuid.UUID
+	artifact        *uuid.UUID
 }
 
 func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(context.Context, pgx.Tx, string) error) error {
@@ -125,7 +131,9 @@ func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(co
  AND ($6::uuid[] IS NULL OR cardinality($6::uuid[]) = (
    SELECT count(*) FROM tutorhub.lavie_attachments att
    WHERE att.tenant_id=$1 AND att.owner_user_id=$2 AND att.id=ANY($6::uuid[])))
- FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden, resource.attachments).Scan(&role)
+ AND ($7::uuid IS NULL OR EXISTS (
+   SELECT FROM tutorhub.lavie_artifacts ar WHERE ar.tenant_id=$1 AND ar.owner_user_id=$2 AND ar.thread_id=$3 AND ar.id=$7))
+ FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden, resource.attachments, resource.artifact).Scan(&role)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrMissing
 		}
@@ -167,10 +175,12 @@ const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m
  ARRAY(SELECT b.id::text FROM tutorhub.lavie_messages b WHERE b.tenant_id=m.tenant_id AND b.thread_id=m.thread_id AND b.owner_user_id=m.owner_user_id AND b.parent_message_id IS NOT DISTINCT FROM m.parent_message_id ORDER BY b.created_at,b.id),
  CASE WHEN m.quoted_message_id IS NOT NULL THEN jsonb_build_object('conversation_id',m.quoted_conversation_id,'message_id',m.quoted_message_id,'kind',m.quoted_kind,'excerpt',m.quoted_excerpt) END,
  (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',a.id,'kind',a.kind,'display_name',a.display_name,'media_type',a.media_type,'size_bytes',a.size_bytes,'width_px',a.width_px,'height_px',a.height_px,'page_count',a.page_count,'status',a.status,'version',a.version)) ORDER BY a.created_at,a.id)
- FROM tutorhub.lavie_attachments a WHERE a.tenant_id=m.tenant_id AND a.owner_user_id=m.owner_user_id AND a.thread_id=m.thread_id AND a.message_id=m.id AND a.kind<>'pdf_page_image' AND a.status='attached' AND a.retention_until>now())`
+ FROM tutorhub.lavie_attachments a WHERE a.tenant_id=m.tenant_id AND a.owner_user_id=m.owner_user_id AND a.thread_id=m.thread_id AND a.message_id=m.id AND a.kind<>'pdf_page_image' AND a.status='attached' AND a.retention_until>now()),
+ (SELECT jsonb_agg(` + versionSummaryJSON + ` ORDER BY v.message_offset,v.created_at,v.id)` + versionsWithKey + `
+ WHERE m.status<>'blocked' AND v.message_offset IS NOT NULL AND v.tenant_id=m.tenant_id AND v.owner_user_id=m.owner_user_id AND v.thread_id=m.thread_id AND v.message_id=m.id)`
 
 func scanMessage(row pgx.Row) (m Message, err error) {
-	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings, &m.Quote, &m.Attachments)
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts)
 	return
 }
 func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {

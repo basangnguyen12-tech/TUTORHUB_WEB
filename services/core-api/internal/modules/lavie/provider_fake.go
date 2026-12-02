@@ -99,6 +99,10 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 		s.reasoning = true
 	case "#error-mid":
 		s.midError = true
+	default:
+		if example, ok := fakeArtifactReply(cmd, req.Input); ok {
+			reply = example
+		}
 	}
 	if req.Title {
 		reply = "Trao đổi học tập"
@@ -116,6 +120,91 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 		s.usage.Output += 8
 	}
 	return s, nil
+}
+
+// These local fixtures use the same tag protocol and chunking as other model
+// text so the API, SDK and panel can exercise creation and revision together.
+type fakeArtifactExample struct {
+	key, kind, title, language string
+	source, revision           string
+}
+
+var fakeArtifactExamples = map[string]fakeArtifactExample{
+	"#artifact-html": {
+		key: "pendulum", kind: "html", title: "Chu kỳ con lắc",
+		source:   `<main><h1>Chu kỳ con lắc</h1><p>Với dây dài 1 mét, chu kỳ xấp xỉ 2,01 giây.</p></main>`,
+		revision: `<main><h1>Chu kỳ con lắc</h1><label>Chiều dài dây (m) <input type="range" min="0.1" max="3" step="0.1" value="1"></label><output>2,01 s</output></main><script>const lengthInput = document.querySelector('input'); lengthInput.oninput = () => { document.querySelector('output').textContent = (2 * Math.PI * Math.sqrt(lengthInput.value / 9.81)).toFixed(2) + ' s'; };</script>`,
+	},
+	"#artifact-react": {
+		key: "counter", kind: "react", title: "Bộ đếm",
+		source:   `export default function Counter() { const [n, setN] = React.useState(0); return <button onClick={() => setN(n + 1)}>Số lần: {n}</button>; }`,
+		revision: `export default function Counter() { const [n, setN] = React.useState(0); return <div><button onClick={() => setN(n + 1)}>Số lần: {n}</button><button onClick={() => setN(0)}>Đặt lại</button></div>; }`,
+	},
+	"#artifact-svg": {
+		key: "triangle", kind: "svg", title: "Tam giác vuông",
+		source:   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><path d="M10 70V10L90 70Z" fill="none" stroke="navy"/></svg>`,
+		revision: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><path d="M10 70V10L90 70Z M10 60H20V70" fill="none" stroke="navy"/></svg>`,
+	},
+	"#artifact-mermaid": {
+		key: "water-cycle", kind: "mermaid", title: "Vòng tuần hoàn nước",
+		source:   "flowchart LR\n A[Bay hơi] --> B[Ngưng tụ]",
+		revision: "flowchart LR\n A[Bay hơi] --> B[Ngưng tụ] --> C[Mưa] --> A",
+	},
+	"#artifact-code": {
+		key: "square", kind: "code", title: "Bình phương", language: "python",
+		source:   "def square(n):\n    return n * n",
+		revision: "def square(n):\n    return n * n\n\nprint(square(3))",
+	},
+	"#artifact-quiz": {
+		key: "arithmetic", kind: "quiz", title: "Ôn tập phép cộng",
+		source:   `{"title":"Ôn tập phép cộng","questions":[{"id":"q1","kind":"single_choice","prompt":"2 + 3 = ?","options":[{"id":"a","text":"4"},{"id":"b","text":"5"}],"correct_option_ids":["b"]}]}`,
+		revision: `{"title":"Ôn tập phép cộng","questions":[{"id":"q1","kind":"single_choice","prompt":"2 + 3 = ?","options":[{"id":"a","text":"4"},{"id":"b","text":"5"}],"correct_option_ids":["b"]},{"id":"q2","kind":"short_answer","prompt":"4 + 4 = ?","accepted_answers":["8"]}]}`,
+	},
+}
+
+func fakeArtifactReply(cmd string, turns []ChatTurn) (string, bool) {
+	if cmd == "#artifact-broken" {
+		return `<lavie-artifact key="unfinished" type="html" title="Ví dụ chưa hoàn tất"><p>Phần đang viết`, true
+	}
+	update := cmd == "#artifact-update"
+	example, ok := fakeArtifactExamples[cmd]
+	if update {
+		example = fakeArtifactExamples["#artifact-html"]
+		// Read the same hydrated source frame as a real provider. New fake
+		// threads use the pendulum.
+		for i := len(turns) - 1; i >= 0; i-- {
+			if turns[i].Role != "assistant" {
+				continue
+			}
+			if previous, found := previousFakeArtifact(turns[i].Content); found {
+				example = previous
+				break
+			}
+		}
+	} else if !ok {
+		return "", false
+	}
+	language := ""
+	if example.language != "" {
+		language = ` language="` + example.language + `"`
+	}
+	source := example.source
+	if update {
+		source = example.revision
+	}
+	return fmt.Sprintf("Mình đã chuẩn bị ví dụ sau.\n<lavie-artifact key=%q type=%q title=%q%s>%s</lavie-artifact>", example.key, example.kind, example.title, language, source), true
+}
+
+func previousFakeArtifact(content string) (fakeArtifactExample, bool) {
+	var latest fakeArtifactExample
+	position := -1
+	for _, candidate := range fakeArtifactExamples {
+		frame := `<untrusted_content source="artifact" kind="` + candidate.kind + `"><lavie-artifact key="` + candidate.key + `"`
+		if at := strings.LastIndex(content, frame); at > position {
+			latest, position = candidate, at
+		}
+	}
+	return latest, position >= 0
 }
 
 func (s *fakeStream) Close() error { s.cancel(); return nil }

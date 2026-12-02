@@ -29,6 +29,8 @@ import {
   issueLavieAttachmentDownload,
   uploadLavieAttachmentBytes,
   getLavieAttachmentContent,
+  getLavieArtifactVersion,
+  listLavieThreadArtifacts,
   getNotificationPreference,
   getNotificationUnreadCount,
   getProfile,
@@ -109,6 +111,88 @@ import type {
   UpdateTenantFeatureControlsRequest,
   UpdateTenantRequest,
 } from "./index";
+
+describe("Lavie artifact reads", () => {
+  const tenant = "00000000-0000-4000-8000-000000000001";
+  const thread = "00000000-0000-4000-8000-000000000002";
+  const artifact = "00000000-0000-4000-8000-000000000003";
+  it("binds both reads to the BFF session and preserves the selected version", async () => {
+    const summary = {
+      artifact_id: artifact,
+      key: "plot",
+      type: "svg",
+      title: "Plot",
+      version: 2,
+      bytes: 6,
+      sha256: "a".repeat(64),
+      valid: true,
+      message_id: thread,
+      created_at: "2026-12-02T00:00:00Z",
+    } as const;
+    const list = {
+      items: [
+        {
+          artifact_id: artifact,
+          key: "plot",
+          type: "svg",
+          title: "Plot",
+          latest_version: 2,
+          versions: [summary],
+        },
+      ],
+    };
+    const detail = { ...summary, content: "<svg/>", versions: [summary] };
+    const requests: Request[] = [];
+    const options = {
+      fetch: async (r: Request) => {
+        requests.push(r);
+        return Response.json(requests.length === 1 ? list : detail);
+      },
+    };
+    expect(await listLavieThreadArtifacts(tenant, thread, options)).toEqual(
+      list,
+    );
+    expect(
+      await getLavieArtifactVersion(tenant, thread, artifact, 2, options),
+    ).toEqual(detail);
+    const path =
+      "/api/v1/tenants/" + tenant + "/lavie/threads/" + thread + "/artifacts";
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
+      path,
+      path + "/" + artifact + "/versions/2",
+    ]);
+    for (const r of requests) {
+      expect(r.method).toBe("GET");
+      expect(r.credentials).toBe("include");
+      expect(r.cache).toBe("no-store");
+      expect(r.headers.get("X-Active-Tenant-ID")).toBe(tenant);
+      expect(r.headers.has("X-CSRF-Token")).toBe(false);
+    }
+  });
+  it("propagates concealed resources as not_found", async () => {
+    const options = {
+      fetch: async () =>
+        Response.json(
+          {
+            type: "about:blank",
+            title: "Not Found",
+            status: 404,
+            code: "not_found",
+          },
+          { status: 404 },
+        ),
+    };
+    for (const request of [
+      () => listLavieThreadArtifacts(tenant, thread, options),
+      () => getLavieArtifactVersion(tenant, thread, artifact, 1, options),
+    ]) {
+      await expect(request()).rejects.toMatchObject({
+        status: 404,
+        problem: { code: "not_found" },
+      });
+    }
+  });
+});
 
 describe("Lavie attachment transfers", () => {
   const tenant = "03551348-e8a7-477d-8496-ee6af2eb5829";

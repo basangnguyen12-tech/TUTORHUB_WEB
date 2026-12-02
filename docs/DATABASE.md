@@ -7,7 +7,7 @@ thay đổi schema, migration hoặc repository phải đọc tài liệu này t
 
 - System of record: Neon PostgreSQL.
 - Schema ứng dụng: `tutorhub`.
-- Migration mới nhất trong source là `000066_lavie_core`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
+- Migration mới nhất trong source là `000068_lavie_artifacts`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
   local schema/static/integration-tag compile PASS; Neon disposable/shared chưa forward. Shared
   staging vẫn ở `36 false`, media force-off và whiteboard production force-off. P4-01 đến P4-12 và
   Phase 4 đã `DONE`; P4-12 không thêm migration hoặc rollback.
@@ -137,65 +137,67 @@ ngoài UI thread ở các client native về sau.
 
 ## Schema source qua migration `000030`
 
-| Bảng                               | Vai trò                                                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `users`                            | Hồ sơ định danh nội bộ, email chuẩn hóa và trạng thái tài khoản                                                          |
-| `identities`                       | Ánh xạ `(provider, subject)` từ OIDC, verified email và lần xác thực gần nhất                                            |
-| `tenants`                          | Workspace với slug/name, locale/timezone, status, optimistic `version` và `archived_at`                                  |
-| `memberships`                      | Quan hệ user-tenant và role `org_admin/teacher/student/guest`                                                            |
-| `sessions`                         | Hash session/CSRF, active tenant, `context_version`, idle/absolute expiry và revoke state                                |
-| `auth_flows`                       | HMAC state/binding/nonce, PKCE verifier mã hóa và one-time consume                                                       |
-| `classes`                          | Lớp học theo tenant; owner cùng tenant, timezone, lifecycle, optimistic version và archive state                         |
-| `class_enrollments`                | Quan hệ user-class theo tenant, class role, trạng thái tham gia và các mốc lifecycle                                     |
-| `class_invite_codes`               | Mã mời lớp chỉ lưu HMAC, TTL, giới hạn lượt dùng, trạng thái và actor lifecycle                                          |
-| `membership_invitations`           | Lời mời tenant một lần: normalized email, role, HMAC token, TTL và terminal state                                        |
-| `outbox_events`                    | Transactional outbox có exact versioned event type, lease/fencing, retry và retained dead-letter                         |
-| `audit_events`                     | Lịch sử tenant append-only cho actor/action/resource/outcome và request correlation                                      |
-| `class_sessions`                   | Buổi học một lần theo class, UTC instant/IANA timezone, lifecycle và optimistic version                                  |
-| `class_session_series`             | Recurrence bounded theo class, civil-time/IANA timezone, stable iCal UID, sequence và optimistic version                 |
-| `class_session_exceptions`         | Tombstone/override occurrence theo stable key, retention policy và optimistic version                                    |
-| `class_session_mutation_receipts`  | Idempotency fingerprint cho update/cancel, tenant-scoped và append-only                                                  |
-| `notifications`                    | Projection tenant/user-scoped, idempotent theo source/recipient/effect và trạng thái read                                |
-| `notification_preferences`         | Preference in-app/email, reminder, quiet-hours IANA và optimistic version                                                |
-| `calendar_display_preferences`     | Preference Calendar tenant/user-scoped cho timezone, locale, view, density và optimistic version                         |
-| `tenant_feature_control_revisions` | Phiên bản optimistic của override feature/quota theo tenant                                                              |
-| `tenant_feature_overrides`         | Override feature typed theo tenant; global disable vẫn có quyền ưu tiên                                                  |
-| `tenant_quota_overrides`           | Override hard limit typed cho member/class, invitation, Calendar và message storage/send rate                            |
-| `tenant_quota_windows`             | Bộ đếm fixed-window tenant-scoped cho invitation, Calendar và message send rate                                          |
-| `rate_limit_windows`               | Bộ đếm anonymous shared; lưu purpose và SHA-256 đã domain-separate theo version/purpose/prefix                           |
-| `legacy_import_runs`               | Ledger migration-role-only cho checksum, trạng thái và checkpoint fixture V1                                             |
-| `legacy_import_run_items`          | Outcome/reason code bounded theo record để reconciliation và resume                                                      |
-| `legacy_import_mappings`           | Mapping bền `(source_system, entity_type, external_id) -> target_id`; không chứa source payload                          |
-| `conversations`                    | Container direct/class/room tenant-scoped; canonical direct pair, một conversation mỗi class hoặc MediaSpace             |
-| `conversation_members`             | Hai membership row server-owned cho direct conversation; class membership luôn đọc từ enrollment                         |
-| `room_conversation_settings`       | Trạng thái công tắc `participant_chat_enabled` cho room conversation; bảo toàn cột `UPDATE` của `conversations`          |
-| `class_conversation_settings`      | Công tắc `allow_member_pins` cho class conversation (học sinh được ghim); bảo toàn cột `UPDATE` của `conversations`      |
-| `messages`                         | Message plain-text tenant/conversation-scoped, server sequence, idempotency fingerprint và tombstone lifecycle           |
-| `message_attachments`              | Metadata/bytes dev giới hạn của ảnh và tệp đính kèm hội thoại (`direct`/`class`/`room`); xóa thành `NULL`                |
-| `message_embeds`                   | Thẻ insert-only (`contact_card`, `instant_class`, `sticker`, `poll`) xác thực khi gửi, chiếu theo người đọc              |
-| `message_reactions`                | Cảm xúc cộng dồn kiểu Zalo theo (tin, thành viên, khóa); `tap_count 0..99`, gỡ = đặt `0`, không `DELETE`                 |
-| `message_reaction_mutations`       | Sổ cái idempotency insert-only của delta cảm xúc (`add`/`clear`) + nguồn rate limit; dọn bằng hàm bảo trì                |
-| `message_polls`                    | Vòng đời bình chọn kiểu Zalo (`open`/`closed`, hạn chót, hiển thị người bầu); câu hỏi/thiết lập bất biến                 |
-| `message_poll_options`             | Phương án bình chọn insert-only `0..9`, `label_key` đã gập dấu/hoa chống trùng                                           |
-| `message_poll_votes`               | Phiếu bầu một hàng mỗi (bình chọn, thành viên); `option_indexes {}` = rút phiếu, không `DELETE`                          |
-| `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                                  |
-| `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`                  |
-| `conversation_reaction_reads`      | Mốc đơn điệu "đã xem cảm xúc" của người xem theo hội thoại; chỉ báo cảm xúc chưa xem cho tác giả, không `DELETE`        |
+| Bảng                               | Vai trò                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `users`                            | Hồ sơ định danh nội bộ, email chuẩn hóa và trạng thái tài khoản                                                     |
+| `identities`                       | Ánh xạ `(provider, subject)` từ OIDC, verified email và lần xác thực gần nhất                                       |
+| `tenants`                          | Workspace với slug/name, locale/timezone, status, optimistic `version` và `archived_at`                             |
+| `memberships`                      | Quan hệ user-tenant và role `org_admin/teacher/student/guest`                                                       |
+| `sessions`                         | Hash session/CSRF, active tenant, `context_version`, idle/absolute expiry và revoke state                           |
+| `auth_flows`                       | HMAC state/binding/nonce, PKCE verifier mã hóa và one-time consume                                                  |
+| `classes`                          | Lớp học theo tenant; owner cùng tenant, timezone, lifecycle, optimistic version và archive state                    |
+| `class_enrollments`                | Quan hệ user-class theo tenant, class role, trạng thái tham gia và các mốc lifecycle                                |
+| `class_invite_codes`               | Mã mời lớp chỉ lưu HMAC, TTL, giới hạn lượt dùng, trạng thái và actor lifecycle                                     |
+| `membership_invitations`           | Lời mời tenant một lần: normalized email, role, HMAC token, TTL và terminal state                                   |
+| `outbox_events`                    | Transactional outbox có exact versioned event type, lease/fencing, retry và retained dead-letter                    |
+| `audit_events`                     | Lịch sử tenant append-only cho actor/action/resource/outcome và request correlation                                 |
+| `class_sessions`                   | Buổi học một lần theo class, UTC instant/IANA timezone, lifecycle và optimistic version                             |
+| `class_session_series`             | Recurrence bounded theo class, civil-time/IANA timezone, stable iCal UID, sequence và optimistic version            |
+| `class_session_exceptions`         | Tombstone/override occurrence theo stable key, retention policy và optimistic version                               |
+| `class_session_mutation_receipts`  | Idempotency fingerprint cho update/cancel, tenant-scoped và append-only                                             |
+| `notifications`                    | Projection tenant/user-scoped, idempotent theo source/recipient/effect và trạng thái read                           |
+| `notification_preferences`         | Preference in-app/email, reminder, quiet-hours IANA và optimistic version                                           |
+| `calendar_display_preferences`     | Preference Calendar tenant/user-scoped cho timezone, locale, view, density và optimistic version                    |
+| `tenant_feature_control_revisions` | Phiên bản optimistic của override feature/quota theo tenant                                                         |
+| `tenant_feature_overrides`         | Override feature typed theo tenant; global disable vẫn có quyền ưu tiên                                             |
+| `tenant_quota_overrides`           | Override hard limit typed cho member/class, invitation, Calendar và message storage/send rate                       |
+| `tenant_quota_windows`             | Bộ đếm fixed-window tenant-scoped cho invitation, Calendar và message send rate                                     |
+| `rate_limit_windows`               | Bộ đếm anonymous shared; lưu purpose và SHA-256 đã domain-separate theo version/purpose/prefix                      |
+| `legacy_import_runs`               | Ledger migration-role-only cho checksum, trạng thái và checkpoint fixture V1                                        |
+| `legacy_import_run_items`          | Outcome/reason code bounded theo record để reconciliation và resume                                                 |
+| `legacy_import_mappings`           | Mapping bền `(source_system, entity_type, external_id) -> target_id`; không chứa source payload                     |
+| `conversations`                    | Container direct/class/room tenant-scoped; canonical direct pair, một conversation mỗi class hoặc MediaSpace        |
+| `conversation_members`             | Hai membership row server-owned cho direct conversation; class membership luôn đọc từ enrollment                    |
+| `room_conversation_settings`       | Trạng thái công tắc `participant_chat_enabled` cho room conversation; bảo toàn cột `UPDATE` của `conversations`     |
+| `class_conversation_settings`      | Công tắc `allow_member_pins` cho class conversation (học sinh được ghim); bảo toàn cột `UPDATE` của `conversations` |
+| `messages`                         | Message plain-text tenant/conversation-scoped, server sequence, idempotency fingerprint và tombstone lifecycle      |
+| `message_attachments`              | Metadata/bytes dev giới hạn của ảnh và tệp đính kèm hội thoại (`direct`/`class`/`room`); xóa thành `NULL`           |
+| `message_embeds`                   | Thẻ insert-only (`contact_card`, `instant_class`, `sticker`, `poll`) xác thực khi gửi, chiếu theo người đọc         |
+| `message_reactions`                | Cảm xúc cộng dồn kiểu Zalo theo (tin, thành viên, khóa); `tap_count 0..99`, gỡ = đặt `0`, không `DELETE`            |
+| `message_reaction_mutations`       | Sổ cái idempotency insert-only của delta cảm xúc (`add`/`clear`) + nguồn rate limit; dọn bằng hàm bảo trì           |
+| `message_polls`                    | Vòng đời bình chọn kiểu Zalo (`open`/`closed`, hạn chót, hiển thị người bầu); câu hỏi/thiết lập bất biến            |
+| `message_poll_options`             | Phương án bình chọn insert-only `0..9`, `label_key` đã gập dấu/hoa chống trùng                                      |
+| `message_poll_votes`               | Phiếu bầu một hàng mỗi (bình chọn, thành viên); `option_indexes {}` = rút phiếu, không `DELETE`                     |
+| `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                             |
+| `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`            |
+| `conversation_reaction_reads`      | Mốc đơn điệu "đã xem cảm xúc" của người xem theo hội thoại; chỉ báo cảm xúc chưa xem cho tác giả, không `DELETE`    |
 | `lavie_threads`                    | Hội thoại riêng, con trỏ lá hiện tại, thời hạn giữ và version theo tenant/người dùng                                |
 | `lavie_messages`                   | Các nhánh hội thoại, checkpoint nội dung, idempotency, feedback và quyết toán theo lượt                             |
 | `lavie_usage_daily`                | Lượt, token, chi phí thực tế và giữ chỗ của thành viên theo ngày Việt Nam                                           |
 | `lavie_safety_events`              | Mã phân loại an toàn và quyết định xử lý, runtime chỉ có quyền chèn                                                 |
-| `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                          |
-| `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof         |
-| `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                         |
-| `message_receipts`                 | Self read marker đơn điệu theo tenant/conversation/user; tham chiếu exact message sequence/ID                            |
-| `media_spaces`                     | Aggregate lifecycle tenant-scoped, bind đúng một ClassSession/occurrence/StudyMeeting                                    |
-| `media_room_instances`             | Exact RoomInstance intent/activation, opaque provider room/SID binding và terminal lifecycle                             |
-| `media_space_members`              | Explicit same-tenant member boundary cho member-owned space                                                              |
-| `media_admission_requests`         | Canonical join-attempt/lobby request, exact actor/room/version và terminal admission state                               |
-| `media_participant_sessions`       | Participant lifecycle/capacity, opaque provider identity, credential transition và explicit rejoin restore               |
-| `media_space_mutation_receipts`    | Idempotency receipt cho lifecycle/member/admission command, bind tenant/actor/space/version                              |
-| `media_provider_webhook_receipts`  | Signed provider-event replay receipt, mapped exact RoomInstance và không lưu raw payload                                 |
+| `lavie_artifacts`                  | Khóa artifact ổn định trong thread, loại và bộ đếm phiên bản                                                        |
+| `lavie_artifact_versions`          | Nguồn đã kiểm duyệt, metadata và trạng thái hợp lệ của từng phiên bản gắn với message sinh ra nó                    |
+| `tenant_message_usage`             | O(1) committed message/tombstone counter theo tenant để reserve storage quota trong transaction                     |
+| `content_files`                    | Metadata class/room file (owner union `000056`), opaque object key, idempotent intent, finalize + verifier proof    |
+| `tenant_file_usage`                | O(1) file-count/reserved-byte/committed-byte counter theo tenant                                                    |
+| `message_receipts`                 | Self read marker đơn điệu theo tenant/conversation/user; tham chiếu exact message sequence/ID                       |
+| `media_spaces`                     | Aggregate lifecycle tenant-scoped, bind đúng một ClassSession/occurrence/StudyMeeting                               |
+| `media_room_instances`             | Exact RoomInstance intent/activation, opaque provider room/SID binding và terminal lifecycle                        |
+| `media_space_members`              | Explicit same-tenant member boundary cho member-owned space                                                         |
+| `media_admission_requests`         | Canonical join-attempt/lobby request, exact actor/room/version và terminal admission state                          |
+| `media_participant_sessions`       | Participant lifecycle/capacity, opaque provider identity, credential transition và explicit rejoin restore          |
+| `media_space_mutation_receipts`    | Idempotency receipt cho lifecycle/member/admission command, bind tenant/actor/space/version                         |
+| `media_provider_webhook_receipts`  | Signed provider-event replay receipt, mapped exact RoomInstance và không lưu raw payload                            |
 
 Ràng buộc quan trọng:
 
@@ -1839,7 +1841,7 @@ Migration `000062_message_reactions` (ADR-0048 v2 §3, D7/D9/D10) thêm hai bả
   của người xem = hàng `tap_count > 0` có `last_tapped_at` mới nhất (hòa theo thứ tự Zalo).
   Index `message_reactions_message_idx (tenant_id, conversation_id, message_id) WHERE tap_count > 0`
   (chiếu theo trang) và `message_reactions_list_idx (tenant_id, message_id, last_tapped_at DESC, user_id)
-  WHERE tap_count > 0` (danh sách "Biểu cảm").
+WHERE tap_count > 0` (danh sách "Biểu cảm").
 - `tutorhub.message_reaction_mutations` — sổ cái idempotency **insert-only** PK
   `(tenant_id, actor_user_id, client_mutation_id)`; FK tới `messages ON DELETE CASCADE` và
   `memberships (tenant_id, actor_user_id)`; `operation = 'add'` có `reaction_key` hợp lệ + `taps BETWEEN 1 AND 99`,
@@ -2000,14 +2002,14 @@ conversation_id, message_id) WHERE hidden` phục vụ mọi phép `NOT EXISTS` 
 
 Core API: `PUT .../viewer-marks` (batch `1..100` tin) và `GET .../viewer-marks` dùng cổng đọc `authorizeConversationRead`
 cùng feature `conversations` (vẫn dùng được khi phòng tạm khóa chat, lớp `archived` hoặc phòng đã đóng). Ghi tuần tự theo
-  `(tenant, user, conversation)` bằng `pg_advisory_xact_lock` rồi mới đọc `clock_timestamp()`, nên `(updated_at, message_id)`
-  của cùng người xem luôn đơn điệu và con trỏ không bỏ sót lần ghi đồng thời từ thiết bị khác. Đánh dấu tombstone →
-  `409 message_deleted`; ẩn được cả tin `active` lẫn tombstone. Dấu **không bao giờ** tăng `conversations.activity_seq`,
-  `conversations.updated_at`, `messages.change_seq`, `messages.version` hay `unread_count`, không ghi
-  `audit_events`/`outbox_events` (P4-08) và Core API không log `message_id`/`user_id` của thao tác. Tin bị chính người xem
-  ẩn được lọc khỏi trang tin, cửa sổ `context`, `changes`, ghim, bình chọn, `last_message`, `unread_count`; trích dẫn trả
-  lời chiếu `reply_to.state = "hidden"` (0 ký tự tác giả/nội dung). Không bao giờ chiếu dấu của người khác. Rate limit
-  `<= 120` yêu cầu/60 giây/actor là cửa sổ trượt trong tiến trình Core API.
+`(tenant, user, conversation)` bằng `pg_advisory_xact_lock` rồi mới đọc `clock_timestamp()`, nên `(updated_at, message_id)`
+của cùng người xem luôn đơn điệu và con trỏ không bỏ sót lần ghi đồng thời từ thiết bị khác. Đánh dấu tombstone →
+`409 message_deleted`; ẩn được cả tin `active` lẫn tombstone. Dấu **không bao giờ** tăng `conversations.activity_seq`,
+`conversations.updated_at`, `messages.change_seq`, `messages.version` hay `unread_count`, không ghi
+`audit_events`/`outbox_events` (P4-08) và Core API không log `message_id`/`user_id` của thao tác. Tin bị chính người xem
+ẩn được lọc khỏi trang tin, cửa sổ `context`, `changes`, ghim, bình chọn, `last_message`, `unread_count`; trích dẫn trả
+lời chiếu `reply_to.state = "hidden"` (0 ký tự tác giả/nội dung). Không bao giờ chiếu dấu của người khác. Rate limit
+`<= 120` yêu cầu/60 giây/actor là cửa sổ trượt trong tiến trình Core API.
 
 Sau khi chạy forward `000064` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền runtime (thay
 `tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm bảng này):
@@ -2054,7 +2056,7 @@ Core API:
 - `PUT .../class-settings` (`updateClassConversationSettings`): khóa lớp → thành viên → ghi danh → `conversations FOR UPDATE`
   theo đúng thứ tự `P4-08` (`authorizeMessageWrite`), chỉ moderator lớp (`can_manage_pin_settings`, tức
   `can_moderate_messages`) được đổi; lớp `archived` → `409 conversation_read_only`, `direct`/`room` → `409
-  conversation_kind_mismatch`, không phải moderator → `403 pin_settings_forbidden`. Upsert idempotent bằng
+conversation_kind_mismatch`, không phải moderator → `403 pin_settings_forbidden`. Upsert idempotent bằng
   `clock_timestamp()`; không ghi `audit_events`/`outbox_events`, không tăng `activity_seq`. Khi `allow_member_pins = true`,
   mọi thành viên đăng được tin trong lớp nhận `can_pin_messages = true` cho `PUT .../pin` và `pin_on_create`;
   `requirePinAuthority` đọc cờ dưới khóa hội thoại mà cổng ghi đã giữ.
@@ -2108,7 +2110,11 @@ Các bảng `lavie_threads`, `lavie_messages` và `lavie_safety_events` ràng bu
 
 `lavie_attachments` quản lý upload theo tenant, chủ sở hữu và mã idempotency. Finalize xác minh nội dung và chốt version B2. Khi sửa một câu hỏi, nhánh mới có metadata riêng và dùng lại version B2 với hạn lưu gốc. Tin nhắn người dùng có thể giữ snapshot trích dẫn. Message và usage ngày có thêm bộ đếm `images_in`.
 
-Sau khi áp dụng `000067_lavie_attachments_and_quotes.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
+### Lavie Artifacts, migration 000068
+
+`lavie_artifacts` giữ khóa ổn định theo thread và bộ đếm phiên bản. `lavie_artifact_versions` lưu từng phiên bản bất biến cùng message sinh ra nó, số byte, SHA-256 và kết quả xác thực. `message_offset` là vị trí byte UTF-8 của ký tự xuống dòng ngay trước token do server ghi, hoặc NULL nếu message không có tham chiếu. Metadata trả về cho UI có vị trí này để phân biệt token minh họa trong lời giảng với tham chiếu thực. Core API dùng cùng vị trí khi replay và dựng ngữ cảnh. Mỗi nội dung tối đa 256 KiB. Khóa ngoại giới hạn cùng tenant, chủ sở hữu và thread. Khi hàm bảo trì xóa thread, PostgreSQL xóa cả hai bảng con theo khóa ngoại.
+
+Sau khi áp dụng `000068_lavie_artifacts.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
 
 <!-- lavie-acl-begin -->
 
@@ -2147,6 +2153,8 @@ BEGIN
         ('lavie_messages', 'status, content, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
         ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, updated_at'),
         ('lavie_attachments', 'thread_id, message_id, parent_attachment_id, width_px, height_px, page_count, extracted_text, storage_version_id, inline_bytes, status, rejection_reason, version, updated_at'),
+        ('lavie_artifacts', 'artifact_type, title, language, latest_version, updated_at'),
+        ('lavie_artifact_versions', ''),
         ('lavie_safety_events', '')
     LOOP
         SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO STRICT cols
@@ -2158,7 +2166,9 @@ BEGIN
             EXECUTE format('GRANT INSERT ON tutorhub.%I TO %I', rel, runtime_name);
         ELSE
             EXECUTE format('GRANT SELECT, INSERT ON tutorhub.%I TO %I', rel, runtime_name);
-            EXECUTE format('GRANT UPDATE (%s) ON tutorhub.%I TO %I', updates, rel, runtime_name);
+            IF updates <> '' THEN
+                EXECUTE format('GRANT UPDATE (%s) ON tutorhub.%I TO %I', updates, rel, runtime_name);
+            END IF;
         END IF;
     END LOOP;
     EXECUTE format('GRANT USAGE ON SCHEMA tutorhub TO %I, %I', runtime_name, maintenance_name);
@@ -2171,7 +2181,9 @@ COMMIT;
 
 <!-- lavie-acl-end -->
 
-Runtime chỉ chèn sự kiện an toàn, có thể cập nhật đúng các cột liệt kê của bốn bảng khác và có 0 quyền `DELETE`/`TRUNCATE`. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô chọn tối đa 5.000 thread và attachment, ngoài các hàng con được xóa theo FK. Thread hết hạn hoặc đã ẩn 30 ngày được purge trước. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
+Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, runtime chỉ có `SELECT, INSERT`. Trên năm bảng còn lại, runtime có thể cập nhật đúng các cột liệt kê. Cả bảy bảng có 0 quyền `DELETE`/`TRUNCATE` cho runtime. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô chọn tối đa 5.000 thread và attachment, ngoài các hàng con được xóa theo FK. Thread hết hạn hoặc đã ẩn 30 ngày được purge trước. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
+
+Rollback `000068 → 000067` khóa cả hai bảng artifact và trả SQLSTATE `23001` nếu còn bất kỳ dòng nào. Khi cả hai bảng trống, rollback bỏ bảng phiên bản trước, sau đó bỏ bảng artifact.
 
 Rollback `000067 → 000066` khóa các bảng và trả SQLSTATE `23001` nếu còn attachment, snapshot hoặc usage ảnh trên message/ngày. Khi kho trống, rollback khôi phục hàm purge và schema của 000066.
 

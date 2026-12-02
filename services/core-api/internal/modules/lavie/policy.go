@@ -11,7 +11,7 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/policy"
 )
 
-//go:embed prompts/v2/system.md
+//go:embed prompts/v3/system.md
 var basePolicy string
 
 type untrustedPart struct{ source, kind, text string }

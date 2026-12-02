@@ -29,6 +29,8 @@ func (h lavieHandlers) register(mux *http.ServeMux) {
 		endpoint     lavieEndpoint
 	}{
 		{"GET", "threads", h.list}, {"GET", "threads/{thread_id}", h.thread}, {"PATCH", "threads/{thread_id}", h.patch}, {"DELETE", "threads/{thread_id}", h.hide},
+		{"GET", "threads/{thread_id}/artifacts", h.artifacts},
+		{"GET", "threads/{thread_id}/artifacts/{artifact_id}/versions/{version}", h.artifactVersion},
 		{"POST", "threads/{thread_id}/branch", h.branch}, {"POST", "runs", h.run}, {"POST", "runs/{assistant_message_id}/cancel", h.cancel}, {"PUT", "messages/{message_id}/feedback", h.feedback}, {"GET", "usage", h.usage},
 		{"POST", "attachments/intents", h.intent},
 		{"PUT", "attachments/{attachment_id}/upload-bytes", h.upload},
@@ -144,6 +146,38 @@ func (h lavieHandlers) thread(w http.ResponseWriter, r *http.Request, a lavie.Ac
 	}
 	return e
 }
+func (h lavieHandlers) artifacts(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	thread, err := lavieID(r, "thread_id")
+	if err != nil {
+		return err
+	}
+	list, err := h.service.ListThreadArtifacts(r.Context(), a, thread)
+	if err == nil {
+		writeJSON(h.auth.logger, w, http.StatusOK, list)
+	}
+	return err
+}
+
+func (h lavieHandlers) artifactVersion(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
+	thread, err := lavieID(r, "thread_id")
+	if err != nil {
+		return err
+	}
+	artifact, err := lavieID(r, "artifact_id")
+	if err != nil {
+		return err
+	}
+	version, err := strconv.ParseInt(r.PathValue("version"), 10, 32)
+	if err != nil || version < 1 {
+		return lavie.ErrMissing
+	}
+	result, err := h.service.GetArtifactVersion(r.Context(), a, thread, artifact, int(version))
+	if err == nil {
+		writeJSON(h.auth.logger, w, http.StatusOK, result)
+	}
+	return err
+}
+
 func (h lavieHandlers) patch(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "thread_id")
 	if e != nil {

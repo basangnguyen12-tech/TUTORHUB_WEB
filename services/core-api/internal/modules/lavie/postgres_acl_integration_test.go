@@ -77,15 +77,19 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	// Simulate stale grants from a previous deployment.
 	exec("GRANT ALL ON tutorhub.lavie_threads TO " + runtime)
 	exec("GRANT UPDATE (id) ON tutorhub.lavie_messages TO " + runtime)
+	exec("GRANT ALL ON tutorhub.lavie_artifact_versions TO " + runtime)
+	exec("GRANT UPDATE (content) ON tutorhub.lavie_artifact_versions TO " + runtime)
 	block := lavieProvisioningBlock(t, runtime, maintenance)
 	exec(block)
 	exec(block)
 	wantUpdates := map[string][]string{
-		"lavie_threads":       strings.Fields("title title_source default_mode pinned_at current_leaf_message_id last_message_at hidden_at retention_until version updated_at"),
-		"lavie_messages":      strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
-		"lavie_usage_daily":   strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in updated_at"),
-		"lavie_attachments":   strings.Fields("thread_id message_id parent_attachment_id width_px height_px page_count extracted_text storage_version_id inline_bytes status rejection_reason version updated_at"),
-		"lavie_safety_events": nil,
+		"lavie_threads":           strings.Fields("title title_source default_mode pinned_at current_leaf_message_id last_message_at hidden_at retention_until version updated_at"),
+		"lavie_messages":          strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
+		"lavie_usage_daily":       strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in updated_at"),
+		"lavie_attachments":       strings.Fields("thread_id message_id parent_attachment_id width_px height_px page_count extracted_text storage_version_id inline_bytes status rejection_reason version updated_at"),
+		"lavie_artifacts":         strings.Fields("artifact_type title language latest_version updated_at"),
+		"lavie_artifact_versions": nil,
+		"lavie_safety_events":     nil,
 	}
 	for table, columns := range wantUpdates {
 		rel := "tutorhub." + table
@@ -129,10 +133,27 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 		VALUES($1,$2,$3,$4,'user','complete','tutor')`, msg, tenant, user, expired)
 	exec("UPDATE tutorhub.lavie_threads SET current_leaf_message_id=$1 WHERE id=$2", msg, expired)
 	exec("INSERT INTO tutorhub.lavie_safety_events(tenant_id,user_id,thread_id,message_id,category,severity,action) VALUES($1,$2,$3,$4,'self_harm','high','blocked')", tenant, user, expired, msg)
+	artifact := uuid.New()
+	exec(`INSERT INTO tutorhub.lavie_artifacts(id,tenant_id,owner_user_id,thread_id,artifact_key,artifact_type,title)
+		VALUES($1,$2,$3,$4,'sample','html','A')`, artifact, tenant, user, expired)
+	exec("RESET ROLE")
+	v68, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000068_lavie_artifacts.down.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	down68 := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(string(v68)), "BEGIN;"), "COMMIT;")
+	mustFail(down68, "23001")
+	exec("SET LOCAL ROLE " + runtime)
+	exec(`INSERT INTO tutorhub.lavie_artifact_versions(tenant_id,owner_user_id,thread_id,artifact_id,message_id,version,artifact_type,title,content,content_bytes,sha256)
+		VALUES($1,$2,$3,$4,$5,1,'html','A','',0,repeat('0',64))`, tenant, user, expired, artifact, msg)
+	mustFail("UPDATE tutorhub.lavie_artifact_versions SET valid=false WHERE false", "42501")
+	mustFail("DELETE FROM tutorhub.lavie_artifact_versions WHERE false", "42501")
+	mustFail("TRUNCATE tutorhub.lavie_artifact_versions", "42501")
 	mustFail("UPDATE tutorhub.lavie_threads SET current_leaf_message_id='"+msg.String()+"' WHERE id='"+live.String()+"'", "23503")
 	mustFail("DELETE FROM tutorhub.lavie_threads WHERE false", "42501")
 	mustFail("SELECT tutorhub.purge_lavie_expired(1)", "42501")
 	exec("RESET ROLE")
+	mustFail(down68, "23001")
 	v67, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000067_lavie_attachments_and_quotes.down.sql"))
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +183,9 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	exec("RESET ROLE")
 	var gone, kept bool
 	if err := tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM tutorhub.lavie_messages WHERE id=$1) AND
-		NOT EXISTS(SELECT FROM tutorhub.lavie_safety_events WHERE message_id=$1), EXISTS(SELECT FROM tutorhub.lavie_threads WHERE id=$2)`, msg, live).Scan(&gone, &kept); err != nil || !gone || !kept {
+		NOT EXISTS(SELECT FROM tutorhub.lavie_safety_events WHERE message_id=$1) AND
+		NOT EXISTS(SELECT FROM tutorhub.lavie_artifact_versions WHERE message_id=$1) AND
+		NOT EXISTS(SELECT FROM tutorhub.lavie_artifacts WHERE id=$3), EXISTS(SELECT FROM tutorhub.lavie_threads WHERE id=$2)`, msg, live, artifact).Scan(&gone, &kept); err != nil || !gone || !kept {
 		t.Fatal("retention did not isolate the live thread", err)
 	}
 	// A hidden thread ages out after 30 days even if its inactivity deadline

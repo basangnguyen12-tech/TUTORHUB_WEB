@@ -80,6 +80,27 @@ async function collect(events: AsyncIterable<LavieStreamEvent>) {
   return result;
 }
 describe("lavie.v1 response reader", () => {
+  const artifact = {
+    artifact_id: assistant,
+    key: "plot",
+    type: "svg",
+    title: "Đồ thị",
+    version: 1,
+  } as const;
+  const completedArtifact = {
+    artifact_id: assistant,
+    key: "plot",
+    version: 1,
+    bytes: 6,
+    sha256: "a".repeat(64),
+    valid: true,
+  };
+  const summary = {
+    ...artifact,
+    ...completedArtifact,
+    message_id: assistant,
+    created_at: user.created_at,
+  };
   const attachment = {
     id: assistant,
     kind: "image",
@@ -117,6 +138,13 @@ describe("lavie.v1 response reader", () => {
     { quote: { ...quote, kind: "file" } },
     { quote: { ...quote, message_id: "invalid" } },
     { quote: { ...quote, excerpt: "đ".repeat(8193) } },
+    { artifacts: [{ ...summary, content: "must be omitted" }] },
+    { artifacts: [summary, summary, summary, summary, summary] },
+    { artifacts: [{ ...summary, message_id: "invalid" }] },
+    { artifacts: [{ ...summary, message_offset: -1 }] },
+    { artifacts: [{ ...summary, message_offset: 65536 }] },
+    { artifacts: [{ ...summary, message_offset: 0.5 }] },
+    { artifacts: [{ ...summary, created_at: "invalid" }] },
   ])(
     "rejects invalid nested attachment and quote projections",
     async (data) => {
@@ -155,12 +183,27 @@ describe("lavie.v1 response reader", () => {
         data: { state: "thinking", elapsed_ms: 12, summary_delta: "Đang xét" },
       },
       { event: "text.delta", data: { seq: 1, text: "Lời giải 🧮" } },
+      { event: "artifact.started", data: artifact },
+      {
+        event: "artifact.delta",
+        data: { artifact_id: assistant, seq: 0, text: "<svg/>" },
+      },
+      { event: "artifact.completed", data: completedArtifact },
       { event: "reasoning.status", data: { state: "done", elapsed_ms: 93 } },
       {
         event: "thread.updated",
         data: { thread_id: thread, title: "Cộng hai số" },
       },
-      done,
+      {
+        ...done,
+        data: {
+          ...done.data,
+          assistant_message: {
+            ...done.data.assistant_message,
+            artifacts: [summary],
+          },
+        },
+      },
     ];
     const payload = (
       "\uFEFF: ka\n\n" + events.map(frame).join(": ka\n\n")
@@ -173,6 +216,24 @@ describe("lavie.v1 response reader", () => {
       ),
     ).toEqual(events);
   });
+  it.each([0, 65535])(
+    "preserves the optional byte offset %i on version summaries",
+    async (message_offset) => {
+      const terminal = {
+        ...done,
+        data: {
+          ...done.data,
+          assistant_message: {
+            ...done.data.assistant_message,
+            artifacts: [{ ...summary, message_offset }],
+          },
+        },
+      };
+      expect(
+        await collect(readLavieStream(bytes([encoded(frame(terminal))]))),
+      ).toEqual([terminal]);
+    },
+  );
   it("skips future event names and ignores SSE fields, joins data lines and recognizes CR-only streams", async () => {
     const payload =
       'id: 9\revent: future\rdata: extension\r\rretry: 1000\revent: text.delta\rdata: {"seq":1,\rdata: "text":"α"}\r\r' +
@@ -181,6 +242,26 @@ describe("lavie.v1 response reader", () => {
       { event: "text.delta", data: { seq: 1, text: "α" } },
       fail,
     ]);
+  });
+  it.each([
+    ["artifact.started", { ...artifact, title: "Title\nInjected" }],
+    ["artifact.started", { ...artifact, title: "x".repeat(121) }],
+    ["artifact.started", { ...artifact, key: "Bad-Key" }],
+    ["artifact.started", { ...artifact, message_offset: 0 }],
+    ["artifact.completed", { ...completedArtifact, message_offset: 0 }],
+    ["artifact.started", { ...artifact, type: "shell" }],
+    ["artifact.started", { ...artifact, type: "code" }],
+    ["artifact.started", { ...artifact, language: "js<script>" }],
+    ["artifact.delta", { artifact_id: assistant, seq: -1, text: "PRIVATE" }],
+    ["artifact.delta", { artifact_id: "bad", seq: 0, text: "PRIVATE" }],
+    ["artifact.completed", { ...completedArtifact, bytes: 262145 }],
+    ["artifact.completed", { ...completedArtifact, sha256: "invalid" }],
+    ["artifact.completed", { ...completedArtifact, valid: null }],
+  ])("rejects malformed %s payloads", async (name, data) => {
+    const input = "event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n";
+    await expect(
+      collect(readLavieStream(bytes([encoded(input)]))),
+    ).rejects.toThrow("Invalid Lavie event payload");
   });
   it.each([
     "",

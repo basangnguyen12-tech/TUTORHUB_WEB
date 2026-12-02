@@ -5,6 +5,9 @@ type EventData = {
   "run.started": Schemas["LavieEventStarted"];
   "reasoning.status": Schemas["LavieEventReasoning"];
   "text.delta": Schemas["LavieEventText"];
+  "artifact.started": Schemas["LavieEventArtifactStarted"];
+  "artifact.delta": Schemas["LavieEventArtifactDelta"];
+  "artifact.completed": Schemas["LavieEventArtifactCompleted"];
   "thread.updated": Schemas["LavieEventUpdated"];
   "run.completed": Schemas["LavieEventCompleted"];
   "run.error": Schemas["LavieEventError"];
@@ -109,6 +112,100 @@ function quote(value: unknown): value is Schemas["LavieMessageQuote"] {
   );
 }
 
+const artifactTypes = new Set<string>([
+  "html",
+  "react",
+  "svg",
+  "mermaid",
+  "markdown",
+  "code",
+  "quiz",
+]);
+const artifactStartKeys = [
+  "artifact_id",
+  "key",
+  "type",
+  "title",
+  "version",
+  "language",
+];
+const artifactCompletionKeys = [
+  "artifact_id",
+  "key",
+  "version",
+  "bytes",
+  "sha256",
+  "valid",
+];
+const artifactSummaryKeys = [
+  ...artifactStartKeys,
+  "message_id",
+  "message_offset",
+  "created_at",
+  "bytes",
+  "sha256",
+  "valid",
+];
+
+function onlyKeys(data: Record<string, unknown>, keys: readonly string[]) {
+  return Object.keys(data).every((key) => keys.includes(key));
+}
+
+function artifactIdentity(data: Record<string, unknown>) {
+  return (
+    typeof data.artifact_id === "string" &&
+    uuid.test(data.artifact_id) &&
+    typeof data.key === "string" &&
+    /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(data.key) &&
+    count(data.version) &&
+    data.version >= 1 &&
+    data.version <= 2147483647
+  );
+}
+
+function artifactMetadata(data: Record<string, unknown>) {
+  return (
+    artifactIdentity(data) &&
+    typeof data.type === "string" &&
+    artifactTypes.has(data.type) &&
+    typeof data.title === "string" &&
+    data.title.length > 0 &&
+    [...data.title].length <= 120 &&
+    !/\p{Cc}/u.test(data.title) &&
+    (data.language === undefined
+      ? data.type !== "code"
+      : typeof data.language === "string" &&
+        /^[a-z0-9_+.#-]{1,32}$/.test(data.language))
+  );
+}
+
+function artifactIntegrity(data: Record<string, unknown>) {
+  return (
+    count(data.bytes) &&
+    data.bytes <= 262144 &&
+    typeof data.sha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(data.sha256) &&
+    typeof data.valid === "boolean"
+  );
+}
+
+function artifactSummary(
+  value: unknown,
+): value is Schemas["LavieArtifactVersionSummary"] {
+  return (
+    record(value) &&
+    onlyKeys(value, artifactSummaryKeys) &&
+    artifactMetadata(value) &&
+    artifactIntegrity(value) &&
+    typeof value.message_id === "string" &&
+    uuid.test(value.message_id) &&
+    (value.message_offset === undefined ||
+      (count(value.message_offset) && value.message_offset <= 65535)) &&
+    typeof value.created_at === "string" &&
+    Number.isFinite(Date.parse(value.created_at))
+  );
+}
+
 function message(value: unknown): value is Schemas["LavieMessage"] {
   return (
     record(value) &&
@@ -134,6 +231,10 @@ function message(value: unknown): value is Schemas["LavieMessage"] {
         value.attachments.length <= 12 &&
         value.attachments.every(attachment))) &&
     (value.quote === undefined || quote(value.quote)) &&
+    (value.artifacts === undefined ||
+      (Array.isArray(value.artifacts) &&
+        value.artifacts.length <= 4 &&
+        value.artifacts.every(artifactSummary))) &&
     (value.feedback_rating == null ||
       value.feedback_rating === -1 ||
       value.feedback_rating === 1)
@@ -155,6 +256,9 @@ const knownNames: ReadonlySet<string> = new Set<keyof EventData>([
   "run.started",
   "reasoning.status",
   "text.delta",
+  "artifact.started",
+  "artifact.delta",
+  "artifact.completed",
   "thread.updated",
   "run.completed",
   "run.error",
@@ -198,6 +302,35 @@ function parseEvent(
       case "text.delta":
         if (count(data.seq) && typeof data.text === "string")
           return { event: name, data: { seq: data.seq, text: data.text } };
+        break;
+      case "artifact.started":
+        if (onlyKeys(data, artifactStartKeys) && artifactMetadata(data))
+          return { event: name, data: data as EventData[typeof name] };
+        break;
+      case "artifact.delta":
+        if (
+          onlyKeys(data, ["artifact_id", "seq", "text"]) &&
+          typeof data.artifact_id === "string" &&
+          uuid.test(data.artifact_id) &&
+          count(data.seq) &&
+          typeof data.text === "string"
+        )
+          return {
+            event: name,
+            data: {
+              artifact_id: data.artifact_id,
+              seq: data.seq,
+              text: data.text,
+            },
+          };
+        break;
+      case "artifact.completed":
+        if (
+          onlyKeys(data, artifactCompletionKeys) &&
+          artifactIdentity(data) &&
+          artifactIntegrity(data)
+        )
+          return { event: name, data: data as EventData[typeof name] };
         break;
       case "thread.updated":
         if (

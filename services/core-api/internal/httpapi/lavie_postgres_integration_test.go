@@ -153,6 +153,61 @@ func TestLavieHTTPPostgres(t *testing.T) {
 			t.Fatalf("finalize %d %s", resp.Code, resp.Body.String())
 		}
 		other, foreign := uuid.New(), uuid.New()
+		artifactRun := request("POST", "runs", send("#artifact-html"))
+		if artifactRun.Code != http.StatusOK || !strings.Contains(artifactRun.Body.String(), "event: artifact.completed") {
+			t.Fatalf("artifact run returned %d without a completed artifact", artifactRun.Code)
+		}
+		var started struct {
+			Thread string `json:"thread_id"`
+		}
+		for frame := range strings.SplitSeq(artifactRun.Body.String(), "\n\n") {
+			data, ok := strings.CutPrefix(frame, "event: run.started\ndata: ")
+			if ok && json.Unmarshal([]byte(data), &started) == nil {
+				break
+			}
+		}
+		if _, err := uuid.Parse(started.Thread); err != nil {
+			t.Fatal("missing thread ID in artifact stream")
+		}
+		artifactPath := "threads/" + started.Thread + "/artifacts"
+		list := request("GET", artifactPath, nil)
+		var artifacts struct {
+			Items []struct {
+				ID       string `json:"artifact_id"`
+				Versions []struct {
+					Message string `json:"message_id"`
+					Valid   bool
+					Version int
+				}
+			}
+		}
+		if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &artifacts) != nil ||
+			len(artifacts.Items) != 1 || len(artifacts.Items[0].Versions) != 1 || strings.Contains(list.Body.String(), `"content":`) {
+			t.Fatalf("unexpected artifact list projection, HTTP %d", list.Code)
+		}
+		item := artifacts.Items[0]
+		if _, err := uuid.Parse(item.ID); err != nil || !item.Versions[0].Valid || item.Versions[0].Version != 1 {
+			t.Fatal("invalid first version summary")
+		}
+		versionPath := artifactPath + "/" + item.ID + "/versions/"
+		version := request("GET", versionPath+"1", nil)
+		var saved struct {
+			Content  string
+			SHA256   string
+			Bytes    int
+			Versions []json.RawMessage
+		}
+		if version.Code != http.StatusOK || json.Unmarshal(version.Body.Bytes(), &saved) != nil || saved.Content == "" ||
+			saved.Bytes != len(saved.Content) || len(saved.Versions) != 1 {
+			t.Fatalf("unexpected artifact version projection, HTTP %d", version.Code)
+		}
+		digest := sha256.Sum256([]byte(saved.Content))
+		if saved.SHA256 != hex.EncodeToString(digest[:]) {
+			t.Fatal("artifact version checksum differs from its source")
+		}
+		for _, missing := range []string{"2", "0", "2147483648", "abc"} {
+			problem(request("GET", versionPath+missing, nil), 404, "not_found")
+		}
 		exec("INSERT INTO tutorhub.users(id,email,display_name,locale,timezone,status) VALUES($1,$2,'Other','vi','UTC','active')", other, other.String()+"@example.test")
 		exec("INSERT INTO tutorhub.tenants(id,slug,name,locale,timezone,status) VALUES($1,$2,'Other','vi','UTC','active')", foreign, "lv-"+foreign.String())
 		defer func() {
@@ -170,6 +225,8 @@ func TestLavieHTTPPostgres(t *testing.T) {
 			}
 			identityService.principal.User.ID = other
 			identityService.principal.ActiveTenant = &identity.Tenant{ID: scope, Role: "student"}
+			problem(request("GET", artifactPath, nil), 404, "not_found")
+			problem(request("GET", versionPath+"1", nil), 404, "not_found")
 			problem(request("POST", path+"/finalize", fin), 404, "not_found")
 			problem(request("GET", path+"/download-capability", nil), 404, "not_found")
 			problem(request("POST", "runs", map[string]any{"mode": "tutor", "action": "send", "attachment_ids": []string{result.Attachment.ID}, "idempotency_key": uuid.New()}), 404, "not_found")

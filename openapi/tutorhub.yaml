@@ -3116,6 +3116,72 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/artifacts:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - name: thread_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listLavieThreadArtifacts
+      summary: List artifacts and version metadata across the caller's visible thread.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieArtifactList" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/artifacts/{artifact_id}/versions/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - name: thread_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: artifact_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: version
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
+    get:
+      operationId: getLavieArtifactVersion
+      summary: Read one immutable version and its sibling version summaries from the caller's visible thread.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieArtifactVersion" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/branch:
     parameters:
       - $ref: "#/components/parameters/LavieTenantID"
@@ -3189,6 +3255,12 @@ paths:
                 reasoning.status:
                   { $ref: "#/components/schemas/LavieEventReasoning" }
                 text.delta: { $ref: "#/components/schemas/LavieEventText" }
+                artifact.started:
+                  { $ref: "#/components/schemas/LavieEventArtifactStarted" }
+                artifact.delta:
+                  { $ref: "#/components/schemas/LavieEventArtifactDelta" }
+                artifact.completed:
+                  { $ref: "#/components/schemas/LavieEventArtifactCompleted" }
                 thread.updated:
                   { $ref: "#/components/schemas/LavieEventUpdated" }
                 run.completed:
@@ -13001,6 +13073,172 @@ components:
         version: { type: integer, minimum: 1 }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    LavieArtifactType:
+      { type: string, enum: [html, react, svg, mermaid, markdown, code, quiz] }
+    LavieArtifactVersionSummary:
+      type: object
+      additionalProperties: false
+      if: { properties: { type: { const: code } } }
+      then: { required: [language] }
+      required:
+        [
+          artifact_id,
+          key,
+          type,
+          title,
+          version,
+          bytes,
+          sha256,
+          valid,
+          message_id,
+          created_at,
+        ]
+      properties:
+        artifact_id: { type: string, format: uuid }
+        key: { type: string, pattern: "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$" }
+        type: { $ref: "#/components/schemas/LavieArtifactType" }
+        title:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 120,
+            pattern: '^[^\u0000-\u001f\u007f-\u009f]+$',
+          }
+        language: { type: string, pattern: "^[a-z0-9_+.#-]{1,32}$" }
+        version: { type: integer, minimum: 1, maximum: 2147483647 }
+        bytes: { type: integer, minimum: 0, maximum: 262144 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        valid: { type: boolean }
+        message_id: { type: string, format: uuid }
+        message_offset:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: UTF-8 byte offset in the assistant message of the newline immediately before the server-created reference token.
+        created_at: { type: string, format: date-time }
+    LavieArtifactVersion:
+      type: object
+      additionalProperties: false
+      if: { properties: { type: { const: code } } }
+      then: { required: [language] }
+      required:
+        [
+          artifact_id,
+          key,
+          type,
+          title,
+          version,
+          bytes,
+          sha256,
+          valid,
+          message_id,
+          created_at,
+          content,
+          versions,
+        ]
+      properties:
+        artifact_id: { type: string, format: uuid }
+        key: { type: string, pattern: "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$" }
+        type: { $ref: "#/components/schemas/LavieArtifactType" }
+        title:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 120,
+            pattern: '^[^\u0000-\u001f\u007f-\u009f]+$',
+          }
+        language: { type: string, pattern: "^[a-z0-9_+.#-]{1,32}$" }
+        version: { type: integer, minimum: 1, maximum: 2147483647 }
+        bytes: { type: integer, minimum: 0, maximum: 262144 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        valid: { type: boolean }
+        message_id: { type: string, format: uuid }
+        message_offset:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: UTF-8 byte offset in the assistant message of the newline immediately before the server-created reference token.
+        created_at: { type: string, format: date-time }
+        content:
+          {
+            type: string,
+            maxLength: 262144,
+            description: At most 256 KiB of UTF-8 source text.,
+          }
+        versions:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/LavieArtifactVersionSummary" },
+          }
+    LavieArtifact:
+      type: object
+      additionalProperties: false
+      if: { properties: { type: { const: code } } }
+      then: { required: [language] }
+      required: [artifact_id, key, type, title, latest_version, versions]
+      properties:
+        artifact_id: { type: string, format: uuid }
+        key: { type: string, pattern: "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$" }
+        type: { $ref: "#/components/schemas/LavieArtifactType" }
+        title:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 120,
+            pattern: '^[^\u0000-\u001f\u007f-\u009f]+$',
+          }
+        language: { type: string, pattern: "^[a-z0-9_+.#-]{1,32}$" }
+        latest_version: { type: integer, minimum: 1, maximum: 2147483647 }
+        versions:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/LavieArtifactVersionSummary" },
+          }
+    LavieArtifactList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          { type: array, items: { $ref: "#/components/schemas/LavieArtifact" } }
+    LavieEventArtifactStarted:
+      type: object
+      additionalProperties: false
+      if: { properties: { type: { const: code } } }
+      then: { required: [language] }
+      required: [artifact_id, key, type, title, version]
+      properties:
+        artifact_id: { type: string, format: uuid }
+        key: { type: string, pattern: "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$" }
+        type: { $ref: "#/components/schemas/LavieArtifactType" }
+        title:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 120,
+            pattern: '^[^\u0000-\u001f\u007f-\u009f]+$',
+          }
+        language: { type: string, pattern: "^[a-z0-9_+.#-]{1,32}$" }
+        version: { type: integer, minimum: 1, maximum: 2147483647 }
+    LavieEventArtifactDelta:
+      type: object
+      additionalProperties: false
+      required: [artifact_id, seq, text]
+      properties:
+        artifact_id: { type: string, format: uuid }
+        seq: { type: integer, minimum: 0 }
+        text: { type: string }
+    LavieEventArtifactCompleted:
+      type: object
+      additionalProperties: false
+      required: [artifact_id, key, version, bytes, sha256, valid]
+      properties:
+        artifact_id: { type: string, format: uuid }
+        key: { type: string, pattern: "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$" }
+        version: { type: integer, minimum: 1, maximum: 2147483647 }
+        bytes: { type: integer, minimum: 0, maximum: 262144 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        valid: { type: boolean }
     LavieAttachmentKind:
       {
         type: string,
@@ -13149,6 +13387,10 @@ components:
             maxItems: 12,
             items: { $ref: "#/components/schemas/LavieAttachment" },
           }
+        artifacts:
+          type: array
+          maxItems: 4
+          items: { $ref: "#/components/schemas/LavieArtifactVersionSummary" }
         quote: { $ref: "#/components/schemas/LavieMessageQuote" }
     LavieThreadList:
       type: object

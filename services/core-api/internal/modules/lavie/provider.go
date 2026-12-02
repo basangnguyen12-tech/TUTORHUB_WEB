@@ -37,10 +37,11 @@ type ChatStream interface {
 }
 type ChatTurn struct {
 	privatePayload
-	Role    string      `json:"role"`
-	Content string      `json:"content"`
-	Images  []ChatImage `json:"-"`
-	sources []untrustedPart
+	Role      string      `json:"role"`
+	Content   string      `json:"content"`
+	Images    []ChatImage `json:"-"`
+	sources   []untrustedPart
+	artifacts []contextArtifact
 }
 type ChatImage struct {
 	privatePayload
@@ -116,7 +117,7 @@ func NewProviders(environment string, cfg config.LavieConfig) (ChatProvider, Mod
 }
 
 const contextBudget = 24_000
-const PolicyVersion = "v2"
+const PolicyVersion = "v3"
 const imageTokens = 1500
 const maxChatImages = 8
 
@@ -125,9 +126,9 @@ func maxOutput(req ChatRequest) int64 {
 		return 128
 	}
 	if req.Mode == "deep" {
-		return 8192
+		return 16384
 	}
-	return 4096
+	return 8192
 }
 
 // Bound even adversarial UTF-8 input without a tokenizer. A byte is a

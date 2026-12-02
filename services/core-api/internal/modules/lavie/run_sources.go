@@ -146,6 +146,7 @@ func bindSources(ctx context.Context, tx pgx.Tx, a Actor, thread, user uuid.UUID
 
 func messageTurn(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID, m Message) (turn ChatTurn, names []string, err error) {
 	turn = ChatTurn{Role: m.Role, Content: m.Content}
+	turn.setArtifactReferences(m)
 	if m.Quote != nil {
 		turn.sources = append(turn.sources, untrustedPart{"quoted_message", m.Quote.Kind, m.Quote.Excerpt})
 	}
@@ -184,7 +185,8 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 	seenNames := map[string]bool{}
 	for i := len(path) - 1; i >= 0 && size <= contextBudget; i-- {
 		m := path[i]
-		if (m.Role == "user" && i+1 < len(path) && path[i+1].Status == "blocked") || m.Status != "complete" && m.Status != "interrupted" {
+		failedWithArtifacts := m.Role == "assistant" && m.Status == "failed" && len(m.Artifacts) > 0
+		if (m.Role == "user" && i+1 < len(path) && path[i+1].Status == "blocked") || m.Status != "complete" && m.Status != "interrupted" && !failedWithArtifacts {
 			continue
 		}
 		if len(m.Attachments) > 0 {
@@ -205,6 +207,9 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 		turn, names, err := messageTurn(ctx, tx, a, thread, m)
 		if err != nil {
 			return ChatRequest{}, "", err
+		}
+		if failedWithArtifacts && len(turn.artifacts) == 0 {
+			continue
 		}
 		if i == len(path)-1 {
 			// Keep the whole current extract for moderation, including parts
@@ -234,5 +239,8 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 	}
 	slices.Reverse(req.Input)
 	prepared, err := PrepareChat(req)
+	if err == nil {
+		err = hydrateArtifactContext(ctx, tx, a, thread, prepared)
+	}
 	return prepared, moderation, err
 }

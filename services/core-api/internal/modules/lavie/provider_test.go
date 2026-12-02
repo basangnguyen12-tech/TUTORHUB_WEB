@@ -36,6 +36,21 @@ func testChat(text string) ChatRequest {
 		Mode: "tutor", Role: "student", Alias: "standard", Locale: "vi", Input: []ChatTurn{{Role: "user", Content: text}}}
 }
 
+func TestProviderRejectsInvalidUTF8BeforeDecodingDelta(t *testing.T) {
+	const prefix = `{"type":"response.output_text.delta","delta":"`
+	for _, bad := range []string{"\xff", "\xe2\x82"} {
+		event, err := parseResponseEvent([]byte(prefix + bad + `"}`))
+		if err != ErrProviderUnavailable || event.Kind != "" || event.Text != "" {
+			t.Fatal("decoder exposed modified provider bytes")
+		}
+	}
+	const valid = "雪\ufffd"
+	event, err := parseResponseEvent([]byte(prefix + valid + `"}`))
+	if err != nil || event.Text != valid {
+		t.Fatal("decoder rejected valid UTF-8")
+	}
+}
+
 func TestProviderBoundaries(t *testing.T) {
 	cfg := providerTestConfig()
 	if _, _, err := NewProviders("production", cfg); err != nil {
@@ -188,7 +203,7 @@ func TestPrepareChatPolicyEstimatorAndRedaction(t *testing.T) {
 		t.Fatal("single oversized multibyte turn")
 	}
 	cfg := providerTestConfig()
-	if tokens, cost := Reservation(prepared, cfg); tokens > contextBudget+4096 || cost <= 0 {
+	if tokens, cost := Reservation(prepared, cfg); tokens > contextBudget+maxOutput(prepared) || cost <= 0 {
 		t.Fatal("invalid reservation")
 	}
 	if cost := CostMicros(cfg.Rates("deep"), TokenUsage{Input: 1000, CachedInput: 100, Output: 100, Reasoning: 70, cacheWrite: 20}); cost != 2820 {

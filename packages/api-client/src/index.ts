@@ -2095,6 +2095,13 @@ export type LavieThreadDetail = components["schemas"]["LavieThreadDetail"];
 export type LavieThreadList = components["schemas"]["LavieThreadList"];
 export type LavieThreadPatch = components["schemas"]["LavieThreadPatch"];
 export type LavieMessage = components["schemas"]["LavieMessage"];
+export type LavieArtifactType = components["schemas"]["LavieArtifactType"];
+export type LavieArtifactVersionSummary =
+  components["schemas"]["LavieArtifactVersionSummary"];
+export type LavieArtifactVersion =
+  components["schemas"]["LavieArtifactVersion"];
+export type LavieArtifact = components["schemas"]["LavieArtifact"];
+export type LavieArtifactList = components["schemas"]["LavieArtifactList"];
 export type LavieRunRequest = components["schemas"]["LavieRunRequest"];
 export type LavieFeedbackRequest =
   components["schemas"]["LavieFeedbackRequest"];
@@ -2353,6 +2360,53 @@ export async function getLavieThread(
     },
   );
   return requireData(data as LavieThreadDetail | undefined, error, response);
+}
+
+export async function listLavieThreadArtifacts(
+  tenantID: string,
+  threadID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieArtifactList> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/artifacts",
+    {
+      params: {
+        path: { tenant_id: tenantID, thread_id: threadID },
+        header: lavieScope(tenantID),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieArtifactList | undefined, error, response);
+}
+
+export async function getLavieArtifactVersion(
+  tenantID: string,
+  threadID: string,
+  artifactID: string,
+  version: number,
+  options: APIRequestOptions = {},
+): Promise<LavieArtifactVersion> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/threads/{thread_id}/artifacts/{artifact_id}/versions/{version}",
+    {
+      params: {
+        path: {
+          tenant_id: tenantID,
+          thread_id: threadID,
+          artifact_id: artifactID,
+          version,
+        },
+        header: lavieScope(tenantID),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieArtifactVersion | undefined, error, response);
 }
 
 export async function updateLavieThread(

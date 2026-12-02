@@ -261,6 +261,11 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 		setFeature(actor.Tenant, "file_uploads", true)
 		visionBranchFixture(t, db, svc, actor, other, foreign, func(enabled bool) { setFeature(actor.Tenant, "file_uploads", enabled) })
 	})
+	t.Run("Artifact versions, branch context and replay", func(t *testing.T) {
+		setQuota("lavie_runs_per_member_per_day", 100)
+		artifactBranchFixture(t, svc, actor, other, foreign)
+		artifactSafetyFixture(t, svc, actor)
+	})
 	setQuota("lavie_runs_per_member_per_day", 2)
 	var wg sync.WaitGroup
 	results := make(chan error, 6)
