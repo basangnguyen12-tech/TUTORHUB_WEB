@@ -5247,3 +5247,150 @@ describe("ConversationMessages Zalo delete and Teams code (MSG-TEAMS-CODE-ZALO-M
     expect(within(card).getByRole("button", { name: "Copy" })).toBeEnabled();
   });
 });
+
+const lavieHandoff = vi.hoisted(() => ({ staged: [] as unknown[] }));
+
+vi.mock("../features/lavie/lavieQuoteHandoff", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../features/lavie/lavieQuoteHandoff")
+    >();
+  return {
+    ...actual,
+    stageLavieQuote: (draft: Parameters<typeof actual.stageLavieQuote>[0]) => {
+      lavieHandoff.staged.push(draft);
+      return actual.stageLavieQuote(draft);
+    },
+  };
+});
+
+describe("ConversationMessages ✨ Ask Lavie AI (LAVIE-02B)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    lavieHandoff.staged = [];
+    resetViewerHiddenSnapshotsForTests();
+  });
+
+  function withLavie(
+    mock: ReturnType<typeof threadFetch>,
+    lavie: boolean,
+  ): ReturnType<typeof threadFetch> {
+    const forward = mock as unknown as (request: Request) => Promise<Response>;
+    const wrapped = vi.fn((request: Request) => {
+      if (new URL(request.url).pathname.endsWith("/capabilities")) {
+        return Promise.resolve(
+          jsonResponse({
+            can_manage_overrides: false,
+            features: {
+              file_uploads: { enabled: true },
+              lavie_ai: { enabled: lavie },
+            },
+            operations: {},
+            quotas: {},
+            tenant_id: tenantID,
+          }),
+        );
+      }
+      return forward(request);
+    });
+    return Object.assign(wrapped, { servesSharedBoard: true });
+  }
+
+  it("offers Ask Lavie AI first on a text message and hands over its quote", async () => {
+    renderMessages(
+      withLavie(
+        threadFetch([message(1, "Cho tam giác **ABC** vuông tại A")]),
+        true,
+      ),
+    );
+    const item = await rowOf("ABC");
+    await waitFor(async () => {
+      const menu = await openMessageMenu(item);
+      expect(within(menu).getAllByRole("menuitem")[0]).toHaveTextContent(
+        "Ask Lavie AI",
+      );
+      fireEvent.keyDown(menu, { key: "Escape" });
+    });
+    await chooseMenuItem(item, "Ask Lavie AI");
+    expect(lavieHandoff.staged).toEqual([
+      {
+        conversationID,
+        excerpt: "Cho tam giác ABC vuông tại A",
+        kind: "text",
+        messageID: message(1, "x").id,
+      },
+    ]);
+    for (let index = 0; index < localStorage.length; index += 1) {
+      expect(
+        localStorage.getItem(localStorage.key(index) ?? "") ?? "",
+      ).not.toContain("tam giác");
+    }
+  });
+
+  it("quotes a message that is one code block as code", async () => {
+    renderMessages(
+      withLavie(
+        threadFetch([message(1, "```python\nprint(sum(range(10)))\n```")]),
+        true,
+      ),
+    );
+    const item = (await screen.findByText(/print\(sum/)).closest(
+      "li",
+    ) as HTMLElement;
+    await waitFor(async () => {
+      const menu = await openMessageMenu(item);
+      expect(
+        within(menu).queryByRole("menuitem", { name: "Ask Lavie AI" }),
+      ).not.toBeNull();
+      fireEvent.keyDown(menu, { key: "Escape" });
+    });
+    await chooseMenuItem(item, "Ask Lavie AI");
+    expect(lavieHandoff.staged).toEqual([
+      expect.objectContaining({
+        excerpt: "print(sum(range(10)))",
+        kind: "code",
+      }),
+    ]);
+  });
+
+  it("hides Ask Lavie AI when Lavie is off for the organization", async () => {
+    renderMessages(
+      withLavie(threadFetch([message(1, "Bài 2 làm sao?")]), false),
+    );
+    const item = await rowOf("Bài 2 làm sao?");
+    const menu = await openMessageMenu(item);
+    expect(within(menu).getAllByRole("menuitem").length).toBeGreaterThan(0);
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Ask Lavie AI" }),
+    ).toBeNull();
+  });
+
+  it("never offers it on a recalled message", async () => {
+    renderMessages(
+      withLavie(
+        threadFetch([
+          message(1, null, { deleted: true }),
+          message(2, "Còn tin này"),
+        ]),
+        true,
+      ),
+    );
+    const active = await rowOf("Còn tin này");
+    const rows = screen
+      .getAllByRole("listitem")
+      .filter((row) => row.classList.contains("conversation-message--deleted"));
+    expect(rows).toHaveLength(1);
+    expect(
+      within(rows[0] as HTMLElement).queryByRole("button", { name: "More" }),
+    ).toBeNull();
+    await waitFor(async () => {
+      const menu = await openMessageMenu(active);
+      expect(
+        within(menu).queryByRole("menuitem", { name: "Ask Lavie AI" }),
+      ).not.toBeNull();
+    });
+  });
+});

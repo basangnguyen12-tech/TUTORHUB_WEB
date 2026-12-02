@@ -955,6 +955,7 @@ const messages = {
       "Tính năng này đang tắt ở cuộc trò chuyện nhận.",
     "chatActions.forwardErrorRateLimited":
       "Bạn gửi quá nhanh. Hãy chờ một lát rồi thử lại.",
+    "chatActions.askLavie": "Hỏi Lavie AI",
     "chatActions.copy": "Copy tin nhắn",
     "chatActions.pin": "Ghim tin nhắn",
     "chatActions.unpin": "Bỏ ghim tin nhắn",
@@ -5038,6 +5039,93 @@ const messages = {
     "lavie.tableLabel": "Bảng",
     "lavie.taskDone": "Đã xong",
     "lavie.taskOpen": "Chưa xong",
+    "lavie.attach": "Đính kèm tệp",
+    "lavie.attachHint": "Ảnh, PDF, Word, Excel, văn bản hoặc mã nguồn",
+    "lavie.attachDisabled":
+      "Tổ chức đã tắt tải tệp lên. Bạn vẫn nhắn chữ và hỏi về tin nhắn được.",
+    "lavie.attachments": "Tệp đính kèm",
+    "lavie.dropTitle": "Thả ảnh đề bài hoặc tài liệu vào đây",
+    "lavie.dropHint": "Ảnh, PDF, Word, Excel, văn bản, mã nguồn",
+    "lavie.fileRemove": "Gỡ {name}",
+    "lavie.fileRetry": "Thử lại {name}",
+    "lavie.fileQueued": "Đang chờ…",
+    "lavie.fileReading": "Đang đọc tệp…",
+    "lavie.filePages": "Đang đọc trang {page}/{pages}…",
+    "lavie.fileUploading": "Đang tải lên…",
+    "lavie.fileReady": "Sẵn sàng",
+    "lavie.fileReadyNamed": "{name} đã sẵn sàng",
+    "lavie.fileFailedNamed": "{name}: {reason}",
+    "lavie.filePageCount": "{count} trang",
+    "lavie.fileScanned": "{count} trang scan đọc bằng ảnh",
+    "lavie.fileScanSkipped":
+      "Chỉ {count} trang scan đầu được đọc bằng hình ảnh.",
+    "lavie.fileLastKept":
+      "Câu hỏi đã sửa cần giữ ít nhất một tệp. Muốn bỏ hết tệp, hãy gửi câu hỏi mới.",
+    "lavie.filesBusy": "Đang xử lý tệp. Bạn gửi được ngay khi xong.",
+    "lavie.fileKind.image": "Ảnh",
+    "lavie.fileKind.pdf": "PDF",
+    "lavie.fileKind.pdf_page_image": "Trang PDF",
+    "lavie.fileKind.document": "Word",
+    "lavie.fileKind.spreadsheet": "Excel",
+    "lavie.fileKind.code": "Mã",
+    "lavie.fileKind.text": "Văn bản",
+    "lavie.fileError.exif_metadata_present":
+      "Ảnh còn dữ liệu EXIF/vị trí nên bị từ chối.",
+    "lavie.fileError.pdf_active_content":
+      "PDF chứa mã tự chạy hoặc bị khóa nên không đọc được.",
+    "lavie.fileError.page_limit_exceeded":
+      "Tệp PDF vượt quá giới hạn 50 trang.",
+    "lavie.fileError.page_count_mismatch":
+      "Không xác định được số trang PDF. Hãy lưu lại tệp rồi thử.",
+    "lavie.fileError.checksum_mismatch":
+      "Tệp bị thay đổi khi tải lên. Hãy thử lại.",
+    "lavie.fileError.unsupported_media_type":
+      "Định dạng không được hỗ trợ hoặc tệp bị hỏng.",
+    "lavie.fileError.invalid_extracted_text":
+      "Không đọc được chữ trong tệp này.",
+    "lavie.fileError.image_dimensions_exceeded": "Ảnh quá lớn để xử lý.",
+    "lavie.fileError.size_limit_exceeded":
+      "Tệp vượt giới hạn dung lượng (PDF 25 MB, tệp khác 10 MB).",
+    "lavie.fileError.quota_exceeded":
+      "Đã chạm giới hạn tải tệp. Hãy thử lại sau ít phút.",
+    "lavie.fileError.storage_unavailable":
+      "Kho lưu tệp đang tạm gián đoạn. Hãy thử lại sau.",
+    "lavie.fileError.uploads_disabled": "Tổ chức đã tắt tải tệp lên.",
+    "lavie.fileError.version_conflict":
+      "Tệp đã hết hạn hoặc thay đổi. Hãy gỡ và đính kèm lại.",
+    "lavie.fileError.network":
+      "Tải lên thất bại. Kiểm tra kết nối rồi thử lại.",
+    "lavie.fileError.empty_file": "Tệp rỗng.",
+    "lavie.fileError.not_utf8": "Tệp không phải văn bản UTF-8 hợp lệ.",
+    "lavie.fileError.pdf_encrypted": "PDF có mật khẩu nên không đọc được.",
+    "lavie.fileError.archive_invalid": "Tệp Word/Excel bị hỏng.",
+    "lavie.fileError.archive_too_large": "Tệp Word/Excel quá lớn khi giải nén.",
+    "lavie.fileError.limit_images": "Mỗi câu hỏi tối đa 4 ảnh.",
+    "lavie.fileError.limit_documents":
+      "Mỗi câu hỏi tối đa 5 tệp tài liệu hoặc mã nguồn.",
+    "lavie.fileError.limit_total_images":
+      "Mỗi câu hỏi tối đa 8 ảnh, kể cả trang PDF scan.",
+    "lavie.fileError.limit_total": "Mỗi câu hỏi tối đa 12 tệp.",
+    "lavie.quoteLabel": "Trích dẫn từ cuộc trò chuyện",
+    "lavie.quoteCode": "Khối mã",
+    "lavie.quoteRemove": "Bỏ trích dẫn",
+    "lavie.quoteKeep": "Giữ trích dẫn",
+    "lavie.quoteUnavailable":
+      "Tin nhắn được trích dẫn đã bị thu hồi hoặc không còn khả dụng.",
+    "lavie.sourcesMissing":
+      "Có tệp đính kèm đã hết hạn hoặc không còn. Hãy gỡ rồi đính kèm lại.",
+    "lavie.attachmentOpen": "Xem ảnh {name}",
+    "lavie.attachmentLoading": "Đang tải ảnh…",
+    "lavie.attachmentFailed": "Không tải được ảnh",
+    "lavie.attachmentReload": "Tải lại ảnh {name}",
+    "lavie.attachmentDownload": "Tải xuống {name}",
+    "lavie.attachmentDownloadFailed": "Không tải được tệp. Hãy thử lại.",
+    "lavie.attachmentExpired": "Đã hết hạn lưu",
+    "lavie.lightboxTitle": "Ảnh đính kèm",
+    "lavie.lightboxClose": "Đóng ảnh",
+    "lavie.lightboxZoomIn": "Xem kích thước thật",
+    "lavie.lightboxZoomOut": "Thu vừa khung",
+    "lavie.editAttachments": "Tệp của câu hỏi",
   },
   en: {
     "privateAlpha.loading": "Loading Private Alpha enrollment",
@@ -5988,6 +6076,7 @@ const messages = {
       "This feature is turned off in that conversation.",
     "chatActions.forwardErrorRateLimited":
       "You're sending too fast. Wait a moment and try again.",
+    "chatActions.askLavie": "Ask Lavie AI",
     "chatActions.copy": "Copy message",
     "chatActions.pin": "Pin message",
     "chatActions.unpin": "Unpin message",
@@ -10101,6 +10190,97 @@ const messages = {
     "lavie.tableLabel": "Table",
     "lavie.taskDone": "Done",
     "lavie.taskOpen": "Not done",
+    "lavie.attach": "Attach files",
+    "lavie.attachHint": "Images, PDF, Word, Excel, text or source code",
+    "lavie.attachDisabled":
+      "Your organization turned off file uploads. You can still type and ask about messages.",
+    "lavie.attachments": "Attachments",
+    "lavie.dropTitle": "Drop a photo of the problem or a document here",
+    "lavie.dropHint": "Images, PDF, Word, Excel, text, source code",
+    "lavie.fileRemove": "Remove {name}",
+    "lavie.fileRetry": "Retry {name}",
+    "lavie.fileQueued": "Waiting…",
+    "lavie.fileReading": "Reading file…",
+    "lavie.filePages": "Reading page {page}/{pages}…",
+    "lavie.fileUploading": "Uploading…",
+    "lavie.fileReady": "Ready",
+    "lavie.fileReadyNamed": "{name} is ready",
+    "lavie.fileFailedNamed": "{name}: {reason}",
+    "lavie.filePageCount": "{count} pages",
+    "lavie.fileScanned": "{count} scanned pages read as images",
+    "lavie.fileScanSkipped":
+      "Only the first {count} scanned pages are read as images.",
+    "lavie.fileLastKept":
+      "An edited question keeps at least one file. To drop them all, ask a new question.",
+    "lavie.filesBusy":
+      "Files are still being prepared. You can send once they are ready.",
+    "lavie.fileKind.image": "Image",
+    "lavie.fileKind.pdf": "PDF",
+    "lavie.fileKind.pdf_page_image": "PDF page",
+    "lavie.fileKind.document": "Word",
+    "lavie.fileKind.spreadsheet": "Excel",
+    "lavie.fileKind.code": "Code",
+    "lavie.fileKind.text": "Text",
+    "lavie.fileError.exif_metadata_present":
+      "The image still has EXIF/location data, so it was refused.",
+    "lavie.fileError.pdf_active_content":
+      "The PDF has active content or is locked, so it cannot be read.",
+    "lavie.fileError.page_limit_exceeded": "The PDF is over the 50-page limit.",
+    "lavie.fileError.page_count_mismatch":
+      "The page count could not be confirmed. Save the PDF again and retry.",
+    "lavie.fileError.checksum_mismatch":
+      "The file changed while uploading. Please retry.",
+    "lavie.fileError.unsupported_media_type":
+      "This format is not supported or the file is damaged.",
+    "lavie.fileError.invalid_extracted_text":
+      "No readable text was found in this file.",
+    "lavie.fileError.image_dimensions_exceeded":
+      "The image is too large to process.",
+    "lavie.fileError.size_limit_exceeded":
+      "The file is too large (PDF 25 MB, other files 10 MB).",
+    "lavie.fileError.quota_exceeded":
+      "Upload limit reached. Try again in a few minutes.",
+    "lavie.fileError.storage_unavailable":
+      "File storage is temporarily unavailable. Try again later.",
+    "lavie.fileError.uploads_disabled":
+      "Your organization turned off file uploads.",
+    "lavie.fileError.version_conflict":
+      "The file expired or changed. Remove it and attach it again.",
+    "lavie.fileError.network":
+      "Upload failed. Check your connection and retry.",
+    "lavie.fileError.empty_file": "The file is empty.",
+    "lavie.fileError.not_utf8": "The file is not valid UTF-8 text.",
+    "lavie.fileError.pdf_encrypted":
+      "The PDF is password-protected and cannot be read.",
+    "lavie.fileError.archive_invalid": "The Word/Excel file is damaged.",
+    "lavie.fileError.archive_too_large":
+      "The Word/Excel file is too large once unpacked.",
+    "lavie.fileError.limit_images": "Up to 4 images per question.",
+    "lavie.fileError.limit_documents":
+      "Up to 5 documents or code files per question.",
+    "lavie.fileError.limit_total_images":
+      "Up to 8 images per question, scanned PDF pages included.",
+    "lavie.fileError.limit_total": "Up to 12 files per question.",
+    "lavie.quoteLabel": "Quoted from a conversation",
+    "lavie.quoteCode": "Code block",
+    "lavie.quoteRemove": "Remove quote",
+    "lavie.quoteKeep": "Keep quote",
+    "lavie.quoteUnavailable":
+      "The quoted message was recalled or is no longer available.",
+    "lavie.sourcesMissing":
+      "An attached file expired or is no longer available. Remove it and attach it again.",
+    "lavie.attachmentOpen": "View image {name}",
+    "lavie.attachmentLoading": "Loading image…",
+    "lavie.attachmentFailed": "Could not load the image",
+    "lavie.attachmentReload": "Reload image {name}",
+    "lavie.attachmentDownload": "Download {name}",
+    "lavie.attachmentDownloadFailed": "Could not download the file. Try again.",
+    "lavie.attachmentExpired": "No longer stored",
+    "lavie.lightboxTitle": "Attached image",
+    "lavie.lightboxClose": "Close image",
+    "lavie.lightboxZoomIn": "Actual size",
+    "lavie.lightboxZoomOut": "Fit to window",
+    "lavie.editAttachments": "Files of the question",
   },
 } as const satisfies Record<Language, Record<string, string>>;
 

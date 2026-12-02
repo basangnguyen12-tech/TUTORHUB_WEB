@@ -1,4 +1,9 @@
-import type { LavieMessage, LavieMode } from "@tutorhub/api-client";
+import type {
+  LavieAttachment,
+  LavieMessage,
+  LavieMessageQuote,
+  LavieMode,
+} from "@tutorhub/api-client";
 import {
   Check,
   ChevronLeft,
@@ -19,10 +24,26 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type KeyboardEvent,
 } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import {
+  LavieAttachButton,
+  LavieQuoteChip,
+  LavieTrayList,
+} from "./LavieAttachmentChips";
+import {
+  pastedFiles,
+  summarizeTray,
+  trayRestorePoint,
+  useLavieTray,
+  useTrayAnnouncements,
+  type LavieTrayInitial,
+} from "./lavieAttachmentTray";
 import { useLavieRunSnapshot } from "./lavieHooks";
+import { LavieMessageSources } from "./LavieMessageAttachments";
+import { useLavieTenant } from "./laviePreviewCache";
 import { LavieMarkdown } from "./LavieMarkdown";
 import { branchPosition, isComposingKey, LAVIE_TEXT_LIMIT } from "./lavieModel";
 import { isLavieRunActive, type LavieRunError } from "./lavieRunStore";
@@ -177,55 +198,124 @@ function LavieReasoning({
   );
 }
 
+/** An edit form to reopen after its submission failed. */
+export interface LavieEditRestore {
+  messageID: string;
+  text: string;
+  items: readonly LavieTrayInitial[];
+  quoteKept: boolean;
+}
+
+/** What an edited question is sent with. */
+export interface LavieEditSources {
+  /** `undefined` ⇒ the field is left out (the question had no files). */
+  attachmentIDs: string[] | undefined;
+  attachments: LavieAttachment[];
+  quote: LavieMessageQuote | null;
+  restore: LavieEditRestore;
+}
+
 export interface LavieUserMessageProps {
   announce: LavieAnnounce;
   busy: boolean;
   message: LavieMessage;
-  onEdit: (message: LavieMessage, text: string) => void;
+  onEdit: (
+    message: LavieMessage,
+    text: string,
+    sources: LavieEditSources,
+  ) => void;
+  /** The edit form was closed without sending. */
+  onEditClose?: (messageID: string) => void;
   onSelectBranch: (siblingID: string) => void;
+  /** Reopens the edit form with what was being sent. */
+  restore?: LavieEditRestore | null;
+  /** Files may be added (`lavie_ai` and `file_uploads` both on). */
+  uploadsEnabled?: boolean;
 }
 
-export const LavieUserMessage = memo(function LavieUserMessage({
+interface LavieEditFormProps {
+  announce: LavieAnnounce;
+  busy: boolean;
+  initial: LavieEditRestore;
+  message: LavieMessage;
+  onCancel: () => void;
+  onSubmit: (text: string, sources: LavieEditSources) => void;
+  uploadsEnabled: boolean;
+}
+
+function LavieEditForm({
   announce,
   busy,
+  initial,
   message,
-  onEdit,
-  onSelectBranch,
-}: LavieUserMessageProps) {
+  onCancel,
+  onSubmit,
+  uploadsEnabled,
+}: LavieEditFormProps) {
   const { t } = useI18n();
   const editID = useId();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const tenantID = useLavieTenant();
+  const [draft, setDraft] = useState(initial.text);
+  const [quoteKept, setQuoteKept] = useState(initial.quoteKept);
+  const [explainAttach, setExplainAttach] = useState(false);
+  const { items, tray } = useLavieTray(tenantID, initial.items);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
+  useTrayAnnouncements(items, announce);
 
   useLayoutEffect(() => {
-    if (editing) {
-      const element = editor.current;
-      element?.focus();
-      element?.setSelectionRange(element.value.length, element.value.length);
-    } else if (restoreFocus.current) {
-      restoreFocus.current = false;
-      editButton.current?.focus();
-    }
-  }, [editing]);
+    const element = editor.current;
+    element?.focus();
+    element?.setSelectionRange(element.value.length, element.value.length);
+  }, []);
 
-  const cancel = () => {
-    restoreFocus.current = true;
-    setEditing(false);
-  };
+  const summary = summarizeTray(items);
+  const hadFiles = (message.attachments ?? []).length > 0;
+  const quote = quoteKept ? (message.quote ?? null) : null;
+  // An edit with no file IDs keeps every file of the original question, so
+  // the last one cannot be taken away here.
+  const kept = items.filter((item) => item.status !== "error");
+  const [onlyKept] = kept;
+  const lockedID =
+    hadFiles && kept.length === 1 && onlyKept ? onlyKept.id : null;
+  const text = draft.trim();
+  const canSend =
+    !busy &&
+    !summary.busy &&
+    (text.length > 0 || summary.attachmentIDs.length > 0 || quote !== null) &&
+    draft.length <= LAVIE_TEXT_LIMIT;
+
   const submit = () => {
-    const text = draft.trim();
-    if (!text || text.length > LAVIE_TEXT_LIMIT || busy) return;
-    setEditing(false);
-    onEdit(message, text);
+    if (!canSend) return;
+    onSubmit(text, {
+      attachmentIDs:
+        hadFiles || summary.attachmentIDs.length > 0
+          ? summary.attachmentIDs
+          : undefined,
+      attachments: summary.attachments,
+      quote,
+      restore: {
+        items: trayRestorePoint(items),
+        messageID: message.id,
+        quoteKept,
+        text: draft,
+      },
+    });
+  };
+  const addFiles = (files: File[]) => {
+    if (uploadsEnabled) tray.add(files);
+    else setExplainAttach(true);
+  };
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = pastedFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    addFiles(files);
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      cancel();
+      onCancel();
     } else if (
       event.key === "Enter" &&
       !event.shiftKey &&
@@ -235,6 +325,132 @@ export const LavieUserMessage = memo(function LavieUserMessage({
       submit();
     }
   };
+  const disabledReason = uploadsEnabled ? null : t("lavie.attachDisabled");
+
+  return (
+    <form
+      className="lavie-edit"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <LavieTrayList
+        items={items}
+        lockedID={lockedID}
+        onRemove={(id) => tray.remove(id)}
+        onRetry={(id) => tray.retry(id)}
+      >
+        {message.quote &&
+          (quoteKept ? (
+            <LavieQuoteChip
+              excerpt={message.quote.excerpt}
+              kind={message.quote.kind}
+              onRemove={() => setQuoteKept(false)}
+            />
+          ) : (
+            <button
+              className="lavie-pill lavie-edit__quote-keep"
+              onClick={() => setQuoteKept(true)}
+              type="button"
+            >
+              {t("lavie.quoteKeep")}
+            </button>
+          ))}
+      </LavieTrayList>
+      <label className="visually-hidden" htmlFor={editID}>
+        {t("lavie.editLabel")}
+      </label>
+      <textarea
+        className="lavie-edit__input"
+        id={editID}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        ref={editor}
+        rows={3}
+        value={draft}
+      />
+      {disabledReason && explainAttach && (
+        <p className="lavie-composer__blocked" role="status">
+          {disabledReason}
+        </p>
+      )}
+      <div className="lavie-edit__actions">
+        <LavieAttachButton
+          disabledReason={disabledReason}
+          onExplain={() => setExplainAttach(true)}
+          onFiles={addFiles}
+        />
+        <span className="lavie-composer__spacer" />
+        <button className="lavie-pill" onClick={onCancel} type="button">
+          {t("lavie.cancel")}
+        </button>
+        <button
+          className="lavie-pill lavie-pill--primary"
+          disabled={!canSend}
+          type="submit"
+        >
+          {t("lavie.editSend")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function freshEdit(message: LavieMessage): LavieEditRestore {
+  return {
+    items: (message.attachments ?? [])
+      .filter((attachment) => attachment.kind !== "pdf_page_image")
+      .map((attachment) => ({ attachment })),
+    messageID: message.id,
+    quoteKept: message.quote != null,
+    text: message.content,
+  };
+}
+
+export const LavieUserMessage = memo(function LavieUserMessage({
+  announce,
+  busy,
+  message,
+  onEdit,
+  onEditClose,
+  onSelectBranch,
+  restore = null,
+  uploadsEnabled = false,
+}: LavieUserMessageProps) {
+  const { t } = useI18n();
+  const [editing, setEditing] = useState<LavieEditRestore | null>(null);
+  const [seenRestore, setSeenRestore] = useState<LavieEditRestore | null>(null);
+  // Each opening starts a fresh form (its own files tray).
+  const [round, setRound] = useState(0);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+
+  // A failed edit comes back as it was sent: text, files and quote.
+  if (restore && restore !== seenRestore) {
+    setSeenRestore(restore);
+    setEditing(restore);
+    setRound(round + 1);
+  }
+
+  useLayoutEffect(() => {
+    if (!editing && restoreFocus.current) {
+      restoreFocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
+
+  const cancel = () => {
+    restoreFocus.current = true;
+    setEditing(null);
+    onEditClose?.(message.id);
+  };
+  const submit = (text: string, sources: LavieEditSources) => {
+    if (busy) return;
+    setEditing(null);
+    onEdit(message, text, sources);
+  };
 
   return (
     <article
@@ -243,54 +459,40 @@ export const LavieUserMessage = memo(function LavieUserMessage({
       data-message-id={message.id}
     >
       {editing ? (
-        <form
-          className="lavie-edit"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <label className="visually-hidden" htmlFor={editID}>
-            {t("lavie.editLabel")}
-          </label>
-          <textarea
-            className="lavie-edit__input"
-            id={editID}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={handleKeyDown}
-            ref={editor}
-            rows={3}
-            value={draft}
-          />
-          <div className="lavie-edit__actions">
-            <button className="lavie-pill" onClick={cancel} type="button">
-              {t("lavie.cancel")}
-            </button>
-            <button
-              className="lavie-pill lavie-pill--primary"
-              disabled={
-                busy || !draft.trim() || draft.length > LAVIE_TEXT_LIMIT
-              }
-              type="submit"
-            >
-              {t("lavie.editSend")}
-            </button>
-          </div>
-        </form>
+        <LavieEditForm
+          announce={announce}
+          busy={busy}
+          initial={editing}
+          key={round}
+          message={message}
+          onCancel={cancel}
+          onSubmit={submit}
+          uploadsEnabled={uploadsEnabled}
+        />
       ) : (
-        <div className="lavie-bubble">{message.content}</div>
+        <>
+          <LavieMessageSources
+            attachments={message.attachments ?? []}
+            quote={message.quote ?? null}
+          />
+          {message.content && (
+            <div className="lavie-bubble">{message.content}</div>
+          )}
+        </>
       )}
       {!editing && (
         <div className="lavie-turn__actions">
-          <CopyButton announce={announce} text={message.content} />
+          {message.content && (
+            <CopyButton announce={announce} text={message.content} />
+          )}
           <button
             aria-label={t("lavie.edit")}
             className="lavie-action"
             data-tooltip={t("lavie.edit")}
             disabled={busy}
             onClick={() => {
-              setDraft(message.content);
-              setEditing(true);
+              setEditing(freshEdit(message));
+              setRound(round + 1);
             }}
             ref={editButton}
             type="button"
@@ -309,14 +511,23 @@ export const LavieUserMessage = memo(function LavieUserMessage({
 });
 
 /** Optimistic question shown until `run.started` returns the saved one. */
-export function LaviePendingUserMessage({ text }: { text: string }) {
+export function LaviePendingUserMessage({
+  attachments = [],
+  quote = null,
+  text,
+}: {
+  attachments?: readonly LavieAttachment[];
+  quote?: LavieMessageQuote | null;
+  text: string;
+}) {
   const { t } = useI18n();
   return (
     <article
       aria-label={t("lavie.you")}
       className="lavie-turn lavie-turn--user"
     >
-      <div className="lavie-bubble">{text}</div>
+      <LavieMessageSources attachments={attachments} quote={quote} />
+      {text && <div className="lavie-bubble">{text}</div>}
     </article>
   );
 }

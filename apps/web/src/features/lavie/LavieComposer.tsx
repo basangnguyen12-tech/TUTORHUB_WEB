@@ -18,12 +18,19 @@ import {
 import {
   useId,
   useLayoutEffect,
+  useState,
   type ChangeEvent,
+  type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import {
+  LavieAttachButton,
+  type LavieAttachControl,
+} from "./LavieAttachmentChips";
+import { pastedFiles } from "./lavieAttachmentTray";
 import {
   isComposingKey,
   LAVIE_COUNTER_FROM,
@@ -50,6 +57,14 @@ const modeDescriptions: Record<LavieMode, TranslationKey> = {
 };
 
 export interface LavieComposerProps {
+  /** LAVIE-02B: `+`, paste and drop of files; absent ⇒ text only. */
+  attach?: LavieAttachControl | null;
+  /** Chips of the files and quote going with the next question. */
+  attachments?: ReactNode;
+  /** Files are still being read or uploaded: sending waits. */
+  filesBusy?: boolean;
+  /** A ready file or a quote: the question may have no text. */
+  hasSources?: boolean;
   busy: boolean;
   deep: LavieDeepAllowance | null;
   /** Why sending is blocked right now (offline, countdown…), if it is. */
@@ -67,8 +82,12 @@ export interface LavieComposerProps {
 }
 
 export function LavieComposer({
+  attach = null,
+  attachments,
   blockedReason,
   busy,
+  filesBusy = false,
+  hasSources = false,
   deep,
   mode,
   notice,
@@ -87,7 +106,9 @@ export function LavieComposer({
   const length = value.length;
   const tooLong = length > LAVIE_TEXT_LIMIT;
   const empty = value.trim().length === 0;
-  const canSend = !busy && !empty && !tooLong && !blockedReason;
+  const [explainAttach, setExplainAttach] = useState(false);
+  const canSend =
+    !busy && (!empty || hasSources) && !tooLong && !blockedReason && !filesBusy;
   const deepExhausted = deep !== null && deep.remaining === 0;
   const numbers = new Intl.NumberFormat(language === "vi" ? "vi-VN" : "en-US");
 
@@ -109,11 +130,22 @@ export function LavieComposer({
     if (canSend) onSend();
   };
 
+  // A picture pasted on its own becomes an attachment.
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!attach) return;
+    const files = pastedFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    if (attach.disabledReason) setExplainAttach(true);
+    else attach.onFiles(files);
+  };
+
   const describedBy = [
     hintID,
     length >= LAVIE_COUNTER_FROM ? counterID : "",
     tooLong ? `${hintID}-long` : "",
     blockedReason ? `${hintID}-blocked` : "",
+    filesBusy ? `${hintID}-files` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -126,10 +158,16 @@ export function LavieComposer({
           {blockedReason}
         </p>
       )}
+      {attach?.disabledReason && explainAttach && (
+        <p className="lavie-composer__blocked" role="status">
+          {attach.disabledReason}
+        </p>
+      )}
       <div
         className="lavie-composer__box"
         data-busy={busy ? "true" : undefined}
       >
+        {attachments}
         <label className="visually-hidden" htmlFor={`${hintID}-input`}>
           {t("lavie.composerLabel")}
         </label>
@@ -142,6 +180,7 @@ export function LavieComposer({
             onChange(event.target.value)
           }
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder={t("lavie.composerPlaceholder")}
           ref={textareaRef}
           rows={1}
@@ -214,6 +253,18 @@ export function LavieComposer({
               )}
             </MenuContent>
           </Menu>
+          {/* After the mode menu: Tab from the message keeps reaching the
+              mode first (LAVIE-01), and the visual order matches. */}
+          {attach && (
+            <LavieAttachButton
+              disabledReason={attach.disabledReason}
+              onExplain={() => {
+                setExplainAttach(true);
+                attach.onExplain?.();
+              }}
+              onFiles={attach.onFiles}
+            />
+          )}
           <span className="lavie-composer__spacer" />
           {length >= LAVIE_COUNTER_FROM && (
             <span
@@ -258,6 +309,11 @@ export function LavieComposer({
       <span className="visually-hidden" id={hintID}>
         {t("lavie.composerHint")}
       </span>
+      {filesBusy && (
+        <span className="visually-hidden" id={`${hintID}-files`}>
+          {t("lavie.filesBusy")}
+        </span>
+      )}
     </div>
   );
 }

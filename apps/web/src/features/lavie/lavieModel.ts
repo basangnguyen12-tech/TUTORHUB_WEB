@@ -1,6 +1,8 @@
 import type {
+  LavieAttachment,
   LavieDailyUsage,
   LavieMessage,
+  LavieMessageQuote,
   LavieMode,
   LavieThread,
   TenantCapabilities,
@@ -65,7 +67,13 @@ export function resolveLavieMode(
 
 export type LavieTurnItem =
   | { type: "message"; message: LavieMessage }
-  | { type: "pending-user"; key: string; text: string }
+  | {
+      type: "pending-user";
+      key: string;
+      text: string;
+      attachments: readonly LavieAttachment[];
+      quote: LavieMessageQuote | null;
+    }
   | { type: "run"; key: string };
 
 /**
@@ -100,7 +108,13 @@ export function buildLavieTurns(
     items.push(
       run.userMessage
         ? { type: "message", message: run.userMessage }
-        : { type: "pending-user", key: `${run.key}:user`, text: run.userText },
+        : {
+            type: "pending-user",
+            key: `${run.key}:user`,
+            text: run.userText,
+            attachments: run.userAttachments,
+            quote: run.userQuote,
+          },
     );
   }
   items.push(

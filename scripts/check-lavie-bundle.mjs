@@ -17,6 +17,10 @@ import { pathToFileURL } from "node:url";
  * - KaTeX lives in exactly one chunk of its own, outside the entry, the
  *   Messages page and the workspace static closures, and the workspace
  *   references it for its lazy `import()`.
+ * - LAVIE-02B: `pdfjs-dist` (PDF text and scanned pages) and the OOXML
+ *   reader (.docx/.xlsx) load only when a file is attached: neither is in
+ *   the entry, the Messages page or the workspace static closures, the
+ *   OOXML reader is one chunk of its own, and the workspace references it.
  *
  * Chunks are recognised by content signatures, not by hashed file names.
  */
@@ -29,6 +33,10 @@ export const KATEX_SIGNATURE = "KaTeX parse error";
 export const MARKED_SIGNATURE =
   "marked(): input parameter is undefined or null";
 export const LAVIE_SIGNATURE = "lavieMath";
+/** A pdfjs-dist runtime message (`getDocument` without a worker port). */
+export const PDFJS_SIGNATURE = "Setting up fake worker";
+/** Only `lavieOoxml` names the workbook relationships part. */
+export const OOXML_SIGNATURE = "xl/_rels/workbook.xml.rels";
 
 export async function scanLavieBundle(
   directory,
@@ -83,6 +91,8 @@ export async function scanLavieBundle(
   const katexChunks = await withSignature(KATEX_SIGNATURE);
   const markedChunks = await withSignature(MARKED_SIGNATURE);
   const lavieChunks = await withSignature(LAVIE_SIGNATURE);
+  const pdfjsChunks = await withSignature(PDFJS_SIGNATURE);
+  const ooxmlChunks = await withSignature(OOXML_SIGNATURE);
   if (katexChunks.length !== 1) {
     issues.push(
       `KaTeX must be in exactly one chunk (found ${katexChunks.length})`,
@@ -93,17 +103,29 @@ export async function scanLavieBundle(
       `marked must be in exactly one chunk (found ${markedChunks.length})`,
     );
   }
+  if (pdfjsChunks.length === 0) {
+    // A pdfjs upgrade that drops the message must not pass silently.
+    issues.push("pdfjs-dist signature not found in any chunk");
+  }
+  if (ooxmlChunks.length !== 1) {
+    issues.push(
+      `the OOXML reader must be in exactly one chunk (found ${ooxmlChunks.length})`,
+    );
+  }
 
   const entryClosure = await staticClosure(source, entryName);
   const messagesClosure = await staticClosure(source, messagesName);
   const workspaceClosure = await staticClosure(source, workspaceName);
   const katexName = katexChunks[0] ?? null;
+  const ooxmlName = ooxmlChunks[0] ?? null;
 
   const forbiddenInEntry = [
     [workspaceName, "the Lavie workspace"],
     ...lavieChunks.map((name) => [name, "Lavie renderer code"]),
     ...markedChunks.map((name) => [name, "marked"]),
     ...katexChunks.map((name) => [name, "KaTeX"]),
+    ...pdfjsChunks.map((name) => [name, "pdfjs-dist"]),
+    ...ooxmlChunks.map((name) => [name, "the OOXML reader"]),
   ];
   for (const [name, label] of forbiddenInEntry) {
     if (entryClosure.has(name)) {
@@ -115,6 +137,29 @@ export async function scanLavieBundle(
   }
   if (katexName && workspaceClosure.has(katexName)) {
     issues.push("Lavie workspace statically imports KaTeX");
+  }
+  for (const name of pdfjsChunks) {
+    if (workspaceClosure.has(name)) {
+      issues.push(`Lavie workspace statically imports pdfjs-dist (${name})`);
+    }
+  }
+  if (ooxmlName && workspaceClosure.has(ooxmlName)) {
+    issues.push("Lavie workspace statically imports the OOXML reader");
+  }
+  if (
+    ooxmlName &&
+    [entryName, messagesName, workspaceName].includes(ooxmlName)
+  ) {
+    issues.push("the OOXML reader is bundled into a page chunk");
+  }
+  if (ooxmlName) {
+    let referenced = false;
+    for (const name of workspaceClosure) {
+      if ((await source(name)).includes(ooxmlName)) referenced = true;
+    }
+    if (!referenced) {
+      issues.push("Lavie workspace does not reference the lazy OOXML chunk");
+    }
   }
   if (katexName && (katexName === entryName || katexName === messagesName)) {
     issues.push("KaTeX is bundled into the entry or Messages page chunk");
@@ -166,6 +211,8 @@ export async function scanLavieBundle(
     issues,
     katexGzipBytes,
     katexName,
+    ooxmlName,
+    pdfjsChunks: pdfjsChunks.sort(),
     workspaceIncrementalGzipBytes,
     workspaceIncrementalRawBytes,
     workspaceName,
@@ -235,6 +282,8 @@ if (isMain) {
         workspaceIncrementalRawBytes: result.workspaceIncrementalRawBytes,
         katexGzipBytes: result.katexGzipBytes,
         incrementalChunks: result.incrementalChunks,
+        ooxmlChunk: result.ooxmlName,
+        pdfjsChunks: result.pdfjsChunks,
       })}).`,
     );
   }

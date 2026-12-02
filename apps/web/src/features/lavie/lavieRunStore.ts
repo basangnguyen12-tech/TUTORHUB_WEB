@@ -1,5 +1,7 @@
 import type {
+  LavieAttachment,
   LavieMessage,
+  LavieMessageQuote,
   LavieMode,
   LavieStreamEvent,
 } from "@tutorhub/api-client";
@@ -51,6 +53,9 @@ export interface LavieRunState {
   basePathIDs: readonly string[];
   /** The text the user sent (empty for regenerate). */
   userText: string;
+  /** LAVIE-02B: files and quote shown on the question until it is saved. */
+  userAttachments: readonly LavieAttachment[];
+  userQuote: LavieMessageQuote | null;
   userMessage: LavieMessage | null;
   assistantMessageID: string | null;
   runID: string | null;
@@ -88,9 +93,12 @@ export function createLavieRunState(
     | "scope"
     | "threadID"
     | "userText"
-  >,
+  > &
+    Partial<Pick<LavieRunState, "userAttachments" | "userQuote">>,
 ): LavieRunState {
   return {
+    userAttachments: [],
+    userQuote: null,
     ...input,
     threadCreated: false,
     userMessage: null,

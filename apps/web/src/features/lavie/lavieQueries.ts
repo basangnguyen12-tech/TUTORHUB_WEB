@@ -32,6 +32,22 @@ export async function lavieCSRFToken() {
   return (await rotateCSRFToken({ baseUrl: lavieBaseUrl() })).csrf_token;
 }
 
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * LAVIE-02B: runs one CSRF-protected Lavie write with a fresh token, one at
+ * a time. The session keeps a single CSRF token and every `GET /auth/csrf`
+ * replaces it, so two uploads rotating at once would invalidate each other.
+ * Never call it from inside another `withLavieWrite` callback.
+ */
+export function withLavieWrite<T>(
+  write: (csrfToken: string) => Promise<T>,
+): Promise<T> {
+  const next = writeQueue.then(async () => write(await lavieCSRFToken()));
+  writeQueue = next.catch(() => undefined);
+  return next;
+}
+
 export const lavieQueryKeys = {
   all: (tenantID: string) => ["tenants", tenantID, "lavie"] as const,
   threadLists: (tenantID: string) =>
@@ -177,14 +193,16 @@ export function useUpdateLavieThread(tenantID: string) {
   >({
     mutationFn: async ({ thread, patch }) => {
       const options = { baseUrl: lavieBaseUrl() };
-      const save = async (version: number) =>
-        updateLavieThread(
-          tenantID,
-          thread.id,
-          patch,
-          version,
-          await lavieCSRFToken(),
-          options,
+      const save = (version: number) =>
+        withLavieWrite((csrfToken) =>
+          updateLavieThread(
+            tenantID,
+            thread.id,
+            patch,
+            version,
+            csrfToken,
+            options,
+          ),
         );
       try {
         return await save(freshestVersion(queryClient, tenantID, thread));
@@ -215,10 +233,12 @@ export function useUpdateLavieThread(tenantID: string) {
 export function useHideLavieThread(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation<void, Error, { threadID: string }>({
-    mutationFn: async ({ threadID }) =>
-      hideLavieThread(tenantID, threadID, await lavieCSRFToken(), {
-        baseUrl: lavieBaseUrl(),
-      }),
+    mutationFn: ({ threadID }) =>
+      withLavieWrite((csrfToken) =>
+        hideLavieThread(tenantID, threadID, csrfToken, {
+          baseUrl: lavieBaseUrl(),
+        }),
+      ),
     onSuccess: (_result, { threadID }) => {
       removeCachedThread(queryClient, tenantID, threadID);
     },
@@ -233,10 +253,12 @@ export function useHideLavieThread(tenantID: string) {
 export function useSelectLavieBranch(tenantID: string, threadID: string) {
   const queryClient = useQueryClient();
   return useMutation<LavieThreadDetail, Error, { messageID: string }>({
-    mutationFn: async ({ messageID }) =>
-      selectLavieBranch(tenantID, threadID, messageID, await lavieCSRFToken(), {
-        baseUrl: lavieBaseUrl(),
-      }),
+    mutationFn: ({ messageID }) =>
+      withLavieWrite((csrfToken) =>
+        selectLavieBranch(tenantID, threadID, messageID, csrfToken, {
+          baseUrl: lavieBaseUrl(),
+        }),
+      ),
     onSuccess: (detail) => {
       queryClient.setQueryData(
         lavieQueryKeys.thread(tenantID, threadID),
@@ -255,10 +277,12 @@ export function useLavieFeedback(tenantID: string, threadID: string) {
     Error,
     { messageID: string; input: LavieFeedbackRequest }
   >({
-    mutationFn: async ({ messageID, input }) =>
-      setLavieFeedback(tenantID, messageID, input, await lavieCSRFToken(), {
-        baseUrl: lavieBaseUrl(),
-      }),
+    mutationFn: ({ messageID, input }) =>
+      withLavieWrite((csrfToken) =>
+        setLavieFeedback(tenantID, messageID, input, csrfToken, {
+          baseUrl: lavieBaseUrl(),
+        }),
+      ),
     onSuccess: (_result, { messageID, input }) => {
       queryClient.setQueryData<LavieThreadDetail>(
         lavieQueryKeys.thread(tenantID, threadID),

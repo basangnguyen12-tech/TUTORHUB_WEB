@@ -65,7 +65,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   coverThemeFor,
   type ClassCoverTheme,
@@ -121,6 +121,13 @@ import {
 } from "../features/chat-actions/chatForward";
 import { ChatMessageDetailsDialog } from "../features/chat-actions/ChatMessageDetailsDialog";
 import { ChatMessageMoreMenu } from "../features/chat-actions/ChatMessageMoreMenu";
+import { LAVIE_PATH } from "../features/lavie/lavieAccess";
+import {
+  LAVIE_QUOTE_STATE_KEY,
+  lavieQuoteBody,
+  lavieQuoteKind,
+  stageLavieQuote,
+} from "../features/lavie/lavieQuoteHandoff";
 import { ChatReactionDetailsDialog } from "../features/chat-actions/ChatReactionDetailsDialog";
 import { ChatMultiSelectBar } from "../features/chat-actions/ChatMultiSelectBar";
 import {
@@ -919,6 +926,24 @@ export function ConversationMessages({
 
   // MSG-COMPOSER-TOOLS-01: server-authored cards (contact, instant class).
   const capabilities = useTenantCapabilities(tenantID || undefined);
+  // LAVIE-02B: "✨ Hỏi Lavie AI" only while the tenant has Lavie on.
+  const lavieOn =
+    !capabilities.isError &&
+    capabilities.data?.features.lavie_ai?.enabled === true;
+  const navigate = useNavigate();
+  const askLavie = (message: ActiveMessage, body: string) => {
+    const kind = lavieQuoteKind(message.content);
+    const nonce = stageLavieQuote({
+      conversationID,
+      excerpt:
+        kind === "code"
+          ? lavieQuoteBody(message.content)
+          : chatMarkupToPlainText(body, { pollPrefix }),
+      kind,
+      messageID: message.id,
+    });
+    navigate(LAVIE_PATH, { state: { [LAVIE_QUOTE_STATE_KEY]: nonce } });
+  };
   const [cardDialog, setCardDialog] = useState<"contact" | "class" | null>(
     null,
   );
@@ -2475,6 +2500,13 @@ export function ConversationMessages({
                   Boolean(active?.poll) || row.legacyPoll !== null;
                 const canReply = Boolean(active) && canPostMessages;
                 const copyText = active ? messageCopyText(active, row) : "";
+                // LAVIE-02B: text or code only — never a poll or a card.
+                const lavieQuotable =
+                  lavieOn &&
+                  active !== null &&
+                  !hasPoll &&
+                  !active.embed &&
+                  body.trim().length > 0;
                 // MSG-FORWARD-01: anything readable that still has content or
                 // a shareable card can be forwarded; the server re-checks.
                 const canForward =
@@ -2865,6 +2897,9 @@ export function ConversationMessages({
                           )}
                           <ChatMessageMoreMenu
                             actions={{
+                              onAskLavie: lavieQuotable
+                                ? () => askLavie(active, body)
+                                : undefined,
                               onCopy: copyText
                                 ? () => void copyMessage(copyText)
                                 : undefined,

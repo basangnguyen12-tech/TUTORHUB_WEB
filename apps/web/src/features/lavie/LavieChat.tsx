@@ -1,8 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,
+  type LavieAttachment,
   type LavieMessage,
+  type LavieMessageQuote,
   type LavieMode,
+  type LavieQuoteReference,
   type LavieRunRequest,
   type TenantCapabilities,
 } from "@tutorhub/api-client";
@@ -13,7 +16,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { ArrowDown, RefreshCw, SquarePen, X } from "lucide-react";
+import { ArrowDown, RefreshCw, SquarePen, Upload, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -21,9 +24,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import {
   readLavieComposerDraft,
   removeLavieComposerDraft,
@@ -31,6 +35,17 @@ import {
 } from "../../app/clientDrafts";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import { invalidateTenantCapabilities } from "../../app/tenantCapabilities";
+import {
+  LavieQuoteChip,
+  LavieTrayList,
+  type LavieAttachControl,
+} from "./LavieAttachmentChips";
+import {
+  summarizeTray,
+  useLavieTray,
+  useTrayAnnouncements,
+  type LavieTraySnapshot,
+} from "./lavieAttachmentTray";
 import { LavieComposer } from "./LavieComposer";
 import {
   useCountdown,
@@ -43,6 +58,8 @@ import {
   LaviePendingUserMessage,
   LavieRunAnswer,
   LavieUserMessage,
+  type LavieEditRestore,
+  type LavieEditSources,
 } from "./LavieMessageItem";
 import {
   buildLavieTurns,
@@ -69,23 +86,35 @@ import {
 import { isLavieRunActive, type LavieRunState } from "./lavieRunStore";
 import { LavieWelcome } from "./LavieWelcome";
 import { LAVIE_PATH } from "./lavieAccess";
+import { LavieTenantContext } from "./laviePreviewCache";
+import {
+  forgetLavieQuote,
+  hasLavieQuoteNonce,
+  readLavieQuote,
+  type LavieQuoteDraft,
+} from "./lavieQuoteHandoff";
+
+/** LAVIE-02B: a question may carry files and a quoted message. */
+interface RunSources {
+  text?: string;
+  attachment_ids?: string[];
+  quote?: LavieQuoteReference;
+}
 
 type RunPayload =
-  | {
+  | (RunSources & {
       action: "send";
-      text: string;
       mode: LavieMode;
       thread_id?: string;
       client_thread_id?: string;
       parent_message_id?: string;
-    }
-  | {
+    })
+  | (RunSources & {
       action: "edit";
-      text: string;
       mode: LavieMode;
       thread_id: string;
       parent_message_id: string;
-    }
+    })
   | {
       action: "regenerate";
       mode: LavieMode;
@@ -93,12 +122,48 @@ type RunPayload =
       parent_message_id: string;
     };
 
+/** What the optimistic question shows besides its text. */
+interface PendingDisplay {
+  attachments: readonly LavieAttachment[];
+  quote: LavieMessageQuote | null;
+}
+
+/** What a failed submission gives back to the user. */
+interface SubmissionRestore {
+  /** Composer text (a new question). */
+  text?: string;
+  /** Composer files, detached while the question is sent. */
+  tray?: LavieTraySnapshot;
+  /** Composer quote. */
+  quote?: LavieQuoteDraft | null;
+  /** Edit form to reopen (an edited question). */
+  edit?: LavieEditRestore;
+}
+
 interface PendingSubmission {
   /** Same payload ⇒ same idempotency key when the user retries. */
   signature: string;
   key: string;
   payload: RunPayload;
   basePathIDs: readonly string[];
+  display: PendingDisplay;
+  edit?: LavieEditRestore;
+}
+
+const noDisplay: PendingDisplay = { attachments: [], quote: null };
+
+function quoteReference(quote: {
+  conversationID: string;
+  messageID: string;
+}): LavieQuoteReference {
+  return {
+    conversation_id: quote.conversationID,
+    message_id: quote.messageID,
+  };
+}
+
+function hasDraggedFiles(event: DragEvent<HTMLElement>) {
+  return Array.from(event.dataTransfer?.types ?? []).includes("Files");
 }
 
 interface FailureState {
@@ -126,6 +191,8 @@ const failureMessages: Record<FailureState["failure"]["kind"], TranslationKey> =
     conflict: "lavie.conflict",
     invalid: "lavie.validationError",
     network: "lavie.sendFailed",
+    quote_unavailable: "lavie.quoteUnavailable",
+    sources_missing: "lavie.sourcesMissing",
   };
 
 export interface LavieChatProps {
@@ -158,6 +225,7 @@ export function LavieChat({
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const detail = useLavieThread(tenantID, threadID);
   const usage = useLavieUsage(tenantID);
   const shape = useLavieRunShape();
@@ -182,7 +250,18 @@ export function LavieChat({
   const [newChatClientID, setNewChatClientID] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingSubmission | null>(null);
   const [failure, setFailure] = useState<FailureState | null>(null);
+  const [quote, setQuote] = useState<LavieQuoteDraft | null>(() =>
+    readLavieQuote(location.state),
+  );
+  const [quoteLocation, setQuoteLocation] = useState(location.key);
+  const [editRestore, setEditRestore] = useState<LavieEditRestore | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const currentKey = useRef(threadKey);
+  const { items: trayItems, tray } = useLavieTray(tenantID);
+  useTrayAnnouncements(trayItems, announce);
+  const traySummary = summarizeTray(trayItems);
+  const uploadsEnabled = features?.file_uploads?.enabled === true;
 
   const scope = `${tenantID}:${userID}`;
   const runInView =
@@ -210,9 +289,36 @@ export function LavieChat({
       setSelectedMode(null);
       setPending(null);
       setFailure(null);
+      setQuote(null);
+      setEditRestore(null);
       if (threadKey === "new") setNewChatClientID(null);
     }
   }
+
+  // "✨ Hỏi Lavie AI" arrives with a quote nonce in the navigation state.
+  if (quoteLocation !== location.key) {
+    setQuoteLocation(location.key);
+    const arrived = readLavieQuote(location.state);
+    if (arrived) setQuote(arrived);
+  }
+  const quoteNonce = hasLavieQuoteNonce(location.state);
+  useEffect(() => {
+    if (!quoteNonce) return;
+    // The nonce leaves history at once: Back or Reload never re-quotes.
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: null,
+    });
+    textarea.current?.focus();
+  }, [location.pathname, location.search, navigate, quoteNonce]);
+
+  // Files picked for one chat do not follow the user to another one.
+  const trayThread = useRef(threadKey);
+  useEffect(() => {
+    if (trayThread.current === threadKey) return;
+    trayThread.current = threadKey;
+    if (!createdHere) tray.discard(tray.detach());
+  }, [createdHere, threadKey, tray]);
 
   useEffect(() => {
     currentKey.current = threadKey;
@@ -280,46 +386,77 @@ export function LavieChat({
     writeLavieComposerDraft({ actorID: userID, tenantID, threadKey }, next);
   };
 
+  /** Puts back what a submission took from the composer or edit form. */
+  const giveBack = (restore: SubmissionRestore, submittedKey: string) => {
+    if (restore.text !== undefined) {
+      const text = restore.text;
+      setValue((current) => current || text);
+      writeLavieComposerDraft(
+        { actorID: userID, tenantID, threadKey: submittedKey },
+        text,
+      );
+    }
+    if (restore.tray) tray.restore(restore.tray);
+    const draft = restore.quote;
+    if (draft) setQuote((current) => current ?? draft);
+    if (restore.edit) setEditRestore(restore.edit);
+  };
+
   const submit = async (
     payload: RunPayload,
     basePathIDs: readonly string[],
-    restoreText?: string,
+    display: PendingDisplay,
+    restore: SubmissionRestore = {},
   ) => {
-    if (busyAnywhere || !online) return;
+    const submittedKey = threadKey;
+    if (busyAnywhere || !online) {
+      giveBack(restore, submittedKey);
+      return;
+    }
     const signature = JSON.stringify(payload);
     const key =
       pending?.signature === signature ? pending.key : crypto.randomUUID();
-    const submittedKey = threadKey;
-    setPending({ basePathIDs, key, payload, signature });
+    setPending({
+      basePathIDs,
+      display,
+      edit: restore.edit,
+      key,
+      payload,
+      signature,
+    });
     setFailure(null);
+    setEditRestore(null);
     announce("");
-    if (restoreText !== undefined) {
+    if (restore.text !== undefined) {
       setValue("");
       removeLavieComposerDraft({ actorID: userID, tenantID, threadKey });
     }
+    if (restore.quote) setQuote(null);
     scrollToBottom();
     focusComposer();
     const request = { ...payload, idempotency_key: key } as LavieRunRequest;
     const result = await runLavie(queryClient, {
       basePathIDs,
+      pendingAttachments: display.attachments,
+      pendingQuote: display.quote,
       request,
       tenantID,
       userID,
     });
-    if (currentKey.current !== submittedKey && !result.ok) return;
     if (result.ok) {
+      if (restore.tray) tray.discard(restore.tray);
+      if (restore.quote) forgetLavieQuote();
       setPending((current) => (current?.key === key ? null : current));
       announce(t(phaseAnnouncements[result.phase]));
       return;
     }
-    const { failure: reason } = result;
-    if (restoreText !== undefined) {
-      setValue((current) => current || restoreText);
-      writeLavieComposerDraft(
-        { actorID: userID, tenantID, threadKey: submittedKey },
-        restoreText,
-      );
+    if (currentKey.current !== submittedKey) {
+      // The user went to another chat; its files are let go.
+      if (restore.tray) tray.discard(restore.tray);
+      return;
     }
+    const { failure: reason } = result;
+    giveBack(restore, submittedKey);
     if (reason.kind === "stopped") {
       setPending(null);
       announce(t("lavie.statusStopped"));
@@ -342,17 +479,27 @@ export function LavieChat({
     focusComposer();
   };
 
+  const hasSources = traySummary.attachmentIDs.length > 0 || quote !== null;
+
   const send = () => {
     const text = value.trim();
-    if (!text || busyAnywhere || blockedReason) return;
+    if ((!text && !hasSources) || busyAnywhere || blockedReason) return;
+    if (traySummary.busy) return;
+    const sources: RunSources = {
+      ...(text ? { text } : {}),
+      ...(traySummary.attachmentIDs.length > 0
+        ? { attachment_ids: traySummary.attachmentIDs }
+        : {}),
+      ...(quote ? { quote: quoteReference(quote) } : {}),
+    };
     let payload: RunPayload;
     if (threadID) {
       const parent = lastAssistantID(path);
       payload = {
         action: "send",
         mode,
-        text,
         thread_id: threadID,
+        ...sources,
         ...(parent ? { parent_message_id: parent } : {}),
       };
     } else {
@@ -363,31 +510,73 @@ export function LavieChat({
         action: "send",
         client_thread_id: clientThreadID,
         mode,
-        text,
+        ...sources,
       };
     }
     void submit(
       payload,
       path.map((message) => message.id),
-      value,
+      {
+        attachments: traySummary.attachments,
+        quote: quote
+          ? {
+              conversation_id: quote.conversationID,
+              excerpt: quote.excerpt,
+              kind: quote.kind,
+              message_id: quote.messageID,
+            }
+          : null,
+      },
+      { quote, text: value, tray: tray.detach() },
     );
   };
 
   const retryPending = () => {
-    if (pending) void submit(pending.payload, pending.basePathIDs);
+    if (!pending) return;
+    // A new question was given back to the composer: send it from there,
+    // with the same idempotency key while nothing changed.
+    if (pending.payload.action === "send") send();
+    else
+      void submit(pending.payload, pending.basePathIDs, pending.display, {
+        edit: pending.edit,
+      });
   };
 
-  const editNow = (message: LavieMessage, text: string) => {
+  const removeQuote = () => {
+    setQuote(null);
+    forgetLavieQuote();
+    if (failure?.failure.kind === "quote_unavailable") setFailure(null);
+    focusComposer();
+  };
+
+  const editNow = (
+    message: LavieMessage,
+    text: string,
+    sources: LavieEditSources,
+  ) => {
     if (!threadID) return;
     void submit(
       {
         action: "edit",
         mode: clampMode(message.mode),
         parent_message_id: message.id,
-        text,
         thread_id: threadID,
+        ...(text ? { text } : {}),
+        ...(sources.attachmentIDs
+          ? { attachment_ids: sources.attachmentIDs }
+          : {}),
+        ...(sources.quote
+          ? {
+              quote: {
+                conversation_id: sources.quote.conversation_id,
+                message_id: sources.quote.message_id,
+              },
+            }
+          : {}),
       },
       pathBefore(path, message.id),
+      { attachments: sources.attachments, quote: sources.quote },
+      { edit: sources.restore },
     );
   };
 
@@ -401,6 +590,7 @@ export function LavieChat({
         thread_id: threadID,
       },
       pathBefore(path, assistantID),
+      noDisplay,
     );
   };
 
@@ -411,7 +601,15 @@ export function LavieChat({
     latest.current = { edit: editNow, regenerate: regenerateNow };
   });
   const edit = useCallback(
-    (message: LavieMessage, text: string) => latest.current.edit(message, text),
+    (message: LavieMessage, text: string, sources: LavieEditSources) =>
+      latest.current.edit(message, text, sources),
+    [],
+  );
+  const closeEdit = useCallback(
+    (messageID: string) =>
+      setEditRestore((current) =>
+        current?.messageID === messageID ? null : current,
+      ),
     [],
   );
   const regenerate = useCallback(
@@ -480,6 +678,12 @@ export function LavieChat({
         )}
       </p>
       <div className="lavie-notice__actions">
+        {failure.failure.kind === "quote_unavailable" && quote && (
+          <button className="lavie-pill" onClick={removeQuote} type="button">
+            <X aria-hidden="true" />
+            {t("lavie.quoteRemove")}
+          </button>
+        )}
         {(failure.failure.kind === "network" ||
           failure.failure.kind === "unavailable") &&
           pending && (
@@ -500,11 +704,44 @@ export function LavieChat({
     </div>
   ) : null;
 
+  const addFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    if (!uploadsEnabled) {
+      announce(t("lavie.attachDisabled"));
+      return;
+    }
+    tray.add(files);
+  };
+  const attach: LavieAttachControl = {
+    disabledReason: uploadsEnabled ? null : t("lavie.attachDisabled"),
+    onFiles: addFiles,
+  };
+  const attachments =
+    trayItems.length > 0 || quote ? (
+      <LavieTrayList
+        items={trayItems}
+        onRemove={(id) => tray.remove(id)}
+        onRetry={(id) => tray.retry(id)}
+      >
+        {quote && (
+          <LavieQuoteChip
+            excerpt={quote.excerpt}
+            kind={quote.kind}
+            onRemove={removeQuote}
+          />
+        )}
+      </LavieTrayList>
+    ) : null;
+
   const composer = (variant: "welcome" | "dock") => (
     <LavieComposer
+      attach={attach}
+      attachments={attachments}
       blockedReason={blockedReason}
       busy={busyHere}
       deep={deep}
+      filesBusy={traySummary.busy}
+      hasSources={hasSources}
       mode={mode}
       notice={notice}
       onChange={changeValue}
@@ -528,10 +765,12 @@ export function LavieChat({
   );
 
   let body;
+  let composerShown = true;
   const missing =
     detail.error instanceof APIRequestError &&
     (detail.error.status === 404 || detail.error.status === 403);
   if (threadID && detail.isPending && !runInView) {
+    composerShown = false;
     body = (
       <div className="lavie-chat__state">
         <SkeletonGroup label={t("lavie.threadLoading")}>
@@ -542,6 +781,7 @@ export function LavieChat({
       </div>
     );
   } else if (threadID && detail.isError && !runInView && !detail.data) {
+    composerShown = false;
     body = (
       <div className="lavie-chat__state">
         {missing ? (
@@ -603,7 +843,12 @@ export function LavieChat({
             {turns.map((turn) => {
               if (turn.type === "pending-user")
                 return (
-                  <LaviePendingUserMessage key={turn.key} text={turn.text} />
+                  <LaviePendingUserMessage
+                    attachments={turn.attachments}
+                    key={turn.key}
+                    quote={turn.quote}
+                    text={turn.text}
+                  />
                 );
               if (turn.type === "run")
                 return (
@@ -621,7 +866,12 @@ export function LavieChat({
                   key={message.id}
                   message={message}
                   onEdit={edit}
+                  onEditClose={closeEdit}
                   onSelectBranch={chooseBranch}
+                  restore={
+                    editRestore?.messageID === message.id ? editRestore : null
+                  }
+                  uploadsEnabled={uploadsEnabled}
                 />
               ) : (
                 <LavieAnswer
@@ -657,15 +907,62 @@ export function LavieChat({
     );
   }
 
+  // Drop files anywhere on the chat. Dropping must never open the file in
+  // the tab, so a file drag is always taken, even when uploads are off.
+  const endDrag = () => {
+    dragDepth.current = 0;
+    setDragging(false);
+  };
+  const dropHandlers = {
+    onDragEnter: (event: DragEvent<HTMLElement>) => {
+      if (!hasDraggedFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current += 1;
+      if (composerShown && uploadsEnabled) setDragging(true);
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (!hasDraggedFiles(event)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    },
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!hasDraggedFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect =
+        composerShown && uploadsEnabled ? "copy" : "none";
+    },
+    onDrop: (event: DragEvent<HTMLElement>) => {
+      if (!hasDraggedFiles(event)) return;
+      event.preventDefault();
+      endDrag();
+      if (!composerShown) return;
+      addFiles(Array.from(event.dataTransfer.files));
+      focusComposer();
+    },
+  };
+
   return (
-    <section
-      aria-label={t("lavie.chatLabel")}
-      className="lavie-chat__body"
-      onKeyDown={handleKeyDown}
-      ref={root}
-    >
-      {liveRegion}
-      {body}
-    </section>
+    <LavieTenantContext value={tenantID}>
+      <section
+        aria-label={t("lavie.chatLabel")}
+        className="lavie-chat__body"
+        data-dragging={dragging || undefined}
+        onKeyDown={handleKeyDown}
+        ref={root}
+        {...dropHandlers}
+      >
+        {liveRegion}
+        {body}
+        {dragging && (
+          <div aria-hidden="true" className="lavie-drop">
+            <div className="lavie-drop__panel">
+              <Upload className="lavie-drop__icon" />
+              <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
+              <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+            </div>
+          </div>
+        )}
+      </section>
+    </LavieTenantContext>
   );
 }

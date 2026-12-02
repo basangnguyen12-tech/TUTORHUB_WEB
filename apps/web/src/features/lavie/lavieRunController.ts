@@ -4,15 +4,17 @@ import {
   cancelLavieRun,
   getLavieThread,
   startLavieRun,
+  type LavieAttachment,
   type LavieMessage,
+  type LavieMessageQuote,
   type LavieRunRequest,
   type LavieThreadDetail,
 } from "@tutorhub/api-client";
 import {
   lavieBaseUrl,
-  lavieCSRFToken,
   lavieQueryKeys,
   patchCachedThread,
+  withLavieWrite,
 } from "./lavieQueries";
 import {
   createLavieRunState,
@@ -33,11 +35,24 @@ export type LavieStartFailure =
   | { kind: "conflict" }
   | { kind: "invalid" }
   | { kind: "network" }
+  /** LAVIE-02B: the quoted message was recalled, removed or hidden. */
+  | { kind: "quote_unavailable" }
+  /** LAVIE-02B: an attached file expired or is no longer the user's. */
+  | { kind: "sources_missing" }
   | { kind: "stopped" };
 
-export function classifyStartFailure(error: unknown): LavieStartFailure {
+export function classifyStartFailure(
+  error: unknown,
+  request?: Pick<LavieRunRequest, "attachment_ids" | "quote">,
+): LavieStartFailure {
   if (!(error instanceof APIRequestError)) return { kind: "network" };
   const code = error.problem?.code;
+  if (error.status === 409 && code === "message_unavailable")
+    return { kind: "quote_unavailable" };
+  if (error.status === 404 && request?.quote)
+    return { kind: "quote_unavailable" };
+  if (error.status === 404 && request?.attachment_ids?.length)
+    return { kind: "sources_missing" };
   switch (error.status) {
     case 429:
       return {
@@ -69,6 +84,9 @@ export interface LavieRunInput {
   request: LavieRunRequest;
   /** Messages of the visible path that precede this turn. */
   basePathIDs: readonly string[];
+  /** LAVIE-02B: shown on the question until `run.started` saves it. */
+  pendingAttachments?: readonly LavieAttachment[];
+  pendingQuote?: LavieMessageQuote | null;
 }
 
 export type LavieRunResult =
@@ -198,15 +216,17 @@ export async function runLavie(
       scope: scopeOf(tenantID, input.userID),
       threadID: request.thread_id ?? null,
       userText: request.text ?? "",
+      userAttachments: input.pendingAttachments ?? [],
+      userQuote: input.pendingQuote ?? null,
     }),
   );
   let started = false;
   try {
-    const events = await startLavieRun(
-      tenantID,
-      request,
-      await lavieCSRFToken(),
-      { baseUrl: lavieBaseUrl(), signal: abort.signal },
+    const events = await withLavieWrite((csrfToken) =>
+      startLavieRun(tenantID, request, csrfToken, {
+        baseUrl: lavieBaseUrl(),
+        signal: abort.signal,
+      }),
     );
     for await (const event of events) {
       const immediate =
@@ -236,7 +256,7 @@ export async function runLavie(
         ok: false,
         failure: abort.signal.aborted
           ? { kind: "stopped" }
-          : classifyStartFailure(error),
+          : classifyStartFailure(error, request),
       };
     }
     if (!abort.signal.aborted) {
@@ -259,13 +279,13 @@ export async function stopLavieRun(queryClient: QueryClient, tenantID: string) {
   lavieRunStore.dispatch({ type: "stop" }, true);
   activeAbort?.abort();
   activeAbort = null;
-  if (!run.assistantMessageID) return;
+  const assistantID = run.assistantMessageID;
+  if (!assistantID) return;
   try {
-    await cancelLavieRun(
-      tenantID,
-      run.assistantMessageID,
-      await lavieCSRFToken(),
-      { baseUrl: lavieBaseUrl() },
+    await withLavieWrite((csrfToken) =>
+      cancelLavieRun(tenantID, assistantID, csrfToken, {
+        baseUrl: lavieBaseUrl(),
+      }),
     );
   } catch {
     // The abort alone also ends the run on the server as interrupted.

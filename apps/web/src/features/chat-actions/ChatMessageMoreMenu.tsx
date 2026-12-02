@@ -15,6 +15,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Sparkles,
   Star,
   StarOff,
   Trash2,
@@ -25,6 +26,11 @@ import { useMenuAfterClose } from "./useMenuAfterClose";
 import "./chatActions.css";
 
 export interface ChatMessageMenuActions {
+  /**
+   * LAVIE-02B: "✨ Hỏi Lavie AI" — only for an active text or code message
+   * when the tenant has Lavie on; it opens Lavie with this message quoted.
+   */
+  onAskLavie?: () => void;
   onCopy?: () => void;
   onDetails: () => void;
   /** Recall for everyone; receives the menu trigger for focus return. */
@@ -51,9 +57,9 @@ export interface ChatMessageMenuActions {
 
 /**
  * MSG-ACTIONS-ZALO-01 (Zalo ref 9bfdf9c3): the "…" menu of a message, in Zalo
- * order — Copy, Recreate poll (MSG-SYNC-05B, on polls), Pin (when allowed),
- * Star, Select messages, Details, a rule, then Unsend and Delete for me in
- * red.
+ * order — Ask Lavie AI (LAVIE-02B, when offered), Copy, Recreate poll
+ * (MSG-SYNC-05B, on polls), Pin (when allowed), Star, Select messages,
+ * Details, a rule, then Unsend and Delete for me in red.
  */
 export function ChatMessageMoreMenu({
   actions,
@@ -108,6 +114,12 @@ export function ChatMessageMoreMenu({
         collisionPadding={8}
         onCloseAutoFocus={after.onCloseAutoFocus}
       >
+        {actions.onAskLavie &&
+          item(t("chatActions.askLavie"), <Sparkles />, () => {
+            // Lavie's composer takes focus on arrival; the menu leaves it be.
+            actions.onAskLavie?.();
+            return true;
+          })}
         {actions.onCopy &&
           item(t("chatActions.copy"), <Copy />, () => {
             actions.onCopy?.();
