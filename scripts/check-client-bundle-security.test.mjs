@@ -40,6 +40,31 @@ test("rejects server-only identifiers in a client bundle", async () => {
   }
 });
 
+test("rejects Lavie server-only identifiers in a client bundle", async () => {
+  for (const name of [
+    "DATABASE_LAVIE_MAINTENANCE_URL",
+    "LAVIE_OPENAI_API_KEY",
+    "LAVIE_OPENAI_MODERATION_API_KEY",
+    "LAVIE_SAFETY_ID_KEY",
+  ]) {
+    const directory = await mkdtemp(join(tmpdir(), "tutorhub-bundle-lavie-"));
+    try {
+      await writeFile(
+        join(directory, "app.js"),
+        `const name = "${name}";`,
+        "utf8",
+      );
+      assert.match(
+        (await scanClientBundle(directory)).issues.join("\n"),
+        /server-only environment variable/,
+        name,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+});
+
 test("keeps LiveKit out of the app entry and canonical prejoin chunks", async () => {
   const directory = await createMediaBundleFixture({
     entry: 'const deps=["assets/livekit-media.js"]; import"./session.js";',

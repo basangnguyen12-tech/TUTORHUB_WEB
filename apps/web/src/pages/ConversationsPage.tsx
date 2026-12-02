@@ -61,7 +61,7 @@ import {
   type MouseEvent,
   type RefObject,
 } from "react";
-import { Link, NavLink, useNavigate, useParams } from "react-router";
+import { Link, NavLink, useMatch, useNavigate, useParams } from "react-router";
 import {
   type ClassCoverTheme,
   useClassroomPreferences,
@@ -108,6 +108,8 @@ import { useMenuAfterClose } from "../features/chat-actions/useMenuAfterClose";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
+import { lavieEnabled } from "../features/lavie/lavieAccess";
+import { LaviePinnedEntry, LavieRoute } from "../features/lavie/LavieEntry";
 import "./ConversationsPage.css";
 
 // MSG-WELCOME-3D-01: the welcome carousel is its own chunk and is only
@@ -182,6 +184,8 @@ function cachedNewestMessage(
 
 export function ConversationsPage() {
   const { conversationId } = useParams();
+  // LAVIE-01B: /app/messages/lavie[/:threadId] opens Lavie in the detail pane.
+  const lavieActive = useMatch("/app/messages/lavie/*") !== null;
   const { language, t } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -894,7 +898,7 @@ export function ConversationsPage() {
     );
   };
 
-  if (initialListError) {
+  if (initialListError && !lavieActive) {
     const State = listForbidden ? ForbiddenState : ErrorState;
     return (
       <div className="page-content conversations-page conversations-page--state">
@@ -934,7 +938,7 @@ export function ConversationsPage() {
   return (
     <div
       className="page-content conversations-page"
-      data-view={conversationId ? "detail" : "list"}
+      data-view={conversationId || lavieActive ? "detail" : "list"}
     >
       <section
         aria-labelledby="conversations-page-title"
@@ -1142,10 +1146,25 @@ export function ConversationsPage() {
           </div>
         )}
 
+        {lavieEnabled(capabilities) && <LaviePinnedEntry hidden={panelOpen} />}
+
         <div
           className="conversation-list-panel__scroll scroll-autohide"
           hidden={panelOpen}
         >
+          {initialListError && (
+            <div className="conversations-page__inline-error" role="alert">
+              <span>{t("conversations.errorDescription")}</span>
+              <Button
+                onClick={() => void conversations.refetch()}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            </div>
+          )}
+
           {conversations.isPending && (
             <SkeletonGroup label={t("conversations.loading")}>
               <Skeleton height={56} />
@@ -1239,27 +1258,31 @@ export function ConversationsPage() {
         </div>
       </section>
 
-      <ConversationDetail
-        actorID={actorID}
-        conversation={conversation}
-        coverFor={classroomPreferences.coverFor}
-        createAvailability={createAvailability}
-        detailHeading={detailHeading}
-        features={
-          capabilities.isError ? undefined : capabilities.data?.features
-        }
-        formatter={formatter}
-        hiddenThroughSequence={
-          conversationId
-            ? conversationPreferences.deletionOf(conversationId)?.lastSequence
-            : undefined
-        }
-        isPinned={conversationPreferences.isPinned}
-        onStartConversation={openCreate}
-        onTogglePin={conversationPreferences.togglePin}
-        selected={Boolean(conversationId)}
-        tenantID={tenantID ?? ""}
-      />
+      {lavieActive ? (
+        <LavieRoute capabilities={capabilities} />
+      ) : (
+        <ConversationDetail
+          actorID={actorID}
+          conversation={conversation}
+          coverFor={classroomPreferences.coverFor}
+          createAvailability={createAvailability}
+          detailHeading={detailHeading}
+          features={
+            capabilities.isError ? undefined : capabilities.data?.features
+          }
+          formatter={formatter}
+          hiddenThroughSequence={
+            conversationId
+              ? conversationPreferences.deletionOf(conversationId)?.lastSequence
+              : undefined
+          }
+          isPinned={conversationPreferences.isPinned}
+          onStartConversation={openCreate}
+          onTogglePin={conversationPreferences.togglePin}
+          selected={Boolean(conversationId)}
+          tenantID={tenantID ?? ""}
+        />
+      )}
 
       <Dialog
         onOpenChange={(open) => {

@@ -163,6 +163,14 @@ function renderPage(
               <Route element={<ConversationsPage />} path="/app/messages" />
               <Route
                 element={<ConversationsPage />}
+                path="/app/messages/lavie"
+              />
+              <Route
+                element={<ConversationsPage />}
+                path="/app/messages/lavie/:threadId"
+              />
+              <Route
+                element={<ConversationsPage />}
                 path="/app/messages/:conversationId"
               />
             </Routes>
@@ -2020,5 +2028,87 @@ describe("MSG-TEAMS-CODE-ZALO-MENU-01 Zalo row menu", () => {
     expect(
       await screen.findByRole("link", { name: /^TutorHub Student/ }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("ConversationsPage — LAVIE-01B pinned Lavie AI", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function withLavie(enabled: boolean): TenantCapabilities {
+    const base = availableTenantCapabilities(tenantID);
+    return {
+      ...base,
+      features: {
+        ...base.features,
+        lavie_ai: { configured_enabled: enabled, enabled },
+      },
+    };
+  }
+
+  it("hides the pinned row while lavie_ai is off", async () => {
+    renderPage(
+      "/app/messages",
+      vi.fn().mockResolvedValue(listResponse()),
+      withLavie(false),
+    );
+
+    expect(await screen.findByText("TutorHub Student")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Lavie AI/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("pins Lavie AI above the list without an unread badge when enabled", async () => {
+    renderPage(
+      "/app/messages",
+      vi.fn().mockResolvedValue(listResponse()),
+      withLavie(true),
+    );
+
+    const entry = await screen.findByRole("link", { name: /Lavie AI/ });
+    expect(entry).toHaveAttribute("href", "/app/messages/lavie");
+    expect(entry).toHaveTextContent("Trợ lý học tập & giảng dạy");
+    expect(entry).not.toHaveAttribute("aria-current");
+    expect(entry.querySelector(".conversation-list__unread")).toBeNull();
+    // The row sits before the conversation list.
+    const list = await screen.findByText("TutorHub Student");
+    expect(
+      entry.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("fails closed with ForbiddenState on a direct Lavie URL when off", async () => {
+    renderPage(
+      "/app/messages/lavie",
+      vi.fn().mockResolvedValue(listResponse()),
+      withLavie(false),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Lavie AI chưa được bật" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Lavie AI/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Nhắn cho Lavie" }),
+    ).toBeNull();
+  });
+
+  it("marks the pinned row current on a Lavie URL", async () => {
+    renderPage(
+      "/app/messages/lavie/0b0c3a9e-6f55-4d4e-9d5e-6b7f6d0c1a2b",
+      vi.fn().mockResolvedValue(listResponse()),
+      withLavie(true),
+    );
+
+    const entry = await screen.findByRole("link", { name: /Lavie AI/ });
+    expect(entry).toHaveAttribute("aria-current", "page");
+    expect(
+      document.querySelector(".conversations-page")?.getAttribute("data-view"),
+    ).toBe("detail");
   });
 });

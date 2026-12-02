@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { availableTenantCapabilities } from "../test/tenantCapabilities";
 import {
   clearClientDrafts,
+  lavieComposerDraftMaxCharacters,
+  readLavieComposerDraft,
+  removeLavieComposerDraft,
+  writeLavieComposerDraft,
   readTenantFeatureControlDraft,
   removeTenantFeatureControlDraft,
   writeTenantFeatureControlDraft,
@@ -104,5 +108,72 @@ describe("principal-bound client drafts", () => {
     clearClientDrafts();
     expect(readTenantFeatureControlDraft(scope)).toBeNull();
     expect(sessionStorage.getItem("another-product")).toBe("keep");
+  });
+});
+
+describe("LAVIE-01B composer drafts", () => {
+  const lavieScope = { ...scope, threadKey: "new" };
+
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it("keeps the draft per principal, workspace and thread in sessionStorage only", () => {
+    expect(writeLavieComposerDraft(lavieScope, "Giải giúp em bài 3")).toBe(
+      true,
+    );
+    expect(readLavieComposerDraft(lavieScope)).toBe("Giải giúp em bài 3");
+    expect(
+      readLavieComposerDraft({ ...lavieScope, threadKey: "another-thread" }),
+    ).toBeNull();
+    expect(
+      readLavieComposerDraft({ ...lavieScope, actorID: "someone-else" }),
+    ).toBeNull();
+    expect(
+      readLavieComposerDraft({ ...lavieScope, tenantID: "another-tenant" }),
+    ).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("removes the draft when emptied, on send and on sign-out", () => {
+    writeLavieComposerDraft(lavieScope, "nháp");
+    writeLavieComposerDraft(lavieScope, "");
+    expect(readLavieComposerDraft(lavieScope)).toBeNull();
+
+    writeLavieComposerDraft(lavieScope, "nháp");
+    removeLavieComposerDraft(lavieScope);
+    expect(readLavieComposerDraft(lavieScope)).toBeNull();
+
+    writeLavieComposerDraft(lavieScope, "nháp");
+    clearClientDrafts();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("expires drafts and refuses tampered or oversized ones", () => {
+    const start = Date.UTC(2026, 11, 2);
+    writeLavieComposerDraft(lavieScope, "cũ", start);
+    expect(
+      readLavieComposerDraft(lavieScope, start + 9 * 60 * 60 * 1000),
+    ).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+
+    expect(
+      writeLavieComposerDraft(
+        lavieScope,
+        "a".repeat(lavieComposerDraftMaxCharacters + 1),
+      ),
+    ).toBe(false);
+    expect(
+      writeLavieComposerDraft(
+        lavieScope,
+        "ệ".repeat(lavieComposerDraftMaxCharacters),
+      ),
+    ).toBe(true);
+
+    const key = sessionStorage.key(0) ?? "";
+    sessionStorage.setItem(key, JSON.stringify({ kind: "lavie_composer" }));
+    expect(readLavieComposerDraft(lavieScope)).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
   });
 });

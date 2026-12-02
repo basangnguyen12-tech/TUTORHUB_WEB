@@ -325,6 +325,16 @@ export function createAppRoutes(): RouteObject[] {
                   path: "messages",
                   element: <ConversationsPage />,
                 },
+                // LAVIE-01B: the same page element, so moving between the
+                // welcome screen and a thread never unmounts the chat.
+                {
+                  path: "messages/lavie",
+                  element: <ConversationsPage />,
+                },
+                {
+                  path: "messages/lavie/:threadId",
+                  element: <ConversationsPage />,
+                },
                 {
                   path: "messages/:conversationId",
                   element: <ConversationsPage />,

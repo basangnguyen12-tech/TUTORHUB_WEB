@@ -286,12 +286,18 @@ importers:
       "@tutorhub/ui":
         specifier: workspace:*
         version: link:../../packages/ui
+      katex:
+        specifier: 0.16.47
+        version: 0.16.47
       livekit-client:
         specifier: 2.20.1
         version: 2.20.1(@types/dom-mediacapture-record@1.0.22)
       lucide-react:
         specifier: 1.24.0
         version: 1.24.0(react@19.2.7)
+      marked:
+        specifier: 16.4.2
+        version: 16.4.2
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438

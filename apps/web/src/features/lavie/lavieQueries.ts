@@ -1,0 +1,283 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
+import {
+  APIRequestError,
+  getLavieThread,
+  getLavieUsage,
+  hideLavieThread,
+  listLavieThreads,
+  rotateCSRFToken,
+  selectLavieBranch,
+  setLavieFeedback,
+  updateLavieThread,
+  type LavieFeedbackRequest,
+  type LavieMessage,
+  type LavieThread,
+  type LavieThreadDetail,
+  type LavieThreadList,
+  type LavieThreadPatch,
+} from "@tutorhub/api-client";
+
+export function lavieBaseUrl() {
+  return import.meta.env.VITE_API_BASE_URL ?? "/api";
+}
+
+export async function lavieCSRFToken() {
+  return (await rotateCSRFToken({ baseUrl: lavieBaseUrl() })).csrf_token;
+}
+
+export const lavieQueryKeys = {
+  all: (tenantID: string) => ["tenants", tenantID, "lavie"] as const,
+  threadLists: (tenantID: string) =>
+    ["tenants", tenantID, "lavie", "threads"] as const,
+  threads: (tenantID: string, query: string) =>
+    ["tenants", tenantID, "lavie", "threads", query] as const,
+  thread: (tenantID: string, threadID: string) =>
+    ["tenants", tenantID, "lavie", "thread", threadID] as const,
+  usage: (tenantID: string) => ["tenants", tenantID, "lavie", "usage"] as const,
+};
+
+const THREAD_PAGE_SIZE = 30;
+
+function retryRead(failureCount: number, error: Error) {
+  return (
+    failureCount < 1 &&
+    !(
+      error instanceof APIRequestError &&
+      error.status >= 400 &&
+      error.status < 500
+    )
+  );
+}
+
+export function useLavieThreads(tenantID: string, query: string) {
+  return useInfiniteQuery({
+    queryKey: lavieQueryKeys.threads(tenantID, query),
+    queryFn: ({ pageParam, signal }) =>
+      listLavieThreads(
+        tenantID,
+        {
+          cursor: pageParam || undefined,
+          limit: THREAD_PAGE_SIZE,
+          q: query || undefined,
+        },
+        { baseUrl: lavieBaseUrl(), signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page: LavieThreadList) => page.next_cursor ?? undefined,
+    enabled: Boolean(tenantID),
+    retry: retryRead,
+    staleTime: 15_000,
+  });
+}
+
+export function useLavieThread(tenantID: string, threadID: string | undefined) {
+  return useQuery({
+    queryKey: lavieQueryKeys.thread(tenantID, threadID ?? "none"),
+    queryFn: ({ signal }) =>
+      getLavieThread(tenantID, threadID ?? "", {
+        baseUrl: lavieBaseUrl(),
+        signal,
+      }),
+    enabled: Boolean(tenantID && threadID),
+    retry: retryRead,
+    staleTime: 10_000,
+  });
+}
+
+export function useLavieUsage(tenantID: string) {
+  return useQuery({
+    queryKey: lavieQueryKeys.usage(tenantID),
+    queryFn: ({ signal }) =>
+      getLavieUsage(tenantID, { baseUrl: lavieBaseUrl(), signal }),
+    enabled: Boolean(tenantID),
+    retry: retryRead,
+    staleTime: 30_000,
+  });
+}
+
+type ThreadPages = InfiniteData<LavieThreadList, string>;
+
+/** Applies `update` to a thread wherever it is cached (lists and detail). */
+export function patchCachedThread(
+  queryClient: QueryClient,
+  tenantID: string,
+  threadID: string,
+  update: (thread: LavieThread) => LavieThread,
+) {
+  queryClient.setQueriesData<ThreadPages>(
+    { queryKey: lavieQueryKeys.threadLists(tenantID) },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) =>
+            item.id === threadID ? update(item) : item,
+          ),
+        })),
+      },
+  );
+  queryClient.setQueryData<LavieThreadDetail>(
+    lavieQueryKeys.thread(tenantID, threadID),
+    (detail) => detail && { ...detail, thread: update(detail.thread) },
+  );
+}
+
+function removeCachedThread(
+  queryClient: QueryClient,
+  tenantID: string,
+  threadID: string,
+) {
+  queryClient.setQueriesData<ThreadPages>(
+    { queryKey: lavieQueryKeys.threadLists(tenantID) },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.filter((item) => item.id !== threadID),
+        })),
+      },
+  );
+  queryClient.removeQueries({
+    exact: true,
+    queryKey: lavieQueryKeys.thread(tenantID, threadID),
+  });
+}
+
+/** The newest cached version of a thread (list rows lag behind runs). */
+function freshestVersion(
+  queryClient: QueryClient,
+  tenantID: string,
+  thread: LavieThread,
+) {
+  const detail = queryClient.getQueryData<LavieThreadDetail>(
+    lavieQueryKeys.thread(tenantID, thread.id),
+  );
+  return Math.max(thread.version, detail?.thread.version ?? 0);
+}
+
+export function isVersionConflict(error: unknown) {
+  return error instanceof APIRequestError && error.status === 409;
+}
+
+export function useUpdateLavieThread(tenantID: string) {
+  const queryClient = useQueryClient();
+  return useMutation<
+    LavieThread,
+    Error,
+    { thread: LavieThread; patch: LavieThreadPatch }
+  >({
+    mutationFn: async ({ thread, patch }) => {
+      const options = { baseUrl: lavieBaseUrl() };
+      const save = async (version: number) =>
+        updateLavieThread(
+          tenantID,
+          thread.id,
+          patch,
+          version,
+          await lavieCSRFToken(),
+          options,
+        );
+      try {
+        return await save(freshestVersion(queryClient, tenantID, thread));
+      } catch (error) {
+        if (!isVersionConflict(error)) throw error;
+        // A run or another tab moved the version on: reload once and retry
+        // the same intent against the current version.
+        const current = await getLavieThread(tenantID, thread.id, options);
+        queryClient.setQueryData(
+          lavieQueryKeys.thread(tenantID, thread.id),
+          current,
+        );
+        return save(current.thread.version);
+      }
+    },
+    onSuccess: (thread) => {
+      patchCachedThread(queryClient, tenantID, thread.id, () => thread);
+    },
+    // Pinning moves the row between groups; the server owns the order.
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: lavieQueryKeys.threadLists(tenantID),
+      }),
+    retry: false,
+  });
+}
+
+export function useHideLavieThread(tenantID: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, { threadID: string }>({
+    mutationFn: async ({ threadID }) =>
+      hideLavieThread(tenantID, threadID, await lavieCSRFToken(), {
+        baseUrl: lavieBaseUrl(),
+      }),
+    onSuccess: (_result, { threadID }) => {
+      removeCachedThread(queryClient, tenantID, threadID);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: lavieQueryKeys.threadLists(tenantID),
+      }),
+    retry: false,
+  });
+}
+
+export function useSelectLavieBranch(tenantID: string, threadID: string) {
+  const queryClient = useQueryClient();
+  return useMutation<LavieThreadDetail, Error, { messageID: string }>({
+    mutationFn: async ({ messageID }) =>
+      selectLavieBranch(tenantID, threadID, messageID, await lavieCSRFToken(), {
+        baseUrl: lavieBaseUrl(),
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(
+        lavieQueryKeys.thread(tenantID, threadID),
+        detail,
+      );
+      patchCachedThread(queryClient, tenantID, threadID, () => detail.thread);
+    },
+    retry: false,
+  });
+}
+
+export function useLavieFeedback(tenantID: string, threadID: string) {
+  const queryClient = useQueryClient();
+  return useMutation<
+    void,
+    Error,
+    { messageID: string; input: LavieFeedbackRequest }
+  >({
+    mutationFn: async ({ messageID, input }) =>
+      setLavieFeedback(tenantID, messageID, input, await lavieCSRFToken(), {
+        baseUrl: lavieBaseUrl(),
+      }),
+    onSuccess: (_result, { messageID, input }) => {
+      queryClient.setQueryData<LavieThreadDetail>(
+        lavieQueryKeys.thread(tenantID, threadID),
+        (detail) =>
+          detail && {
+            ...detail,
+            messages: detail.messages.map((message): LavieMessage =>
+              message.id === messageID
+                ? {
+                    ...message,
+                    feedback_rating: input.rating,
+                    feedback_reason:
+                      input.rating === null ? null : (input.reason ?? null),
+                  }
+                : message,
+            ),
+          },
+      );
+    },
+    retry: false,
+  });
+}

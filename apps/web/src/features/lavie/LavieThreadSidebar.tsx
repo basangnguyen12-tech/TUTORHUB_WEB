@@ -1,0 +1,461 @@
+import type { LavieThread } from "@tutorhub/api-client";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  Skeleton,
+  SkeletonGroup,
+} from "@tutorhub/ui";
+import {
+  ChevronDown,
+  MoreHorizontal,
+  Pin,
+  RefreshCw,
+  Search,
+  SquarePen,
+  X,
+} from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type UIEvent,
+} from "react";
+import { Link, useNavigate } from "react-router";
+import { useI18n, type TranslationKey } from "../../app/i18n";
+import { useMenuAfterClose } from "../chat-actions/useMenuAfterClose";
+import { LAVIE_PATH } from "./lavieAccess";
+import {
+  groupLavieThreads,
+  LAVIE_TITLE_LIMIT,
+  type LavieThreadGroup,
+} from "./lavieModel";
+import {
+  useHideLavieThread,
+  useLavieThreads,
+  useUpdateLavieThread,
+} from "./lavieQueries";
+import type { LavieAnnounce } from "./LavieMessageItem";
+
+const SEARCH_DEBOUNCE_MS = 300;
+
+const groupLabels: Record<LavieThreadGroup, TranslationKey> = {
+  pinned: "lavie.groupPinned",
+  today: "lavie.groupToday",
+  week: "lavie.groupWeek",
+  older: "lavie.groupOlder",
+};
+
+function RenameField({
+  onCancel,
+  onSave,
+  thread,
+}: {
+  onCancel: () => void;
+  onSave: (title: string) => void;
+  thread: LavieThread;
+}) {
+  const { t } = useI18n();
+  const inputID = useId();
+  const [value, setValue] = useState(thread.title);
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const title = value.trim();
+    if (save && title && title !== thread.title) onSave(title);
+    else onCancel();
+  };
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finish(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      finish(false);
+    }
+  };
+  return (
+    <div className="lavie-thread__rename">
+      <label className="visually-hidden" htmlFor={inputID}>
+        {t("lavie.renameLabel")}
+      </label>
+      <input
+        aria-describedby={`${inputID}-hint`}
+        autoFocus
+        id={inputID}
+        maxLength={LAVIE_TITLE_LIMIT}
+        onBlur={() => finish(true)}
+        onChange={(event) => setValue(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={handleKeyDown}
+        value={value}
+      />
+      <span className="visually-hidden" id={`${inputID}-hint`}>
+        {t("lavie.renameHint")}
+      </span>
+    </div>
+  );
+}
+
+export interface LavieThreadSidebarProps {
+  activeThreadID: string | undefined;
+  announce: LavieAnnounce;
+  onNavigate: () => void;
+  onNewChat: () => void;
+  tenantID: string;
+}
+
+export function LavieThreadSidebar({
+  activeThreadID,
+  announce,
+  onNavigate,
+  onNewChat,
+  tenantID,
+}: LavieThreadSidebarProps) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const baseID = useId();
+  const [query, setQuery] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [now] = useState(() => Date.now());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LavieThread | null>(null);
+  const deleted = useRef<string | null>(null);
+  const root = useRef<HTMLElement>(null);
+  const newChatButton = useRef<HTMLButtonElement>(null);
+  const rowMenu = useMenuAfterClose();
+  const threads = useLavieThreads(tenantID, searchTerm);
+  const update = useUpdateLavieThread(tenantID);
+  const hide = useHideLavieThread(tenantID);
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setSearchTerm(query.trim()),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const items = useMemo(() => {
+    const byID = new Map<string, LavieThread>();
+    for (const page of threads.data?.pages ?? []) {
+      for (const item of page.items) byID.set(item.id, item);
+    }
+    return [...byID.values()];
+  }, [threads.data?.pages]);
+  const groups = useMemo(() => groupLavieThreads(items, now), [items, now]);
+
+  const focusRow = (threadID: string) =>
+    window.requestAnimationFrame(() => {
+      // Thread IDs are server UUIDs, safe inside an attribute selector.
+      const link = [
+        ...(root.current?.querySelectorAll<HTMLElement>("[data-thread-link]") ??
+          []),
+      ].find((element) => element.dataset.threadLink === threadID);
+      (link ?? newChatButton.current)?.focus();
+    });
+
+  const saveTitle = (thread: LavieThread, title: string) => {
+    setRenaming(null);
+    focusRow(thread.id);
+    update.mutate(
+      { patch: { title }, thread },
+      {
+        onError: () => announce(t("lavie.actionFailed")),
+        onSuccess: (saved) =>
+          announce(t("lavie.renamed", { title: saved.title })),
+      },
+    );
+  };
+
+  const togglePin = (thread: LavieThread) => {
+    const pinned = thread.pinned_at !== null;
+    update.mutate(
+      { patch: { pinned: !pinned }, thread },
+      {
+        onError: () => announce(t("lavie.actionFailed")),
+        onSuccess: (saved) =>
+          announce(
+            t(pinned ? "lavie.unpinned" : "lavie.pinned", {
+              title: saved.title,
+            }),
+          ),
+      },
+    );
+  };
+
+  const confirmDelete = () => {
+    const target = deleteTarget;
+    if (!target) return;
+    hide.mutate(
+      { threadID: target.id },
+      {
+        onError: () => announce(t("lavie.actionFailed")),
+        onSuccess: () => {
+          announce(t("lavie.deleted"));
+          if (activeThreadID === target.id)
+            navigate(LAVIE_PATH, { replace: true });
+        },
+      },
+    );
+    deleted.current = target.id;
+    setDeleteTarget(null);
+  };
+
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    if (query) {
+      event.preventDefault();
+      setQuery("");
+    } else {
+      event.currentTarget.blur();
+    }
+  };
+
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    const element = event.currentTarget;
+    if (
+      threads.hasNextPage &&
+      !threads.isFetchingNextPage &&
+      element.scrollHeight - element.scrollTop - element.clientHeight < 120
+    )
+      void threads.fetchNextPage();
+  };
+
+  const renderRow = (thread: LavieThread) => {
+    const active = thread.id === activeThreadID;
+    const title = thread.title.trim() || t("lavie.untitled");
+    return (
+      <li
+        className="lavie-thread"
+        data-active={active ? "true" : undefined}
+        key={thread.id}
+      >
+        {renaming === thread.id ? (
+          <RenameField
+            onCancel={() => {
+              setRenaming(null);
+              focusRow(thread.id);
+            }}
+            onSave={(next) => saveTitle(thread, next)}
+            thread={thread}
+          />
+        ) : (
+          <Link
+            aria-current={active ? "page" : undefined}
+            className="lavie-thread__link"
+            data-thread-link={thread.id}
+            onClick={onNavigate}
+            to={`${LAVIE_PATH}/${thread.id}`}
+          >
+            {thread.pinned_at && (
+              <Pin aria-hidden="true" className="lavie-thread__pin" />
+            )}
+            <span className="lavie-thread__title">{title}</span>
+          </Link>
+        )}
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              aria-label={t("lavie.threadActions", { title })}
+              className="lavie-thread__more"
+              type="button"
+            >
+              <MoreHorizontal aria-hidden="true" />
+            </button>
+          </MenuTrigger>
+          <MenuContent
+            align="start"
+            className="conversation-row-menu lavie-menu"
+            onCloseAutoFocus={rowMenu.onCloseAutoFocus}
+          >
+            <MenuItem onSelect={() => togglePin(thread)}>
+              {t(thread.pinned_at ? "lavie.unpin" : "lavie.pin")}
+            </MenuItem>
+            <MenuItem
+              onSelect={() =>
+                rowMenu.schedule(() => {
+                  setRenaming(thread.id);
+                  return true;
+                })
+              }
+            >
+              {t("lavie.rename")}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              onSelect={() =>
+                rowMenu.schedule(() => {
+                  window.setTimeout(() => setDeleteTarget(thread), 0);
+                  return false;
+                })
+              }
+              tone="danger"
+            >
+              {t("lavie.delete")}
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      </li>
+    );
+  };
+
+  const searching = searchTerm.length > 0;
+  return (
+    <nav
+      aria-label={t("lavie.historyTitle")}
+      className="lavie-history"
+      ref={root}
+    >
+      <div className="lavie-history__top">
+        <button
+          className="lavie-history__new"
+          onClick={onNewChat}
+          ref={newChatButton}
+          type="button"
+        >
+          <SquarePen aria-hidden="true" />
+          <span>{t("lavie.newChat")}</span>
+        </button>
+        <div className="lavie-history__search">
+          <Search aria-hidden="true" />
+          <input
+            aria-label={t("lavie.searchLabel")}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={t("lavie.searchPlaceholder")}
+            type="search"
+            value={query}
+          />
+          {query && (
+            <button
+              aria-label={t("lavie.searchClear")}
+              className="lavie-history__clear"
+              onClick={() => setQuery("")}
+              type="button"
+            >
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div
+        className="lavie-history__scroll scroll-autohide"
+        onScroll={handleScroll}
+      >
+        {threads.isPending && (
+          <SkeletonGroup label={t("lavie.historyLoading")}>
+            <Skeleton height={30} />
+            <Skeleton height={30} />
+            <Skeleton height={30} width="70%" />
+          </SkeletonGroup>
+        )}
+        {threads.isError && !threads.data && (
+          <div className="lavie-history__state">
+            <p>{t("lavie.historyError")}</p>
+            <Button
+              leadingIcon={<RefreshCw />}
+              onClick={() => void threads.refetch()}
+              size="sm"
+              variant="secondary"
+            >
+              {t("state.retry")}
+            </Button>
+          </div>
+        )}
+        {threads.data && items.length === 0 && (
+          <p className="lavie-history__state">
+            {searching ? t("lavie.historyNoMatch") : t("lavie.historyEmpty")}
+          </p>
+        )}
+        {groups.map(({ group, threads: rows }) => (
+          <section
+            aria-labelledby={`${baseID}-${group}`}
+            className="lavie-history__group"
+            key={group}
+          >
+            <h3 className="lavie-history__heading" id={`${baseID}-${group}`}>
+              {t(groupLabels[group])}
+            </h3>
+            <ul className="lavie-history__list">{rows.map(renderRow)}</ul>
+          </section>
+        ))}
+        {threads.isFetchNextPageError && (
+          <div className="lavie-history__state">
+            <p>{t("lavie.historyError")}</p>
+            <Button
+              onClick={() => void threads.fetchNextPage()}
+              size="sm"
+              variant="secondary"
+            >
+              {t("state.retry")}
+            </Button>
+          </div>
+        )}
+        {threads.hasNextPage && (
+          <div className="lavie-history__more">
+            <Button
+              leadingIcon={<ChevronDown />}
+              loading={threads.isFetchingNextPage}
+              loadingLabel={t("lavie.loadingMore")}
+              onClick={() => void threads.fetchNextPage()}
+              size="sm"
+              variant="quiet"
+            >
+              {t("lavie.loadMore")}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        open={deleteTarget !== null}
+      >
+        <DialogContent
+          className="conversations-dialog conversations-dialog--delete"
+          closeLabel={t("lavie.cancel")}
+          onCloseAutoFocus={(event) => {
+            if (!deleted.current) return;
+            deleted.current = null;
+            event.preventDefault();
+            newChatButton.current?.focus();
+          }}
+        >
+          <DialogTitle>{t("lavie.deleteTitle")}</DialogTitle>
+          <DialogDescription>
+            {t("lavie.deleteDescription", {
+              title: deleteTarget?.title.trim() || t("lavie.untitled"),
+            })}
+          </DialogDescription>
+          <DialogFooter className="conversations-dialog__footer">
+            <DialogClose asChild>
+              <Button variant="secondary">{t("lavie.cancel")}</Button>
+            </DialogClose>
+            <Button onClick={confirmDelete} variant="danger">
+              {t("lavie.deleteConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </nav>
+  );
+}

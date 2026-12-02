@@ -129,6 +129,135 @@ export function removeTenantFeatureControlDraft(
   }
 }
 
+/**
+ * LAVIE-01B: the Lavie composer keeps its unsent text per principal,
+ * workspace and thread (`new` before the first message). Same rules as the
+ * feature-control draft: sessionStorage only, a TTL, a size cap, and removed
+ * by `clearClientDrafts()` on sign-out or workspace switch.
+ */
+export interface LavieComposerDraftScope {
+  actorID: string;
+  tenantID: string;
+  threadKey: string;
+}
+
+interface StoredLavieComposerDraft {
+  actor_id: string;
+  expires_at: number;
+  kind: "lavie_composer";
+  schema_version: 2;
+  tenant_id: string;
+  thread_key: string;
+  value: { text: string };
+}
+
+export const lavieComposerDraftMaxCharacters = 16_000;
+// 16,000 characters of Vietnamese can take up to three bytes each.
+const maximumLavieDraftBytes = 64 * 1024;
+
+function lavieDraftKey(scope: LavieComposerDraftScope) {
+  return `${draftPrefix}lavie_composer:${encodeURIComponent(scope.actorID)}:${encodeURIComponent(scope.tenantID)}:${encodeURIComponent(scope.threadKey)}`;
+}
+
+function validLavieScope(scope: LavieComposerDraftScope) {
+  return Boolean(scope.actorID && scope.tenantID && scope.threadKey);
+}
+
+export function readLavieComposerDraft(
+  scope: LavieComposerDraftScope,
+  now = Date.now(),
+): string | null {
+  const storage = activeSessionStorage();
+  if (!storage || !validLavieScope(scope)) {
+    return null;
+  }
+  const key = lavieDraftKey(scope);
+  let serialized: string | null;
+  try {
+    serialized = storage.getItem(key);
+  } catch {
+    return null;
+  }
+  if (!serialized) {
+    return null;
+  }
+  if (new TextEncoder().encode(serialized).length > maximumLavieDraftBytes) {
+    removeDraft(storage, key);
+    return null;
+  }
+  try {
+    const candidate = JSON.parse(serialized) as unknown;
+    if (
+      !isRecord(candidate) ||
+      candidate.schema_version !== draftSchemaVersion ||
+      candidate.kind !== "lavie_composer" ||
+      candidate.actor_id !== scope.actorID ||
+      candidate.tenant_id !== scope.tenantID ||
+      candidate.thread_key !== scope.threadKey ||
+      typeof candidate.expires_at !== "number" ||
+      !Number.isSafeInteger(candidate.expires_at) ||
+      candidate.expires_at <= now ||
+      candidate.expires_at > now + draftTimeToLiveMilliseconds ||
+      !isRecord(candidate.value) ||
+      typeof candidate.value.text !== "string" ||
+      !candidate.value.text ||
+      candidate.value.text.length > lavieComposerDraftMaxCharacters
+    ) {
+      removeDraft(storage, key);
+      return null;
+    }
+    return candidate.value.text;
+  } catch {
+    removeDraft(storage, key);
+    return null;
+  }
+}
+
+/** Saves the draft; an empty text removes it. */
+export function writeLavieComposerDraft(
+  scope: LavieComposerDraftScope,
+  text: string,
+  now = Date.now(),
+) {
+  const storage = activeSessionStorage();
+  if (!storage || !validLavieScope(scope)) {
+    return false;
+  }
+  if (!text) {
+    removeDraft(storage, lavieDraftKey(scope));
+    return true;
+  }
+  if (text.length > lavieComposerDraftMaxCharacters) {
+    return false;
+  }
+  const record: StoredLavieComposerDraft = {
+    actor_id: scope.actorID,
+    expires_at: now + draftTimeToLiveMilliseconds,
+    kind: "lavie_composer",
+    schema_version: draftSchemaVersion,
+    tenant_id: scope.tenantID,
+    thread_key: scope.threadKey,
+    value: { text },
+  };
+  const serialized = JSON.stringify(record);
+  if (new TextEncoder().encode(serialized).length > maximumLavieDraftBytes) {
+    return false;
+  }
+  try {
+    storage.setItem(lavieDraftKey(scope), serialized);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeLavieComposerDraft(scope: LavieComposerDraftScope) {
+  const storage = activeSessionStorage();
+  if (storage && validLavieScope(scope)) {
+    removeDraft(storage, lavieDraftKey(scope));
+  }
+}
+
 export function clearClientDrafts() {
   const storage = activeSessionStorage();
   if (!storage) {
