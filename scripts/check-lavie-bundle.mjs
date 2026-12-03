@@ -29,6 +29,12 @@ import { pathToFileURL } from "node:url";
  *   writers are each one lazy chunk of their own, outside those closures,
  *   and the Artifacts panel is not part of the workspace closure. The
  *   sandbox page and its React and Mermaid runtimes are emitted.
+ * - LAVIE-04B: the cited class PDF dialog, the class policy dialog, the
+ *   share dialog and the shared content viewer are each one lazy chunk of
+ *   their own, outside the entry, Messages and workspace static closures,
+ *   and referenced by the closure that opens them (the workspace, or the
+ *   Messages page for the viewer). The classroom DocumentViewer (and the
+ *   pdfjs-dist it renders with) is never in those three closures either.
  *
  * Chunks are recognised by content signatures, not by hashed file names.
  */
@@ -55,6 +61,18 @@ export const MERMAID_SIGNATURE =
 export const DOCX_SIGNATURE = "createMacros from docx/macros";
 /** `write-excel-file` prefixes its errors with its own name. */
 export const XLSX_WRITER_SIGNATURE = "[write-excel-file]";
+/** A class name only the classroom DocumentViewer renders (its zoom bar). */
+export const DOCUMENT_VIEWER_SIGNATURE = "classroom-files-topbar__zoom";
+/**
+ * LAVIE-04B dialogs that load only when opened: chunk name prefix, label,
+ * and the static closure that must reference the lazy chunk.
+ */
+export const LAVIE_LAZY_DIALOGS = Object.freeze([
+  ["LavieClassPdfDialog-", "the cited PDF dialog", "workspace"],
+  ["LavieClassPolicyDialog-", "the class policy dialog", "workspace"],
+  ["LavieShareDialog-", "the share dialog", "workspace"],
+  ["LavieShareViewerDialog-", "the shared content viewer", "messages"],
+]);
 /** The sandbox policy, first in the head of `lavie-sandbox.html`. */
 export const LAVIE_SANDBOX_CSP_PREFIX =
   "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; connect-src 'none';";
@@ -153,6 +171,19 @@ export async function scanLavieBundle(
   if (!panelName) {
     issues.push("exactly one lazy LavieArtifactPanel chunk is required");
   }
+  const viewerChunks = await withSignature(DOCUMENT_VIEWER_SIGNATURE);
+  if (viewerChunks.length === 0) {
+    // A viewer rewrite that drops the class name must not pass silently.
+    issues.push("DocumentViewer signature not found in any chunk");
+  }
+  const lazyDialogs = [];
+  for (const [prefix, label, owner] of LAVIE_LAZY_DIALOGS) {
+    const name = single(prefix);
+    if (name) lazyDialogs.push({ label, name, owner });
+    else {
+      issues.push(`exactly one lazy ${prefix.slice(0, -1)} chunk is required`);
+    }
+  }
   issues.push(...(await sandboxFileIssues(directory)));
 
   const entryClosure = await staticClosure(source, entryName);
@@ -182,6 +213,37 @@ export async function scanLavieBundle(
   }
   if (panelName && workspaceClosure.has(panelName)) {
     issues.push("Lavie workspace statically imports the Artifacts panel");
+  }
+  const pageClosures = [
+    [entryClosure, "client entry"],
+    [messagesClosure, "Messages page"],
+    [workspaceClosure, "Lavie workspace"],
+  ];
+  for (const name of viewerChunks) {
+    for (const [closure, where] of pageClosures) {
+      if (closure.has(name)) {
+        issues.push(`${where} statically imports the DocumentViewer (${name})`);
+      }
+    }
+  }
+  for (const { label, name, owner } of lazyDialogs) {
+    for (const [closure, where] of pageClosures) {
+      if (closure.has(name)) {
+        issues.push(`${where} statically imports ${label} (${name})`);
+      }
+    }
+    const opener = owner === "messages" ? messagesClosure : workspaceClosure;
+    let referenced = false;
+    for (const chunk of opener) {
+      if (chunk !== name && (await source(chunk)).includes(name)) {
+        referenced = true;
+      }
+    }
+    if (!referenced) {
+      issues.push(
+        `${owner === "messages" ? "Messages page" : "Lavie workspace"} does not reference the lazy chunk of ${label}`,
+      );
+    }
   }
   const katexName = katexChunks[0] ?? null;
   const ooxmlName = ooxmlChunks[0] ?? null;
@@ -276,12 +338,14 @@ export async function scanLavieBundle(
 
   return {
     docxName: docxChunks[0] ?? null,
+    documentViewerChunks: viewerChunks.sort(),
     entryName,
     entryRawBytes,
     incrementalChunks: incrementalChunks.sort(),
     issues,
     katexGzipBytes,
     katexName,
+    lazyDialogChunks: lazyDialogs.map(({ name }) => name).sort(),
     mermaidChunks: mermaidChunks.sort(),
     ooxmlName,
     panelName,
@@ -383,6 +447,8 @@ if (isMain) {
         docxChunk: result.docxName,
         spreadsheetChunk: result.xlsxWriterName,
         mermaidAssetChunks: result.mermaidChunks.length,
+        documentViewerChunks: result.documentViewerChunks,
+        lazyDialogChunks: result.lazyDialogChunks,
       })}).`,
     );
   }

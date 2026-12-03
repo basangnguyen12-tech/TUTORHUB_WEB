@@ -39,6 +39,10 @@ export type LavieStartFailure =
   | { kind: "quote_unavailable" }
   /** LAVIE-02B: an attached file expired or is no longer the user's. */
   | { kind: "sources_missing" }
+  /** LAVIE-04B: a class the student is in is in exam time. */
+  | { kind: "exam_locked"; retryAfterSeconds: number | null }
+  /** LAVIE-04B: the class does not allow full solutions for students. */
+  | { kind: "solve_disabled" }
   | { kind: "stopped" };
 
 export function classifyStartFailure(
@@ -60,6 +64,16 @@ export function classifyStartFailure(
         retryAfterSeconds: Math.max(1, error.retryAfterSeconds ?? 60),
       };
     case 403:
+      if (code === "exam_locked")
+        return {
+          kind: "exam_locked",
+          retryAfterSeconds:
+            error.retryAfterSeconds && error.retryAfterSeconds > 0
+              ? error.retryAfterSeconds
+              : null,
+        };
+      if (code === "solve_disabled_by_class_policy")
+        return { kind: "solve_disabled" };
       return { kind: "disabled" };
     case 409:
       return { kind: "conflict" };

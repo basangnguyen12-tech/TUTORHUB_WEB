@@ -8,7 +8,8 @@
  *   --lavie-warning-ink #7c2d12 on #fff7ed 9.5:1; dark #fed7aa on #2b1d12 11:1
  */
 .lavie-workspace,
-.lavie-drawer {
+.lavie-drawer,
+.lavie-dialog {
   --lavie-accent: #6d28d9;
   --lavie-accent-soft: #f3efff;
   --lavie-history: #f8f9fb;
@@ -19,8 +20,8 @@
   --lavie-composer-shadow: 0 6px 24px rgb(15 23 42 / 0.07);
 }
 
-[data-theme="dark"] :is(.lavie-workspace, .lavie-drawer),
-:is(.lavie-workspace, .lavie-drawer)[data-theme="dark"] {
+[data-theme="dark"] :is(.lavie-workspace, .lavie-drawer, .lavie-dialog),
+:is(.lavie-workspace, .lavie-drawer, .lavie-dialog)[data-theme="dark"] {
   --lavie-accent: #c4b5fd;
   --lavie-accent-soft: #2a2440;
   --lavie-history: #1b2029;
@@ -32,6 +33,7 @@
 
 /* ---------- Layout ---------- */
 .conversation-detail-panel.lavie-workspace {
+  position: relative;
   display: grid;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -1900,5 +1902,938 @@ button.lavie-artifact-card:focus-visible {
 
   .lavie-caret {
     background: CanvasText;
+  }
+}
+
+/* ---------- LAVIE-04B: Lavie in a class ---------- */
+
+/* Verified class-document citation: `📄 file · tr. N`. */
+.lavie-cite {
+  display: inline-flex;
+  max-width: min(100%, 320px);
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px;
+  padding: 1px 8px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font: inherit;
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: baseline;
+}
+
+button.lavie-cite {
+  cursor: pointer;
+}
+
+button.lavie-cite:hover {
+  border-color: var(--lavie-accent);
+}
+
+button.lavie-cite:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-cite[data-state="pending"] {
+  background: transparent;
+  color: var(--msg-muted);
+  font-weight: 500;
+}
+
+.lavie-cite__icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  color: var(--lavie-accent);
+}
+
+.lavie-cite__name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-cite__page {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Class picker on the welcome screen. */
+.lavie-class-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.lavie-class-picker__trigger {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.lavie-class-picker__trigger:hover:not(:disabled) {
+  background: var(--neutral-hover);
+}
+
+.lavie-class-picker__trigger:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.lavie-class-picker__trigger[data-class="true"] {
+  border-color: var(--lavie-accent);
+}
+
+.lavie-class-picker__trigger svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.lavie-class-picker__value {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-class-picker__note,
+.lavie-class-picker__missing {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.lavie-class-menu {
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(420px, 70dvh);
+  overflow-y: auto;
+}
+
+.lavie-class-menu__name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-class-menu__lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: var(--msg-ink);
+  font-weight: 600;
+}
+
+.lavie-class-menu__lock svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Header: the conversation's class and the staff policy button. */
+.lavie-chat__class {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 220px;
+  flex: 0 1 auto;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  color: var(--msg-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lavie-chat__class-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-chat__policy {
+  flex: 0 0 auto;
+}
+
+.lavie-thread__class {
+  overflow: hidden;
+  max-width: 40%;
+  flex: 0 1 auto;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Composer: "📚 Tài liệu lớp". */
+.lavie-composer__tool {
+  display: inline-flex;
+  height: 32px;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--msg-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lavie-composer__tool:hover {
+  border-color: var(--neutral-line-strong);
+  background: var(--neutral-hover);
+}
+
+.lavie-composer__tool[data-active="true"] {
+  border-color: var(--lavie-accent);
+}
+
+.lavie-composer__tool svg {
+  width: 16px;
+  height: 16px;
+}
+
+.lavie-composer__tool-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* Exam lock banner above the composer. */
+.lavie-lock {
+  padding: 10px 14px;
+  border: 1px solid var(--lavie-warning-line);
+  border-radius: 14px;
+  background: var(--lavie-warning-bg);
+  color: var(--lavie-warning-ink);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.lavie-lock p {
+  margin: 0;
+}
+
+/* Shared dialog chrome (portaled, so tokens come from .lavie-dialog). */
+.lavie-dialog .lavie-policy__label {
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lavie-dialog .lavie-policy__hint {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.lavie-dialog .lavie-policy__hint[data-over="true"],
+.lavie-dialog .lavie-policy__counter[data-over="true"],
+.lavie-dialog .lavie-policy__error {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.lavie-dialog .lavie-policy__error,
+.lavie-dialog .lavie-policy__saved,
+.lavie-dialog .lavie-policy__status {
+  margin: 0;
+  font-size: 13px;
+}
+
+.lavie-dialog .lavie-policy__saved {
+  color: var(--msg-ink);
+  font-weight: 600;
+}
+
+.lavie-dialog .lavie-policy__textarea {
+  width: 100%;
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--neutral-line-strong);
+  border-radius: 10px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.lavie-dialog .lavie-policy__textarea:focus-visible,
+.lavie-dialog .lavie-policy__datetime:focus-visible,
+.lavie-share__search input:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
+}
+
+.lavie-dialog .lavie-policy__textarea[aria-invalid="true"],
+.lavie-dialog .lavie-policy__datetime[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+/* Class documents dialog. */
+.th-dialog-content.conversations-dialog.lavie-class-docs {
+  width: min(560px, calc(100vw - 24px));
+}
+
+.lavie-class-docs__body {
+  margin: 12px 0;
+}
+
+.lavie-class-docs__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-class-doc {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+}
+
+.lavie-class-doc[data-checked="true"] {
+  border-color: var(--lavie-accent);
+  background: var(--lavie-accent-soft);
+}
+
+.lavie-class-doc[data-disabled="true"] {
+  opacity: 0.65;
+}
+
+.lavie-class-doc__check {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--lavie-accent);
+}
+
+.lavie-class-doc__icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  color: var(--lavie-accent);
+}
+
+.lavie-class-doc__body {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+
+.lavie-class-doc__name {
+  overflow: hidden;
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-class-doc__meta {
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+.lavie-class-doc__badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.lavie-class-docs__footer {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lavie-class-docs__count {
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+/* Cited PDF: a wide dialog, full screen on small screens. */
+.th-dialog-content.conversations-dialog.lavie-pdf-dialog {
+  display: flex;
+  width: min(1100px, calc(100vw - 32px));
+  height: calc(100dvh - 48px);
+  max-height: none;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.lavie-pdf-dialog__header {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  padding: 10px 56px 8px 18px;
+  border-bottom: 1px solid var(--msg-line);
+}
+
+.lavie-pdf-dialog__title {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.lavie-pdf-dialog__name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-pdf-dialog__page {
+  flex: 0 0 auto;
+  color: var(--msg-muted);
+  font-weight: 600;
+}
+
+.lavie-pdf-dialog__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/*
+ * The classroom viewer is built for the room's dark stage: its toolbar
+ * keeps that dark surface here too, so its light controls stay readable.
+ */
+.lavie-pdf-dialog__body .classroom-files-viewer {
+  background: #111827;
+  color: #f3f4f6;
+  color-scheme: dark;
+}
+
+/* The viewer's file switcher opens a room library that Lavie has not. */
+.lavie-pdf-dialog .classroom-files-topbar__file {
+  display: none;
+}
+
+.lavie-pdf-dialog__loading {
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+
+.lavie-pdf-dialog__progress {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+/* Policy dialog. */
+.th-dialog-content.conversations-dialog.lavie-policy-dialog {
+  width: min(620px, calc(100vw - 24px));
+}
+
+.lavie-policy-dialog__body,
+.lavie-policy {
+  display: grid;
+  gap: 16px;
+}
+
+.lavie-policy-dialog__body {
+  margin-top: 12px;
+}
+
+.lavie-policy__section {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--msg-line);
+  border-radius: 14px;
+}
+
+.lavie-policy__heading {
+  margin: 0;
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lavie-policy__switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lavie-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1px solid var(--neutral-line-strong);
+  border-radius: 999px;
+  appearance: none;
+  background: var(--neutral-hover);
+  cursor: pointer;
+}
+
+.lavie-switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--msg-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  content: "";
+  transition: transform 120ms ease;
+}
+
+.lavie-switch:checked {
+  border-color: var(--lavie-accent);
+  background: var(--lavie-accent);
+}
+
+.lavie-switch:checked::after {
+  transform: translateX(18px);
+}
+
+.lavie-switch:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-policy__modes {
+  display: grid;
+  gap: 6px;
+}
+
+.lavie-policy__mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.lavie-policy__mode[data-checked="true"] {
+  border-color: var(--lavie-accent);
+  background: var(--lavie-accent-soft);
+}
+
+.lavie-policy__mode input {
+  margin-top: 3px;
+  accent-color: var(--lavie-accent);
+}
+
+.lavie-policy__mode > span {
+  display: grid;
+  gap: 2px;
+}
+
+.lavie-policy__mode-title {
+  color: var(--msg-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.lavie-policy__until {
+  display: grid;
+  gap: 6px;
+}
+
+.lavie-policy__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lavie-policy__datetime {
+  max-width: 260px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--neutral-line-strong);
+  border-radius: 10px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+}
+
+.lavie-policy__counter {
+  font-variant-numeric: tabular-nums;
+}
+
+.lavie-policy__footer {
+  margin-top: 0;
+}
+
+.lavie-index__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-index__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+}
+
+.lavie-index__item[data-state="error"] .lavie-index__meta {
+  color: var(--color-danger);
+}
+
+.lavie-index__icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  color: var(--lavie-accent);
+}
+
+.lavie-index__body {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.lavie-index__name {
+  overflow: hidden;
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-index__meta {
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+/* Share dialog. */
+.th-dialog-content.conversations-dialog.lavie-share {
+  width: min(520px, calc(100vw - 24px));
+}
+
+.lavie-share__form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.lavie-share__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--neutral-line-strong);
+  border-radius: 999px;
+}
+
+.lavie-share__search svg {
+  width: 16px;
+  height: 16px;
+  color: var(--msg-muted);
+}
+
+.lavie-share__search input {
+  min-width: 0;
+  min-height: 36px;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: var(--msg-ink);
+  font: inherit;
+}
+
+.lavie-share__search input:focus-visible {
+  outline: none;
+}
+
+.lavie-share__search:focus-within {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
+}
+
+.lavie-share__targets {
+  display: grid;
+  max-height: min(300px, 40dvh);
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.lavie-share__target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.lavie-share__target:hover {
+  background: var(--neutral-hover);
+}
+
+.lavie-share__target[data-checked="true"] {
+  border-color: var(--lavie-accent);
+  background: var(--lavie-accent-soft);
+}
+
+.lavie-share__target input {
+  accent-color: var(--lavie-accent);
+}
+
+.lavie-share__avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--neutral-hover);
+  color: var(--msg-ink);
+  place-items: center;
+}
+
+.lavie-share__avatar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.lavie-share__target-body {
+  display: grid;
+  min-width: 0;
+}
+
+.lavie-share__target-title {
+  overflow: hidden;
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-share__target-meta {
+  color: var(--msg-muted);
+  font-size: 12px;
+}
+
+.lavie-share__note {
+  display: grid;
+  gap: 6px;
+}
+
+.lavie-share__pin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--msg-ink);
+  font-size: 13.5px;
+}
+
+.lavie-share__pin input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--lavie-accent);
+}
+
+/* Shared content viewer (opened from a card in Messages). */
+.th-dialog-content.conversations-dialog.lavie-share-viewer {
+  display: flex;
+  width: min(900px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lavie-share-viewer__title {
+  padding-right: 40px;
+  overflow-wrap: anywhere;
+}
+
+.lavie-share-viewer__note {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--lavie-accent);
+  border-radius: 8px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+
+.lavie-share-viewer__label {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.lavie-share-viewer__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.lavie-share-viewer__turn {
+  display: grid;
+  gap: 14px;
+}
+
+.lavie-share-viewer__turn section {
+  display: grid;
+  gap: 6px;
+}
+
+.lavie-share-viewer__question {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--neutral-hover);
+  color: var(--msg-ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lavie-share-viewer__artifact {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lavie-share-viewer__kind {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+.lavie-share-viewer__stage {
+  display: flex;
+  min-height: 360px;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/* Success notice after sharing. */
+.lavie-toast {
+  position: absolute;
+  z-index: 5;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  max-width: min(420px, calc(100% - 32px));
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  background: var(--msg-surface);
+  box-shadow: var(--lavie-composer-shadow);
+  color: var(--msg-ink);
+  font-size: 13.5px;
+}
+
+.lavie-toast__text {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-toast__link {
+  flex: 0 0 auto;
+  color: var(--msg-ink);
+  font-weight: 650;
+}
+
+@media (max-width: 768px) {
+  .th-dialog-content.conversations-dialog.lavie-pdf-dialog,
+  .th-dialog-content.conversations-dialog.lavie-share-viewer {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .lavie-composer__tool-label {
+    display: none;
+  }
+
+  .lavie-chat__class {
+    max-width: 120px;
+  }
+
+  .lavie-chat__policy span {
+    display: none;
   }
 }

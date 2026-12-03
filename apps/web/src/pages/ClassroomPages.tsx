@@ -40,6 +40,8 @@ import {
   Search,
   Settings,
   Share2,
+  ShieldCheck,
+  Sparkles,
   TvMinimalPlay,
   User,
   UserPlus,
@@ -832,6 +834,18 @@ export function ClassroomDetailPage() {
   const canInvite =
     classroom.status === "active" &&
     classroom.viewer_access.can_manage_enrollments;
+  // LAVIE-04B: a plain link into Lavie with this class picked (Lavie itself
+  // stays in its own lazy chunk); staff also get the class policy.
+  const lavieForClass =
+    capabilitiesQuery.data?.features.lavie_ai?.enabled === true &&
+    classroom.status === "active";
+  const lavieClassPath = `/app/messages/lavie?class=${encodeURIComponent(
+    classroom.id,
+  )}`;
+  const laviePolicy =
+    classroom.viewer_access.can_update_class ||
+    classroom.viewer_access.can_manage_enrollments ||
+    classroom.viewer_access.class_role === "teaching_assistant";
 
   return (
     <article className="page-content classroom-page classroom-detail">
@@ -1048,6 +1062,41 @@ export function ClassroomDetailPage() {
           <div className="classroom-rail-card classroom-rail-chat">
             <ClassConversationAction classID={classroom.id} />
           </div>
+          {lavieForClass && (
+            <div className="classroom-rail-card classroom-rail-chat">
+              <section
+                aria-labelledby="class-lavie-title"
+                className="classroom-detail__section"
+              >
+                <div>
+                  <h2 id="class-lavie-title">{t("lavie.classroomAskTitle")}</h2>
+                  <p>{t("lavie.classroomAskDescription")}</p>
+                </div>
+                <Link
+                  className="th-button th-button--secondary th-button--sm"
+                  data-testid="class-lavie-link"
+                  to={lavieClassPath}
+                >
+                  <span aria-hidden="true" className="th-button__icon">
+                    <Sparkles />
+                  </span>
+                  <span>{t("lavie.classroomAsk")}</span>
+                </Link>
+                {laviePolicy && (
+                  <Link
+                    className="th-button th-button--secondary th-button--sm"
+                    data-testid="class-lavie-policy-link"
+                    to={`${lavieClassPath}&policy=1`}
+                  >
+                    <span aria-hidden="true" className="th-button__icon">
+                      <ShieldCheck />
+                    </span>
+                    <span>{t("lavie.classroomPolicy")}</span>
+                  </Link>
+                )}
+              </section>
+            </div>
+          )}
         </aside>
       </Tabs>
 

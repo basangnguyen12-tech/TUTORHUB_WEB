@@ -84,6 +84,10 @@ export interface LavieComposerProps {
   onSend: () => void;
   onStop: () => void;
   solveLocked: boolean;
+  /** LAVIE-04B: why "Full solution" is unavailable (class, exam…). */
+  solveLockedReason?: string | null;
+  /** LAVIE-04B: extra composer tools (class documents) after `+`. */
+  tools?: ReactNode;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   variant: "welcome" | "dock";
@@ -106,7 +110,9 @@ export function LavieComposer({
   onSend,
   onStop,
   solveLocked,
+  solveLockedReason = null,
   textareaRef,
+  tools,
   value,
   variant,
 }: LavieComposerProps) {
@@ -264,7 +270,7 @@ export function LavieComposer({
               </MenuRadioGroup>
               {solveLocked && (
                 <p className="lavie-mode-menu__note">
-                  {t("lavie.modeSolveLocked")}
+                  {solveLockedReason ?? t("lavie.modeSolveLocked")}
                 </p>
               )}
             </MenuContent>
@@ -281,6 +287,7 @@ export function LavieComposer({
               onFiles={attach.onFiles}
             />
           )}
+          {tools}
           <span className="lavie-composer__spacer" />
           {length >= LAVIE_COUNTER_FROM && (
             <span

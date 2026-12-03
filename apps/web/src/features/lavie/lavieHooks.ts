@@ -146,8 +146,13 @@ export function useCountdown(until: number | null, since = 0) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (until === null) return undefined;
+    // `now` may date from an earlier render: catch up at once, then tick.
+    const sync = window.setTimeout(() => setNow(Date.now()), 0);
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(sync);
+      window.clearInterval(timer);
+    };
   }, [until]);
   return until === null
     ? 0

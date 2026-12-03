@@ -7,6 +7,8 @@ import {
   useLavieArtifactTypeLabel,
 } from "./lavieArtifactLabels";
 import type { LavieArtifactRef, LavieContentPart } from "./lavieArtifactModel";
+import type { LavieCitationRef } from "./lavieCitationModel";
+import { LavieCitationListContext } from "./lavieClassContext";
 import { LavieMarkdown } from "./LavieMarkdown";
 
 /**
@@ -107,19 +109,26 @@ export function LavieArtifactCard({
   );
 }
 
-/** Markdown with the answer's artifact cards in place of their tokens. */
+const noCitations: readonly LavieCitationRef[] = [];
+
+/**
+ * Markdown with the answer's artifact cards in place of their tokens and
+ * (LAVIE-04B) its class-document citations as inline chips.
+ */
 export function LavieAnswerBody({
+  citations = noCitations,
   interrupted = false,
   parts,
   streaming = false,
 }: {
+  citations?: readonly LavieCitationRef[];
   interrupted?: boolean;
   parts: readonly LavieContentPart[];
   streaming?: boolean;
 }) {
   const last = parts.length - 1;
   return (
-    <>
+    <LavieCitationListContext value={citations}>
       {parts.map((part, index) =>
         part.kind === "text" ? (
           <LavieMarkdown
@@ -133,6 +142,6 @@ export function LavieAnswerBody({
           </Fragment>
         ),
       )}
-    </>
+    </LavieCitationListContext>
   );
 }

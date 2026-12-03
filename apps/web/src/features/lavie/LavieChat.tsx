@@ -2,10 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,
   type LavieAttachment,
+  type LavieClass,
   type LavieMessage,
   type LavieMessageQuote,
   type LavieMode,
   type LavieQuoteReference,
+  type LavieRunClassDocument,
   type LavieRunRequest,
   type TenantCapabilities,
 } from "@tutorhub/api-client";
@@ -18,6 +20,8 @@ import {
 } from "@tutorhub/ui";
 import { ArrowDown, RefreshCw, SquarePen, Upload, X } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -47,6 +51,25 @@ import {
   useTrayAnnouncements,
   type LavieTraySnapshot,
 } from "./lavieAttachmentTray";
+import {
+  LavieDocumentOpenContext,
+  type LavieDocumentOpener,
+  type LavieDocumentTarget,
+} from "./lavieClassContext";
+import { useLavieClassDocSelection } from "./lavieClassDocSelection";
+import {
+  LavieClassDocChips,
+  LavieClassDocsButton,
+} from "./LavieClassDocuments";
+import {
+  activeExamLock,
+  runClassDocuments,
+  solveLock,
+  type LavieExamLockView,
+  type LavieSolveLock,
+} from "./lavieClassModel";
+import { LavieClassPicker } from "./LavieClassPicker";
+import { useLavieClassDocuments } from "./lavieClassQueries";
 import { LavieComposer } from "./LavieComposer";
 import {
   useCountdown,
@@ -74,6 +97,7 @@ import {
   type LavieRole,
 } from "./lavieModel";
 import {
+  lavieQueryKeys,
   useLavieFeedback,
   useLavieThread,
   useLavieUsage,
@@ -95,11 +119,16 @@ import {
   type LavieQuoteDraft,
 } from "./lavieQuoteHandoff";
 
+// LAVIE-04B: the cited PDF opens in its own chunk (viewer, pdfjs).
+const LavieClassPdfDialog = lazy(() => import("./LavieClassPdfDialog"));
+
 /** LAVIE-02B: a question may carry files and a quoted message. */
 interface RunSources {
   text?: string;
   attachment_ids?: string[];
   quote?: LavieQuoteReference;
+  /** LAVIE-04B: class PDFs chosen for this question (class threads). */
+  class_documents?: LavieRunClassDocument[];
 }
 
 type RunPayload =
@@ -108,6 +137,8 @@ type RunPayload =
       mode: LavieMode;
       thread_id?: string;
       client_thread_id?: string;
+      /** LAVIE-04B: the class a new thread belongs to (immutable). */
+      class_id?: string;
       parent_message_id?: string;
     })
   | (RunSources & {
@@ -194,16 +225,33 @@ const failureMessages: Record<FailureState["failure"]["kind"], TranslationKey> =
     network: "lavie.sendFailed",
     quote_unavailable: "lavie.quoteUnavailable",
     sources_missing: "lavie.sourcesMissing",
+    exam_locked: "lavie.examLockedFailure",
+    solve_disabled: "lavie.solveDisabledNotice",
   };
+
+/** LAVIE-04B: the user's active classes, as the workspace loaded them. */
+export interface LavieClassesState {
+  items: readonly LavieClass[] | undefined;
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+}
 
 export interface LavieChatProps {
   announce: (text: string) => void;
   /** The single polite status line, shared with the history column. */
   announcement: string;
+  /** LAVIE-04B: the user's classes (picker, class threads). */
+  classes: LavieClassesState;
+  /** LAVIE-04B: a `?class=` link named a class the user is not in. */
+  classMissing?: boolean;
   displayName: string;
   features: TenantCapabilities["features"] | undefined;
   /** Bumped by the workspace to put the cursor in the composer. */
   focusRequest: number;
+  /** LAVIE-04B: the class picked for a new chat (`?class=`). */
+  newChatClassID?: string | null;
+  onNewChatClassChange?: (classID: string | null) => void;
   onNewChat: () => void;
   role: LavieRole | undefined;
   tenantID: string;
@@ -214,9 +262,13 @@ export interface LavieChatProps {
 export function LavieChat({
   announce,
   announcement,
+  classes,
+  classMissing = false,
   displayName,
   features,
   focusRequest,
+  newChatClassID = null,
+  onNewChatClassChange,
   onNewChat,
   role,
   tenantID,
@@ -263,6 +315,17 @@ export function LavieChat({
   useTrayAnnouncements(trayItems, announce);
   const traySummary = summarizeTray(trayItems);
   const uploadsEnabled = features?.file_uploads?.enabled === true;
+  // LAVIE-04B: class context, exam lock, cited PDFs.
+  const [sentClassID, setSentClassID] = useState<string | null>(null);
+  const [lockFallback, setLockFallback] = useState<LavieExamLockView | null>(
+    null,
+  );
+  const [solveRefused, setSolveRefused] = useState<string | null>(null);
+  const [pdf, setPdf] = useState<{
+    target: LavieDocumentTarget;
+    opener: HTMLElement | null;
+  } | null>(null);
+  const lockID = useId();
 
   const scope = `${tenantID}:${userID}`;
   const runInView =
@@ -292,6 +355,7 @@ export function LavieChat({
       setFailure(null);
       setQuote(null);
       setEditRestore(null);
+      setPdf(null);
       if (threadKey === "new") setNewChatClientID(null);
     }
   }
@@ -351,7 +415,100 @@ export function LavieChat({
     [path, runInView, threadID],
   );
 
-  const solveLocked = isSolveLocked(role, features);
+  // LAVIE-04B: the class of this conversation (saved, or being created).
+  const classID = threadID
+    ? (detail.data?.thread.class_id ??
+      (createdHere ? sentClassID : null) ??
+      null)
+    : newChatClassID;
+  const classroom = classID
+    ? (classes.items?.find((item) => item.class_id === classID) ?? null)
+    : null;
+  const classTitle =
+    classroom?.class_title ?? detail.data?.thread.class_title ?? "";
+  const classDocuments = useLavieClassDocuments(
+    tenantID,
+    classID,
+    classroom !== null,
+  );
+  const docs = useLavieClassDocSelection(tenantID, classroom ? classID : null);
+  const documentItems = classDocuments.data?.items;
+  const documentOpener = useMemo<LavieDocumentOpener | null>(
+    () =>
+      classID && classroom
+        ? {
+            classID,
+            displayName: (fileID) =>
+              documentItems?.find((item) => item.file_id === fileID)
+                ?.display_name ?? null,
+            open: (target, opener) => setPdf({ opener, target }),
+          }
+        : null,
+    [classID, classroom, documentItems],
+  );
+  // Class PDFs chosen in one chat do not follow the user to another one.
+  const clearDocs = docs.clear;
+  const docsThread = useRef(threadKey);
+  useEffect(() => {
+    if (docsThread.current === threadKey) return;
+    docsThread.current = threadKey;
+    if (!createdHere) clearDocs();
+  }, [clearDocs, createdHere, threadKey]);
+
+  // Exam lock: counted from when the usage was fetched (clock skew safe);
+  // a `403 exam_locked` covers the time until the usage is fetched again.
+  const usageLock = usage.data?.active_exam_lock;
+  const lockCandidate = activeExamLock(
+    usage.data,
+    usage.dataUpdatedAt,
+    usageLock?.mode === "locked" ? null : lockFallback,
+    0,
+  );
+  const lockSeconds = useCountdown(lockCandidate?.until ?? null);
+  const examLock = lockCandidate && lockSeconds > 0 ? lockCandidate : null;
+  const lockExpired = lockCandidate !== null && lockSeconds === 0;
+  const examLocked = examLock?.mode === "locked";
+  useEffect(() => {
+    if (!lockExpired) return;
+    // 00:00: ask the server whether Lavie is open again.
+    void queryClient.invalidateQueries({
+      exact: true,
+      queryKey: lavieQueryKeys.usage(tenantID),
+    });
+    void queryClient.invalidateQueries({
+      exact: true,
+      queryKey: lavieQueryKeys.classes(tenantID),
+    });
+  }, [lockExpired, queryClient, tenantID]);
+  const lockedClassTitle = examLocked ? (examLock?.classTitle ?? "") : null;
+  useEffect(() => {
+    if (lockedClassTitle === null) return;
+    announce(
+      lockedClassTitle
+        ? t("lavie.examLockedAnnounce", { class: lockedClassTitle })
+        : t("lavie.examLockedFailure"),
+    );
+  }, [announce, lockedClassTitle, t]);
+
+  const solveBlock = solveLock({
+    classroom,
+    examLock,
+    organizationLocked: isSolveLocked(role, features),
+    serverRefused: solveRefused !== null && solveRefused === (classID ?? ""),
+  });
+  const solveLocked = solveBlock !== null;
+  const solveReason = (lock: LavieSolveLock) => {
+    switch (lock.kind) {
+      case "organization":
+        return t("lavie.modeSolveLocked");
+      case "exam":
+        return t("lavie.solveLockedExam", { class: lock.classTitle });
+      case "class":
+        return t("lavie.solveLockedClass", { class: lock.classTitle });
+      case "server":
+        return t("lavie.solveLockedServer");
+    }
+  };
   const deep = deepAllowance(usage.data);
   const fallbackMode =
     (threadID ? detail.data?.thread.default_mode : undefined) ??
@@ -364,11 +521,22 @@ export function LavieChat({
   const noticeID = useId();
   // The 429 notice already counts down; the composer only points at it.
   const quotaWaiting = failure?.failure.kind === "quota" && cooldown > 0;
+  // A `?class=` link waits for the class list: the question must not go
+  // to a free chat by mistake.
+  const classPending =
+    !threadID && newChatClassID !== null && classes.items === undefined;
+  const docsFailed = docs.items.some((chip) => chip.status === "error");
   const blockedReason = !online
     ? t("lavie.offline")
     : busyAnywhere && !busyHere
       ? t("lavie.busyElsewhere")
-      : null;
+      : classPending
+        ? classes.failed
+          ? t("lavie.classesError")
+          : t("lavie.classesLoading")
+        : docsFailed
+          ? t("lavie.classDocsProblem")
+          : null;
 
   // The composer can move (welcome screen → docked under the turns), so a
   // requested focus is applied after the next commit as well.
@@ -411,9 +579,9 @@ export function LavieChat({
     restore: SubmissionRestore = {},
   ) => {
     const submittedKey = threadKey;
-    if (busyAnywhere || !online) {
+    if (busyAnywhere || !online || examLocked) {
       giveBack(restore, submittedKey);
-      return;
+      return false;
     }
     const signature = JSON.stringify(payload);
     const key =
@@ -450,19 +618,40 @@ export function LavieChat({
       if (restore.quote) forgetLavieQuote();
       setPending((current) => (current?.key === key ? null : current));
       announce(t(phaseAnnouncements[result.phase]));
-      return;
+      return true;
     }
     if (currentKey.current !== submittedKey) {
       // The user went to another chat; its files are let go.
       if (restore.tray) tray.discard(restore.tray);
-      return;
+      return false;
     }
     const { failure: reason } = result;
     giveBack(restore, submittedKey);
     if (reason.kind === "stopped") {
       setPending(null);
       announce(t("lavie.statusStopped"));
+    } else if (reason.kind === "exam_locked") {
+      // The banner explains it; everything typed stays in the composer.
+      setLockFallback({
+        classID: "",
+        classTitle: "",
+        mode: "locked",
+        until: Date.now() + (reason.retryAfterSeconds ?? 60) * 1000,
+      });
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: lavieQueryKeys.usage(tenantID),
+      });
+      announce(t("lavie.examLockedFailure"));
     } else {
+      if (reason.kind === "solve_disabled") {
+        // The class changed its policy: answer as a tutor from now on.
+        setSolveRefused(classID ?? "");
+        void queryClient.invalidateQueries({
+          exact: true,
+          queryKey: lavieQueryKeys.classes(tenantID),
+        });
+      }
       if (reason.kind === "invalid" || reason.kind === "conflict")
         setPending(null);
       if (reason.kind === "disabled")
@@ -479,21 +668,34 @@ export function LavieChat({
       announce(t(failureMessages[reason.kind]));
     }
     focusComposer();
+    return false;
   };
 
   const hasSources = traySummary.attachmentIDs.length > 0 || quote !== null;
 
   const send = () => {
     const text = value.trim();
-    if ((!text && !hasSources) || busyAnywhere || blockedReason || quotaWaiting)
+    if (
+      (!text && !hasSources) ||
+      busyAnywhere ||
+      blockedReason ||
+      quotaWaiting ||
+      examLocked
+    )
       return;
-    if (traySummary.busy) return;
+    if (traySummary.busy || docs.busy) return;
+    // Class PDFs go with a question of their class only.
+    const classDocuments =
+      classroom && docs.items.length > 0
+        ? runClassDocuments(docs.selected(), text)
+        : [];
     const sources: RunSources = {
       ...(text ? { text } : {}),
       ...(traySummary.attachmentIDs.length > 0
         ? { attachment_ids: traySummary.attachmentIDs }
         : {}),
       ...(quote ? { quote: quoteReference(quote) } : {}),
+      ...(classDocuments.length > 0 ? { class_documents: classDocuments } : {}),
     };
     let payload: RunPayload;
     if (threadID) {
@@ -513,10 +715,12 @@ export function LavieChat({
         action: "send",
         client_thread_id: clientThreadID,
         mode,
+        ...(newChatClassID ? { class_id: newChatClassID } : {}),
         ...sources,
       };
+      setSentClassID(newChatClassID);
     }
-    void submit(
+    const sent = submit(
       payload,
       path.map((message) => message.id),
       {
@@ -532,6 +736,10 @@ export function LavieChat({
       },
       { quote, text: value, tray: tray.detach() },
     );
+    void sent.then((ok) => {
+      // The chosen PDFs were used; a failed question keeps them.
+      if (ok && classDocuments.length > 0) docs.clear();
+    });
   };
 
   const retryPending = () => {
@@ -667,7 +875,7 @@ export function LavieChat({
     }
   };
 
-  const notice = failure ? (
+  const failureNotice = failure ? (
     <div className="lavie-notice" data-kind={failure.failure.kind}>
       <p id={noticeID}>
         <strong>{t(failureMessages[failure.failure.kind])}</strong>
@@ -707,6 +915,32 @@ export function LavieChat({
     </div>
   ) : null;
 
+  const lockBanner =
+    examLocked && examLock ? (
+      <div className="lavie-lock" data-mode="locked">
+        <p id={lockID}>
+          {examLock.classTitle
+            ? t("lavie.examLocked", {
+                class: examLock.classTitle,
+                time: formatCountdown(lockSeconds),
+              })
+            : t("lavie.examLockedGeneric", {
+                time: formatCountdown(lockSeconds),
+              })}
+        </p>
+      </div>
+    ) : null;
+  const notice =
+    lockBanner || failureNotice ? (
+      <>
+        {lockBanner}
+        {failureNotice}
+      </>
+    ) : null;
+  const waitingIDs = [examLocked ? lockID : "", quotaWaiting ? noticeID : ""]
+    .filter(Boolean)
+    .join(" ");
+
   const addFiles = (files: File[]) => {
     if (files.length === 0) return;
     if (!uploadsEnabled) {
@@ -720,12 +954,13 @@ export function LavieChat({
     onFiles: addFiles,
   };
   const attachments =
-    trayItems.length > 0 || quote ? (
+    trayItems.length > 0 || quote || docs.items.length > 0 ? (
       <LavieTrayList
         items={trayItems}
         onRemove={(id) => tray.remove(id)}
         onRetry={(id) => tray.retry(id)}
       >
+        <LavieClassDocChips selection={docs} />
         {quote && (
           <LavieQuoteChip
             excerpt={quote.excerpt}
@@ -740,21 +975,32 @@ export function LavieChat({
     <LavieComposer
       attach={attach}
       attachments={attachments}
-      blockedByNotice={quotaWaiting}
+      blockedByNotice={quotaWaiting || examLocked}
       blockedReason={blockedReason}
       busy={busyHere}
       deep={deep}
-      filesBusy={traySummary.busy}
+      filesBusy={traySummary.busy || docs.busy}
       hasSources={hasSources}
       mode={mode}
       notice={notice}
-      noticeID={noticeID}
+      noticeID={waitingIDs || noticeID}
       onChange={changeValue}
       onModeChange={setSelectedMode}
       onSend={send}
       onStop={stop}
       solveLocked={solveLocked}
+      solveLockedReason={solveBlock ? solveReason(solveBlock) : null}
       textareaRef={textarea}
+      tools={
+        classroom && classID ? (
+          <LavieClassDocsButton
+            classID={classID}
+            classTitle={classTitle}
+            selection={docs}
+            tenantID={tenantID}
+          />
+        ) : null
+      }
       value={value}
       variant={variant}
     />
@@ -824,6 +1070,33 @@ export function LavieChat({
     body = (
       <div className="lavie-chat__welcome">
         <LavieWelcome
+          classPicker={
+            !threadID &&
+            onNewChatClassChange &&
+            (classes.loading ||
+              (classes.failed && !classes.items) ||
+              (classes.items?.length ?? 0) > 0 ||
+              classMissing) ? (
+              <>
+                {classMissing && (
+                  <p className="lavie-class-picker__missing" role="status">
+                    {t("lavie.classMissing")}
+                  </p>
+                )}
+                <LavieClassPicker
+                  classes={classes.items}
+                  failed={classes.failed}
+                  loading={classes.loading}
+                  onChange={(next) => {
+                    onNewChatClassChange(next);
+                    focusComposer();
+                  }}
+                  onRetry={classes.retry}
+                  value={newChatClassID}
+                />
+              </>
+            ) : null
+          }
           composer={composer("welcome")}
           displayName={displayName}
           onSuggestion={(prompt) => {
@@ -887,6 +1160,7 @@ export function LavieChat({
                   onFeedback={rate}
                   onRegenerate={regenerate}
                   onSelectBranch={chooseBranch}
+                  threadID={threadID}
                   runError={
                     shape?.assistantMessageID === message.id
                       ? shape.error
@@ -948,26 +1222,52 @@ export function LavieChat({
 
   return (
     <LavieTenantContext value={tenantID}>
-      <section
-        aria-label={t("lavie.chatLabel")}
-        className="lavie-chat__body"
-        data-dragging={dragging || undefined}
-        onKeyDown={handleKeyDown}
-        ref={root}
-        {...dropHandlers}
-      >
-        {liveRegion}
-        {body}
-        {dragging && (
-          <div aria-hidden="true" className="lavie-drop">
-            <div className="lavie-drop__panel">
-              <Upload className="lavie-drop__icon" />
-              <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
-              <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+      <LavieDocumentOpenContext value={documentOpener}>
+        <section
+          aria-label={t("lavie.chatLabel")}
+          className="lavie-chat__body"
+          data-dragging={dragging || undefined}
+          onKeyDown={handleKeyDown}
+          ref={root}
+          {...dropHandlers}
+        >
+          {liveRegion}
+          {body}
+          {dragging && (
+            <div aria-hidden="true" className="lavie-drop">
+              <div className="lavie-drop__panel">
+                <Upload className="lavie-drop__icon" />
+                <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
+                <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+              </div>
             </div>
-          </div>
+          )}
+        </section>
+        {pdf && classID && (
+          <Suspense
+            fallback={
+              <span className="visually-hidden" role="status">
+                {t("lavie.pdfLoading")}
+              </span>
+            }
+          >
+            <LavieClassPdfDialog
+              classID={classID}
+              key={`${pdf.target.fileID}#${pdf.target.page}`}
+              classTitle={classTitle}
+              onClose={() => setPdf(null)}
+              pageCount={
+                documentItems?.find(
+                  (item) => item.file_id === pdf.target.fileID,
+                )?.page_count ?? null
+              }
+              returnFocus={pdf.opener}
+              target={pdf.target}
+              tenantID={tenantID}
+            />
+          </Suspense>
         )}
-      </section>
+      </LavieDocumentOpenContext>
     </LavieTenantContext>
   );
 }

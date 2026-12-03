@@ -27,6 +27,7 @@ import {
   Monitor,
   Play,
   RefreshCw,
+  Send,
   Smartphone,
   Tablet,
   TriangleAlert,
@@ -48,6 +49,7 @@ import type {
   LavieArtifactSelection,
   LavieArtifactTab,
 } from "./lavieArtifactContext";
+import { useLavieShare } from "./lavieClassContext";
 import {
   downloadLavieBlob,
   firstMarkdownTable,
@@ -160,6 +162,8 @@ export default function LavieArtifactPanel({
 }: LavieArtifactPanelProps) {
   const { t } = useI18n();
   const typeLabel = useLavieArtifactTypeLabel();
+  // LAVIE-04B: a complete, valid version can be shared into a chat.
+  const share = useLavieShare();
   const bodyID = useId();
   const switcherID = useId();
   const versionID = useId();
@@ -772,6 +776,29 @@ export default function LavieArtifactPanel({
         >
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
         </button>
+        {share && content && !content.streaming && content.valid && (
+          <button
+            aria-haspopup="dialog"
+            className="lavie-pill lavie-artifact-panel__share"
+            onClick={(event) =>
+              share.open(
+                {
+                  artifactID: selection.artifactID,
+                  kind: "artifact",
+                  threadID,
+                  title: content.title,
+                  version: selection.version,
+                },
+                event.currentTarget,
+              )
+            }
+            title={t("lavie.shareArtifactHint")}
+            type="button"
+          >
+            <Send aria-hidden="true" />
+            <span>{t("lavie.shareArtifact")}</span>
+          </button>
+        )}
         <Menu>
           <MenuTrigger asChild>
             <button

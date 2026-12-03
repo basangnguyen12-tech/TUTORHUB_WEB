@@ -15,6 +15,8 @@ import {
 import type {
   Conversation,
   ConversationPage,
+  LavieMessageShareDetail,
+  LavieMessageShareSummary,
   Message,
   MessageDeletionKind,
   MessagePage,
@@ -5392,5 +5394,201 @@ describe("ConversationMessages ✨ Ask Lavie AI (LAVIE-02B)", () => {
         within(menu).queryByRole("menuitem", { name: "Ask Lavie AI" }),
       ).not.toBeNull();
     });
+  });
+});
+
+describe("ConversationMessages Lavie share cards (LAVIE-04B)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetViewerHiddenSnapshotsForTests();
+  });
+
+  const fileID = "0f9c2a41-6b0e-4d7c-9a51-2f6e8d3b1c70";
+
+  function shareMessage(
+    sequence: number,
+    share: LavieMessageShareSummary,
+  ): Message {
+    const base = message(sequence, share.title);
+    if (base.state !== "active") throw new Error("shares are active");
+    return { ...base, content: "", lavie_share: share };
+  }
+
+  async function sha256(text: string) {
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(text),
+    );
+    return Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+  }
+
+  /** Serves `GET …/lavie/shares/{message_id}` (a status for a problem). */
+  function withShares(
+    mock: ReturnType<typeof threadFetch>,
+    details: Record<string, LavieMessageShareDetail | number>,
+  ): ReturnType<typeof threadFetch> {
+    const forward = mock as unknown as (request: Request) => Promise<Response>;
+    const wrapped = vi.fn((request: Request) => {
+      const match = /\/lavie\/shares\/([^/]+)$/.exec(
+        new URL(request.url).pathname,
+      );
+      const detail = match ? details[match[1] ?? ""] : undefined;
+      if (request.method === "GET" && detail !== undefined) {
+        return Promise.resolve(
+          typeof detail === "number"
+            ? jsonResponse(
+                {
+                  code: "not_found",
+                  status: detail,
+                  title: "Not found",
+                  type: "about:blank",
+                },
+                detail,
+              )
+            : jsonResponse(detail),
+        );
+      }
+      return forward(request);
+    });
+    return Object.assign(wrapped, { servesSharedBoard: true });
+  }
+
+  it("shows a shared answer as a card and opens it read-only, then returns focus", async () => {
+    const shared = shareMessage(1, {
+      share_kind: "turn",
+      student_note: "Em chưa hiểu bước 2",
+      title: "Định lý Pi-ta-go",
+    });
+    renderMessages(
+      withShares(threadFetch([shared]), {
+        [shared.id]: {
+          answer_text: `Bước 1 [[cite:${fileID}#p3]].\n[[artifact:demo@1]]\nBước 2.`,
+          mode: "tutor",
+          question_text: "Chứng minh định lý Pi-ta-go?",
+          share_kind: "turn",
+          student_note: "Em chưa hiểu bước 2",
+          title: "Định lý Pi-ta-go",
+        },
+      }),
+    );
+
+    const card = await screen.findByRole("region", {
+      name: "Shared from Lavie AI: Định lý Pi-ta-go",
+    });
+    expect(card).toHaveTextContent("Q&A");
+    expect(card).toHaveTextContent("Em chưa hiểu bước 2");
+    const open = within(card).getByRole("button", { name: "View Q&A" });
+    open.focus();
+    fireEvent.click(open);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Định lý Pi-ta-go",
+    });
+    expect(
+      await within(dialog).findByText("Chứng minh định lý Pi-ta-go?"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(dialog).toHaveTextContent("Bước 2."));
+    // The artifact line is left out; the citation is a plain chip.
+    expect(dialog).toHaveTextContent("(Artifact not included in this share)");
+    expect(dialog.textContent).not.toContain("[[artifact:");
+    expect(dialog.textContent).not.toContain("[[cite:");
+    expect(dialog.querySelector("span.lavie-cite")).not.toBeNull();
+    expect(dialog.querySelector("button.lavie-cite")).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(open).toHaveFocus());
+  });
+
+  it("checks a shared artifact's SHA-256 before showing it", async () => {
+    const content = "# Tóm tắt\n\nHai cạnh góc vuông.";
+    const good = shareMessage(1, {
+      artifact_type: "markdown",
+      artifact_version: 2,
+      share_kind: "artifact",
+      student_note: "",
+      title: "Tóm tắt bài học",
+    });
+    const tampered = shareMessage(2, {
+      artifact_type: "markdown",
+      artifact_version: 1,
+      share_kind: "artifact",
+      student_note: "",
+      title: "Bản bị sửa",
+    });
+    const detail = {
+      artifact_content: content,
+      artifact_key: "summary",
+      artifact_sha256: await sha256(content),
+      artifact_type: "markdown",
+      artifact_version: 2,
+      share_kind: "artifact",
+      student_note: "",
+      title: "Tóm tắt bài học",
+    } as const;
+    renderMessages(
+      withShares(threadFetch([good, tampered]), {
+        [good.id]: detail,
+        [tampered.id]: {
+          ...detail,
+          artifact_content: `${content} (đã sửa)`,
+          title: "Bản bị sửa",
+        },
+      }),
+    );
+
+    const card = await screen.findByRole("region", {
+      name: "Shared from Lavie AI: Tóm tắt bài học",
+    });
+    expect(card).toHaveTextContent("Artifact · Document v2");
+    fireEvent.click(
+      within(card).getByRole("button", { name: "View artifact" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Tóm tắt bài học",
+    });
+    expect(
+      await within(dialog).findByRole("heading", { name: "Tóm tắt" }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const other = await screen.findByRole("region", {
+      name: "Shared from Lavie AI: Bản bị sửa",
+    });
+    fireEvent.click(
+      within(other).getByRole("button", { name: "View artifact" }),
+    );
+    const broken = await screen.findByRole("dialog", { name: "Bản bị sửa" });
+    expect(await within(broken).findByRole("alert")).toBeInTheDocument();
+    expect(broken).not.toHaveTextContent("(đã sửa)");
+  });
+
+  it("explains a recalled share (404) and keeps the card readable", async () => {
+    const shared = shareMessage(1, {
+      artifact_type: "quiz",
+      artifact_version: 1,
+      share_kind: "artifact",
+      student_note: "",
+      title: "Trắc nghiệm chương 1",
+    });
+    renderMessages(withShares(threadFetch([shared]), { [shared.id]: 404 }));
+    const card = await screen.findByRole("region", {
+      name: "Shared from Lavie AI: Trắc nghiệm chương 1",
+    });
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Take the quiz" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Trắc nghiệm chương 1",
+    });
+    expect(
+      await within(dialog).findByText("This content was recalled"),
+    ).toBeInTheDocument();
   });
 });

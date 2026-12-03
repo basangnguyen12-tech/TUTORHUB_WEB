@@ -1776,4 +1776,73 @@ describe("ClassroomPages CLASS-CLASSIN-UI-01", () => {
       ),
     ).toBe(false);
   });
+
+  it("links the class to Lavie only when Lavie is on, with the policy for staff (LAVIE-04B)", async () => {
+    const fetchFor = (view: ClassroomClass) =>
+      vi.fn().mockImplementation((request: Request) => {
+        const path = pathOf(request);
+        if (path.endsWith(`/api/v1/classes/${classID}`)) {
+          return Promise.resolve(jsonResponse(view));
+        }
+        if (path.endsWith(`/api/v1/classes/${classID}/sessions`)) {
+          return Promise.resolve(
+            jsonResponse({ items: [], next_cursor: null }),
+          );
+        }
+        return Promise.reject(new Error(`Unexpected request: ${request.url}`));
+      });
+    const lavieOn = {
+      features: { lavie_ai: { configured_enabled: true, enabled: true } },
+    };
+
+    renderClassRoute(
+      `/app/classrooms/${classID}`,
+      fetchFor(classroom),
+      currentUser(),
+      false,
+      lavieOn,
+    );
+    const rail = await screen.findByRole("complementary", {
+      name: "Thông tin nhanh của lớp",
+    });
+    const section = within(rail).getByRole("region", {
+      name: "Lavie AI cho lớp",
+    });
+    expect(
+      within(section).getByRole("link", { name: "Hỏi Lavie về lớp này" }),
+    ).toHaveAttribute("href", `/app/messages/lavie?class=${classID}`);
+    expect(
+      within(section).getByRole("link", { name: "Chính sách Lavie của lớp" }),
+    ).toHaveAttribute("href", `/app/messages/lavie?class=${classID}&policy=1`);
+    cleanup();
+
+    renderClassRoute(
+      `/app/classrooms/${classID}`,
+      fetchFor(learnerView),
+      currentUser(),
+      false,
+      lavieOn,
+    );
+    const learnerRail = await screen.findByRole("complementary", {
+      name: "Thông tin nhanh của lớp",
+    });
+    expect(
+      within(learnerRail).getByRole("link", { name: "Hỏi Lavie về lớp này" }),
+    ).toBeInTheDocument();
+    expect(
+      within(learnerRail).queryByRole("link", {
+        name: "Chính sách Lavie của lớp",
+      }),
+    ).toBeNull();
+    cleanup();
+
+    // Lavie off for the organization: no link at all.
+    renderClassRoute(`/app/classrooms/${classID}`, fetchFor(classroom));
+    const plainRail = await screen.findByRole("complementary", {
+      name: "Thông tin nhanh của lớp",
+    });
+    expect(
+      within(plainRail).queryByRole("link", { name: "Hỏi Lavie về lớp này" }),
+    ).toBeNull();
+  });
 });

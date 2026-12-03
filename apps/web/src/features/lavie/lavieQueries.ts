@@ -62,6 +62,16 @@ export const lavieQueryKeys = {
   /** LAVIE-03B: artifact metadata of one thread (no content). */
   artifacts: (tenantID: string, threadID: string) =>
     ["tenants", tenantID, "lavie", "artifacts", threadID] as const,
+  /** LAVIE-04B: the user's active classes with their Lavie policy. */
+  classes: (tenantID: string) =>
+    ["tenants", tenantID, "lavie", "classes"] as const,
+  classDocuments: (tenantID: string, classID: string) =>
+    ["tenants", tenantID, "lavie", "class-documents", classID] as const,
+  classPolicy: (tenantID: string, classID: string) =>
+    ["tenants", tenantID, "lavie", "class-policy", classID] as const,
+  /** LAVIE-04B: a Lavie share card's content (turn or artifact). */
+  share: (tenantID: string, messageID: string) =>
+    ["tenants", tenantID, "lavie", "share", messageID] as const,
   /** One immutable artifact version with its content. */
   artifactVersion: (
     tenantID: string,
@@ -82,7 +92,8 @@ export const lavieQueryKeys = {
 
 const THREAD_PAGE_SIZE = 30;
 
-function retryRead(failureCount: number, error: Error) {
+/** Reads retry once, never on a 4xx answer. */
+export function retryLavieRead(failureCount: number, error: Error) {
   return (
     failureCount < 1 &&
     !(
@@ -109,7 +120,7 @@ export function useLavieThreads(tenantID: string, query: string) {
     initialPageParam: "",
     getNextPageParam: (page: LavieThreadList) => page.next_cursor ?? undefined,
     enabled: Boolean(tenantID),
-    retry: retryRead,
+    retry: retryLavieRead,
     staleTime: 15_000,
   });
 }
@@ -123,7 +134,7 @@ export function useLavieThread(tenantID: string, threadID: string | undefined) {
         signal,
       }),
     enabled: Boolean(tenantID && threadID),
-    retry: retryRead,
+    retry: retryLavieRead,
     staleTime: 10_000,
   });
 }
@@ -141,7 +152,7 @@ export function useLavieThreadArtifacts(
         signal,
       }),
     enabled: Boolean(tenantID && threadID),
-    retry: retryRead,
+    retry: retryLavieRead,
     staleTime: 10_000,
   });
 }
@@ -167,7 +178,7 @@ export function useLavieArtifactVersion(
         signal,
       }),
     enabled: enabled && Boolean(tenantID && threadID && artifactID),
-    retry: retryRead,
+    retry: retryLavieRead,
     staleTime: Infinity,
     gcTime: 5 * 60_000,
   });
@@ -179,7 +190,7 @@ export function useLavieUsage(tenantID: string) {
     queryFn: ({ signal }) =>
       getLavieUsage(tenantID, { baseUrl: lavieBaseUrl(), signal }),
     enabled: Boolean(tenantID),
-    retry: retryRead,
+    retry: retryLavieRead,
     staleTime: 30_000,
   });
 }

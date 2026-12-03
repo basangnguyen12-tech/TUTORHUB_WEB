@@ -970,7 +970,9 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
     await expect(stopped).not.toContainText("Bước 40");
     await expect(stopped.getByText("Đã dừng phản hồi")).toBeVisible();
     await evidence(page, "03-stopped");
-    await expect(page.getByRole("button", { name: "Gửi" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Gửi", exact: true }),
+    ).toBeVisible();
     await expect(composer(page)).toBeFocused();
 
     await composer(page).fill("#slow Thêm một lần nữa");

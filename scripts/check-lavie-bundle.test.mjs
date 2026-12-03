@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  DOCUMENT_VIEWER_SIGNATURE,
   DOCX_SIGNATURE,
   KATEX_SIGNATURE,
   LAVIE_SANDBOX_CSP_PREFIX,
@@ -19,7 +20,7 @@ import {
 
 const katex = `const e="${KATEX_SIGNATURE}";export default e;`;
 const marked = `const m="${MARKED_SIGNATURE}";export{m as marked};`;
-const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";export{k,o,p,t};`;
+const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");export{c,k,o,p,q,s,t};`;
 const pdfjs = `const w="${PDFJS_SIGNATURE}.";export{w};`;
 const ooxml = `const r="${OOXML_SIGNATURE}";export{r};`;
 // LAVIE-03B: the Artifacts panel and its lazy writers.
@@ -27,6 +28,13 @@ const panel = `import"./react-1.js";const d=()=>import("./lavieExportDocx-1.js")
 const docxWriter = `const a="${DOCX_SIGNATURE}";export{a};`;
 // The writer names the workbook relationships part too; it is not the reader.
 const xlsxWriter = `const e="${XLSX_WRITER_SIGNATURE} When using",p="${OOXML_SIGNATURE}";export{e,p};`;
+// LAVIE-04B: lazy dialogs and the classroom DocumentViewer.
+const documentViewer = `import"./react-1.js";const z="${DOCUMENT_VIEWER_SIGNATURE}";export{z};`;
+const pdfDialog =
+  'import"./react-1.js";import"./DocumentViewer-1.js";export default 1;';
+const lazyDialog = 'import"./react-1.js";export default 1;';
+const messages =
+  'import"./react-1.js";import"./ChatCodeBlock-1.js";const w=()=>import("./LavieWorkspace-1.js");const v=()=>import("./LavieShareViewerDialog-1.js");';
 const sandboxFiles = {
   "lavie-sandbox.html": `<!doctype html><html lang="vi">${LAVIE_SANDBOX_CSP_PREFIX} frame-src 'none';"></head><body></body></html>`,
   "lavie-sandbox-runtime/mermaid.js": `globalThis.m="${MERMAID_SIGNATURE}";`,
@@ -54,8 +62,7 @@ async function fixture(files, rootFiles = {}) {
     "index-app.js":
       'import"./react-1.js";const p=()=>import("./ConversationsPage-1.js");',
     "react-1.js": "export const r=1;",
-    "ConversationsPage-1.js":
-      'import"./react-1.js";import"./ChatCodeBlock-1.js";const w=()=>import("./LavieWorkspace-1.js");',
+    "ConversationsPage-1.js": messages,
     "ChatCodeBlock-1.js": "export const c=1;",
     "LavieWorkspace-1.js": workspace,
     "marked-1.js": marked,
@@ -67,6 +74,11 @@ async function fixture(files, rootFiles = {}) {
     "LavieArtifactPanel-1.js": panel,
     "lavieExportDocx-1.js": docxWriter,
     "lavieExportXlsx-1.js": xlsxWriter,
+    "LavieClassPdfDialog-1.js": pdfDialog,
+    "DocumentViewer-1.js": documentViewer,
+    "LavieClassPolicyDialog-1.js": lazyDialog,
+    "LavieShareDialog-1.js": lazyDialog,
+    "LavieShareViewerDialog-1.js": lazyDialog,
   };
   for (const [name, source] of Object.entries({ ...defaults, ...files })) {
     if (source !== null) await writeFile(join(assets, name), source, "utf8");
@@ -98,7 +110,113 @@ test("accepts a lazy Lavie workspace with its own KaTeX chunk", async () => {
     assert.equal(result.docxName, "lavieExportDocx-1.js");
     assert.equal(result.xlsxWriterName, "lavieExportXlsx-1.js");
     assert.deepEqual(result.mermaidChunks, []);
+    assert.deepEqual(result.documentViewerChunks, ["DocumentViewer-1.js"]);
+    assert.deepEqual(result.lazyDialogChunks, [
+      "LavieClassPdfDialog-1.js",
+      "LavieClassPolicyDialog-1.js",
+      "LavieShareDialog-1.js",
+      "LavieShareViewerDialog-1.js",
+    ]);
   });
+});
+
+test("LAVIE-04B: the cited PDF viewer and the Lavie dialogs stay lazy", async () => {
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const c=()=>import("./LavieClassPdfDialog-1.js");',
+        'import"./LavieClassPdfDialog-1.js";',
+      ),
+    },
+    (result) => {
+      const issues = result.issues.join("\n");
+      assert.match(
+        issues,
+        /Lavie workspace statically imports the cited PDF dialog \(LavieClassPdfDialog-1\.js\)/,
+      );
+      assert.match(
+        issues,
+        /Lavie workspace statically imports the DocumentViewer \(DocumentViewer-1\.js\)/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "ConversationsPage-1.js": messages.replace(
+        'import"./react-1.js";',
+        'import"./react-1.js";import"./DocumentViewer-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Messages page statically imports the DocumentViewer/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "index-app.js": `import"./react-1.js";const z="${DOCUMENT_VIEWER_SIGNATURE}";const p=()=>import("./ConversationsPage-1.js");`,
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /client entry statically imports the DocumentViewer \(index-app\.js\)/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "ConversationsPage-1.js": messages.replace(
+        'const v=()=>import("./LavieShareViewerDialog-1.js");',
+        'import"./LavieShareViewerDialog-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Messages page statically imports the shared content viewer/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const q=()=>import("./LavieClassPolicyDialog-1.js");',
+        "",
+      ),
+      "ConversationsPage-1.js": messages.replace(
+        'const v=()=>import("./LavieShareViewerDialog-1.js");',
+        "",
+      ),
+    },
+    (result) => {
+      const issues = result.issues.join("\n");
+      assert.match(
+        issues,
+        /Lavie workspace does not reference the lazy chunk of the class policy dialog/,
+      );
+      assert.match(
+        issues,
+        /Messages page does not reference the lazy chunk of the shared content viewer/,
+      );
+    },
+  );
+  await withFixture({ "LavieShareDialog-1.js": null }, (result) => {
+    assert.match(
+      result.issues.join("\n"),
+      /exactly one lazy LavieShareDialog chunk is required/,
+    );
+  });
+  await withFixture(
+    { "DocumentViewer-1.js": 'import"./react-1.js";export const z=1;' },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /DocumentViewer signature not found in any chunk/,
+      );
+    },
+  );
 });
 
 test("LAVIE-03B: Mermaid stays out of the Lavie closures", async () => {

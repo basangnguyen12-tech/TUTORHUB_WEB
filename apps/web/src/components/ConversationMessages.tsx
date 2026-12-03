@@ -221,6 +221,7 @@ import {
   embedSearchText,
   type MessageEmbedInput,
 } from "./conversation-composer/composerCards";
+import { LavieMessageShareCard } from "./conversation-composer/LavieMessageShareCard";
 import { MessageEmbedCard } from "./conversation-composer/MessageEmbedCard";
 import { FileTypeIcon } from "./FileTypeIcon";
 
@@ -2732,11 +2733,19 @@ export function ConversationMessages({
                                     tenantID={tenantID}
                                   />
                                 )}
+                                {active.lavie_share && (
+                                  <LavieMessageShareCard
+                                    messageID={active.id}
+                                    share={active.lavie_share}
+                                    tenantID={tenantID}
+                                  />
+                                )}
                                 {hasPoll
                                   ? renderPoll(active, row)
                                   : (body ||
                                       (!active.attachments?.length &&
-                                        !active.embed)) && (
+                                        !active.embed &&
+                                        !active.lavie_share)) && (
                                       <ChatFormattedText
                                         className="conversation-message__content"
                                         mentionClassName="conversation-mention"
@@ -3736,6 +3745,8 @@ function memberPinsErrorKey(
 /** The server's content kind of an active message. */
 function messageContentKind(message: ActiveMessage): MessageContentKind {
   if (message.poll) return "poll";
+  // LAVIE-04B: a shared Lavie answer or artifact (its text is empty).
+  if (message.lavie_share) return "lavie_share";
   if (message.embed) return message.embed.kind;
   return !message.content.trim() && (message.attachments?.length ?? 0) > 0
     ? "attachment"
@@ -3756,7 +3767,11 @@ function pinPreview(
     attachment_count: message.attachments?.length ?? 0,
     author: message.author,
     created_at: message.created_at,
-    excerpt: [...(message.poll?.question ?? message.content)]
+    excerpt: [
+      ...(message.poll?.question ??
+        message.lavie_share?.title ??
+        message.content),
+    ]
       .slice(0, PIN_EXCERPT_CHARACTERS)
       .join(""),
     kind: messageContentKind(message),

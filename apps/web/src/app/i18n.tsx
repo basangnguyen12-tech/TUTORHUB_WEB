@@ -828,6 +828,17 @@ const messages = {
     "conversations.lastMessageContactCard": "[Danh thiếp]",
     "conversations.lastMessageInstantClass": "[Lớp học tạm thời]",
     "conversations.lastMessagePoll": "[Bình chọn]",
+    "conversations.lastMessageLavieShare": "[Lavie AI]",
+    "conversations.lavieShareEyebrow": "Lavie AI",
+    "conversations.lavieShareLabel": "Chia sẻ từ Lavie AI: {title}",
+    "conversations.lavieShareKindTurn": "Hỏi đáp",
+    "conversations.lavieShareKindArtifact": "Artifact · {type} v{version}",
+    "conversations.lavieShareNote": "Lời nhắn",
+    "conversations.lavieShareOpenTurn": "Xem hỏi đáp",
+    "conversations.lavieShareOpenSimulation": "Mở mô phỏng",
+    "conversations.lavieShareOpenQuiz": "Làm bài trắc nghiệm",
+    "conversations.lavieShareOpenArtifact": "Xem artifact",
+    "conversations.lavieShareLoading": "Đang mở nội dung Lavie…",
     "conversations.attachmentsLabel": "Tệp đính kèm",
     "conversations.attachmentOpen": "Mở {name}",
     "conversations.attachmentError": "Không thể mở tệp đính kèm. Hãy thử lại.",
@@ -5222,6 +5233,221 @@ const messages = {
     "lavie.quizMultipleHint": "Chọn tất cả đáp án đúng.",
     "lavie.quizInvalid":
       "Bài trắc nghiệm không đúng định dạng nên không hiển thị được.",
+    "lavie.citeDocument": "Tài liệu lớp",
+    "lavie.citePage": "· tr. {page}",
+    "lavie.citePending": "{name}, trang {page} (đang kiểm chứng)",
+    "lavie.citeOpen": "Mở {name} ở trang {page}",
+    "lavie.threadClass": "Lớp: {class}",
+    "lavie.classFree": "Trò chuyện tự do",
+    "lavie.classFreeDescription": "Không gắn với lớp nào",
+    "lavie.classPickerTitle": "Hỏi trong lớp nào?",
+    "lavie.classPickerLabel": "Lớp của cuộc trò chuyện: {class}",
+    "lavie.classRoleStaff": "Giáo viên",
+    "lavie.classRoleStudent": "Học sinh",
+    "lavie.classLockLocked": "Đang khóa giờ kiểm tra",
+    "lavie.classLockHints": "Chỉ gợi ý (giờ kiểm tra)",
+    "lavie.classesLoading": "Đang tải danh sách lớp…",
+    "lavie.classesError": "Không tải được danh sách lớp.",
+    "lavie.classesEmpty": "Bạn chưa có lớp đang hoạt động.",
+    "lavie.classMissing":
+      "Không mở được lớp này với Lavie (lớp đã đóng hoặc bạn không còn trong lớp). Cuộc trò chuyện sẽ là trò chuyện tự do.",
+    "lavie.classDocsShort": "Tài liệu lớp",
+    "lavie.classDocsButton": "Chọn tài liệu PDF của lớp",
+    "lavie.classDocsButtonCount": "Tài liệu PDF của lớp: đã chọn {count}",
+    "lavie.classDocsHint":
+      "Lavie trả lời dựa trên tài liệu PDF của lớp và trích dẫn đúng trang",
+    "lavie.classDocsTitle": "Tài liệu PDF của lớp {class}",
+    "lavie.classDocsDescription":
+      "Chọn tối đa {limit} tệp PDF để Lavie trả lời theo nội dung và trích dẫn đúng trang.",
+    "lavie.classDocsListLabel": "Tài liệu PDF của lớp",
+    "lavie.classDocsLoading": "Đang tải tài liệu của lớp…",
+    "lavie.classDocsEmptyTitle": "Lớp chưa có tài liệu PDF",
+    "lavie.classDocsEmptyDescription":
+      "Giáo viên có thể tải tài liệu PDF lên trong mục Tài liệu của lớp.",
+    "lavie.classDocsErrorTitle": "Không tải được tài liệu của lớp",
+    "lavie.classDocsErrorDescription": "Kiểm tra kết nối rồi thử lại.",
+    "lavie.classDocsForbiddenTitle": "Bạn không xem được tài liệu của lớp này",
+    "lavie.classDocsForbiddenDescription":
+      "Có thể bạn không còn trong lớp hoặc lớp đã đóng.",
+    "lavie.classDocsCount": "Đã chọn {count}/{limit}",
+    "lavie.classDocsDone": "Xong",
+    "lavie.classDocsClose": "Đóng danh sách tài liệu",
+    "lavie.classDocsFull": "đã đủ {limit} tệp",
+    "lavie.classDocsSelected": "Tài liệu lớp đi kèm câu hỏi",
+    "lavie.classDocsProblem":
+      "Một tài liệu lớp chưa đọc được: thử lại hoặc bỏ tài liệu đó trước khi gửi.",
+    "lavie.classDocNoPages":
+      "Tệp cũ chưa có số trang, chưa dùng được với Lavie",
+    "lavie.classDocIndexed": "Đã lập chỉ mục",
+    "lavie.classDocReadHere": "Đã đọc trên máy này",
+    "lavie.classDocDownloading": "Đang tải {percent}%…",
+    "lavie.classDocCancel": "Hủy đọc {name}",
+    "lavie.classDocError.forbidden": "Bạn không còn quyền xem tệp này",
+    "lavie.classDocError.tooLarge": "Tệp quá lớn để đọc trên máy",
+    "lavie.classDocError.integrity": "Tệp tải về không khớp, hãy thử lại",
+    "lavie.classDocError.network": "Mất kết nối khi tải tệp",
+    "lavie.classDocError.parse":
+      "Không đọc được nội dung PDF (tệp có mật khẩu hoặc bị hỏng)",
+    "lavie.classDocError.error": "Không đọc được tệp, hãy thử lại",
+    "lavie.pdfLoading": "Đang mở tài liệu…",
+    "lavie.pdfDownloading": "Đang tải tài liệu… {percent}%",
+    "lavie.pdfClose": "Đóng tài liệu",
+    "lavie.pdfDescription":
+      "Tài liệu PDF của lớp {class}, mở ở trang được trích dẫn",
+    "lavie.pdfErrorTitle": "Không mở được tài liệu",
+    "lavie.pdfForbiddenTitle": "Bạn không xem được tài liệu này",
+    "lavie.pdfForbiddenDescription":
+      "Tài liệu đã bị gỡ khỏi lớp hoặc bạn không còn trong lớp.",
+    "lavie.pdfError.forbidden": "Bạn không xem được tài liệu này.",
+    "lavie.pdfError.tooLarge": "Tài liệu quá lớn để mở trong trình duyệt.",
+    "lavie.pdfError.integrity":
+      "Tài liệu tải về không khớp với bản trên máy chủ.",
+    "lavie.pdfError.network": "Mất kết nối khi tải tài liệu.",
+    "lavie.pdfError.error": "Đã có lỗi khi mở tài liệu.",
+    "lavie.examLocked":
+      "🔒 Lớp {class} đang trong giờ kiểm tra — Lavie tạm khóa còn {time}",
+    "lavie.examLockedGeneric":
+      "🔒 Một lớp của bạn đang trong giờ kiểm tra — Lavie tạm khóa còn {time}",
+    "lavie.examLockedAnnounce":
+      "Lớp {class} đang trong giờ kiểm tra, Lavie tạm khóa. Nội dung bạn đã nhập vẫn được giữ.",
+    "lavie.examLockedFailure":
+      "Lavie đang tạm khóa vì giờ kiểm tra. Nội dung bạn đã nhập vẫn được giữ.",
+    "lavie.solveDisabledNotice":
+      "Lớp không cho phép lời giải đầy đủ: Lavie chuyển sang Gia sư. Hãy gửi lại câu hỏi.",
+    "lavie.solveLockedExam":
+      "Lớp {class} đang trong giờ kiểm tra: Lavie chỉ gợi ý, không đưa lời giải đầy đủ.",
+    "lavie.solveLockedClass":
+      "Lớp {class} chỉ cho phép Lavie gợi ý từng bước, không đưa lời giải đầy đủ.",
+    "lavie.solveLockedServer": "Lớp đã tắt lời giải đầy đủ cho học sinh.",
+    "lavie.policyButton": "Chính sách Lavie",
+    "lavie.policyButtonHint": "Chính sách Lavie của lớp {class}",
+    "lavie.policyTitle": "Chính sách Lavie · {class}",
+    "lavie.policyDescription":
+      "Áp dụng cho học sinh của lớp trong mọi cuộc trò chuyện với Lavie. Giáo viên và quản lý lớp không bị giới hạn.",
+    "lavie.policyLoading": "Đang tải chính sách của lớp…",
+    "lavie.policyClose": "Đóng chính sách",
+    "lavie.policyErrorTitle": "Không tải được chính sách",
+    "lavie.policyErrorDescription": "Kiểm tra kết nối rồi thử lại.",
+    "lavie.policyForbiddenTitle":
+      "Chỉ giáo viên hoặc quản lý lớp mới đổi được chính sách",
+    "lavie.policyForbiddenDescription": "Bạn không có quyền quản lý lớp này.",
+    "lavie.policyFullSolutions": "Cho phép lời giải đầy đủ cho học sinh",
+    "lavie.policyFullSolutionsHint":
+      "Khi tắt, Lavie chỉ gợi ý từng bước cho học sinh của lớp; giáo viên vẫn dùng được Lời giải đầy đủ.",
+    "lavie.policyLockTitle": "Khóa giờ kiểm tra",
+    "lavie.policyLockOff": "Tắt",
+    "lavie.policyLockOffHint": "Lavie hoạt động bình thường.",
+    "lavie.policyLockHints": "Chỉ gợi ý",
+    "lavie.policyLockHintsHint":
+      "Học sinh vẫn hỏi được, nhưng Lavie không đưa lời giải đầy đủ.",
+    "lavie.policyLockLocked": "Khóa Lavie",
+    "lavie.policyLockLockedHint":
+      "Học sinh của lớp không gửi được câu hỏi nào cho Lavie đến hết giờ.",
+    "lavie.policyLockActiveLocked": "Lavie đang bị khóa đến {time}.",
+    "lavie.policyLockActiveHints": "Lavie đang chỉ gợi ý đến {time}.",
+    "lavie.policyPresetsLabel": "Khóa nhanh trong",
+    "lavie.policyPreset": "{minutes} phút",
+    "lavie.policyUntil": "Kết thúc lúc",
+    "lavie.policyUntilHint": "Theo giờ trên máy của bạn.",
+    "lavie.policyUntilMissing": "Hãy chọn thời điểm kết thúc khóa.",
+    "lavie.policyUntilPast": "Thời điểm kết thúc phải ở tương lai.",
+    "lavie.policyUnlockNow": "Mở khóa ngay",
+    "lavie.policyInstructions": "Hướng dẫn riêng cho Lavie trong lớp",
+    "lavie.policyInstructionsPlaceholder":
+      "Ví dụ: Luôn yêu cầu học sinh nêu cách làm trước khi gợi ý.",
+    "lavie.policyInstructionsCount": "{count}/{limit} byte.",
+    "lavie.policyInstructionsHint":
+      "Không ghi thông tin cá nhân của học sinh; Lavie áp dụng hướng dẫn này cho mọi cuộc trò chuyện của lớp.",
+    "lavie.policyInstructionsTooLong": "Hướng dẫn dài quá {limit} byte UTF-8.",
+    "lavie.policySave": "Lưu chính sách",
+    "lavie.policySaving": "Đang lưu…",
+    "lavie.policySaved": "Đã lưu chính sách của lớp.",
+    "lavie.policySaveError.conflict":
+      "Chính sách vừa được người khác thay đổi. Đã tải lại bản mới nhất, hãy kiểm tra rồi lưu lại.",
+    "lavie.policySaveError.forbidden":
+      "Bạn không còn quyền đổi chính sách của lớp này.",
+    "lavie.policySaveError.invalid":
+      "Chính sách không hợp lệ hoặc hướng dẫn bị bộ lọc an toàn từ chối.",
+    "lavie.policySaveError.unavailable":
+      "Lavie đang bận, chưa lưu được. Hãy thử lại sau.",
+    "lavie.policySaveError.network": "Mất kết nối, chưa lưu được. Hãy thử lại.",
+    "lavie.indexTitle": "Chỉ mục AI cho Tài liệu PDF lớp",
+    "lavie.indexHint":
+      "Lập chỉ mục một lần để học sinh hỏi theo tài liệu mà không phải tải cả tệp. Văn bản được đọc ngay trên máy bạn.",
+    "lavie.indexNone": "Chưa lập chỉ mục · {pages} trang",
+    "lavie.indexState": "Đã lập chỉ mục {indexed}/{pages} trang",
+    "lavie.indexDone": "Đã lập chỉ mục {count} trang",
+    "lavie.indexSaving": "Đang lưu chỉ mục (lô {batch}/{batches})…",
+    "lavie.indexSaveFailed": "Không lưu được chỉ mục, hãy thử lại",
+    "lavie.indexRun": "Lập chỉ mục AI",
+    "lavie.indexUpdate": "Cập nhật",
+    "lavie.indexRunFor": "Lập chỉ mục AI cho {name}",
+    "lavie.indexUpdateFor": "Cập nhật chỉ mục AI cho {name}",
+    "lavie.indexCancel": "Hủy",
+    "lavie.shareTurn": "Gửi cho giáo viên / Chia sẻ",
+    "lavie.shareArtifact": "Đưa vào lớp / Chia sẻ",
+    "lavie.shareArtifactHint": "Gửi phiên bản này vào một cuộc trò chuyện",
+    "lavie.shareTurnTitle": "Gửi hỏi đáp cho giáo viên / Chia sẻ",
+    "lavie.shareArtifactTitle": "Đưa “{title}” vào lớp / Chia sẻ",
+    "lavie.shareDescription":
+      "Người nhận thấy một bản chụp của câu hỏi và câu trả lời (hoặc artifact). Cuộc trò chuyện Lavie của bạn vẫn riêng tư.",
+    "lavie.shareLoading": "Đang mở hộp thoại chia sẻ…",
+    "lavie.shareClose": "Đóng chia sẻ",
+    "lavie.shareSearch": "Tìm cuộc trò chuyện",
+    "lavie.shareTargetsLabel": "Gửi vào cuộc trò chuyện",
+    "lavie.shareTargetsLoading": "Đang tải cuộc trò chuyện…",
+    "lavie.shareTargetsMore": "Tải thêm cuộc trò chuyện",
+    "lavie.shareTargetsEmptyTitle": "Không có cuộc trò chuyện phù hợp",
+    "lavie.shareTargetsEmptyDescription":
+      "Bạn chỉ gửi được vào cuộc trò chuyện riêng hoặc của lớp mà bạn được nhắn tin.",
+    "lavie.shareTargetsNoMatch": "Không tìm thấy cuộc trò chuyện nào khớp.",
+    "lavie.shareTargetsErrorTitle": "Không tải được cuộc trò chuyện",
+    "lavie.shareTargetsErrorDescription": "Kiểm tra kết nối rồi thử lại.",
+    "lavie.shareForbiddenTitle": "Bạn không dùng được tin nhắn",
+    "lavie.shareForbiddenDescription":
+      "Tin nhắn đang tắt trong không gian làm việc này.",
+    "lavie.shareOwnClass": "Lớp của cuộc trò chuyện này",
+    "lavie.shareNote": "Lời nhắn (không bắt buộc)",
+    "lavie.shareNotePlaceholder":
+      "Ví dụ: Em chưa hiểu bước 2, thầy/cô xem giúp em ạ.",
+    "lavie.shareNoteCount": "{count}/{limit} ký tự",
+    "lavie.sharePin": "Ghim lên đầu hội thoại",
+    "lavie.shareCancel": "Hủy",
+    "lavie.shareSend": "Gửi",
+    "lavie.shareSending": "Đang gửi…",
+    "lavie.shareDone": "Đã gửi vào “{title}”.",
+    "lavie.shareOpen": "Mở cuộc trò chuyện",
+    "lavie.shareError.missing":
+      "Nội dung này không còn chia sẻ được (đã xóa hoặc chưa hoàn tất).",
+    "lavie.shareError.forbidden": "Bạn không gửi được vào cuộc trò chuyện này.",
+    "lavie.shareError.invalid":
+      "Lời nhắn không hợp lệ hoặc bị bộ lọc an toàn từ chối.",
+    "lavie.shareError.rateLimited":
+      "Bạn gửi quá nhanh, hãy thử lại sau ít phút.",
+    "lavie.shareError.unavailable": "Chưa gửi được, hãy thử lại sau.",
+    "lavie.shareError.network": "Mất kết nối, chưa gửi được. Hãy thử lại.",
+    "lavie.shareArtifactOmitted": "(Artifact không đi kèm bản chia sẻ này)",
+    "lavie.shareViewerLoading": "Đang tải nội dung chia sẻ…",
+    "lavie.shareViewerClose": "Đóng",
+    "lavie.shareViewerDescription": "Bản chụp từ Lavie AI, chỉ để xem.",
+    "lavie.shareViewerNote": "Lời nhắn",
+    "lavie.shareViewerQuestion": "Câu hỏi",
+    "lavie.shareViewerAnswer": "Lavie trả lời",
+    "lavie.shareViewerMissingTitle": "Nội dung đã được thu hồi",
+    "lavie.shareViewerMissingDescription":
+      "Người gửi đã thu hồi hoặc xóa nội dung này.",
+    "lavie.shareViewerForbiddenTitle": "Lavie AI đang tắt",
+    "lavie.shareViewerForbiddenDescription":
+      "Không gian làm việc này chưa bật Lavie AI nên không xem được nội dung.",
+    "lavie.shareViewerErrorTitle": "Không tải được nội dung",
+    "lavie.shareViewerErrorDescription": "Kiểm tra kết nối rồi thử lại.",
+    "lavie.shareViewerIntegrity":
+      "Nội dung không khớp với bản đã chia sẻ nên không được chạy.",
+    "lavie.classroomAskTitle": "Lavie AI cho lớp",
+    "lavie.classroomAskDescription":
+      "Hỏi Lavie dựa trên tài liệu PDF của lớp, có trích dẫn đúng trang.",
+    "lavie.classroomAsk": "Hỏi Lavie về lớp này",
+    "lavie.classroomPolicy": "Chính sách Lavie của lớp",
   },
   en: {
     "privateAlpha.loading": "Loading Private Alpha enrollment",
@@ -6044,6 +6270,17 @@ const messages = {
     "conversations.lastMessageContactCard": "[Contact]",
     "conversations.lastMessageInstantClass": "[Instant class]",
     "conversations.lastMessagePoll": "[Poll]",
+    "conversations.lastMessageLavieShare": "[Lavie AI]",
+    "conversations.lavieShareEyebrow": "Lavie AI",
+    "conversations.lavieShareLabel": "Shared from Lavie AI: {title}",
+    "conversations.lavieShareKindTurn": "Q&A",
+    "conversations.lavieShareKindArtifact": "Artifact · {type} v{version}",
+    "conversations.lavieShareNote": "Note",
+    "conversations.lavieShareOpenTurn": "View Q&A",
+    "conversations.lavieShareOpenSimulation": "Open simulation",
+    "conversations.lavieShareOpenQuiz": "Take the quiz",
+    "conversations.lavieShareOpenArtifact": "View artifact",
+    "conversations.lavieShareLoading": "Opening Lavie content…",
     "conversations.attachmentsLabel": "Attachments",
     "conversations.attachmentOpen": "Open {name}",
     "conversations.attachmentError":
@@ -10471,6 +10708,227 @@ const messages = {
     "lavie.quizMultipleHint": "Select all that apply.",
     "lavie.quizInvalid":
       "The quiz isn't in a valid format, so it can't be shown.",
+    "lavie.citeDocument": "Class document",
+    "lavie.citePage": "· p. {page}",
+    "lavie.citePending": "{name}, page {page} (being verified)",
+    "lavie.citeOpen": "Open {name} at page {page}",
+    "lavie.threadClass": "Class: {class}",
+    "lavie.classFree": "Free chat",
+    "lavie.classFreeDescription": "Not tied to a class",
+    "lavie.classPickerTitle": "Ask within which class?",
+    "lavie.classPickerLabel": "Conversation class: {class}",
+    "lavie.classRoleStaff": "Teacher",
+    "lavie.classRoleStudent": "Student",
+    "lavie.classLockLocked": "Exam lock on",
+    "lavie.classLockHints": "Hints only (exam time)",
+    "lavie.classesLoading": "Loading your classes…",
+    "lavie.classesError": "Couldn't load your classes.",
+    "lavie.classesEmpty": "You have no active classes yet.",
+    "lavie.classMissing":
+      "This class can't be used with Lavie (it is closed or you are no longer in it). The conversation will be a free chat.",
+    "lavie.classDocsShort": "Class files",
+    "lavie.classDocsButton": "Choose class PDF documents",
+    "lavie.classDocsButtonCount": "Class PDF documents: {count} chosen",
+    "lavie.classDocsHint":
+      "Lavie answers from the class PDFs and cites the exact page",
+    "lavie.classDocsTitle": "PDF documents of {class}",
+    "lavie.classDocsDescription":
+      "Choose up to {limit} PDFs for Lavie to answer from, with page citations.",
+    "lavie.classDocsListLabel": "Class PDF documents",
+    "lavie.classDocsLoading": "Loading class documents…",
+    "lavie.classDocsEmptyTitle": "No PDF documents in this class",
+    "lavie.classDocsEmptyDescription":
+      "Teachers can upload PDFs in the class Files section.",
+    "lavie.classDocsErrorTitle": "Couldn't load class documents",
+    "lavie.classDocsErrorDescription": "Check your connection and try again.",
+    "lavie.classDocsForbiddenTitle": "You can't view this class's documents",
+    "lavie.classDocsForbiddenDescription":
+      "You may no longer be in the class, or it has been closed.",
+    "lavie.classDocsCount": "{count}/{limit} chosen",
+    "lavie.classDocsDone": "Done",
+    "lavie.classDocsClose": "Close the document list",
+    "lavie.classDocsFull": "{limit} files already chosen",
+    "lavie.classDocsSelected": "Class documents for this question",
+    "lavie.classDocsProblem":
+      "A class document couldn't be read: retry or remove it before sending.",
+    "lavie.classDocNoPages":
+      "Older file without a page count; not usable with Lavie yet",
+    "lavie.classDocIndexed": "Indexed",
+    "lavie.classDocReadHere": "Read on this device",
+    "lavie.classDocDownloading": "Downloading {percent}%…",
+    "lavie.classDocCancel": "Stop reading {name}",
+    "lavie.classDocError.forbidden": "You can no longer view this file",
+    "lavie.classDocError.tooLarge":
+      "The file is too large to read on this device",
+    "lavie.classDocError.integrity":
+      "The downloaded file didn't match; try again",
+    "lavie.classDocError.network": "Connection lost while downloading",
+    "lavie.classDocError.parse":
+      "Couldn't read the PDF (password-protected or damaged)",
+    "lavie.classDocError.error": "Couldn't read the file; try again",
+    "lavie.pdfLoading": "Opening the document…",
+    "lavie.pdfDownloading": "Downloading the document… {percent}%",
+    "lavie.pdfClose": "Close the document",
+    "lavie.pdfDescription": "A PDF of {class}, opened at the cited page",
+    "lavie.pdfErrorTitle": "Couldn't open the document",
+    "lavie.pdfForbiddenTitle": "You can't view this document",
+    "lavie.pdfForbiddenDescription":
+      "It was removed from the class, or you are no longer in the class.",
+    "lavie.pdfError.forbidden": "You can't view this document.",
+    "lavie.pdfError.tooLarge":
+      "The document is too large to open in the browser.",
+    "lavie.pdfError.integrity":
+      "The downloaded document didn't match the server copy.",
+    "lavie.pdfError.network": "Connection lost while downloading the document.",
+    "lavie.pdfError.error": "Something went wrong while opening the document.",
+    "lavie.examLocked":
+      "🔒 {class} is in exam time — Lavie is locked for {time}",
+    "lavie.examLockedGeneric":
+      "🔒 One of your classes is in exam time — Lavie is locked for {time}",
+    "lavie.examLockedAnnounce":
+      "{class} is in exam time and Lavie is locked. What you typed is kept.",
+    "lavie.examLockedFailure":
+      "Lavie is locked for exam time. What you typed is kept.",
+    "lavie.solveDisabledNotice":
+      "This class doesn't allow full solutions: Lavie switched to Tutor. Send your question again.",
+    "lavie.solveLockedExam":
+      "{class} is in exam time: Lavie gives hints only, no full solutions.",
+    "lavie.solveLockedClass":
+      "{class} lets Lavie give step-by-step hints only, no full solutions.",
+    "lavie.solveLockedServer":
+      "The class turned full solutions off for students.",
+    "lavie.policyButton": "Lavie policy",
+    "lavie.policyButtonHint": "Lavie policy of {class}",
+    "lavie.policyTitle": "Lavie policy · {class}",
+    "lavie.policyDescription":
+      "Applies to the class's students in every Lavie conversation. Teachers and class managers are not limited.",
+    "lavie.policyLoading": "Loading the class policy…",
+    "lavie.policyClose": "Close the policy",
+    "lavie.policyErrorTitle": "Couldn't load the policy",
+    "lavie.policyErrorDescription": "Check your connection and try again.",
+    "lavie.policyForbiddenTitle":
+      "Only class teachers or managers can change the policy",
+    "lavie.policyForbiddenDescription": "You don't manage this class.",
+    "lavie.policyFullSolutions": "Allow full solutions for students",
+    "lavie.policyFullSolutionsHint":
+      "When off, Lavie gives the class's students step-by-step hints only; teachers keep Full solution.",
+    "lavie.policyLockTitle": "Exam lock",
+    "lavie.policyLockOff": "Off",
+    "lavie.policyLockOffHint": "Lavie works as usual.",
+    "lavie.policyLockHints": "Hints only",
+    "lavie.policyLockHintsHint":
+      "Students can still ask, but Lavie gives no full solutions.",
+    "lavie.policyLockLocked": "Lock Lavie",
+    "lavie.policyLockLockedHint":
+      "The class's students can't send Lavie any question until the end time.",
+    "lavie.policyLockActiveLocked": "Lavie is locked until {time}.",
+    "lavie.policyLockActiveHints": "Lavie gives hints only until {time}.",
+    "lavie.policyPresetsLabel": "Quick lock for",
+    "lavie.policyPreset": "{minutes} min",
+    "lavie.policyUntil": "Ends at",
+    "lavie.policyUntilHint": "In your device's time.",
+    "lavie.policyUntilMissing": "Choose when the lock ends.",
+    "lavie.policyUntilPast": "The end time must be in the future.",
+    "lavie.policyUnlockNow": "Unlock now",
+    "lavie.policyInstructions": "Class instructions for Lavie",
+    "lavie.policyInstructionsPlaceholder":
+      "For example: Always ask students to explain their approach before giving a hint.",
+    "lavie.policyInstructionsCount": "{count}/{limit} bytes.",
+    "lavie.policyInstructionsHint":
+      "Don't include students' personal details; Lavie applies these instructions to every conversation in the class.",
+    "lavie.policyInstructionsTooLong":
+      "The instructions are longer than {limit} UTF-8 bytes.",
+    "lavie.policySave": "Save policy",
+    "lavie.policySaving": "Saving…",
+    "lavie.policySaved": "The class policy was saved.",
+    "lavie.policySaveError.conflict":
+      "Someone else just changed the policy. The latest version was loaded; review it and save again.",
+    "lavie.policySaveError.forbidden":
+      "You can no longer change this class's policy.",
+    "lavie.policySaveError.invalid":
+      "The policy is invalid, or the instructions were refused by the safety filter.",
+    "lavie.policySaveError.unavailable":
+      "Lavie is busy and couldn't save. Try again later.",
+    "lavie.policySaveError.network":
+      "Connection lost; nothing was saved. Try again.",
+    "lavie.indexTitle": "AI index for class PDF documents",
+    "lavie.indexHint":
+      "Index once so students can ask about a document without downloading the whole file. The text is read on your device.",
+    "lavie.indexNone": "Not indexed · {pages} pages",
+    "lavie.indexState": "Indexed {indexed}/{pages} pages",
+    "lavie.indexDone": "Indexed {count} pages",
+    "lavie.indexSaving": "Saving the index (batch {batch}/{batches})…",
+    "lavie.indexSaveFailed": "Couldn't save the index; try again",
+    "lavie.indexRun": "Build AI index",
+    "lavie.indexUpdate": "Update",
+    "lavie.indexRunFor": "Build the AI index for {name}",
+    "lavie.indexUpdateFor": "Update the AI index for {name}",
+    "lavie.indexCancel": "Cancel",
+    "lavie.shareTurn": "Send to teacher / Share",
+    "lavie.shareArtifact": "Add to class / Share",
+    "lavie.shareArtifactHint": "Send this version into a conversation",
+    "lavie.shareTurnTitle": "Send this Q&A to a teacher / Share",
+    "lavie.shareArtifactTitle": "Add “{title}” to a class / Share",
+    "lavie.shareDescription":
+      "Recipients see a snapshot of the question and answer (or the artifact). Your Lavie conversation stays private.",
+    "lavie.shareLoading": "Opening sharing…",
+    "lavie.shareClose": "Close sharing",
+    "lavie.shareSearch": "Search conversations",
+    "lavie.shareTargetsLabel": "Send to conversation",
+    "lavie.shareTargetsLoading": "Loading conversations…",
+    "lavie.shareTargetsMore": "Load more conversations",
+    "lavie.shareTargetsEmptyTitle": "No matching conversations",
+    "lavie.shareTargetsEmptyDescription":
+      "You can send only to direct or class conversations you can post in.",
+    "lavie.shareTargetsNoMatch": "No conversation matches your search.",
+    "lavie.shareTargetsErrorTitle": "Couldn't load conversations",
+    "lavie.shareTargetsErrorDescription":
+      "Check your connection and try again.",
+    "lavie.shareForbiddenTitle": "Messaging is unavailable",
+    "lavie.shareForbiddenDescription":
+      "Messaging is turned off in this workspace.",
+    "lavie.shareOwnClass": "This conversation's class",
+    "lavie.shareNote": "Note (optional)",
+    "lavie.shareNotePlaceholder":
+      "For example: I don't get step 2, could you take a look?",
+    "lavie.shareNoteCount": "{count}/{limit} characters",
+    "lavie.sharePin": "Pin to the top of the conversation",
+    "lavie.shareCancel": "Cancel",
+    "lavie.shareSend": "Send",
+    "lavie.shareSending": "Sending…",
+    "lavie.shareDone": "Sent to “{title}”.",
+    "lavie.shareOpen": "Open conversation",
+    "lavie.shareError.missing":
+      "This can no longer be shared (it was deleted or isn't finished).",
+    "lavie.shareError.forbidden": "You can't send to this conversation.",
+    "lavie.shareError.invalid":
+      "The note is invalid or was refused by the safety filter.",
+    "lavie.shareError.rateLimited":
+      "You're sending too fast; try again in a few minutes.",
+    "lavie.shareError.unavailable": "Couldn't send; try again later.",
+    "lavie.shareError.network": "Connection lost; nothing was sent. Try again.",
+    "lavie.shareArtifactOmitted": "(Artifact not included in this share)",
+    "lavie.shareViewerLoading": "Loading shared content…",
+    "lavie.shareViewerClose": "Close",
+    "lavie.shareViewerDescription": "A read-only snapshot from Lavie AI.",
+    "lavie.shareViewerNote": "Note",
+    "lavie.shareViewerQuestion": "Question",
+    "lavie.shareViewerAnswer": "Lavie's answer",
+    "lavie.shareViewerMissingTitle": "This content was recalled",
+    "lavie.shareViewerMissingDescription":
+      "The sender recalled or deleted this content.",
+    "lavie.shareViewerForbiddenTitle": "Lavie AI is turned off",
+    "lavie.shareViewerForbiddenDescription":
+      "This workspace doesn't have Lavie AI on, so the content can't be shown.",
+    "lavie.shareViewerErrorTitle": "Couldn't load the content",
+    "lavie.shareViewerErrorDescription": "Check your connection and try again.",
+    "lavie.shareViewerIntegrity":
+      "The content doesn't match what was shared, so it won't run.",
+    "lavie.classroomAskTitle": "Lavie AI for this class",
+    "lavie.classroomAskDescription":
+      "Ask Lavie about the class PDFs, with page citations.",
+    "lavie.classroomAsk": "Ask Lavie about this class",
+    "lavie.classroomPolicy": "Class Lavie policy",
   },
 } as const satisfies Record<Language, Record<string, string>>;
 

@@ -64,11 +64,43 @@ const inlineMath: TokenizerExtension = {
   },
 };
 
+/**
+ * LAVIE-04B: a verified class-document citation. `lavieCitationModel`
+ * replaces each server-verified `[[cite:…]]` token with the private-use
+ * marker `U+E000 <n> U+E001` (after neutralizing every such character the
+ * answer already had), so only those markers become citation tokens.
+ */
+export interface LavieCiteToken {
+  type: "lavieCite";
+  raw: string;
+  index: number;
+}
+
+const LAVIE_CITE_MARK_OPEN = String.fromCharCode(0xe000);
+const citeMarkPattern = new RegExp(
+  `^${LAVIE_CITE_MARK_OPEN}([0-9]{1,4})${String.fromCharCode(0xe001)}`,
+);
+
+const inlineCite: TokenizerExtension = {
+  name: "lavieCite",
+  level: "inline",
+  start(source) {
+    const index = source.indexOf(LAVIE_CITE_MARK_OPEN);
+    return index < 0 ? undefined : index;
+  },
+  tokenizer(source) {
+    const match = citeMarkPattern.exec(source);
+    return match
+      ? ({ type: "lavieCite", raw: match[0], index: Number(match[1]) } as const)
+      : undefined;
+  },
+};
+
 const lexerInstance = new Marked({
   async: false,
   breaks: true,
   gfm: true,
-  extensions: [blockMath, inlineMath],
+  extensions: [blockMath, inlineMath, inlineCite],
 });
 
 export function lexLavieMarkdown(source: string): Token[] {
@@ -79,6 +111,12 @@ export function isLavieMathToken(
   token: Token,
 ): token is Token & LavieMathToken {
   return token.type === "lavieMath";
+}
+
+export function isLavieCiteToken(
+  token: Token,
+): token is Token & LavieCiteToken {
+  return token.type === "lavieCite";
 }
 
 function hasControlOrSpace(value: string) {

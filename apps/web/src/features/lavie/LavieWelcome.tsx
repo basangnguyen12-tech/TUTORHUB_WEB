@@ -83,11 +83,14 @@ const anonymousGreetings = {
  * four role-based starters.
  */
 export function LavieWelcome({
+  classPicker,
   composer,
   displayName,
   onSuggestion,
   role,
 }: {
+  /** LAVIE-04B: "Free chat" or one of the user's classes. */
+  classPicker?: ReactNode;
   composer: ReactNode;
   displayName: string;
   onSuggestion: (prompt: string) => void;
@@ -113,6 +116,7 @@ export function LavieWelcome({
           {t(student ? "lavie.greetingStudent" : "lavie.greetingTeacher")}
         </p>
       </div>
+      {classPicker}
       {composer}
       <ul
         aria-label={t("lavie.suggestionsLabel")}

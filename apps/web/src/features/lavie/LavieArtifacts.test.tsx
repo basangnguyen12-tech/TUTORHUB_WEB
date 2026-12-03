@@ -352,9 +352,12 @@ describe("Lavie artifacts", () => {
     const opener = await card("demo", 2);
     fireEvent.click(opener);
 
-    const panel = await screen.findByRole("complementary", {
-      name: "Mô phỏng hàm số",
-    });
+    // The panel is a lazy chunk: give its first import more time.
+    const panel = await screen.findByRole(
+      "complementary",
+      { name: "Mô phỏng hàm số" },
+      { timeout: 5000 },
+    );
     expect(opener).toHaveAttribute("aria-expanded", "true");
     expect(opener).toHaveAttribute("aria-controls", panel.id);
     expect(workspace()).toHaveAttribute("data-artifacts", "open");

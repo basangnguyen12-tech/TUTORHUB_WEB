@@ -3,9 +3,13 @@ import { Image as ImageIcon } from "lucide-react";
 import { createElement, memo, useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "../../app/i18n";
 import { ChatCodeBlock } from "../chat-format/ChatCodeBlock";
+import { LavieCitationChip } from "./LavieCitation";
+import { restoreCiteMarkers } from "./lavieCitationModel";
+import { useLavieCitationList } from "./lavieClassContext";
 import { LavieMath } from "./LavieMath";
 import {
   createStreamingLexer,
+  isLavieCiteToken,
   isLavieMathToken,
   lexLavieMarkdown,
   safeImageLinkHref,
@@ -22,17 +26,43 @@ import {
 
 type Translate = ReturnType<typeof useI18n>["t"];
 
-function inline(tokens: readonly Token[] | undefined, t: Translate): ReactNode {
-  return tokens?.map((token, index) => renderInline(token, index, t));
+/**
+ * What inline rendering needs: translations, and (LAVIE-04B) a way to put
+ * a verified citation's original token back where a marker landed inside
+ * code or math, which are shown as written.
+ */
+interface InlineEnv {
+  t: Translate;
+  restore: (text: string) => string;
 }
 
-function renderInline(token: Token, key: number, t: Translate): ReactNode {
+function useInlineEnv(): InlineEnv {
+  const { t } = useI18n();
+  const citations = useLavieCitationList();
+  return useMemo(
+    () => ({ t, restore: (text) => restoreCiteMarkers(text, citations) }),
+    [citations, t],
+  );
+}
+
+function inline(
+  tokens: readonly Token[] | undefined,
+  env: InlineEnv,
+): ReactNode {
+  return tokens?.map((token, index) => renderInline(token, index, env));
+}
+
+function renderInline(token: Token, key: number, env: InlineEnv): ReactNode {
+  const { t } = env;
+  if (isLavieCiteToken(token)) {
+    return <LavieCitationChip index={token.index} key={key} />;
+  }
   if (isLavieMathToken(token)) {
     return (
       <LavieMath
         block={false}
         display={token.display}
-        expression={token.text}
+        expression={env.restore(token.text)}
         key={key}
       />
     );
@@ -41,7 +71,7 @@ function renderInline(token: Token, key: number, t: Translate): ReactNode {
     case "text": {
       const text = token as Tokens.Text;
       return text.tokens?.length ? (
-        <span key={key}>{inline(text.tokens, t)}</span>
+        <span key={key}>{inline(text.tokens, env)}</span>
       ) : (
         text.text
       );
@@ -50,16 +80,18 @@ function renderInline(token: Token, key: number, t: Translate): ReactNode {
       return (token as Tokens.Escape).text;
     case "strong":
       return (
-        <strong key={key}>{inline((token as Tokens.Strong).tokens, t)}</strong>
+        <strong key={key}>
+          {inline((token as Tokens.Strong).tokens, env)}
+        </strong>
       );
     case "em":
-      return <em key={key}>{inline((token as Tokens.Em).tokens, t)}</em>;
+      return <em key={key}>{inline((token as Tokens.Em).tokens, env)}</em>;
     case "del":
-      return <del key={key}>{inline((token as Tokens.Del).tokens, t)}</del>;
+      return <del key={key}>{inline((token as Tokens.Del).tokens, env)}</del>;
     case "codespan":
       return (
         <code className="lavie-md__code" key={key}>
-          {(token as Tokens.Codespan).text}
+          {env.restore((token as Tokens.Codespan).text)}
         </code>
       );
     case "br":
@@ -67,7 +99,7 @@ function renderInline(token: Token, key: number, t: Translate): ReactNode {
     case "link": {
       const link = token as Tokens.Link;
       const href = safeLinkHref(link.href);
-      const label = link.tokens.length ? inline(link.tokens, t) : link.text;
+      const label = link.tokens.length ? inline(link.tokens, env) : link.text;
       return href ? (
         <a
           className="lavie-md__link"
@@ -125,12 +157,12 @@ function TaskMark({ checked }: { checked: boolean }) {
   );
 }
 
-function listItemContent(item: Tokens.ListItem, t: Translate) {
+function listItemContent(item: Tokens.ListItem, env: InlineEnv) {
   return item.tokens.map((child, index) =>
     child.type === "text" && !item.loose ? (
       <span key={index}>
         {(child as Tokens.Text).tokens?.length
-          ? inline((child as Tokens.Text).tokens, t)
+          ? inline((child as Tokens.Text).tokens, env)
           : (child as Tokens.Text).text}
       </span>
     ) : (
@@ -147,7 +179,8 @@ function headingTag(depth: number): "h3" | "h4" | "h5" | "h6" {
 }
 
 function TableBlock({ table }: { table: Tokens.Table }) {
-  const { t } = useI18n();
+  const env = useInlineEnv();
+  const { t } = env;
   return (
     <div
       aria-label={t("lavie.tableLabel")}
@@ -160,7 +193,7 @@ function TableBlock({ table }: { table: Tokens.Table }) {
           <tr>
             {table.header.map((cell, index) => (
               <th key={index} style={{ textAlign: cell.align ?? undefined }}>
-                {inline(cell.tokens, t)}
+                {inline(cell.tokens, env)}
               </th>
             ))}
           </tr>
@@ -170,7 +203,7 @@ function TableBlock({ table }: { table: Tokens.Table }) {
             <tr key={rowIndex}>
               {row.map((cell, index) => (
                 <td key={index} style={{ textAlign: cell.align ?? undefined }}>
-                  {inline(cell.tokens, t)}
+                  {inline(cell.tokens, env)}
                 </td>
               ))}
             </tr>
@@ -182,33 +215,41 @@ function TableBlock({ table }: { table: Tokens.Table }) {
 }
 
 function BlockTokenView({ token }: { token: Token }) {
-  const { t } = useI18n();
+  const env = useInlineEnv();
   if (isLavieMathToken(token)) {
-    return <LavieMath block display={token.display} expression={token.text} />;
+    return (
+      <LavieMath
+        block
+        display={token.display}
+        expression={env.restore(token.text)}
+      />
+    );
   }
   switch (token.type) {
     case "space":
     case "def":
       return null;
     case "paragraph":
-      return <p>{inline((token as Tokens.Paragraph).tokens, t)}</p>;
+      return <p>{inline((token as Tokens.Paragraph).tokens, env)}</p>;
     case "text": {
       const text = token as Tokens.Text;
-      return <p>{text.tokens?.length ? inline(text.tokens, t) : text.text}</p>;
+      return (
+        <p>{text.tokens?.length ? inline(text.tokens, env) : text.text}</p>
+      );
     }
     case "heading": {
       const heading = token as Tokens.Heading;
       return createElement(
         headingTag(heading.depth),
         { className: "lavie-md__heading" },
-        inline(heading.tokens, t),
+        inline(heading.tokens, env),
       );
     }
     case "code": {
       const code = token as Tokens.Code;
       return (
         <ChatCodeBlock
-          code={code.text}
+          code={env.restore(code.text)}
           tag={(code.lang ?? "").trim().split(/\s+/)[0] ?? ""}
         />
       );
@@ -226,7 +267,7 @@ function BlockTokenView({ token }: { token: Token }) {
       const items = list.items.map((item, index) => (
         <li data-task={item.task ? "true" : undefined} key={index}>
           {item.task && <TaskMark checked={item.checked === true} />}
-          {listItemContent(item, t)}
+          {listItemContent(item, env)}
         </li>
       ));
       return list.ordered ? (

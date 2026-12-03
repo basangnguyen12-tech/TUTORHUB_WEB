@@ -134,6 +134,8 @@ export function contentKindPlaceholderKey(
       return "conversations.lastMessageInstantClass" as const;
     case "poll":
       return "conversations.lastMessagePoll" as const;
+    case "lavie_share":
+      return "conversations.lastMessageLavieShare" as const;
     default:
       return null;
   }

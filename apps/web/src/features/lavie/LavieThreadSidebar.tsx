@@ -268,6 +268,23 @@ export function LavieThreadSidebar({
               <Pin aria-hidden="true" className="lavie-thread__pin" />
             )}
             <span className="lavie-thread__title">{title}</span>
+            {thread.class_id && (thread.class_code || thread.class_title) && (
+              <span
+                className="lavie-thread__class"
+                title={t("lavie.threadClass", {
+                  class: thread.class_title ?? thread.class_code ?? "",
+                })}
+              >
+                <span className="visually-hidden">
+                  {t("lavie.threadClass", {
+                    class: thread.class_title ?? thread.class_code ?? "",
+                  })}
+                </span>
+                <span aria-hidden="true">
+                  {thread.class_code || thread.class_title}
+                </span>
+              </span>
+            )}
           </Link>
         )}
         <Menu>

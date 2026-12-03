@@ -12,6 +12,7 @@ import {
   Copy,
   Pencil,
   RotateCcw,
+  Send,
   ShieldAlert,
   ThumbsDown,
   ThumbsUp,
@@ -43,11 +44,9 @@ import {
   type LavieTrayInitial,
 } from "./lavieAttachmentTray";
 import { LavieAnswerBody } from "./LavieArtifactCard";
-import {
-  splitSavedArtifacts,
-  splitStreamingArtifacts,
-  type LavieStreamingArtifact,
-} from "./lavieArtifactModel";
+import type { LavieStreamingArtifact } from "./lavieArtifactModel";
+import { splitSavedAnswer, splitStreamingAnswer } from "./lavieCitationModel";
+import { useLavieDocumentOpener, useLavieShare } from "./lavieClassContext";
 import { useLavieRunSnapshot } from "./lavieHooks";
 import { LavieMessageSources } from "./LavieMessageAttachments";
 import { useLavieTenant } from "./laviePreviewCache";
@@ -561,6 +560,8 @@ export interface LavieAnswerProps {
   onRegenerate: (assistantID: string, mode: LavieMode) => void;
   onSelectBranch: (siblingID: string) => void;
   runError?: LavieRunError | null;
+  /** LAVIE-04B: the saved thread (an answer can then be shared). */
+  threadID?: string;
 }
 
 function AnswerStatus({
@@ -636,16 +637,23 @@ export const LavieAnswer = memo(function LavieAnswer({
   onRegenerate,
   onSelectBranch,
   runError,
+  threadID,
 }: LavieAnswerProps) {
   const { t } = useI18n();
+  const share = useLavieShare();
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const rating = message.feedback_rating ?? null;
   const settled = message.status === "complete";
+  const shareable =
+    Boolean(share && threadID) &&
+    (message.status === "complete" || message.status === "interrupted");
   const regenerate = () => onRegenerate(message.id, message.mode);
-  // LAVIE-03B: only tokens at offsets the server recorded become cards.
-  const parts = useMemo(
-    () => splitSavedArtifacts(message.content, message.artifacts),
-    [message.artifacts, message.content],
+  // LAVIE-03B / 04B: only tokens at offsets the server recorded become
+  // artifact cards or citation buttons.
+  const { citations, parts } = useMemo(
+    () =>
+      splitSavedAnswer(message.content, message.artifacts, message.citations),
+    [message.artifacts, message.citations, message.content],
   );
 
   const rate = (next: -1 | 1) => {
@@ -675,7 +683,9 @@ export const LavieAnswer = memo(function LavieAnswer({
       {message.status === "blocked" && (
         <AnswerStatus busy={busy} status="blocked" />
       )}
-      {parts.length > 0 && <LavieAnswerBody parts={parts} />}
+      {parts.length > 0 && (
+        <LavieAnswerBody citations={citations} parts={parts} />
+      )}
       {(message.status === "interrupted" || message.status === "failed") && (
         <AnswerStatus
           busy={busy}
@@ -696,6 +706,27 @@ export const LavieAnswer = memo(function LavieAnswer({
         >
           <RotateCcw aria-hidden="true" />
         </button>
+        {shareable && (
+          <button
+            aria-label={t("lavie.shareTurn")}
+            className="lavie-action"
+            data-tooltip={t("lavie.shareTurn")}
+            onClick={(event) => {
+              if (!threadID) return;
+              share?.open(
+                {
+                  assistantMessageID: message.id,
+                  kind: "turn",
+                  threadID,
+                },
+                event.currentTarget,
+              );
+            }}
+            type="button"
+          >
+            <Send aria-hidden="true" />
+          </button>
+        )}
         {settled && (
           <>
             <button
@@ -779,12 +810,16 @@ export function LavieRunAnswer({
 }) {
   const { t } = useI18n();
   const run = useLavieRunSnapshot();
+  const documents = useLavieDocumentOpener();
   if (!run) return null;
   const streaming = isLavieRunActive(run);
   const assistantID = run.assistantMessageID;
-  const parts = splitStreamingArtifacts(
+  // LAVIE-04B: citations are only chips until run.completed verifies them.
+  const { citations, parts } = splitStreamingAnswer(
     run.text,
     run.artifacts.map(streamingArtifact),
+    (fileID) => documents?.displayName(fileID) ?? null,
+    streaming,
   );
   return (
     <article
@@ -802,6 +837,7 @@ export function LavieRunAnswer({
       )}
       {parts.length > 0 && (
         <LavieAnswerBody
+          citations={citations}
           interrupted={!streaming}
           parts={parts}
           streaming={streaming}

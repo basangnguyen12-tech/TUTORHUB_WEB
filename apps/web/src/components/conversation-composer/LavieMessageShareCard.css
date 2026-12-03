@@ -1,0 +1,36 @@
+/* LAVIE-04B: a Lavie answer or artifact shared into a conversation. */
+.lavie-share-card {
+  min-width: min(260px, 100%);
+  max-width: 360px;
+}
+
+.lavie-share-card__brand svg {
+  color: var(--lavie-accent, #7c5cff);
+}
+
+.lavie-share-card__title {
+  overflow: hidden;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.lavie-share-card__kind {
+  margin: 0;
+  color: var(--msg-muted, var(--color-text-muted));
+  font-size: 12.5px;
+}
+
+.lavie-share-card__note {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--lavie-accent, #7c5cff);
+  border-radius: 6px;
+  background: var(--msg-subtle, rgb(124 92 255 / 6%));
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

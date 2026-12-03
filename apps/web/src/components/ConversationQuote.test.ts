@@ -162,6 +162,16 @@ describe("ConversationQuote (MSG-CLASSIN-TEAMS-01)", () => {
       messageID,
     });
   });
+
+  it("names a shared Lavie card [Lavie AI] in previews (LAVIE-04B)", () => {
+    expect(contentKindPlaceholderKey("lavie_share")).toBe(
+      "conversations.lastMessageLavieShare",
+    );
+    // Its excerpt (the card title) is not rewritten like a poll question.
+    expect(contentKindExcerpt("lavie_share", "Pi-ta-go", "[Poll]")).toBe(
+      "Pi-ta-go",
+    );
+  });
 });
 
 describe("findLegacyQuoteOriginal (MSG-SYNC-05C)", () => {
