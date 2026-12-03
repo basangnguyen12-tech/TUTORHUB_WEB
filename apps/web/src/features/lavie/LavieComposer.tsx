@@ -67,8 +67,16 @@ export interface LavieComposerProps {
   hasSources?: boolean;
   busy: boolean;
   deep: LavieDeepAllowance | null;
-  /** Why sending is blocked right now (offline, countdown…), if it is. */
+  /** Why sending is blocked right now (offline, busy elsewhere…), if it is. */
   blockedReason?: string | null;
+  /**
+   * LAVIE-03B (02B follow-up): sending waits on what `notice` already says
+   * (the 429 countdown). The field points at that notice instead of
+   * repeating it in a second line.
+   */
+  blockedByNotice?: boolean;
+  /** ID of the element in `notice` that explains the wait. */
+  noticeID?: string;
   mode: LavieMode;
   notice?: ReactNode;
   onChange: (value: string) => void;
@@ -85,12 +93,14 @@ export function LavieComposer({
   attach = null,
   attachments,
   blockedReason,
+  blockedByNotice = false,
   busy,
   filesBusy = false,
   hasSources = false,
   deep,
   mode,
   notice,
+  noticeID,
   onChange,
   onModeChange,
   onSend,
@@ -108,7 +118,12 @@ export function LavieComposer({
   const empty = value.trim().length === 0;
   const [explainAttach, setExplainAttach] = useState(false);
   const canSend =
-    !busy && (!empty || hasSources) && !tooLong && !blockedReason && !filesBusy;
+    !busy &&
+    (!empty || hasSources) &&
+    !tooLong &&
+    !blockedReason &&
+    !blockedByNotice &&
+    !filesBusy;
   const deepExhausted = deep !== null && deep.remaining === 0;
   const numbers = new Intl.NumberFormat(language === "vi" ? "vi-VN" : "en-US");
 
@@ -145,6 +160,7 @@ export function LavieComposer({
     length >= LAVIE_COUNTER_FROM ? counterID : "",
     tooLong ? `${hintID}-long` : "",
     blockedReason ? `${hintID}-blocked` : "",
+    blockedByNotice && noticeID ? noticeID : "",
     filesBusy ? `${hintID}-files` : "",
   ]
     .filter(Boolean)

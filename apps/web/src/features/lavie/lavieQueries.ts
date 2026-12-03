@@ -8,9 +8,11 @@ import {
 } from "@tanstack/react-query";
 import {
   APIRequestError,
+  getLavieArtifactVersion,
   getLavieThread,
   getLavieUsage,
   hideLavieThread,
+  listLavieThreadArtifacts,
   listLavieThreads,
   rotateCSRFToken,
   selectLavieBranch,
@@ -57,6 +59,25 @@ export const lavieQueryKeys = {
   thread: (tenantID: string, threadID: string) =>
     ["tenants", tenantID, "lavie", "thread", threadID] as const,
   usage: (tenantID: string) => ["tenants", tenantID, "lavie", "usage"] as const,
+  /** LAVIE-03B: artifact metadata of one thread (no content). */
+  artifacts: (tenantID: string, threadID: string) =>
+    ["tenants", tenantID, "lavie", "artifacts", threadID] as const,
+  /** One immutable artifact version with its content. */
+  artifactVersion: (
+    tenantID: string,
+    threadID: string,
+    artifactID: string,
+    version: number,
+  ) =>
+    [
+      "tenants",
+      tenantID,
+      "lavie",
+      "artifact-version",
+      threadID,
+      artifactID,
+      version,
+    ] as const,
 };
 
 const THREAD_PAGE_SIZE = 30;
@@ -104,6 +125,51 @@ export function useLavieThread(tenantID: string, threadID: string | undefined) {
     enabled: Boolean(tenantID && threadID),
     retry: retryRead,
     staleTime: 10_000,
+  });
+}
+
+/** LAVIE-03B: every artifact of a thread with its version summaries. */
+export function useLavieThreadArtifacts(
+  tenantID: string,
+  threadID: string | undefined,
+) {
+  return useQuery({
+    queryKey: lavieQueryKeys.artifacts(tenantID, threadID ?? "none"),
+    queryFn: ({ signal }) =>
+      listLavieThreadArtifacts(tenantID, threadID ?? "", {
+        baseUrl: lavieBaseUrl(),
+        signal,
+      }),
+    enabled: Boolean(tenantID && threadID),
+    retry: retryRead,
+    staleTime: 10_000,
+  });
+}
+
+/** Versions are append-only: once read, a version never changes. */
+export function useLavieArtifactVersion(
+  tenantID: string,
+  threadID: string,
+  artifactID: string,
+  version: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: lavieQueryKeys.artifactVersion(
+      tenantID,
+      threadID,
+      artifactID,
+      version,
+    ),
+    queryFn: ({ signal }) =>
+      getLavieArtifactVersion(tenantID, threadID, artifactID, version, {
+        baseUrl: lavieBaseUrl(),
+        signal,
+      }),
+    enabled: enabled && Boolean(tenantID && threadID && artifactID),
+    retry: retryRead,
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
   });
 }
 

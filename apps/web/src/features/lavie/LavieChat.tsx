@@ -20,6 +20,7 @@ import { ArrowDown, RefreshCw, SquarePen, Upload, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -360,13 +361,14 @@ export function LavieChat({
     resolveLavieMode(requested, defaultLavieMode(role), solveLocked, deep);
 
   const cooldown = useCountdown(failure?.until ?? null, failure?.since);
+  const noticeID = useId();
+  // The 429 notice already counts down; the composer only points at it.
+  const quotaWaiting = failure?.failure.kind === "quota" && cooldown > 0;
   const blockedReason = !online
     ? t("lavie.offline")
-    : failure?.failure.kind === "quota" && cooldown > 0
-      ? t("lavie.quotaCountdown", { time: formatCountdown(cooldown) })
-      : busyAnywhere && !busyHere
-        ? t("lavie.busyElsewhere")
-        : null;
+    : busyAnywhere && !busyHere
+      ? t("lavie.busyElsewhere")
+      : null;
 
   // The composer can move (welcome screen → docked under the turns), so a
   // requested focus is applied after the next commit as well.
@@ -483,7 +485,8 @@ export function LavieChat({
 
   const send = () => {
     const text = value.trim();
-    if ((!text && !hasSources) || busyAnywhere || blockedReason) return;
+    if ((!text && !hasSources) || busyAnywhere || blockedReason || quotaWaiting)
+      return;
     if (traySummary.busy) return;
     const sources: RunSources = {
       ...(text ? { text } : {}),
@@ -666,7 +669,7 @@ export function LavieChat({
 
   const notice = failure ? (
     <div className="lavie-notice" data-kind={failure.failure.kind}>
-      <p>
+      <p id={noticeID}>
         <strong>{t(failureMessages[failure.failure.kind])}</strong>
         {failure.failure.kind === "quota" && (
           <span>
@@ -737,6 +740,7 @@ export function LavieChat({
     <LavieComposer
       attach={attach}
       attachments={attachments}
+      blockedByNotice={quotaWaiting}
       blockedReason={blockedReason}
       busy={busyHere}
       deep={deep}
@@ -744,6 +748,7 @@ export function LavieChat({
       hasSources={hasSources}
       mode={mode}
       notice={notice}
+      noticeID={noticeID}
       onChange={changeValue}
       onModeChange={setSelectedMode}
       onSend={send}

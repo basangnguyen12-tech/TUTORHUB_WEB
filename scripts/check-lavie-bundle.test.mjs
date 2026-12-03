@@ -5,11 +5,15 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  DOCX_SIGNATURE,
   KATEX_SIGNATURE,
+  LAVIE_SANDBOX_CSP_PREFIX,
   LAVIE_SIGNATURE,
   MARKED_SIGNATURE,
+  MERMAID_SIGNATURE,
   OOXML_SIGNATURE,
   PDFJS_SIGNATURE,
+  XLSX_WRITER_SIGNATURE,
   scanLavieBundle,
 } from "./check-lavie-bundle.mjs";
 
@@ -18,11 +22,29 @@ const marked = `const m="${MARKED_SIGNATURE}";export{m as marked};`;
 const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";export{k,o,p,t};`;
 const pdfjs = `const w="${PDFJS_SIGNATURE}.";export{w};`;
 const ooxml = `const r="${OOXML_SIGNATURE}";export{r};`;
+// LAVIE-03B: the Artifacts panel and its lazy writers.
+const panel = `import"./react-1.js";const d=()=>import("./lavieExportDocx-1.js");const x=()=>import("./lavieExportXlsx-1.js");export default d;export{x};`;
+const docxWriter = `const a="${DOCX_SIGNATURE}";export{a};`;
+// The writer names the workbook relationships part too; it is not the reader.
+const xlsxWriter = `const e="${XLSX_WRITER_SIGNATURE} When using",p="${OOXML_SIGNATURE}";export{e,p};`;
+const sandboxFiles = {
+  "lavie-sandbox.html": `<!doctype html><html lang="vi">${LAVIE_SANDBOX_CSP_PREFIX} frame-src 'none';"></head><body></body></html>`,
+  "lavie-sandbox-runtime/mermaid.js": `globalThis.m="${MERMAID_SIGNATURE}";`,
+  "lavie-sandbox-runtime/react.js":
+    '__lavieDefine("react-dom/client", function () {});',
+};
 
-async function fixture(files) {
+async function fixture(files, rootFiles = {}) {
   const directory = await mkdtemp(join(tmpdir(), "tutorhub-lavie-bundle-"));
   const assets = join(directory, "assets");
   await mkdir(assets);
+  await mkdir(join(directory, "lavie-sandbox-runtime"));
+  for (const [name, source] of Object.entries({
+    ...sandboxFiles,
+    ...rootFiles,
+  })) {
+    if (source !== null) await writeFile(join(directory, name), source, "utf8");
+  }
   await writeFile(
     join(directory, "index.html"),
     '<script type="module" src="/assets/index-app.js"></script>',
@@ -42,6 +64,9 @@ async function fixture(files) {
     "laviePdfExtract-1.js": 'import"./pdfRuntime-1.js";export const x=1;',
     "pdfRuntime-1.js": pdfjs,
     "lavieOoxml-1.js": ooxml,
+    "LavieArtifactPanel-1.js": panel,
+    "lavieExportDocx-1.js": docxWriter,
+    "lavieExportXlsx-1.js": xlsxWriter,
   };
   for (const [name, source] of Object.entries({ ...defaults, ...files })) {
     if (source !== null) await writeFile(join(assets, name), source, "utf8");
@@ -49,8 +74,8 @@ async function fixture(files) {
   return directory;
 }
 
-async function withFixture(files, check, budgets) {
-  const directory = await fixture(files);
+async function withFixture(files, check, budgets, rootFiles) {
+  const directory = await fixture(files, rootFiles);
   try {
     await check(await scanLavieBundle(directory, budgets));
   } finally {
@@ -69,7 +94,139 @@ test("accepts a lazy Lavie workspace with its own KaTeX chunk", async () => {
     assert.equal(result.ooxmlName, "lavieOoxml-1.js");
     assert.deepEqual(result.pdfjsChunks, ["pdfRuntime-1.js"]);
     assert.ok(result.workspaceIncrementalGzipBytes > 0);
+    assert.equal(result.panelName, "LavieArtifactPanel-1.js");
+    assert.equal(result.docxName, "lavieExportDocx-1.js");
+    assert.equal(result.xlsxWriterName, "lavieExportXlsx-1.js");
+    assert.deepEqual(result.mermaidChunks, []);
   });
+});
+
+test("LAVIE-03B: Mermaid stays out of the Lavie closures", async () => {
+  const mermaid = `const m="${MERMAID_SIGNATURE}";export{m};`;
+  // The whiteboard's own lazy Mermaid chunk is allowed.
+  await withFixture(
+    {
+      "LazyWhiteboardEngine-1.js": 'const m=()=>import("./mermaid-0.js");',
+      "mermaid-0.js": mermaid,
+    },
+    (result) => {
+      assert.deepEqual(result.issues, []);
+      assert.deepEqual(result.mermaidChunks, ["mermaid-0.js"]);
+    },
+  );
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'import"./react-1.js";',
+        'import"./react-1.js";import"./mermaid-1.js";',
+      ),
+      "mermaid-1.js": mermaid,
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace statically imports Mermaid \(mermaid-1\.js\)/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "LavieArtifactPanel-1.js": `import"./mermaid-2.js";${panel}`,
+      "mermaid-2.js": mermaid,
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /the Artifacts panel statically imports Mermaid \(mermaid-2\.js\)/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "index-app.js":
+        'import"./react-1.js";import"./mermaid-3.js";const p=()=>import("./ConversationsPage-1.js");',
+      "mermaid-3.js": mermaid,
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /client entry statically imports Mermaid \(mermaid-3\.js\)/,
+      );
+    },
+  );
+});
+
+test("LAVIE-03B: docx and write-excel-file stay in lazy chunks of their own", async () => {
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'import"./react-1.js";',
+        'import"./react-1.js";import"./lavieExportDocx-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace statically imports the docx writer/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "ConversationsPage-1.js":
+        'import"./react-1.js";import"./lavieExportXlsx-1.js";const w=()=>import("./LavieWorkspace-1.js");',
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Messages page statically imports the spreadsheet writer/,
+      );
+    },
+  );
+  await withFixture(
+    { "LavieArtifactPanel-1.js": `${panel}const z="${DOCX_SIGNATURE}";` },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /the docx writer must be in exactly one lazy chunk \(found 2\)/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'import"./react-1.js";',
+        'import"./react-1.js";import"./LavieArtifactPanel-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace statically imports the Artifacts panel/,
+      );
+    },
+  );
+});
+
+test("LAVIE-03B: requires the sandbox page and its runtime files", async () => {
+  await withFixture(
+    {},
+    (result) => {
+      const issues = result.issues.join("\n");
+      assert.match(
+        issues,
+        /lavie-sandbox\.html must start its head with the sandbox CSP/,
+      );
+      assert.match(issues, /the sandbox Mermaid runtime is missing/);
+      assert.match(issues, /the sandbox React runtime is missing/);
+    },
+    undefined,
+    {
+      "lavie-sandbox.html": "<!doctype html><html><head></head></html>",
+      "lavie-sandbox-runtime/mermaid.js": null,
+      "lavie-sandbox-runtime/react.js": "export {};",
+    },
+  );
 });
 
 test("rejects pdfjs-dist reachable from the workspace, the entry or Messages", async () => {

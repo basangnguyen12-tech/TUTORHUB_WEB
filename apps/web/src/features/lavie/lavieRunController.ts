@@ -177,6 +177,11 @@ async function reconcile(
     exact: true,
     queryKey: lavieQueryKeys.usage(tenantID),
   });
+  // LAVIE-03B: versions written by this turn join the thread's list.
+  void queryClient.invalidateQueries({
+    exact: true,
+    queryKey: lavieQueryKeys.artifacts(tenantID, run.threadID),
+  });
   let detail: LavieThreadDetail | undefined;
   for (let attempt = 0; attempt < (waitForFinalStatus ? 4 : 1); attempt += 1) {
     try {
@@ -229,8 +234,12 @@ export async function runLavie(
       }),
     );
     for await (const event of events) {
+      // Text, reasoning and artifact source deltas are merged once per
+      // animation frame; structural events apply at once.
       const immediate =
-        event.event !== "text.delta" && event.event !== "reasoning.status";
+        event.event !== "text.delta" &&
+        event.event !== "reasoning.status" &&
+        event.event !== "artifact.delta";
       lavieRunStore.dispatch({ type: "event", event }, immediate);
       if (event.event === "run.started") {
         started = true;

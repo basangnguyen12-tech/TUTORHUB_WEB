@@ -149,7 +149,9 @@
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
-  align-items: center;
+  /* `safe`: a tall welcome (quote, files) scrolls from its top instead of
+     being clipped above the fold at 375 × 812. */
+  align-items: safe center;
   justify-content: center;
   padding: 24px 20px;
 }
@@ -1605,6 +1607,169 @@ button.lavie-image--gone {
   justify-self: start;
 }
 
+/* ---------- LAVIE-03B: Artifacts ---------- */
+.conversation-detail-panel.lavie-workspace[data-artifacts="open"] {
+  grid-template-columns: minmax(0, 1fr) clamp(23.75rem, 48%, 64rem);
+}
+
+.conversation-detail-panel.lavie-workspace[data-history="open"][data-artifacts="open"] {
+  grid-template-columns:
+    minmax(14.5rem, 16.5rem) minmax(0, 1fr)
+    clamp(23.75rem, 46%, 64rem);
+}
+
+.lavie-workspace__artifacts {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--msg-line);
+  background: var(--msg-surface);
+}
+
+.lavie-chat__artifacts.lavie-pill {
+  flex: 0 0 auto;
+}
+
+.lavie-chat__artifacts[aria-expanded="true"] {
+  border-color: var(--lavie-accent);
+  background: var(--lavie-accent-soft);
+  color: var(--lavie-accent);
+}
+
+.lavie-chat__artifacts-count {
+  min-width: 1.4em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--neutral-selected);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.lavie-artifact-card {
+  display: flex;
+  width: min(100%, 26rem);
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+  text-align: left;
+}
+
+button.lavie-artifact-card {
+  cursor: pointer;
+}
+
+button.lavie-artifact-card:hover {
+  border-color: var(--neutral-line-strong);
+  background: var(--neutral-hover);
+}
+
+button.lavie-artifact-card:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-artifact-card[aria-expanded="true"] {
+  border-color: var(--lavie-accent);
+  box-shadow: inset 0 0 0 1px var(--lavie-accent);
+}
+
+.lavie-artifact-card[data-state="streaming"],
+.lavie-artifact-card[data-state="interrupted"] {
+  border-style: dashed;
+}
+
+.lavie-artifact-card__icon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--lavie-accent-soft);
+  color: var(--lavie-accent);
+}
+
+.lavie-artifact-card__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lavie-artifact-card[data-state="streaming"] .lavie-artifact-card__icon svg,
+.lavie-spin {
+  animation: lavie-artifact-spin 1s linear infinite;
+}
+
+@keyframes lavie-artifact-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lavie-artifact-card__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lavie-artifact-card__title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-artifact-card__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+.lavie-artifact-card__badge {
+  padding: 0 6px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.lavie-artifact-card__warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lavie-warning-ink);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.lavie-artifact-card__warning svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.th-dialog-content.th-drawer-content.lavie-drawer.lavie-artifact-drawer {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  background: var(--msg-surface);
+}
+
 /* ---------- Drawer (≤ 768px) ---------- */
 .th-dialog-content.th-drawer-content.lavie-drawer {
   display: flex;
@@ -1673,6 +1838,8 @@ button.lavie-image--gone {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lavie-artifact-card[data-state="streaming"] .lavie-artifact-card__icon svg,
+  .lavie-spin,
   .lavie-caret,
   .lavie-reasoning[data-thinking="true"] .lavie-reasoning__label,
   .lavie-file__bar:indeterminate,
@@ -1682,6 +1849,8 @@ button.lavie-image--gone {
 }
 
 @media (forced-colors: active) {
+  .lavie-artifact-card,
+  .lavie-chat__artifacts-count,
   .lavie-composer__box,
   .lavie-bubble,
   .lavie-edit,
@@ -1720,6 +1889,7 @@ button.lavie-image--gone {
   }
 
   .lavie-thread[data-active="true"],
+  .lavie-artifact-card[aria-expanded="true"],
   .lavie-action[aria-pressed="true"] {
     outline: 2px solid Highlight;
   }

@@ -65,38 +65,163 @@ function apply(state: LavieRunState, events: LavieStreamEvent[]) {
 }
 
 describe("reduceLavieRun", () => {
-  it("leaves chat state unchanged while an artifact streams", () => {
-    const state = apply(initial(), [started, delta(0, "Intro")]);
-    const events: LavieStreamEvent[] = [
-      {
-        event: "artifact.started",
-        data: {
-          artifact_id: assistantID,
-          key: "plot",
-          type: "svg",
-          title: "Plot",
-          version: 1,
+  describe("LAVIE-03B artifacts", () => {
+    const artifactID = "f1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c53";
+    const artifactStarted = (version = 1): LavieStreamEvent => ({
+      event: "artifact.started",
+      data: {
+        artifact_id: artifactID,
+        key: "plot",
+        type: "svg",
+        title: "Đồ thị",
+        version,
+      },
+    });
+    const artifactDelta = (seq: number, text: string): LavieStreamEvent => ({
+      event: "artifact.delta",
+      data: { artifact_id: artifactID, seq, text },
+    });
+    const artifactCompleted = (
+      valid = true,
+      version = 1,
+    ): LavieStreamEvent => ({
+      event: "artifact.completed",
+      data: {
+        artifact_id: artifactID,
+        key: "plot",
+        version,
+        valid,
+        bytes: 11,
+        sha256: "a".repeat(64),
+      },
+    });
+
+    it("streams a version, joins its source in seq order and anchors its reference", () => {
+      let state = apply(initial(), [
+        started,
+        delta(1, "Mình vẽ nhé 😀"),
+        artifactStarted(),
+      ]);
+      expect(state.artifacts).toHaveLength(1);
+      expect(state.artifacts[0]).toMatchObject({
+        status: "streaming",
+        valid: null,
+        source: "",
+        anchor: null,
+        title: "Đồ thị",
+      });
+      // Chat text and turn structure are untouched by the artifact.
+      expect(state.text).toBe("Mình vẽ nhé 😀");
+
+      state = apply(state, [
+        artifactDelta(1, "<svg>"),
+        artifactDelta(2, "</svg>"),
+        // A repeated frame is ignored.
+        artifactDelta(2, "</svg>"),
+      ]);
+      expect(state.artifacts[0]?.source).toBe("<svg></svg>");
+
+      state = apply(state, [artifactCompleted()]);
+      expect(state.artifacts[0]).toMatchObject({
+        status: "complete",
+        valid: true,
+        bytes: 11,
+      });
+      expect(state.pendingReference).toEqual({ artifactID, version: 1 });
+
+      const anchor = state.text.length;
+      state = apply(state, [
+        delta(2, "\n[[artifact:plot@1]]\n"),
+        delta(3, "Em xem nhé."),
+      ]);
+      expect(state.pendingReference).toBeNull();
+      expect(state.artifacts[0]?.anchor).toBe(anchor);
+      expect(state.text.startsWith("\n[[artifact:plot@1]]\n", anchor)).toBe(
+        true,
+      );
+    });
+
+    it("does not anchor when the next delta is not the exact reference", () => {
+      const state = apply(initial(), [
+        started,
+        artifactStarted(),
+        artifactDelta(1, "<svg/>"),
+        artifactCompleted(false),
+        delta(1, "[[artifact:plot@1]] chỉ là ví dụ"),
+      ]);
+      expect(state.artifacts[0]).toMatchObject({ valid: false, anchor: null });
+      expect(state.pendingReference).toBeNull();
+    });
+
+    it("keeps two versions of one key apart and ignores a duplicate start", () => {
+      const state = apply(initial(), [
+        started,
+        artifactStarted(1),
+        artifactStarted(1),
+        artifactDelta(1, "v1"),
+        artifactCompleted(true, 1),
+        delta(1, "\n[[artifact:plot@1]]\n"),
+        artifactStarted(2),
+        artifactDelta(1, "v2"),
+        artifactCompleted(true, 2),
+        delta(2, "\n[[artifact:plot@2]]\n"),
+      ]);
+      expect(
+        state.artifacts.map((item) => [item.version, item.source, item.anchor]),
+      ).toEqual([
+        [1, "v1", 0],
+        [2, "v2", "\n[[artifact:plot@1]]\n".length],
+      ]);
+    });
+
+    it("drops every draft artifact of a blocked turn", () => {
+      const state = apply(initial(), [
+        started,
+        artifactStarted(),
+        artifactDelta(1, "<svg/>"),
+        {
+          event: "run.completed",
+          data: {
+            status: "blocked",
+            finish_reason: "content_filter",
+            usage: {
+              input_tokens: 1,
+              cached_input_tokens: 0,
+              output_tokens: 1,
+              reasoning_tokens: 0,
+              cost_micros_usd: 1,
+            },
+            assistant_message: message({
+              id: assistantID,
+              role: "assistant",
+              status: "blocked",
+              content: "Mình không thể giúp nội dung này.",
+            }),
+          },
         },
-      },
-      {
-        event: "artifact.delta",
-        data: { artifact_id: assistantID, seq: 0, text: "<svg/>" },
-      },
-      {
-        event: "artifact.completed",
-        data: {
-          artifact_id: assistantID,
-          key: "plot",
-          version: 1,
-          valid: true,
-          bytes: 6,
-          sha256: "a".repeat(64),
-        },
-      },
-    ];
-    for (const event of events) {
-      expect(reduceLavieRun(state, { type: "event", event })).toBe(state);
-    }
+      ]);
+      expect(state.phase).toBe("blocked");
+      expect(state.artifacts).toEqual([]);
+      expect(state.pendingReference).toBeNull();
+    });
+
+    it("keeps artifact deltas out of the run shape", () => {
+      const scheduled: (() => void)[] = [];
+      const store = createLavieRunStore({
+        request: (callback) => scheduled.push(callback),
+        cancel: () => undefined,
+      });
+      store.start(apply(initial(), [started, artifactStarted()]));
+      const shape = store.getShape();
+      store.dispatch({ type: "event", event: artifactDelta(1, "<svg/>") });
+      // Deltas wait for the next animation frame…
+      expect(store.getSnapshot()?.artifacts[0]?.source).toBe("");
+      scheduled.shift()?.();
+      expect(store.getSnapshot()?.artifacts[0]?.source).toBe("<svg/>");
+      // …and do not re-render the message list.
+      expect(store.getShape()).toBe(shape);
+      expect(shape).not.toHaveProperty("artifacts");
+    });
   });
 
   it("walks started → reasoning → deltas → title → completed", () => {

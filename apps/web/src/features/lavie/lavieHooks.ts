@@ -5,7 +5,12 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type {
+  LavieRunArtifactMeta,
+  LavieRunArtifactsView,
+} from "./lavieArtifactModel";
 import { lavieRunStore } from "./lavieRunController";
+import { isLavieRunActive, type LavieRunArtifact } from "./lavieRunStore";
 
 export function useLavieRunShape() {
   return useSyncExternalStore(
@@ -22,6 +27,79 @@ export function useLavieRunSnapshot() {
     lavieRunStore.getSnapshot,
     () => null,
   );
+}
+
+let artifactsSignature = "";
+let artifactsView: LavieRunArtifactsView | null = null;
+
+function meta(artifact: LavieRunArtifact): LavieRunArtifactMeta {
+  return {
+    artifactID: artifact.artifactID,
+    key: artifact.key,
+    version: artifact.version,
+    type: artifact.type,
+    title: artifact.title,
+    ...(artifact.language ? { language: artifact.language } : {}),
+    status: artifact.status,
+    valid: artifact.valid,
+  };
+}
+
+/** Run artifacts without their source: stable while only deltas arrive. */
+export function getLavieRunArtifacts(): LavieRunArtifactsView | null {
+  const run = lavieRunStore.getSnapshot();
+  if (!run || run.artifacts.length === 0) {
+    artifactsSignature = "";
+    artifactsView = null;
+    return null;
+  }
+  const active = isLavieRunActive(run);
+  const signature = [
+    run.key,
+    run.threadID ?? "",
+    run.assistantMessageID ?? "",
+    active ? "1" : "0",
+    ...run.artifacts.map(
+      (item) =>
+        `${item.artifactID}@${item.version}:${item.status}:${String(item.valid)}:${item.title}`,
+    ),
+  ].join("|");
+  if (signature !== artifactsSignature || !artifactsView) {
+    artifactsSignature = signature;
+    artifactsView = {
+      runKey: run.key,
+      threadID: run.threadID,
+      assistantMessageID: run.assistantMessageID,
+      active,
+      artifacts: run.artifacts.map(meta),
+    };
+  }
+  return artifactsView;
+}
+
+export function useLavieRunArtifacts() {
+  return useSyncExternalStore(
+    lavieRunStore.subscribe,
+    getLavieRunArtifacts,
+    () => null,
+  );
+}
+
+/** One version being (or just) written by the run, with its source. */
+export function useLavieRunArtifact(
+  artifactID: string,
+  version: number,
+): LavieRunArtifact | null {
+  const select = useCallback(
+    () =>
+      lavieRunStore
+        .getSnapshot()
+        ?.artifacts.find(
+          (item) => item.artifactID === artifactID && item.version === version,
+        ) ?? null,
+    [artifactID, version],
+  );
+  return useSyncExternalStore(lavieRunStore.subscribe, select, () => null);
 }
 
 function subscribeOnline(onChange: () => void) {

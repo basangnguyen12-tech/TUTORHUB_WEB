@@ -21,6 +21,14 @@ import { pathToFileURL } from "node:url";
  *   reader (.docx/.xlsx) load only when a file is attached: neither is in
  *   the entry, the Messages page or the workspace static closures, the
  *   OOXML reader is one chunk of its own, and the workspace references it.
+ * - LAVIE-03B: Lavie runs Mermaid only as the artifact sandbox runtime
+ *   (`lavie-sandbox-runtime/mermaid.js`, executed inside the sandbox). The
+ *   whiteboard's own lazy Mermaid chunks (Excalidraw) may exist, but none
+ *   is in the entry, Messages, workspace or Artifacts panel static
+ *   closures. The Word (`docx`) and spreadsheet (`write-excel-file`)
+ *   writers are each one lazy chunk of their own, outside those closures,
+ *   and the Artifacts panel is not part of the workspace closure. The
+ *   sandbox page and its React and Mermaid runtimes are emitted.
  *
  * Chunks are recognised by content signatures, not by hashed file names.
  */
@@ -35,8 +43,21 @@ export const MARKED_SIGNATURE =
 export const LAVIE_SIGNATURE = "lavieMath";
 /** A pdfjs-dist runtime message (`getDocument` without a worker port). */
 export const PDFJS_SIGNATURE = "Setting up fake worker";
-/** Only `lavieOoxml` names the workbook relationships part. */
+/**
+ * `lavieOoxml` reads the workbook relationships part. The spreadsheet
+ * writer also names it, so its chunk is not counted as the reader.
+ */
 export const OOXML_SIGNATURE = "xl/_rels/workbook.xml.rels";
+/** Mermaid's own error text (`UnknownDiagramError`). */
+export const MERMAID_SIGNATURE =
+  "No diagram type detected matching given configuration";
+/** A `docx` runtime message (VBA parts need the macros entry point). */
+export const DOCX_SIGNATURE = "createMacros from docx/macros";
+/** `write-excel-file` prefixes its errors with its own name. */
+export const XLSX_WRITER_SIGNATURE = "[write-excel-file]";
+/** The sandbox policy, first in the head of `lavie-sandbox.html`. */
+export const LAVIE_SANDBOX_CSP_PREFIX =
+  "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; connect-src 'none';";
 
 export async function scanLavieBundle(
   directory,
@@ -92,7 +113,13 @@ export async function scanLavieBundle(
   const markedChunks = await withSignature(MARKED_SIGNATURE);
   const lavieChunks = await withSignature(LAVIE_SIGNATURE);
   const pdfjsChunks = await withSignature(PDFJS_SIGNATURE);
-  const ooxmlChunks = await withSignature(OOXML_SIGNATURE);
+  const mermaidChunks = await withSignature(MERMAID_SIGNATURE);
+  const docxChunks = await withSignature(DOCX_SIGNATURE);
+  const xlsxWriterChunks = await withSignature(XLSX_WRITER_SIGNATURE);
+  const ooxmlChunks = (await withSignature(OOXML_SIGNATURE)).filter(
+    (name) => !xlsxWriterChunks.includes(name),
+  );
+  const panelName = single("LavieArtifactPanel-");
   if (katexChunks.length !== 1) {
     issues.push(
       `KaTeX must be in exactly one chunk (found ${katexChunks.length})`,
@@ -113,9 +140,49 @@ export async function scanLavieBundle(
     );
   }
 
+  for (const [chunks, label] of [
+    [docxChunks, "the docx writer"],
+    [xlsxWriterChunks, "the spreadsheet writer"],
+  ]) {
+    if (chunks.length !== 1) {
+      issues.push(
+        `${label} must be in exactly one lazy chunk (found ${chunks.length})`,
+      );
+    }
+  }
+  if (!panelName) {
+    issues.push("exactly one lazy LavieArtifactPanel chunk is required");
+  }
+  issues.push(...(await sandboxFileIssues(directory)));
+
   const entryClosure = await staticClosure(source, entryName);
   const messagesClosure = await staticClosure(source, messagesName);
   const workspaceClosure = await staticClosure(source, workspaceName);
+  const panelClosure = panelName
+    ? await staticClosure(source, panelName)
+    : new Set();
+  for (const name of mermaidChunks) {
+    if (panelClosure.has(name)) {
+      issues.push(`the Artifacts panel statically imports Mermaid (${name})`);
+    }
+  }
+  for (const [chunks, label] of [
+    [mermaidChunks, "Mermaid"],
+    [docxChunks, "the docx writer"],
+    [xlsxWriterChunks, "the spreadsheet writer"],
+  ]) {
+    for (const name of chunks) {
+      if (workspaceClosure.has(name)) {
+        issues.push(`Lavie workspace statically imports ${label} (${name})`);
+      }
+      if ([entryName, messagesName, workspaceName].includes(name)) {
+        issues.push(`${label} is bundled into a page chunk (${name})`);
+      }
+    }
+  }
+  if (panelName && workspaceClosure.has(panelName)) {
+    issues.push("Lavie workspace statically imports the Artifacts panel");
+  }
   const katexName = katexChunks[0] ?? null;
   const ooxmlName = ooxmlChunks[0] ?? null;
 
@@ -126,6 +193,9 @@ export async function scanLavieBundle(
     ...katexChunks.map((name) => [name, "KaTeX"]),
     ...pdfjsChunks.map((name) => [name, "pdfjs-dist"]),
     ...ooxmlChunks.map((name) => [name, "the OOXML reader"]),
+    ...mermaidChunks.map((name) => [name, "Mermaid"]),
+    ...docxChunks.map((name) => [name, "the docx writer"]),
+    ...xlsxWriterChunks.map((name) => [name, "the spreadsheet writer"]),
   ];
   for (const [name, label] of forbiddenInEntry) {
     if (entryClosure.has(name)) {
@@ -205,18 +275,43 @@ export async function scanLavieBundle(
     : 0;
 
   return {
+    docxName: docxChunks[0] ?? null,
     entryName,
     entryRawBytes,
     incrementalChunks: incrementalChunks.sort(),
     issues,
     katexGzipBytes,
     katexName,
+    mermaidChunks: mermaidChunks.sort(),
     ooxmlName,
+    panelName,
     pdfjsChunks: pdfjsChunks.sort(),
     workspaceIncrementalGzipBytes,
     workspaceIncrementalRawBytes,
     workspaceName,
+    xlsxWriterName: xlsxWriterChunks[0] ?? null,
   };
+}
+
+/** The sandbox shell and its runtime files, as `vite build` emits them. */
+async function sandboxFileIssues(directory) {
+  const issues = [];
+  const read = (path) =>
+    readFile(resolve(directory, path), "utf8").catch(() => null);
+  const page = await read("lavie-sandbox.html");
+  if (page === null) issues.push("lavie-sandbox.html is missing");
+  else if (!page.includes(LAVIE_SANDBOX_CSP_PREFIX)) {
+    issues.push("lavie-sandbox.html must start its head with the sandbox CSP");
+  }
+  const mermaid = await read("lavie-sandbox-runtime/mermaid.js");
+  if (mermaid === null || !mermaid.includes(MERMAID_SIGNATURE)) {
+    issues.push("the sandbox Mermaid runtime is missing");
+  }
+  const react = await read("lavie-sandbox-runtime/react.js");
+  if (react === null || !react.includes('__lavieDefine("react-dom/client"')) {
+    issues.push("the sandbox React runtime is missing");
+  }
+  return issues;
 }
 
 async function staticClosure(source, rootName) {
@@ -284,6 +379,10 @@ if (isMain) {
         incrementalChunks: result.incrementalChunks,
         ooxmlChunk: result.ooxmlName,
         pdfjsChunks: result.pdfjsChunks,
+        artifactPanelChunk: result.panelName,
+        docxChunk: result.docxName,
+        spreadsheetChunk: result.xlsxWriterName,
+        mermaidAssetChunks: result.mermaidChunks.length,
       })}).`,
     );
   }

@@ -4,21 +4,52 @@ import {
   DrawerDescription,
   DrawerTitle,
   IconButton,
+  Skeleton,
+  SkeletonGroup,
 } from "@tutorhub/ui";
-import { ArrowLeft, SquarePen } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ArrowLeft, Layers, SquarePen } from "lucide-react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useI18n } from "../../app/i18n";
 import { useSession } from "../../app/session";
 import { useTenantCapabilities } from "../../app/tenantCapabilities";
 import { SidebarToggleIcon } from "../../components/SidebarToggleIcon";
+import {
+  LavieArtifactPanelContext,
+  type LavieArtifactPanelControl,
+  type LavieArtifactSelection,
+  type LavieArtifactTab,
+} from "./lavieArtifactContext";
+import {
+  hasLaviePreview,
+  latestVersion,
+  mergeLavieArtifacts,
+  syncSelectionToPath,
+} from "./lavieArtifactModel";
 import { LavieChat } from "./LavieChat";
 import { LAVIE_PATH } from "./lavieAccess";
-import { useLavieRunShape, useMediaQuery } from "./lavieHooks";
-import { useLavieThread } from "./lavieQueries";
-import { resetLavieRunsOutside } from "./lavieRunController";
+import {
+  getLavieRunArtifacts,
+  useLavieRunArtifacts,
+  useLavieRunShape,
+  useMediaQuery,
+} from "./lavieHooks";
+import { useLavieThread, useLavieThreadArtifacts } from "./lavieQueries";
+import { lavieRunStore, resetLavieRunsOutside } from "./lavieRunController";
 import { LavieThreadSidebar } from "./LavieThreadSidebar";
 import "./lavie.css";
+
+// LAVIE-03B: the panel (toolbar, sandbox, exports) is its own chunk.
+const LavieArtifactPanel = lazy(() => import("./LavieArtifactPanel"));
 
 /** UI-only flag (no user data): the history column was collapsed. */
 export const LAVIE_HISTORY_STORAGE_KEY = "tutorhub.lavie.history";
@@ -43,10 +74,20 @@ function writeHistoryCollapsed(collapsed: boolean) {
   }
 }
 
+interface PanelState extends LavieArtifactSelection {
+  /** The thread the panel belongs to; another thread never shows it. */
+  threadID: string;
+}
+
 /**
  * LAVIE-01B workspace (lazy chunk): a collapsible history column and the
  * chat. At ≤ 768px the history becomes a left drawer (focus trapped, closes
  * with Escape) and the Messages page shows this pane alone with a back link.
+ *
+ * LAVIE-03B adds the Artifacts panel on the right: ~45–50% (≥ 380px) above
+ * 1366px; from 769px to 1366px the history column steps aside while it is
+ * open (the saved choice is left alone); at ≤ 768px it is a full-screen
+ * drawer.
  */
 export function LavieWorkspace() {
   const { t } = useI18n();
@@ -61,16 +102,58 @@ export function LavieWorkspace() {
   const detail = useLavieThread(tenantID, threadId);
   const shape = useLavieRunShape();
   const narrow = useMediaQuery("(max-width: 768px)");
+  const compact = useMediaQuery("(max-width: 1366px)");
   const historyID = useId();
+  const panelID = useId();
+  const panelHeadingID = useId();
   const [collapsed, setCollapsed] = useState(readHistoryCollapsed);
+  const [historyForced, setHistoryForced] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [announcement, setAnnouncement] = useState("");
+  const [panel, setPanel] = useState<PanelState | null>(null);
+  const [panelTab, setPanelTab] = useState<LavieArtifactTab>("preview");
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeadingNext = useRef(false);
   const drawerToggle = useRef<HTMLButtonElement>(null);
+  const artifactsToggle = useRef<HTMLButtonElement>(null);
+  const panelOpener = useRef<HTMLElement | null>(null);
+  const restorePanelFocus = useRef(false);
+  const autoOpen = useRef({ opened: new Set<string>(), follow: "" });
   // Closing the drawer by navigating hands focus to the heading or composer.
   const drawerNavigated = useRef(false);
+
+  const threadArtifacts = useLavieThreadArtifacts(tenantID, threadId);
+  const runArtifacts = useLavieRunArtifacts();
+  const artifacts = useMemo(
+    () =>
+      threadId
+        ? mergeLavieArtifacts(
+            threadArtifacts.data?.items,
+            runArtifacts?.threadID === threadId ? runArtifacts : null,
+          )
+        : [],
+    [runArtifacts, threadArtifacts.data?.items, threadId],
+  );
+  const pathIDs = useMemo(
+    () => new Set((detail.data?.messages ?? []).map((message) => message.id)),
+    [detail.data?.messages],
+  );
+
+  // Another branch (‹ n/m ›): show its own version, or close.
+  const leafID = detail.data?.thread.current_leaf_message_id ?? null;
+  const [seenLeaf, setSeenLeaf] = useState(leafID);
+  if (seenLeaf !== leafID) {
+    setSeenLeaf(leafID);
+    if (panel && panel.threadID === threadId && detail.data) {
+      const next = syncSelectionToPath(panel, artifacts, pathIDs);
+      if (next !== panel) setPanel(next);
+    }
+  }
+
+  const shownPanel =
+    panel && threadId && panel.threadID === threadId ? panel : null;
+  const panelOpen = shownPanel !== null;
 
   useEffect(() => {
     resetLavieRunsOutside(tenantID, userID);
@@ -82,7 +165,88 @@ export function LavieWorkspace() {
     heading.current?.focus();
   }, [threadId]);
 
+  // Focus goes back to the card or button that opened the panel.
+  useEffect(() => {
+    if (panelOpen || !restorePanelFocus.current) return;
+    restorePanelFocus.current = false;
+    const opener = panelOpener.current;
+    panelOpener.current = null;
+    (opener?.isConnected ? opener : artifactsToggle.current)?.focus();
+  }, [panelOpen]);
+
+  // A version Lavie starts writing in the open thread opens the panel on
+  // its source; once it completes (and can be previewed) the preview shows.
+  useEffect(() => {
+    if (narrow || !threadId) return undefined;
+    const check = () => {
+      const view = getLavieRunArtifacts();
+      if (!view || view.threadID !== threadId) return;
+      const state = autoOpen.current;
+      for (const artifact of view.artifacts) {
+        const id = `${view.runKey}:${artifact.artifactID}@${artifact.version}`;
+        const previewable =
+          artifact.valid === true && hasLaviePreview(artifact.type);
+        if (!state.opened.has(id) && view.active) {
+          state.opened.add(id);
+          state.follow = id;
+          setPanel({
+            threadID: threadId,
+            artifactID: artifact.artifactID,
+            version: artifact.version,
+          });
+          setPanelTab(
+            artifact.status === "complete" && previewable
+              ? "preview"
+              : "source",
+          );
+        } else if (state.follow === id && artifact.status === "complete") {
+          state.follow = "";
+          if (previewable) setPanelTab("preview");
+        }
+      }
+    };
+    return lavieRunStore.subscribe(check);
+  }, [narrow, threadId]);
+
   const announce = useCallback((text: string) => setAnnouncement(text), []);
+
+  const showArtifact = useCallback(
+    (selection: LavieArtifactSelection, opener: HTMLElement | null) => {
+      if (!threadId) return;
+      autoOpen.current.follow = "";
+      panelOpener.current = opener;
+      setPanel({ threadID: threadId, ...selection });
+      setPanelTab("preview");
+    },
+    [threadId],
+  );
+
+  const closePanel = useCallback(() => {
+    autoOpen.current.follow = "";
+    restorePanelFocus.current = true;
+    setPanel(null);
+    setHistoryForced(false);
+  }, []);
+
+  const selectArtifact = useCallback(
+    (selection: LavieArtifactSelection) => {
+      if (!threadId) return;
+      autoOpen.current.follow = "";
+      setPanel({ threadID: threadId, ...selection });
+    },
+    [threadId],
+  );
+
+  const panelControl = useMemo<LavieArtifactPanelControl>(
+    () => ({
+      panelID,
+      shown: shownPanel
+        ? { artifactID: shownPanel.artifactID, version: shownPanel.version }
+        : null,
+      show: showArtifact,
+    }),
+    [panelID, shownPanel, showArtifact],
+  );
 
   const newChat = useCallback(() => {
     drawerNavigated.current = true;
@@ -97,10 +261,36 @@ export function LavieWorkspace() {
     setDrawerOpen(false);
   }, []);
 
+  // 769–1366px: the history steps aside while the panel is open.
+  const autoCollapsed =
+    !narrow && compact && panelOpen && !collapsed && !historyForced;
+  const historyOpen = !narrow && !collapsed && !autoCollapsed;
+
   const toggleHistory = () => {
+    if (autoCollapsed) {
+      setHistoryForced(true);
+      return;
+    }
+    if (historyForced && compact && panelOpen) {
+      setHistoryForced(false);
+      return;
+    }
     const next = !collapsed;
     setCollapsed(next);
     writeHistoryCollapsed(next);
+  };
+
+  const toggleArtifacts = () => {
+    if (panelOpen) {
+      closePanel();
+      return;
+    }
+    const newest = artifacts[artifacts.length - 1];
+    if (!newest) return;
+    showArtifact(
+      { artifactID: newest.artifactID, version: latestVersion(newest) },
+      artifactsToggle.current,
+    );
   };
 
   const runTitle =
@@ -118,111 +308,194 @@ export function LavieWorkspace() {
       tenantID={tenantID}
     />
   );
-  const historyOpen = !narrow && !collapsed;
 
-  return (
-    <div
-      className="conversation-detail-panel lavie-workspace"
-      data-history={historyOpen ? "open" : "closed"}
-    >
-      {historyOpen && (
-        <aside className="lavie-workspace__history" id={historyID}>
-          {sidebar}
-        </aside>
-      )}
-      <div className="lavie-chat">
-        <header className="lavie-chat__header">
-          <Link
-            className="conversation-detail-panel__back lavie-chat__back"
-            to="/app/messages"
-          >
-            <ArrowLeft aria-hidden="true" />
-            <span>{t("conversations.backToList")}</span>
-          </Link>
-          {narrow ? (
-            <IconButton
-              aria-expanded={drawerOpen}
-              aria-haspopup="dialog"
-              className="lavie-chat__icon"
-              label={t("lavie.historyOpenDrawer")}
-              onClick={() => {
-                drawerNavigated.current = false;
-                setDrawerOpen(true);
-              }}
-              ref={drawerToggle}
-              size="sm"
-            >
-              <SidebarToggleIcon side="right" />
-            </IconButton>
-          ) : (
-            <IconButton
-              aria-controls={historyOpen ? historyID : undefined}
-              aria-expanded={!collapsed}
-              className="lavie-chat__icon"
-              label={
-                collapsed
-                  ? t("lavie.historyExpand")
-                  : t("lavie.historyCollapse")
-              }
-              onClick={toggleHistory}
-              size="sm"
-            >
-              <SidebarToggleIcon side={collapsed ? "right" : "left"} />
-            </IconButton>
-          )}
-          <div className="lavie-chat__identity">
-            <h2 className="lavie-chat__title" ref={heading} tabIndex={-1}>
-              {title}
-            </h2>
-            <span className="lavie-chat__badge">{t("lavie.entryTitle")}</span>
-          </div>
-          {!historyOpen && (
-            <IconButton
-              className="lavie-chat__icon"
-              label={t("lavie.newChat")}
-              onClick={newChat}
-              size="sm"
-            >
-              <SquarePen />
-            </IconButton>
-          )}
-        </header>
-        <LavieChat
+  const panelFallback = (
+    <div className="lavie-artifact-panel__state">
+      <SkeletonGroup label={t("lavie.artifactLoading")}>
+        <Skeleton height={28} width="50%" />
+        <Skeleton height={220} />
+      </SkeletonGroup>
+    </div>
+  );
+  const panelBody =
+    shownPanel && threadId ? (
+      <Suspense fallback={panelFallback}>
+        <LavieArtifactPanel
           announce={announce}
-          announcement={announcement}
-          displayName={currentUser?.user.display_name ?? ""}
-          features={capabilities.data?.features}
-          focusRequest={focusRequest}
-          onNewChat={newChat}
-          role={role}
+          artifacts={artifacts}
+          headingID={panelHeadingID}
+          onClose={closePanel}
+          onSelect={selectArtifact}
+          onTabChange={setPanelTab}
+          selection={shownPanel}
+          tab={panelTab}
           tenantID={tenantID}
           threadID={threadId}
-          userID={userID}
+          variant={narrow ? "drawer" : "column"}
         />
-      </div>
-      {narrow && (
-        <Drawer onOpenChange={setDrawerOpen} open={drawerOpen}>
-          <DrawerContent
-            className="lavie-drawer"
-            closeLabel={t("lavie.historyClose")}
-            onCloseAutoFocus={(event) => {
-              // Opened from state (no Radix trigger): return focus by hand.
-              event.preventDefault();
-              if (!drawerNavigated.current) drawerToggle.current?.focus();
-              drawerNavigated.current = false;
-            }}
-            side="left"
-          >
-            <DrawerTitle className="lavie-drawer__title">
-              {t("lavie.historyTitle")}
-            </DrawerTitle>
-            <DrawerDescription className="visually-hidden">
-              {t("lavie.historyDescription")}
-            </DrawerDescription>
+      </Suspense>
+    ) : null;
+
+  return (
+    <LavieArtifactPanelContext value={panelControl}>
+      <div
+        className="conversation-detail-panel lavie-workspace"
+        data-artifacts={panelOpen && !narrow ? "open" : "closed"}
+        data-history={historyOpen ? "open" : "closed"}
+      >
+        {historyOpen && (
+          <aside className="lavie-workspace__history" id={historyID}>
             {sidebar}
-          </DrawerContent>
-        </Drawer>
-      )}
-    </div>
+          </aside>
+        )}
+        <div className="lavie-chat">
+          <header className="lavie-chat__header">
+            <Link
+              className="conversation-detail-panel__back lavie-chat__back"
+              to="/app/messages"
+            >
+              <ArrowLeft aria-hidden="true" />
+              <span>{t("conversations.backToList")}</span>
+            </Link>
+            {narrow ? (
+              <IconButton
+                aria-expanded={drawerOpen}
+                aria-haspopup="dialog"
+                className="lavie-chat__icon"
+                label={t("lavie.historyOpenDrawer")}
+                onClick={() => {
+                  drawerNavigated.current = false;
+                  setDrawerOpen(true);
+                }}
+                ref={drawerToggle}
+                size="sm"
+              >
+                <SidebarToggleIcon side="right" />
+              </IconButton>
+            ) : (
+              <IconButton
+                aria-controls={historyOpen ? historyID : undefined}
+                aria-expanded={historyOpen}
+                className="lavie-chat__icon"
+                label={
+                  historyOpen
+                    ? t("lavie.historyCollapse")
+                    : t("lavie.historyExpand")
+                }
+                onClick={toggleHistory}
+                size="sm"
+              >
+                <SidebarToggleIcon side={historyOpen ? "left" : "right"} />
+              </IconButton>
+            )}
+            <div className="lavie-chat__identity">
+              <h2 className="lavie-chat__title" ref={heading} tabIndex={-1}>
+                {title}
+              </h2>
+              <span className="lavie-chat__badge">{t("lavie.entryTitle")}</span>
+            </div>
+            {threadId && artifacts.length > 0 && (
+              <button
+                aria-controls={panelOpen && !narrow ? panelID : undefined}
+                aria-expanded={panelOpen}
+                aria-haspopup={narrow ? "dialog" : undefined}
+                className="lavie-pill lavie-chat__artifacts"
+                data-count={artifacts.length}
+                onClick={toggleArtifacts}
+                ref={artifactsToggle}
+                type="button"
+              >
+                <Layers aria-hidden="true" />
+                <span>{t("lavie.artifactsTitle")}</span>
+                <span className="lavie-chat__artifacts-count">
+                  {artifacts.length}
+                </span>
+              </button>
+            )}
+            {!historyOpen && (
+              <IconButton
+                className="lavie-chat__icon"
+                label={t("lavie.newChat")}
+                onClick={newChat}
+                size="sm"
+              >
+                <SquarePen />
+              </IconButton>
+            )}
+          </header>
+          <LavieChat
+            announce={announce}
+            announcement={announcement}
+            displayName={currentUser?.user.display_name ?? ""}
+            features={capabilities.data?.features}
+            focusRequest={focusRequest}
+            onNewChat={newChat}
+            role={role}
+            tenantID={tenantID}
+            threadID={threadId}
+            userID={userID}
+          />
+        </div>
+        {!narrow && panelBody && (
+          <aside
+            aria-labelledby={panelHeadingID}
+            className="lavie-workspace__artifacts"
+            id={panelID}
+          >
+            {panelBody}
+          </aside>
+        )}
+        {narrow && (
+          <Drawer onOpenChange={setDrawerOpen} open={drawerOpen}>
+            <DrawerContent
+              className="lavie-drawer"
+              closeLabel={t("lavie.historyClose")}
+              onCloseAutoFocus={(event) => {
+                // Opened from state (no Radix trigger): return focus by hand.
+                event.preventDefault();
+                if (!drawerNavigated.current) drawerToggle.current?.focus();
+                drawerNavigated.current = false;
+              }}
+              side="left"
+            >
+              <DrawerTitle className="lavie-drawer__title">
+                {t("lavie.historyTitle")}
+              </DrawerTitle>
+              <DrawerDescription className="visually-hidden">
+                {t("lavie.historyDescription")}
+              </DrawerDescription>
+              {sidebar}
+            </DrawerContent>
+          </Drawer>
+        )}
+        {narrow && (
+          <Drawer
+            onOpenChange={(open) => {
+              if (!open) closePanel();
+            }}
+            open={panelOpen}
+          >
+            <DrawerContent
+              className="lavie-drawer lavie-artifact-drawer"
+              closeLabel={t("lavie.artifactClose")}
+              id={panelID}
+              onCloseAutoFocus={(event) => {
+                // The workspace returns focus to the opener itself.
+                event.preventDefault();
+              }}
+              side="right"
+            >
+              <DrawerTitle className="visually-hidden">
+                {t("lavie.artifactsTitle")}
+              </DrawerTitle>
+              <DrawerDescription className="visually-hidden">
+                {t("lavie.artifactDrawerDescription")}
+              </DrawerDescription>
+              {panelBody}
+            </DrawerContent>
+          </Drawer>
+        )}
+      </div>
+    </LavieArtifactPanelContext>
   );
 }

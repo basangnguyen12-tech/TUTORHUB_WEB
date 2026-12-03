@@ -22,6 +22,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -41,12 +42,21 @@ import {
   useTrayAnnouncements,
   type LavieTrayInitial,
 } from "./lavieAttachmentTray";
+import { LavieAnswerBody } from "./LavieArtifactCard";
+import {
+  splitSavedArtifacts,
+  splitStreamingArtifacts,
+  type LavieStreamingArtifact,
+} from "./lavieArtifactModel";
 import { useLavieRunSnapshot } from "./lavieHooks";
 import { LavieMessageSources } from "./LavieMessageAttachments";
 import { useLavieTenant } from "./laviePreviewCache";
-import { LavieMarkdown } from "./LavieMarkdown";
 import { branchPosition, isComposingKey, LAVIE_TEXT_LIMIT } from "./lavieModel";
-import { isLavieRunActive, type LavieRunError } from "./lavieRunStore";
+import {
+  isLavieRunActive,
+  type LavieRunArtifact,
+  type LavieRunError,
+} from "./lavieRunStore";
 
 const COPIED_MS = 2_000;
 
@@ -632,6 +642,11 @@ export const LavieAnswer = memo(function LavieAnswer({
   const rating = message.feedback_rating ?? null;
   const settled = message.status === "complete";
   const regenerate = () => onRegenerate(message.id, message.mode);
+  // LAVIE-03B: only tokens at offsets the server recorded become cards.
+  const parts = useMemo(
+    () => splitSavedArtifacts(message.content, message.artifacts),
+    [message.artifacts, message.content],
+  );
 
   const rate = (next: -1 | 1) => {
     if (rating === next) {
@@ -660,7 +675,7 @@ export const LavieAnswer = memo(function LavieAnswer({
       {message.status === "blocked" && (
         <AnswerStatus busy={busy} status="blocked" />
       )}
-      {message.content && <LavieMarkdown text={message.content} />}
+      {parts.length > 0 && <LavieAnswerBody parts={parts} />}
       {(message.status === "interrupted" || message.status === "failed") && (
         <AnswerStatus
           busy={busy}
@@ -740,6 +755,20 @@ export const LavieAnswer = memo(function LavieAnswer({
   );
 });
 
+function streamingArtifact(artifact: LavieRunArtifact): LavieStreamingArtifact {
+  return {
+    anchor: artifact.anchor,
+    artifactID: artifact.artifactID,
+    key: artifact.key,
+    ...(artifact.language ? { language: artifact.language } : {}),
+    status: artifact.status,
+    title: artifact.title,
+    type: artifact.type,
+    valid: artifact.valid,
+    version: artifact.version,
+  };
+}
+
 /** The answer being written, re-rendered at most once per frame. */
 export function LavieRunAnswer({
   busy,
@@ -753,6 +782,10 @@ export function LavieRunAnswer({
   if (!run) return null;
   const streaming = isLavieRunActive(run);
   const assistantID = run.assistantMessageID;
+  const parts = splitStreamingArtifacts(
+    run.text,
+    run.artifacts.map(streamingArtifact),
+  );
   return (
     <article
       aria-busy={streaming}
@@ -767,9 +800,13 @@ export function LavieRunAnswer({
           thinking={streaming && run.reasoning.state === "thinking"}
         />
       )}
-      {run.text ? (
-        <LavieMarkdown streaming={streaming} text={run.text} />
-      ) : null}
+      {parts.length > 0 && (
+        <LavieAnswerBody
+          interrupted={!streaming}
+          parts={parts}
+          streaming={streaming}
+        />
+      )}
       {streaming && <span aria-hidden="true" className="lavie-caret" />}
       {!streaming &&
         (run.phase === "interrupted" || run.phase === "failed") && (

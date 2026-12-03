@@ -1,9 +1,10 @@
 import react from "@vitejs/plugin-react";
 import { createReadStream } from "node:fs";
 import { appendFile, readdir, readFile, stat } from "node:fs/promises";
-import { resolve as resolvePath } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Connect, Plugin } from "vite";
+import { transformWithOxc, type Connect, type Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -11,6 +12,7 @@ export default defineConfig({
     stripExcalidrawUpstreamFirebaseKey(),
     classroomSandboxRuntime(),
     classroomPdfRuntime(),
+    lavieSandboxRuntime(),
     react(),
     {
       name: "tutorhub-cf-asset-revision",
@@ -403,6 +405,255 @@ function classroomPdfRuntime(): Plugin {
       await appendFile(
         headersFile,
         `${current.endsWith("\n") ? "" : "\n"}\n${PDF_RUNTIME_HEADERS}\n`,
+      );
+    },
+  };
+}
+
+/**
+ * LAVIE-03B / ADR-0043 §3: the Lavie artifact sandbox. The shell document
+ * (`lavieSandboxDocument.ts`, also used as `srcdoc`) is written to
+ * `dist/lavie-sandbox.html` for an optional separate sandbox site
+ * (`VITE_LAVIE_SANDBOX_URL`), and the runtime libraries it is handed as text
+ * are served from this origin under `/lavie-sandbox-runtime/` (never a CDN):
+ * `react.js` = React 19.2 production CommonJS files (MIT) wrapped for the
+ * shell's module registry, `mermaid.js` = `mermaid@11.16.1` IIFE (MIT).
+ * The parent page fetches them only when a React or Mermaid preview opens.
+ */
+const LAVIE_RUNTIME_PREFIX = "/lavie-sandbox-runtime/";
+const LAVIE_SANDBOX_PAGE = "/lavie-sandbox.html";
+const LAVIE_RUNTIME_MAX_FILE_BYTES = 10 * 1024 * 1024;
+const LAVIE_RUNTIME_HEADERS = [
+  "/lavie-sandbox-runtime/*",
+  "  Cache-Control: no-cache",
+  "  Cross-Origin-Resource-Policy: same-origin",
+  "  X-Content-Type-Options: nosniff",
+].join("\n");
+
+/** What `vite.config.ts` needs from the shell module (kept in `src`). */
+interface LavieShellModule {
+  readonly LAVIE_SANDBOX_CSP: string;
+  buildLavieSandboxDocument(): string;
+  wrapLavieCommonJsModules(
+    modules: readonly { readonly name: string; readonly source: string }[],
+  ): string;
+}
+
+let lavieShell: Promise<LavieShellModule> | null = null;
+
+/** Loads the dependency-free TypeScript shell module as plain ESM. */
+function loadLavieShell(): Promise<LavieShellModule> {
+  lavieShell ??= (async () => {
+    const path = fileURLToPath(
+      new URL("./src/features/lavie/lavieSandboxDocument.ts", import.meta.url),
+    );
+    const { code } = await transformWithOxc(
+      await readFile(path, "utf8"),
+      path,
+      {
+        lang: "ts",
+      },
+    );
+    const url = `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
+    return (await import(/* @vite-ignore */ url)) as LavieShellModule;
+  })();
+  return lavieShell;
+}
+
+/**
+ * A file inside an installed package. Package `exports` maps hide `cjs/` and
+ * `LICENSE`, so paths are joined to the package directory instead.
+ */
+function lavieVendorFile(
+  name: string,
+  path: string,
+  from: string = import.meta.url,
+): string {
+  const require = createRequire(from);
+  return resolvePath(dirname(require.resolve(`${name}/package.json`)), path);
+}
+
+function lavieReactSources() {
+  const reactDom = lavieVendorFile("react-dom", "package.json");
+  const read = (name: string, path: string) =>
+    readFile(path, "utf8").then((source) => ({ name, source }));
+  return Promise.all([
+    read("react", lavieVendorFile("react", "cjs/react.production.js")),
+    read(
+      "react/jsx-runtime",
+      lavieVendorFile("react", "cjs/react-jsx-runtime.production.js"),
+    ),
+    read(
+      "scheduler",
+      lavieVendorFile("scheduler", "cjs/scheduler.production.js", reactDom),
+    ),
+    read(
+      "react-dom",
+      lavieVendorFile("react-dom", "cjs/react-dom.production.js"),
+    ),
+    read(
+      "react-dom/client",
+      lavieVendorFile("react-dom", "cjs/react-dom-client.production.js"),
+    ),
+  ]);
+}
+
+async function lavieRuntimeFile(name: string): Promise<string | null> {
+  switch (name) {
+    case "react.js": {
+      const shell = await loadLavieShell();
+      return `/* React 19 (MIT) production build for the Lavie sandbox. */\n${shell.wrapLavieCommonJsModules(await lavieReactSources())}\n`;
+    }
+    case "mermaid.js":
+      return readFile(
+        lavieVendorFile("mermaid", "dist/mermaid.min.js"),
+        "utf8",
+      );
+    case "NOTICE.txt": {
+      const [react, mermaid] = await Promise.all([
+        readFile(lavieVendorFile("react", "LICENSE"), "utf8"),
+        readFile(lavieVendorFile("mermaid", "LICENSE"), "utf8"),
+      ]);
+      return [
+        "TutorHub Lavie AI - artifact sandbox runtime files",
+        "",
+        "react.js: react 19.2, react-dom 19.2 and scheduler production builds,",
+        "MIT License, unmodified apart from a module wrapper.",
+        "mermaid.js: mermaid 11.16.1 (dist/mermaid.min.js), MIT License; its",
+        "bundled dependencies keep their own notices inside the file.",
+        "",
+        "--- React ---",
+        react,
+        "--- Mermaid ---",
+        mermaid,
+      ].join("\n");
+    }
+    default:
+      return null;
+  }
+}
+
+function lavieRuntimeType(name: string) {
+  return name.endsWith(".txt")
+    ? "text/plain; charset=utf-8"
+    : "text/javascript; charset=utf-8";
+}
+
+function lavieSandboxRuntime(): Plugin {
+  let headersFile: string | null = null;
+  const send = (
+    response: Parameters<Connect.NextHandleFunction>[1],
+    method: string | undefined,
+    type: string,
+    body: string,
+    extra: Record<string, string> = {},
+  ) => {
+    const bytes = Buffer.from(body, "utf8");
+    response.statusCode = 200;
+    response.setHeader("Content-Type", type);
+    response.setHeader("Content-Length", String(bytes.byteLength));
+    response.setHeader("Cache-Control", "no-cache");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    for (const [key, value] of Object.entries(extra))
+      response.setHeader(key, value);
+    response.end(method === "HEAD" ? undefined : bytes);
+  };
+  const runtime: Connect.NextHandleFunction = (request, response, next) => {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      next();
+      return;
+    }
+    const name = (request.url ?? "").split("?")[0]?.replace(/^\/+/, "") ?? "";
+    lavieRuntimeFile(name)
+      .then((body) => {
+        if (body === null) next();
+        else
+          send(response, request.method, lavieRuntimeType(name), body, {
+            "Cross-Origin-Resource-Policy": "same-origin",
+          });
+      })
+      .catch(() => next());
+  };
+  const page: Connect.NextHandleFunction = (request, response, next) => {
+    const path = (request.url ?? "").split("?")[0] ?? "";
+    if (
+      (path !== "" && path !== "/") ||
+      (request.method !== "GET" && request.method !== "HEAD")
+    ) {
+      next();
+      return;
+    }
+    loadLavieShell()
+      .then((shell) =>
+        send(
+          response,
+          request.method,
+          "text/html; charset=utf-8",
+          shell.buildLavieSandboxDocument(),
+          { "Content-Security-Policy": shell.LAVIE_SANDBOX_CSP },
+        ),
+      )
+      .catch(() => next());
+  };
+  return {
+    name: "tutorhub-lavie-sandbox-runtime",
+    configResolved(config) {
+      headersFile =
+        config.command === "build"
+          ? resolvePath(config.root, config.build.outDir, "_headers")
+          : null;
+    },
+    configureServer(server) {
+      server.middlewares.use(LAVIE_RUNTIME_PREFIX, runtime);
+      server.middlewares.use(LAVIE_SANDBOX_PAGE, page);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(LAVIE_RUNTIME_PREFIX, runtime);
+      server.middlewares.use(LAVIE_SANDBOX_PAGE, page);
+    },
+    async generateBundle() {
+      for (const name of ["react.js", "mermaid.js", "NOTICE.txt"]) {
+        const source = await lavieRuntimeFile(name);
+        if (source === null) continue;
+        const bytes = Buffer.byteLength(source, "utf8");
+        if (bytes >= LAVIE_RUNTIME_MAX_FILE_BYTES) {
+          this.error(
+            `lavie sandbox runtime ${name} is ${bytes} bytes (limit ${LAVIE_RUNTIME_MAX_FILE_BYTES})`,
+          );
+        }
+        this.emitFile({
+          fileName: `lavie-sandbox-runtime/${name}`,
+          source,
+          type: "asset",
+        });
+      }
+      const shell = await loadLavieShell();
+      this.emitFile({
+        fileName: "lavie-sandbox.html",
+        source: shell.buildLavieSandboxDocument(),
+        type: "asset",
+      });
+    },
+    // Static hosting serves `dist/_headers` (idempotent).
+    async closeBundle() {
+      if (headersFile === null) return;
+      let current: string;
+      try {
+        current = await readFile(headersFile, "utf8");
+      } catch {
+        return;
+      }
+      if (current.includes("/lavie-sandbox-runtime/*")) return;
+      const shell = await loadLavieShell();
+      const page = [
+        "/lavie-sandbox.html",
+        `  Content-Security-Policy: ${shell.LAVIE_SANDBOX_CSP}`,
+        "  Referrer-Policy: no-referrer",
+        "  X-Content-Type-Options: nosniff",
+      ].join("\n");
+      await appendFile(
+        headersFile,
+        `${current.endsWith("\n") ? "" : "\n"}\n${LAVIE_RUNTIME_HEADERS}\n\n${page}\n`,
       );
     },
   };

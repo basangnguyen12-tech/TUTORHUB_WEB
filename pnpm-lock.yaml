@@ -286,6 +286,9 @@ importers:
       "@tutorhub/ui":
         specifier: workspace:*
         version: link:../../packages/ui
+      docx:
+        specifier: 9.16.2
+        version: 9.16.2
       katex:
         specifier: 0.16.47
         version: 0.16.47
@@ -298,6 +301,9 @@ importers:
       marked:
         specifier: 16.4.2
         version: 16.4.2
+      mermaid:
+        specifier: 11.16.1
+        version: 11.16.1
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438
@@ -322,6 +328,9 @@ importers:
       temporal-polyfill:
         specifier: 1.0.1
         version: 1.0.1
+      write-excel-file:
+        specifier: 4.1.1
+        version: 4.1.1
       y-codemirror.next:
         specifier: 0.3.6
         version: 0.3.6(@codemirror/state@6.7.6)(@codemirror/view@6.43.15)(yjs@13.6.27)
@@ -450,7 +459,7 @@ importers:
         version: 3.9.5
       vitest:
         specifier: 4.1.10
-        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@24.10.13)(esbuild@0.28.1))
+        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))
 
   packages/collaboration-client:
     dependencies:
@@ -463,7 +472,7 @@ importers:
     devDependencies:
       vitest:
         specifier: 4.1.10
-        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@24.10.13)(esbuild@0.28.1))
+        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))
 
   packages/design-tokens: {}
 
@@ -471,7 +480,7 @@ importers:
     devDependencies:
       vitest:
         specifier: 4.1.10
-        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@24.10.13)(esbuild@0.28.1))
+        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))
 
   packages/ui:
     dependencies:
@@ -508,7 +517,7 @@ importers:
         version: 19.2.7(react@19.2.7)
       vitest:
         specifier: 4.1.10
-        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@24.10.13)(esbuild@0.28.1))
+        version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))
 
   services/whiteboard-runtime:
     dependencies:
@@ -4838,6 +4847,12 @@ packages:
         integrity: sha512-oH72nZRfDv9lADUBSo104Aq7gPHpQZc4BTx38r9xf9pg5LfP6EzSyH2n7qFmmxRQXh7YlUXODcYsg6PuTDSxGg==,
       }
 
+  "@types/node@26.6.11":
+    resolution:
+      {
+        integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==,
+      }
+
   "@types/pg@8.23.1":
     resolution:
       {
@@ -5830,6 +5845,13 @@ packages:
       }
     engines: { node: ">=6.0.0" }
 
+  docx@9.16.2:
+    resolution:
+      {
+        integrity: sha512-fAfSwHxuZMad4f3c8A58mATZIv9SV4bm2rDBoFHvUaGdeT06SvJpLY0Q+eJAvCNCnIISQr1Hmu740y83WJa77w==,
+      }
+    engines: { node: ">=16" }
+
   dom-accessibility-api@0.5.16:
     resolution:
       {
@@ -6093,6 +6115,12 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.3:
+    resolution:
+      {
+        integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==,
+      }
 
   file-entry-cache@8.0.0:
     resolution:
@@ -6908,6 +6936,14 @@ packages:
         integrity: sha512-kVrnsrJqMR8+oLJnGEmSWw9BivK5mt7H3FZatVRjrc5wGqFYuBxX1yG7+A7Gi5AefkX6t/oCkizcQgpu0cY1dQ==,
       }
     engines: { node: ^18 || >=20 }
+    hasBin: true
+
+  nanoid@6.0.2:
+    resolution:
+      {
+        integrity: sha512-hIvVOb9Qr1p/9CNNLOe0OlWvgx/ziTsVwKN/GDSsuArN2K0wDiafP3s0SWmsm7o2BdnyS8Z9Z64NFBUbn6ziBg==,
+      }
+    engines: { node: ^22 || ^24 || >=26 }
     hasBin: true
 
   natural-compare@1.4.0:
@@ -8030,6 +8066,12 @@ packages:
         integrity: sha512-Zz+aZWSj8LE6zoxD+xrjh4VfkIG8Ya6LvYkZqtUQGJPZjYl53ypCaUwWqo7eI0x66KBGeRo+mlBEkMSeSZ38Nw==,
       }
 
+  undici-types@8.9.0:
+    resolution:
+      {
+        integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==,
+      }
+
   undici@7.28.0:
     resolution:
       {
@@ -8318,6 +8360,13 @@ packages:
         integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==,
       }
     engines: { node: ">=0.10.0" }
+
+  write-excel-file@4.1.1:
+    resolution:
+      {
+        integrity: sha512-MUnCnNtQrcZek832ZcU24uU0rSphFmKPD1DvIjXOlygVb93CV7Tme6H3jUTkxsMmjB2W7HIzERzjqTi5kui71A==,
+      }
+    engines: { node: ">=18" }
 
   ws@8.21.0:
     resolution:
@@ -11449,6 +11498,10 @@ snapshots:
     dependencies:
       undici-types: 7.16.0
 
+  "@types/node@26.6.11":
+    dependencies:
+      undici-types: 8.9.0
+
   "@types/pg@8.23.1":
     dependencies:
       "@types/node": 24.10.13
@@ -11599,6 +11652,14 @@ snapshots:
       magic-string: 0.30.21
     optionalDependencies:
       vite: 8.1.4(@types/node@24.10.13)(esbuild@0.28.1)
+
+  "@vitest/mocker@4.1.10(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))":
+    dependencies:
+      "@vitest/spy": 4.1.10
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 8.1.4(@types/node@26.6.11)(esbuild@0.28.1)
 
   "@vitest/pretty-format@3.2.4":
     dependencies:
@@ -12055,6 +12116,12 @@ snapshots:
     dependencies:
       esutils: 2.0.3
 
+  docx@9.16.2:
+    dependencies:
+      "@types/node": 26.6.11
+      fflate: 0.8.3
+      nanoid: 6.0.2
+
   dom-accessibility-api@0.5.16: {}
 
   dom-accessibility-api@0.6.3: {}
@@ -12220,6 +12287,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.5):
     optionalDependencies:
       picomatch: 4.0.5
+
+  fflate@0.8.3: {}
 
   file-entry-cache@8.0.0:
     dependencies:
@@ -12621,6 +12690,8 @@ snapshots:
   nanoid@3.3.18: {}
 
   nanoid@5.1.16: {}
+
+  nanoid@6.0.2: {}
 
   natural-compare@1.4.0: {}
 
@@ -13393,6 +13464,8 @@ snapshots:
 
   undici-types@7.16.0: {}
 
+  undici-types@8.9.0: {}
+
   undici@7.28.0: {}
 
   unplugin@2.3.11:
@@ -13452,6 +13525,18 @@ snapshots:
       esbuild: 0.28.1
       fsevents: 2.3.3
 
+  vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1):
+    dependencies:
+      lightningcss: 1.32.0
+      picomatch: 4.0.5
+      postcss: 8.5.16
+      rolldown: 1.1.5
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      "@types/node": 26.6.11
+      esbuild: 0.28.1
+      fsevents: 2.3.3
+
   vitest@4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@24.10.13)(esbuild@0.28.1)):
     dependencies:
       "@vitest/expect": 4.1.10
@@ -13473,6 +13558,34 @@ snapshots:
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
       vite: 8.1.4(@types/node@24.10.13)(esbuild@0.28.1)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      "@types/node": 24.10.13
+      jsdom: 29.1.1
+    transitivePeerDependencies:
+      - msw
+
+  vitest@4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1)):
+    dependencies:
+      "@vitest/expect": 4.1.10
+      "@vitest/mocker": 4.1.10(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))
+      "@vitest/pretty-format": 4.1.10
+      "@vitest/runner": 4.1.10
+      "@vitest/snapshot": 4.1.10
+      "@vitest/spy": 4.1.10
+      "@vitest/utils": 4.1.10
+      es-module-lexer: 2.3.0
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.1.3
+      pathe: 2.0.3
+      picomatch: 4.0.5
+      std-env: 4.2.0
+      tinybench: 2.9.0
+      tinyexec: 1.2.4
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.1.0
+      vite: 8.1.4(@types/node@26.6.11)(esbuild@0.28.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       "@types/node": 24.10.13
@@ -13533,6 +13646,10 @@ snapshots:
       stackback: 0.0.2
 
   word-wrap@1.2.5: {}
+
+  write-excel-file@4.1.1:
+    dependencies:
+      fflate: 0.8.3
 
   ws@8.21.0: {}
 

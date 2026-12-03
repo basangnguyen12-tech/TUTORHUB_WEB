@@ -1,0 +1,717 @@
+/*
+ * LAVIE-03B: the Artifacts panel (lazy chunk). Colours come from the Lavie
+ * and Messages tokens of the workspace (lavie.css); the full-screen dialog
+ * is portalled to <body>, so it repeats the Lavie tokens it needs.
+ */
+.lavie-artifact-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  color: var(--msg-ink);
+}
+
+.lavie-artifact-panel__header {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 6px 16px;
+}
+
+.lavie-artifact-panel[data-variant="drawer"] .lavie-artifact-panel__header {
+  padding-right: 56px;
+}
+
+.lavie-artifact-panel__icon {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--lavie-accent-soft);
+  color: var(--lavie-accent);
+}
+
+.lavie-artifact-panel__icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.lavie-artifact-panel__heading {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.lavie-artifact-panel__title {
+  overflow: hidden;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-artifact-panel__meta {
+  margin: 2px 0 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+.lavie-artifact-panel__pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 0 16px 6px;
+}
+
+.lavie-artifact-panel__pickers:empty {
+  display: none;
+}
+
+.lavie-artifact-panel__picker {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+.lavie-artifact-panel__picker select {
+  max-width: 16rem;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 8px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.lavie-artifact-panel__picker select:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
+}
+
+.lavie-artifact-panel__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 8px 16px;
+  border-bottom: 1px solid var(--msg-line);
+}
+
+.lavie-artifact-panel__spacer {
+  flex: 1 1 auto;
+}
+
+.lavie-artifact-panel__tabs {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--msg-surface);
+}
+
+.lavie-artifact-panel__tab {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--msg-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lavie-artifact-panel__tab[aria-selected="true"] {
+  background: var(--neutral-selected);
+  color: var(--msg-ink);
+}
+
+.lavie-artifact-panel__tab[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.lavie-artifact-panel__tab:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
+}
+
+.lavie-artifact-panel__viewports {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.lavie-artifact-panel__export svg:last-child {
+  margin-left: -2px;
+}
+
+.lavie-artifact-panel__menu-hint {
+  display: block;
+  color: var(--color-text-muted, #5b6472);
+  font-size: 11.5px;
+}
+
+.lavie-artifact-panel__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font-size: 13px;
+}
+
+.lavie-artifact-panel__notice[data-tone="warning"] {
+  border-color: var(--lavie-warning-line);
+  background: var(--lavie-warning-bg);
+  color: var(--lavie-warning-ink);
+}
+
+.lavie-artifact-panel__notice svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.lavie-artifact-panel__body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.lavie-artifact-panel__state {
+  padding: 20px 16px;
+}
+
+.lavie-artifact-panel__source {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 20px;
+}
+
+.lavie-artifact-panel__source .chat-code {
+  max-width: 100%;
+  margin: 0;
+}
+
+.lavie-artifact-panel__live {
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: var(--neutral-hover);
+  font:
+    12.5px/1.55 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.lavie-artifact-panel__viewport {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  justify-content: center;
+  overflow: auto;
+  padding: 12px;
+  background: var(--neutral-hover);
+}
+
+.lavie-artifact-panel__canvas {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-height: 24rem;
+  flex: 0 0 auto;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: var(--msg-surface);
+}
+
+.lavie-artifact-panel__canvas[data-viewport="tablet"],
+.lavie-artifact-panel__canvas[data-viewport="mobile"] {
+  flex-shrink: 0;
+}
+
+.lavie-artifact-panel__stopped {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 16px;
+  color: var(--msg-muted);
+  text-align: center;
+}
+
+/* ---------- Sandboxed frame ---------- */
+.lavie-frame {
+  position: relative;
+  display: flex;
+  min-height: 24rem;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.lavie-frame__host {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.lavie-artifact-frame {
+  display: block;
+  width: 100%;
+  min-height: 24rem;
+  flex: 1 1 auto;
+  border: 0;
+  background: #ffffff;
+  color-scheme: normal;
+}
+
+.lavie-frame__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  background: color-mix(in srgb, var(--msg-surface) 88%, transparent);
+  color: var(--msg-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.lavie-frame__overlay--error {
+  color: var(--lavie-warning-ink);
+}
+
+.lavie-frame__overlay svg,
+.lavie-frame__statusbar svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.lavie-frame__statusbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--lavie-warning-line);
+  background: var(--lavie-warning-bg);
+  color: var(--lavie-warning-ink);
+  font:
+    12px/1.45 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Markdown document (A4) ---------- */
+.lavie-artifact-doc {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 210mm;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 28px 32px 40px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+}
+
+.lavie-artifact-panel__canvas[data-viewport="mobile"] .lavie-artifact-doc {
+  padding: 18px 16px 28px;
+}
+
+/* ---------- Quiz ---------- */
+.lavie-quiz {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 20px 28px;
+}
+
+.lavie-quiz__title {
+  margin: 0;
+  font-size: 17px;
+}
+
+.lavie-quiz__description {
+  margin: 0;
+  color: var(--msg-muted);
+}
+
+.lavie-quiz__questions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-quiz__question {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+}
+
+.lavie-quiz__question[data-result="correct"] {
+  border-color: #15803d;
+}
+
+.lavie-quiz__question[data-result="wrong"] {
+  border-color: var(--lavie-warning-line);
+}
+
+.lavie-quiz__prompt {
+  float: left;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 0;
+  font-weight: 620;
+}
+
+.lavie-quiz__prompt + * {
+  clear: both;
+}
+
+.lavie-quiz__hint {
+  margin: 4px 0 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+.lavie-quiz__options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lavie-quiz__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.lavie-quiz__option:hover {
+  background: var(--neutral-hover);
+}
+
+.lavie-quiz__option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--lavie-accent);
+}
+
+.lavie-quiz__short input {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 8px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+}
+
+.lavie-quiz input:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-quiz__feedback {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.lavie-quiz__verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.lavie-quiz__question[data-result="correct"] .lavie-quiz__verdict {
+  color: #15803d;
+}
+
+.lavie-quiz__question[data-result="wrong"] .lavie-quiz__verdict {
+  color: var(--lavie-warning-ink);
+}
+
+.lavie-quiz__verdict svg {
+  width: 15px;
+  height: 15px;
+}
+
+.lavie-quiz__explanation {
+  margin: 4px 0 0;
+  color: var(--msg-muted);
+}
+
+.lavie-quiz__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.lavie-quiz__score {
+  margin: 0;
+  font-weight: 650;
+}
+
+[data-theme="dark"] .lavie-quiz__question[data-result="correct"] {
+  border-color: #4ade80;
+}
+
+[data-theme="dark"]
+  .lavie-quiz__question[data-result="correct"]
+  .lavie-quiz__verdict {
+  color: #86efac;
+}
+
+/* ---------- Code runner ---------- */
+.lavie-runner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lavie-runner__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lavie-runner__status {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+.lavie-runner__status[data-status="error"],
+.lavie-runner__status[data-status="timeout"],
+.lavie-runner__status[data-status="crashed"] {
+  color: var(--lavie-warning-ink);
+}
+
+.lavie-runner__stdin summary {
+  cursor: pointer;
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+.lavie-runner__stdin textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 8px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font:
+    12.5px/1.5 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+
+.lavie-runner__output {
+  min-height: 3.5rem;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.lavie-runner__output:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-runner__output pre {
+  margin: 0;
+  font:
+    12.5px/1.5 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.lavie-runner__output [data-stream="stderr"] {
+  color: #fca5a5;
+}
+
+.lavie-runner__empty,
+.lavie-runner__note {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12.5px;
+}
+
+.lavie-runner__table {
+  overflow: auto;
+  margin-top: 8px;
+}
+
+.lavie-runner__table table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.lavie-runner__table caption {
+  padding-bottom: 4px;
+  color: #94a3b8;
+  text-align: left;
+}
+
+.lavie-runner__table th,
+.lavie-runner__table td {
+  padding: 4px 8px;
+  border: 1px solid #334155;
+  text-align: left;
+}
+
+.lavie-runner__host {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- Full screen ---------- */
+.th-dialog-content.lavie-artifact-fullscreen {
+  --lavie-accent: #6d28d9;
+  --lavie-accent-soft: #f3efff;
+  --lavie-warning-bg: #fff7ed;
+  --lavie-warning-line: #fdba74;
+  --lavie-warning-ink: #7c2d12;
+  display: flex;
+  width: calc(100vw - 32px);
+  max-width: none;
+  height: calc(100dvh - 32px);
+  max-height: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+
+[data-theme="dark"] .th-dialog-content.lavie-artifact-fullscreen {
+  --lavie-accent: #c4b5fd;
+  --lavie-accent-soft: #2a2440;
+  --lavie-warning-bg: #2b1d12;
+  --lavie-warning-line: #9a3412;
+  --lavie-warning-ink: #fed7aa;
+}
+
+.lavie-artifact-fullscreen__title.th-dialog-title {
+  margin: 0;
+  padding-right: 48px;
+  font-size: 15px;
+}
+
+.lavie-artifact-fullscreen__body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.lavie-artifact-fullscreen__body .lavie-frame,
+.lavie-artifact-fullscreen__body .lavie-artifact-frame {
+  min-height: 0;
+  height: 100%;
+}
+
+/* ---------- Print frame (PDF export) ---------- */
+.lavie-print-frame {
+  position: fixed;
+  top: -10px;
+  left: -10px;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .lavie-artifact-panel__toolbar {
+    padding-inline: 12px;
+  }
+
+  .lavie-artifact-panel__viewport {
+    padding: 8px;
+  }
+
+  .lavie-artifact-doc {
+    padding: 18px 16px 28px;
+  }
+}
+
+@media (forced-colors: active) {
+  .lavie-artifact-panel__tabs,
+  .lavie-artifact-panel__notice,
+  .lavie-artifact-panel__canvas,
+  .lavie-quiz__question,
+  .lavie-runner__output,
+  .lavie-artifact-panel__picker select {
+    border: 1px solid CanvasText;
+  }
+
+  .lavie-artifact-panel__tab[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+}
