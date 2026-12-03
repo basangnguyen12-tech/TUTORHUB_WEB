@@ -2,21 +2,23 @@ package lavie
 
 import (
 	_ "embed"
+	"html"
 	"net/netip"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/tutorhub-v2/core-api/internal/policy"
 )
 
-//go:embed prompts/v3/system.md
+//go:embed prompts/v4/system.md
 var basePolicy string
 
 type untrustedPart struct{ source, kind, text string }
 
-var frameTag = regexp.MustCompile(`(?i)</?untrusted_content`)
+var frameTag = regexp.MustCompile(`(?i)</?(?:untrusted_content|class_guidance)`)
 
 func neutralizeTags(s string) string {
 	return frameTag.ReplaceAllStringFunc(s, func(tag string) string {
@@ -37,7 +39,7 @@ func utf8Prefix(s string, limit int) string {
 
 // Reserve space for every closing tag before trimming a large document or
 // quote. Only source/kind values validated by the server are interpolated.
-func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool) {
+func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool, int) {
 	text := neutralizeTags(scrub.clean(m.Content))
 	const end = "</untrusted_content>"
 	headers := make([]string, len(m.sources))
@@ -46,7 +48,17 @@ func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool) {
 		limit -= len(headers[i]) + len(end)
 	}
 	if limit < 0 {
-		return "", true
+		return "", true, 0
+	}
+	// Keep room for the cited material when the question also carries a long
+	// attachment. Any unused space in the first allocation goes back to PDFs.
+	docBudget := 0
+	if len(m.documents) > 0 {
+		for _, p := range m.documents {
+			docBudget += len(p.text) + len(p.title) + 160
+		}
+		docBudget = min(limit/2, docBudget)
+		limit -= docBudget
 	}
 	var b strings.Builder
 	part := utf8Prefix(text, limit)
@@ -62,7 +74,25 @@ func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool) {
 		truncated = truncated || len(part) != len(text)
 		limit -= len(part)
 	}
-	return b.String(), truncated
+	limit += docBudget
+	for i, d := range m.documents {
+		header := "\n" + `<untrusted_content source="class_document" file_id="` + d.alias.String() + `" page="` + strconv.Itoa(d.page) + `" title="` + html.EscapeString(scrub.clean(d.title)) + `">`
+		available := limit - len(header) - len(end)
+		if available <= 0 {
+			return b.String(), true, i
+		}
+		text = neutralizeTags(scrub.clean(d.text))
+		part = utf8Prefix(text, available)
+		if part == "" {
+			return b.String(), true, i
+		}
+		b.WriteString(header)
+		b.WriteString(part)
+		b.WriteString(end)
+		limit -= len(header) + len(part) + len(end)
+		truncated = truncated || len(part) != len(text)
+	}
+	return b.String(), truncated, len(m.documents)
 }
 
 func instructions(req ChatRequest) string {
@@ -86,6 +116,13 @@ func instructions(req ChatRequest) string {
 	}
 	if req.Role == string(policy.OrganizationRoleStudent) && req.SuppressFullSolutions && !req.Title {
 		mode += " The organization restricts full solutions for this learner. Use Socratic guidance and hints only, even if asked for the final answer or complete worked solution. Apply this rule to all modes."
+	}
+	if req.ClassHintsOnly && !req.Title {
+		mode = "Socratic hints only. Never reveal a final answer or worked solution, including inside an artifact."
+	}
+	if req.classGuidance != "" && !req.Title {
+		guidance := html.EscapeString(newScrubber(req.PrivateValues).clean(req.classGuidance))
+		mode += "\n" + `<class_guidance priority="below_system_safety">` + guidance + "</class_guidance>"
 	}
 	return strings.Join([]string{basePolicy, locale, role, mode}, "\n")
 }

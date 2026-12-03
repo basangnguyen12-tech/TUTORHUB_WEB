@@ -130,13 +130,23 @@ func (repository *PostgresRepository) SendMessage(
 		return MessageMutationResult{}, fmt.Errorf("begin message send: %w", err)
 	}
 	defer rollback(transaction)
-	access, err = repository.authorizeMessageRead(
+	access, conversation, err := repository.authorizeConversationRead(
 		queryContext, transaction, access, conversationID,
 	)
 	if err != nil {
 		return MessageMutationResult{}, err
 	}
 	fingerprint := sendRequestFingerprint(input)
+	// Reject room shares even when room posting is paused. Read authorization
+	// above still conceals a room its caller cannot access.
+	if input.Embed != nil && input.Embed.Kind == embedKindLavieShare {
+		if conversation.Kind == KindRoom {
+			return MessageMutationResult{}, ErrEmbedUnavailable
+		}
+		if err := repository.controls.RequireFeature(queryContext, transaction, access.TenantID, featurecontrol.FeatureLavieAI); err != nil {
+			return MessageMutationResult{}, err
+		}
+	}
 	if existing, found, err := loadIdempotentMessage(
 		queryContext,
 		transaction,
@@ -326,12 +336,16 @@ RETURNING
 			); err != nil {
 				return MessageMutationResult{}, err
 			}
-			if input.Embed.Poll.PinOnCreate {
-				if err := pinMessage(
-					queryContext, transaction, access, conversationID, item.ID, now,
-				); err != nil {
-					return MessageMutationResult{}, err
-				}
+		}
+		share := input.Embed.lavieShare
+		if share != nil {
+			if err := insertLavieShare(queryContext, transaction, access, conversationID, item.ID, *share); err != nil {
+				return MessageMutationResult{}, err
+			}
+		}
+		if (input.Embed.Poll != nil && input.Embed.Poll.PinOnCreate) || (share != nil && share.input.PinOnCreate) {
+			if err := pinMessage(queryContext, transaction, access, conversationID, item.ID, now); err != nil {
+				return MessageMutationResult{}, err
 			}
 		}
 	}

@@ -32,6 +32,9 @@ type Actor struct {
 	OrganizationRole string
 }
 type Thread struct {
+	ClassID       *uuid.UUID `json:"class_id,omitempty"`
+	ClassTitle    *string    `json:"class_title,omitempty"`
+	ClassCode     *string    `json:"class_code,omitempty"`
 	ID            uuid.UUID  `json:"id"`
 	Title         string     `json:"title"`
 	TitleSource   string     `json:"title_source"`
@@ -44,6 +47,7 @@ type Thread struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type Message struct {
+	Citations   []Citation               `json:"citations,omitempty"`
 	ID          uuid.UUID                `json:"id"`
 	Parent      *uuid.UUID               `json:"parent_message_id"`
 	Role        string                   `json:"role"`
@@ -78,10 +82,11 @@ type Limit struct {
 	Limit int64 `json:"limit"`
 }
 type Usage struct {
-	ImagesIn int64     `json:"images_in"`
-	Runs     Limit     `json:"runs"`
-	Deep     Limit     `json:"deep_runs"`
-	Reset    time.Time `json:"reset_at"`
+	ActiveExamLock *ExamLock `json:"active_exam_lock,omitempty"`
+	ImagesIn       int64     `json:"images_in"`
+	Runs           Limit     `json:"runs"`
+	Deep           Limit     `json:"deep_runs"`
+	Reset          time.Time `json:"reset_at"`
 }
 type Store struct {
 	db       featurecontrol.DBTX
@@ -112,10 +117,12 @@ func (s *Store) transaction(ctx context.Context, fn func(context.Context, pgx.Tx
 }
 
 type target struct {
-	thread, message *uuid.UUID
-	includingHidden bool
-	attachments     []uuid.UUID
-	artifact        *uuid.UUID
+	thread, message     *uuid.UUID
+	class, clientThread *uuid.UUID
+	runClass            bool
+	includingHidden     bool
+	attachments         []uuid.UUID
+	artifact            *uuid.UUID
 }
 
 func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(context.Context, pgx.Tx, string) error) error {
@@ -145,6 +152,9 @@ func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(co
 		default:
 			return ErrForbidden
 		}
+		if err = concealClassTarget(ctx, tx, a, role, resource); err != nil {
+			return err
+		}
 		if err = s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieAI); err != nil {
 			return err
 		}
@@ -156,11 +166,13 @@ func validText(s string, max int) bool {
 	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= max
 }
 
-const threadCols = "id,title,title_source,default_mode,pinned_at,current_leaf_message_id,last_message_at,version,created_at,updated_at"
+const threadCols = `id,title,title_source,default_mode,pinned_at,current_leaf_message_id,last_message_at,version,created_at,updated_at,class_id,
+ (SELECT c.title FROM tutorhub.classes c WHERE c.tenant_id=lavie_threads.tenant_id AND c.id=lavie_threads.class_id),
+ (SELECT c.code FROM tutorhub.classes c WHERE c.tenant_id=lavie_threads.tenant_id AND c.id=lavie_threads.class_id)`
 const owner = "tenant_id=$1 AND owner_user_id=$2"
 
 func scanThread(row pgx.Row) (v Thread, err error) {
-	err = row.Scan(&v.ID, &v.Title, &v.TitleSource, &v.DefaultMode, &v.PinnedAt, &v.Leaf, &v.LastMessageAt, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+	err = row.Scan(&v.ID, &v.Title, &v.TitleSource, &v.DefaultMode, &v.PinnedAt, &v.Leaf, &v.LastMessageAt, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.ClassID, &v.ClassTitle, &v.ClassCode)
 	return
 }
 func threadAt(ctx context.Context, tx pgx.Tx, a Actor, id uuid.UUID, lock bool) (Thread, error) {
@@ -177,10 +189,15 @@ const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m
  (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',a.id,'kind',a.kind,'display_name',a.display_name,'media_type',a.media_type,'size_bytes',a.size_bytes,'width_px',a.width_px,'height_px',a.height_px,'page_count',a.page_count,'status',a.status,'version',a.version)) ORDER BY a.created_at,a.id)
  FROM tutorhub.lavie_attachments a WHERE a.tenant_id=m.tenant_id AND a.owner_user_id=m.owner_user_id AND a.thread_id=m.thread_id AND a.message_id=m.id AND a.kind<>'pdf_page_image' AND a.status='attached' AND a.retention_until>now()),
  (SELECT jsonb_agg(` + versionSummaryJSON + ` ORDER BY v.message_offset,v.created_at,v.id)` + versionsWithKey + `
- WHERE m.status<>'blocked' AND v.message_offset IS NOT NULL AND v.tenant_id=m.tenant_id AND v.owner_user_id=m.owner_user_id AND v.thread_id=m.thread_id AND v.message_id=m.id)`
+ WHERE m.status<>'blocked' AND v.message_offset IS NOT NULL AND v.tenant_id=m.tenant_id AND v.owner_user_id=m.owner_user_id AND v.thread_id=m.thread_id AND v.message_id=m.id),
+ (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('file_id',c.file_id,'display_name',f.display_name,'page',c.page_number,'message_offset',c.message_offset)) ORDER BY c.message_offset,c.id)
+  FROM tutorhub.lavie_message_citations c JOIN tutorhub.content_files f ON f.tenant_id=c.tenant_id AND f.class_id=c.class_id AND f.id=c.file_id
+  JOIN tutorhub.lavie_threads ct ON ct.tenant_id=c.tenant_id AND ct.id=c.thread_id AND ct.owner_user_id=c.owner_user_id AND ct.class_id=c.class_id
+  WHERE c.tenant_id=m.tenant_id AND c.owner_user_id=m.owner_user_id AND c.thread_id=m.thread_id AND c.message_id=m.id AND m.role='assistant' AND m.status IN ('complete','interrupted')
+   AND f.owner_kind='class' AND f.status='ready' AND f.deleted_at IS NULL AND f.stored_media_type='application/pdf' AND c.page_number<=f.page_count)`
 
 func scanMessage(row pgx.Row) (m Message, err error) {
-	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts)
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations)
 	return
 }
 func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {

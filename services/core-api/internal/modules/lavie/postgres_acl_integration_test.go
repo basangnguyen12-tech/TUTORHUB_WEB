@@ -79,17 +79,24 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	exec("GRANT UPDATE (id) ON tutorhub.lavie_messages TO " + runtime)
 	exec("GRANT ALL ON tutorhub.lavie_artifact_versions TO " + runtime)
 	exec("GRANT UPDATE (content) ON tutorhub.lavie_artifact_versions TO " + runtime)
+	exec("GRANT UPDATE (class_id) ON tutorhub.lavie_threads TO " + runtime)
+	exec("GRANT ALL ON tutorhub.lavie_message_shares TO " + runtime)
 	block := lavieProvisioningBlock(t, runtime, maintenance)
 	exec(block)
 	exec(block)
 	wantUpdates := map[string][]string{
-		"lavie_threads":           strings.Fields("title title_source default_mode pinned_at current_leaf_message_id last_message_at hidden_at retention_until version updated_at"),
-		"lavie_messages":          strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
-		"lavie_usage_daily":       strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in updated_at"),
-		"lavie_attachments":       strings.Fields("thread_id message_id parent_attachment_id width_px height_px page_count extracted_text storage_version_id inline_bytes status rejection_reason version updated_at"),
-		"lavie_artifacts":         strings.Fields("artifact_type title language latest_version updated_at"),
-		"lavie_artifact_versions": nil,
-		"lavie_safety_events":     nil,
+		"lavie_threads":              strings.Fields("title title_source default_mode pinned_at current_leaf_message_id last_message_at hidden_at retention_until version updated_at"),
+		"lavie_messages":             strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
+		"lavie_usage_daily":          strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in updated_at"),
+		"lavie_attachments":          strings.Fields("thread_id message_id parent_attachment_id width_px height_px page_count extracted_text storage_version_id inline_bytes status rejection_reason version updated_at"),
+		"lavie_artifacts":            strings.Fields("artifact_type title language latest_version updated_at"),
+		"lavie_artifact_versions":    nil,
+		"lavie_safety_events":        nil,
+		"lavie_class_policies":       strings.Fields("allow_full_solutions exam_lock_mode exam_lock_until custom_instructions version updated_by_user_id updated_at"),
+		"lavie_class_document_pages": strings.Fields("storage_version_id content indexed_by_user_id updated_at"),
+		"lavie_message_citations":    nil,
+		"lavie_message_shares":       nil,
+		"message_embeds":             nil,
 	}
 	for table, columns := range wantUpdates {
 		rel := "tutorhub." + table
@@ -137,6 +144,7 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	exec(`INSERT INTO tutorhub.lavie_artifacts(id,tenant_id,owner_user_id,thread_id,artifact_key,artifact_type,title)
 		VALUES($1,$2,$3,$4,'sample','html','A')`, artifact, tenant, user, expired)
 	exec("RESET ROLE")
+	testClassroomRollback(t, ctx, tx, tenant, user, expired, msg)
 	v68, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000068_lavie_artifacts.down.sql"))
 	if err != nil {
 		t.Fatal(err)

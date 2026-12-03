@@ -206,6 +206,54 @@ function artifactSummary(
   );
 }
 
+function citation(value: unknown): value is Schemas["LavieMessageCitation"] {
+  return (
+    record(value) &&
+    onlyKeys(value, ["file_id", "display_name", "page", "message_offset"]) &&
+    typeof value.file_id === "string" &&
+    uuid.test(value.file_id) &&
+    typeof value.display_name === "string" &&
+    value.display_name.length > 0 &&
+    count(value.page) &&
+    value.page >= 1 &&
+    value.page <= 300 &&
+    (value.message_offset === undefined ||
+      (count(value.message_offset) && value.message_offset <= 65535))
+  );
+}
+
+// Only terminal assistant messages carry server-verified source references.
+// Offsets refer to UTF-8 bytes and may follow multibyte Vietnamese text.
+function messageCitations(value: Record<string, unknown>, content: string) {
+  if (value.citations === undefined) return true;
+  if (!Array.isArray(value.citations)) return false;
+  if (!value.citations.length) return true;
+  if (
+    value.role !== "assistant" ||
+    (value.status !== "complete" && value.status !== "interrupted")
+  )
+    return false;
+  const bytes = new TextEncoder().encode(content);
+  const decoder = new TextDecoder();
+  return value.citations.every((entry: unknown) => {
+    if (!citation(entry)) return false;
+    if (entry.message_offset === undefined) return true;
+    const start = entry.message_offset;
+    const prefix = "[[cite:";
+    const suffix = `#p${entry.page}]]`;
+    const idEnd = prefix.length + entry.file_id.length;
+    const token = decoder.decode(
+      bytes.subarray(start, start + idEnd + suffix.length),
+    );
+    return (
+      token.startsWith(prefix) &&
+      token.slice(prefix.length, idEnd).toLowerCase() ===
+        entry.file_id.toLowerCase() &&
+      token.slice(idEnd) === suffix
+    );
+  });
+}
+
 function message(value: unknown): value is Schemas["LavieMessage"] {
   return (
     record(value) &&
@@ -231,6 +279,7 @@ function message(value: unknown): value is Schemas["LavieMessage"] {
         value.attachments.length <= 12 &&
         value.attachments.every(attachment))) &&
     (value.quote === undefined || quote(value.quote)) &&
+    messageCitations(value, value.content) &&
     (value.artifacts === undefined ||
       (Array.isArray(value.artifacts) &&
         value.artifacts.length <= 4 &&
@@ -286,7 +335,8 @@ function parseEvent(
           typeof data.assistant_message_id === "string" &&
           mode(data.mode) &&
           alias(data.model_alias) &&
-          message(data.user_message)
+          message(data.user_message) &&
+          data.user_message.role === "user"
         )
           return { event: name, data: data as EventData[typeof name] };
         break;
@@ -349,7 +399,9 @@ function parseEvent(
             data.status === "blocked") &&
           typeof data.finish_reason === "string" &&
           usage(data.usage) &&
-          message(data.assistant_message)
+          message(data.assistant_message) &&
+          data.assistant_message.role === "assistant" &&
+          data.assistant_message.status === data.status
         )
           return { event: name, data: data as EventData[typeof name] };
         break;

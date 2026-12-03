@@ -29,6 +29,18 @@ func (repository *PostgresRepository) prepareMessageEmbed(
 	now time.Time,
 ) error {
 	switch embed.Kind {
+	case embedKindLavieShare:
+		if !embed.lavieShare.input.PinOnCreate {
+			return nil
+		}
+		kind, err := loadConversationKind(ctx, transaction, access.TenantID, conversationID)
+		if err != nil {
+			return err
+		}
+		if err := repository.requirePinAuthority(ctx, transaction, access, conversationID, kind); err != nil {
+			return err
+		}
+		return requirePinCapacity(ctx, transaction, access.TenantID, conversationID)
 	case EmbedKindContactCard:
 		// Shareable: the sender, or the other member of one of the sender's
 		// direct conversations; either way an active member of this tenant.
@@ -177,7 +189,7 @@ func insertMessageEmbed(
 		mediaSpaceID = embed.MediaSpaceID
 	case EmbedKindSticker:
 		stickerID = embed.StickerID
-	case EmbedKindPoll:
+	case EmbedKindPoll, embedKindLavieShare:
 		// MSG-SYNC-03: every reference column stays NULL; the poll itself
 		// is inserted into message_polls right after this row.
 	default:
@@ -209,6 +221,7 @@ func loadMessageEmbeds(
 	activeIDs := make([]uuid.UUID, 0, len(items))
 	for index := range items {
 		items[index].Embed = nil
+		items[index].LavieShare = nil
 		if items[index].State == MessageStateActive {
 			activeIDs = append(activeIDs, items[index].ID)
 		}
@@ -260,6 +273,7 @@ WHERE embed.tenant_id = $1
 	defer rows.Close()
 	catalog, _ := stickers.Default()
 	byMessage := make(map[uuid.UUID]*MessageEmbed, len(activeIDs))
+	var shareIDs []uuid.UUID
 	for rows.Next() {
 		var messageID uuid.UUID
 		var kind string
@@ -277,6 +291,9 @@ WHERE embed.tenant_id = $1
 		}
 		embed := &MessageEmbed{Kind: EmbedKind(kind)}
 		switch embed.Kind {
+		case embedKindLavieShare:
+			shareIDs = append(shareIDs, messageID)
+			continue
 		case EmbedKindContactCard:
 			visible := available && targetUserID.Valid && displayName.Valid
 			embed.Available = &visible
@@ -307,6 +324,9 @@ WHERE embed.tenant_id = $1
 		if embed, ok := byMessage[items[index].ID]; ok {
 			items[index].Embed = embed
 		}
+	}
+	if len(shareIDs) != 0 {
+		return loadLavieShareSummaries(ctx, transaction, tenantID, conversationID, shareIDs, items)
 	}
 	return nil
 }

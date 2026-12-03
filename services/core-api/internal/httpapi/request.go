@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 func decodeJSONRequest(
@@ -17,6 +18,10 @@ func decodeJSONRequest(
 	destination any,
 	maximumBytes int64,
 ) error {
+	return decodeJSONBody(w, r, destination, maximumBytes, validateJSONObject)
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, destination any, maximumBytes int64, validate func([]byte) error) error {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		return errors.New("content type must be application/json")
@@ -30,7 +35,7 @@ func decodeJSONRequest(
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return errors.New("request must contain one JSON object")
 	}
-	if err := validateJSONObject(payload); err != nil {
+	if err := validate(payload); err != nil {
 		return err
 	}
 
@@ -51,8 +56,26 @@ func decodeJSONRequest(
 // ambiguity at authorization and mutation boundaries (for example two tenant_id or
 // expected_version fields with different values).
 func validateJSONObject(payload []byte) error {
+	return validateJSONRoot(payload, true)
+}
+
+func validateUTF8Object(payload []byte) error {
+	if !utf8.Valid(payload) {
+		return errors.New("request must contain UTF-8")
+	}
+	return validateJSONObject(payload)
+}
+
+func validateUTF8Array(payload []byte) error {
+	if len(payload) == 0 || payload[0] != '[' || !utf8.Valid(payload) {
+		return errors.New("request must contain a UTF-8 array")
+	}
+	return validateJSONRoot(payload, false)
+}
+
+func validateJSONRoot(payload []byte, object bool) error {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
-	if err := validateJSONValue(decoder, true); err != nil {
+	if err := validateJSONValue(decoder, object); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {

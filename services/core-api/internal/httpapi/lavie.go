@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/tutorhub-v2/core-api/internal/modules/conversation"
 	"github.com/tutorhub-v2/core-api/internal/modules/featurecontrol"
 	"github.com/tutorhub-v2/core-api/internal/modules/identity"
 	"github.com/tutorhub-v2/core-api/internal/modules/lavie"
@@ -19,6 +20,7 @@ import (
 type lavieHandlers struct {
 	auth    authHandlers
 	service *lavie.Service
+	shares  conversation.LavieShareAPI
 }
 type lavieEndpoint func(http.ResponseWriter, *http.Request, lavie.Actor) error
 
@@ -37,6 +39,13 @@ func (h lavieHandlers) register(mux *http.ServeMux) {
 		{"POST", "attachments/{attachment_id}/finalize", h.finalize},
 		{"GET", "attachments/{attachment_id}/download-capability", h.download},
 		{"GET", "attachments/{attachment_id}/content", h.content},
+		{"GET", "classes", h.classes},
+		{"GET", "classes/{class_id}/policy", h.classPolicy},
+		{"PUT", "classes/{class_id}/policy", h.updateClassPolicy},
+		{"GET", "classes/{class_id}/documents", h.classDocuments},
+		{"POST", "classes/{class_id}/documents/{file_id}/view-capability", h.classView},
+		{"PUT", "classes/{class_id}/documents/{file_id}/pages", h.putClassPages},
+		{"POST", "shares", h.createShare}, {"GET", "shares/{message_id}", h.share},
 	} {
 		mux.Handle(route.method+" "+prefix+route.path, featureControlResponseHeaders(h.guard(route.endpoint)))
 	}
@@ -80,6 +89,15 @@ func lavieProblem(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusServiceUnavailable, "lavie_unavailable"
 	var validation *lavie.AttachmentError
 	switch {
+	case errors.Is(err, lavie.ErrExamLocked):
+		status, code = http.StatusForbidden, "exam_locked"
+		if seconds, ok := lavie.ExamRetryAfter(err); ok {
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		}
+	case errors.Is(err, lavie.ErrClassSolveDisabled):
+		status, code = http.StatusForbidden, "solve_disabled_by_class_policy"
+	case errors.Is(err, lavie.ErrPolicyVersion):
+		status, code = http.StatusPreconditionFailed, "version_conflict"
 	case errors.Is(err, lavie.ErrStorageUnavailable):
 		code = "lavie_storage_unavailable"
 	case errors.Is(err, lavie.ErrMessageUnavailable):
@@ -183,12 +201,8 @@ func (h lavieHandlers) patch(w http.ResponseWriter, r *http.Request, a lavie.Act
 	if e != nil {
 		return e
 	}
-	raw := r.Header.Get("If-Match")
-	if len(raw) < 3 || raw[0] != '"' || raw[len(raw)-1] != '"' {
-		return lavie.ErrInvalid
-	}
-	version, e := strconv.ParseInt(raw[1:len(raw)-1], 10, 64)
-	if e != nil || version < 1 {
+	version, ok := lavieVersion(r)
+	if !ok {
 		return lavie.ErrInvalid
 	}
 	var p lavie.Patch
@@ -235,8 +249,10 @@ func (h lavieHandlers) run(w http.ResponseWriter, r *http.Request, a lavie.Actor
 		lavie.RunInput
 		Text json.RawMessage `json:"text"`
 	}
-	if e := lavieJSON(w, r, &body, 200<<10); e != nil {
-		return e
+	// Text and class pages may contain six-byte JSON escapes for each decoded
+	// character. The domain enforces the decoded 200 KiB class-page budget.
+	if err := decodeJSONBody(w, r, &body, 6*((200<<10)+16000)+64<<10, validateUTF8Object); err != nil {
+		return lavie.ErrInvalid
 	}
 	in := body.RunInput
 	if len(body.Text) > 0 && (in.Action == "regenerate" || body.Text[0] != '"' || json.Unmarshal(body.Text, &in.Text) != nil) {

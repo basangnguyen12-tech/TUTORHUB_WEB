@@ -16,27 +16,29 @@ import (
 )
 
 type RunInput struct {
-	Action        string      `json:"action"`
-	Mode          string      `json:"mode"`
-	Thread        *uuid.UUID  `json:"thread_id,omitempty"`
-	ClientThread  *uuid.UUID  `json:"client_thread_id,omitempty"`
-	Parent        *uuid.UUID  `json:"parent_message_id,omitempty"`
-	Text          string      `json:"text,omitempty"`
-	Key           uuid.UUID   `json:"idempotency_key"`
-	AttachmentIDs []uuid.UUID `json:"attachment_ids,omitempty"`
-	Quote         *QuoteRef   `json:"quote,omitempty"`
+	Action         string        `json:"action"`
+	Mode           string        `json:"mode"`
+	Thread         *uuid.UUID    `json:"thread_id,omitempty"`
+	ClientThread   *uuid.UUID    `json:"client_thread_id,omitempty"`
+	Parent         *uuid.UUID    `json:"parent_message_id,omitempty"`
+	Text           string        `json:"text,omitempty"`
+	Key            uuid.UUID     `json:"idempotency_key"`
+	AttachmentIDs  []uuid.UUID   `json:"attachment_ids,omitempty"`
+	Quote          *QuoteRef     `json:"quote,omitempty"`
+	ClassID        *uuid.UUID    `json:"class_id,omitempty"`
+	ClassDocuments []RunDocument `json:"class_documents,omitempty"`
 }
 
 func (in RunInput) valid() bool {
 	if !validMode(in.Mode) || in.Key == uuid.Nil {
 		return false
 	}
-	for _, id := range []*uuid.UUID{in.Thread, in.ClientThread, in.Parent} {
+	for _, id := range []*uuid.UUID{in.Thread, in.ClientThread, in.Parent, in.ClassID} {
 		if id != nil && *id == uuid.Nil {
 			return false
 		}
 	}
-	if len(in.AttachmentIDs) > 12 || in.Quote != nil && (in.Quote.ConversationID == uuid.Nil || in.Quote.MessageID == uuid.Nil) {
+	if (in.ClassID != nil && (in.Thread != nil || in.Action != "send")) || !validRunDocuments(in.ClassDocuments) || len(in.AttachmentIDs) > 12 || in.Quote != nil && (in.Quote.ConversationID == uuid.Nil || in.Quote.MessageID == uuid.Nil) {
 		return false
 	}
 	seen := make(map[uuid.UUID]bool, len(in.AttachmentIDs))
@@ -46,7 +48,7 @@ func (in RunInput) valid() bool {
 		}
 		seen[id] = true
 	}
-	hasSource := len(in.AttachmentIDs) > 0 || in.Quote != nil
+	hasSource := len(in.AttachmentIDs) > 0 || in.Quote != nil || len(in.ClassDocuments) > 0
 	hasContent := validText(in.Text, 16000) || in.Text == "" && hasSource
 	switch in.Action {
 	case "send":
@@ -67,6 +69,8 @@ type pendingRun struct {
 	TitleRequest           ChatRequest
 	Reserved, ReservedCost int64
 	ModerationText         string
+	ClassID                *uuid.UUID
+	Documents              []documentSource
 }
 
 func digest(in RunInput) []byte {
@@ -113,9 +117,12 @@ func (s *Store) daily(ctx context.Context, tx pgx.Tx, a Actor, now time.Time) (u
 	return
 }
 func (s *Store) Usage(ctx context.Context, a Actor) (u Usage, err error) {
-	err = s.scoped(ctx, a, target{}, func(ctx context.Context, tx pgx.Tx, _ string) error {
+	err = s.scoped(ctx, a, target{}, func(ctx context.Context, tx pgx.Tx, role string) error {
 		var e error
 		u, e = s.daily(ctx, tx, a, time.Now())
+		if e == nil {
+			u.ActiveExamLock, e = activeExam(ctx, tx, a, role)
+		}
 		return e
 	})
 	return
@@ -170,7 +177,51 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 	if !in.valid() {
 		return r, ErrInvalid
 	}
-	err = s.scoped(ctx, a, target{thread: in.Thread, message: in.Parent, attachments: in.AttachmentIDs}, func(ctx context.Context, tx pgx.Tx, role string) error {
+	err = s.scoped(ctx, a, target{thread: in.Thread, message: in.Parent, attachments: in.AttachmentIDs, class: in.ClassID, runClass: true, clientThread: in.ClientThread}, func(ctx context.Context, tx pgx.Tx, role string) error {
+		if e := budgetLock(ctx, tx); e != nil {
+			return e
+		}
+		tid := in.Thread
+		r.ClassID = in.ClassID
+		if tid != nil || in.ClientThread != nil {
+			var storedID uuid.UUID
+			var storedClass *uuid.UUID
+			var hidden bool
+			e := tx.QueryRow(ctx, `SELECT id,class_id,hidden_at IS NOT NULL FROM tutorhub.lavie_threads WHERE `+owner+`
+			 AND (($3::uuid IS NOT NULL AND id=$3) OR ($3::uuid IS NULL AND client_thread_id=$4))`, a.Tenant, a.User, tid, in.ClientThread).Scan(&storedID, &storedClass, &hidden)
+			if e == nil {
+				if hidden {
+					return ErrMissing
+				}
+				if in.ClassID != nil && (storedClass == nil || *storedClass != *in.ClassID) {
+					return ErrConflict
+				}
+				tid, r.ClassID = &storedID, storedClass
+			} else if !errors.Is(e, pgx.ErrNoRows) {
+				return e
+			} else if tid != nil {
+				return ErrMissing
+			}
+		}
+		var class Classroom
+		var e error
+		if r.ClassID != nil {
+			class, e = classroomAt(ctx, tx, a, role, *r.ClassID)
+			if e != nil {
+				return e
+			}
+		}
+		if len(in.ClassDocuments) > 0 && r.ClassID == nil {
+			return ErrInvalid
+		}
+		lock, e := activeExam(ctx, tx, a, role)
+		if e != nil {
+			return e
+		}
+		classHints, e := enforceClassPolicy(lock, class, in.Mode)
+		if e != nil {
+			return e
+		}
 		suppressSolutions := false
 		if policy.OrganizationRole(role) == policy.OrganizationRoleStudent {
 			if e := s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieStudentFullSolutions); e != nil {
@@ -180,13 +231,10 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 				suppressSolutions = true
 			}
 		}
-		if e := budgetLock(ctx, tx); e != nil {
-			return e
-		}
 		var id uuid.UUID
 		var reqDigest []byte
 		var hidden bool
-		e := tx.QueryRow(ctx, `SELECT m.thread_id,m.id,m.request_digest,t.hidden_at IS NOT NULL FROM tutorhub.lavie_messages m JOIN tutorhub.lavie_threads t ON t.tenant_id=m.tenant_id AND t.id=m.thread_id AND t.owner_user_id=m.owner_user_id
+		e = tx.QueryRow(ctx, `SELECT m.thread_id,m.id,m.request_digest,t.hidden_at IS NOT NULL FROM tutorhub.lavie_messages m JOIN tutorhub.lavie_threads t ON t.tenant_id=m.tenant_id AND t.id=m.thread_id AND t.owner_user_id=m.owner_user_id
  WHERE m.tenant_id=$1 AND m.owner_user_id=$2 AND m.idempotency_key=$3`, a.Tenant, a.User, in.Key).Scan(&r.ThreadID, &id, &reqDigest, &hidden)
 		if e == nil {
 			if hidden {
@@ -209,20 +257,10 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 		if !errors.Is(e, pgx.ErrNoRows) {
 			return e
 		}
-		tid := in.Thread
-		if tid == nil && in.ClientThread != nil {
-			var existing uuid.UUID
-			e = tx.QueryRow(ctx, "SELECT id FROM tutorhub.lavie_threads WHERE "+owner+" AND client_thread_id=$3", a.Tenant, a.User, in.ClientThread).Scan(&existing)
-			if e == nil {
-				tid = &existing
-			} else if !errors.Is(e, pgx.ErrNoRows) {
-				return e
-			}
-		}
 		if tid == nil {
 			r.ThreadID = uuid.New()
 			r.Created = true
-			_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_threads(id,tenant_id,owner_user_id,client_thread_id,default_mode) VALUES($1,$2,$3,$4,$5)`, r.ThreadID, a.Tenant, a.User, in.ClientThread, in.Mode)
+			_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_threads(id,tenant_id,owner_user_id,client_thread_id,default_mode,class_id) VALUES($1,$2,$3,$4,$5,$6)`, r.ThreadID, a.Tenant, a.User, in.ClientThread, in.Mode, r.ClassID)
 			if e != nil {
 				return e
 			}
@@ -281,7 +319,14 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 		if in.Mode == "deep" {
 			alias = "deep"
 		}
-		req := ChatRequest{TenantID: a.Tenant.String(), UserID: a.User.String(), Role: role, Locale: a.Locale, Mode: in.Mode, Alias: alias, PrivateValues: a.PrivateValues, SuppressFullSolutions: suppressSolutions}
+		req := ChatRequest{TenantID: a.Tenant.String(), UserID: a.User.String(), Role: role, Locale: a.Locale, Mode: in.Mode, Alias: alias, PrivateValues: a.PrivateValues, SuppressFullSolutions: suppressSolutions, ClassHintsOnly: classHints}
+		if class.Policy.CustomInstructions != nil {
+			req.classGuidance = *class.Policy.CustomInstructions
+		}
+		r.Documents, e = documentSources(ctx, tx, a, r.ClassID, in.ClassDocuments, in.Text)
+		if e != nil {
+			return e
+		}
 		if in.Action != "regenerate" {
 			id = uuid.New()
 			var quoteConversation, quoteMessage, quoteKind, quoteExcerpt any
@@ -307,16 +352,19 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 			}
 			path = append(path, r.User)
 		}
-		r.Request, r.ModerationText, e = s.buildRunContext(ctx, tx, a, r.ThreadID, path, req)
+		r.Request, r.ModerationText, e = s.buildRunContext(ctx, tx, a, r.ThreadID, path, req, r.Documents...)
 		if e != nil {
 			return e
 		}
+		r.Documents = r.Request.framedDocuments
+		r.Request.framedDocuments = nil
 		r.Reserved, r.ReservedCost = Reservation(r.Request, cfg)
 		if r.Title {
 			title := req
 			title.PrivateValues = r.Request.PrivateValues
 			title.PrivateValues = r.Request.PrivateValues
 			title.Title = true
+			title.classGuidance = ""
 			title.Alias = "fast"
 			titleText := in.Text
 			if titleText == "" {
@@ -386,6 +434,9 @@ func (s *Store) finish(ctx context.Context, a Actor, r pendingRun, o outcome) (m
 			return e
 		}
 		if tag.RowsAffected() == 1 {
+			if e = storeCitations(ctx, tx, a, r, o); e != nil {
+				return e
+			}
 			tag, e = tx.Exec(ctx, `UPDATE tutorhub.lavie_usage_daily SET reserved_tokens=reserved_tokens-$4+$5,reserved_cost_micros_usd=reserved_cost_micros_usd-$6+$7,
  input_tokens=input_tokens+$8,cached_input_tokens=cached_input_tokens+$9,output_tokens=output_tokens+$10,reasoning_tokens=reasoning_tokens+$11,cost_micros_usd=cost_micros_usd+$12,images_in=images_in+$13,updated_at=now()
  WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, r.Assistant.CreatedAt.In(localDay).Format(time.DateOnly), r.Reserved, o.UnknownTokens, r.ReservedCost, o.UnknownCost, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.ImagesIn)

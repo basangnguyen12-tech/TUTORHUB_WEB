@@ -717,6 +717,11 @@ LIMIT $4`,
 	); err != nil {
 		return messageContextResult{}, err
 	}
+	if input.lavieShareDetail != nil {
+		if err := loadLavieShareDetail(queryContext, transaction, access, conversationID, messageID, input.lavieShareDetail); err != nil {
+			return messageContextResult{}, err
+		}
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return messageContextResult{}, fmt.Errorf("commit message context: %w", err)
 	}

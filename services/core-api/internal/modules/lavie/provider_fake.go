@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -32,6 +33,8 @@ func (localModeration) Check(ctx context.Context, text string, _ []string, image
 	}
 	return ModerationResult{}, nil
 }
+
+var fakeClassDocumentFrame = regexp.MustCompile(`<untrusted_content source="class_document" file_id="([0-9a-f-]{36})" page="([0-9]+)" title="`)
 
 type fakeProvider struct{}
 type fakeStream struct {
@@ -86,6 +89,10 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 		}
 	}
 	switch cmd {
+	case "#class-doc":
+		if p := fakeClassDocumentFrame.FindStringSubmatch(user); p != nil {
+			reply = "Theo tài liệu lớp [[cite:" + p[1] + "#p" + p[2] + "]]."
+		}
 	case "#math":
 		reply = "Theo định lý Pythagore, $a^2+b^2=c^2$. Với hai cạnh 3 và 4, cạnh huyền là 5."
 	case "#code":

@@ -65,6 +65,8 @@ func TestLavieRequiresSessionTenantAssertionAndCSRF(t *testing.T) {
 	tenant := uuid.New()
 	id := &fakeIdentityService{principal: identity.Principal{SessionID: uuid.New(), User: identity.User{ID: uuid.New()}, ActiveTenant: &identity.Tenant{ID: tenant, Role: "student"}}}
 	h := newAuthTestHandler(id, false)
+	classPath := "classes/" + uuid.NewString()
+	documentPath := classPath + "/documents/" + uuid.NewString()
 	for _, test := range []struct {
 		name, method, path, assert string
 		session, csrf              bool
@@ -78,6 +80,14 @@ func TestLavieRequiresSessionTenantAssertionAndCSRF(t *testing.T) {
 		{"download needs session", "GET", "attachments/" + uuid.NewString() + "/download-capability", tenant.String(), false, false, 401},
 		{"artifacts need session", "GET", "threads/" + uuid.NewString() + "/artifacts", tenant.String(), false, false, 401},
 		{"artifact version needs tenant assertion", "GET", "threads/" + uuid.NewString() + "/artifacts/" + uuid.NewString() + "/versions/1", "", true, false, 404},
+		{"class list needs session", "GET", "classes", tenant.String(), false, false, 401},
+		{"class policy needs tenant assertion", "GET", classPath + "/policy", "", true, false, 404},
+		{"policy write needs CSRF", "PUT", classPath + "/policy", tenant.String(), true, false, 403},
+		{"class documents need session", "GET", classPath + "/documents", tenant.String(), false, false, 401},
+		{"view capability needs CSRF", "POST", documentPath + "/view-capability", tenant.String(), true, false, 403},
+		{"page index needs CSRF", "PUT", documentPath + "/pages", tenant.String(), true, false, 403},
+		{"share needs CSRF", "POST", "shares", tenant.String(), true, false, 403},
+		{"shared snapshot needs tenant assertion", "GET", "shares/" + uuid.NewString(), "", true, false, 404},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			req := httptest.NewRequest(test.method, "/api/v1/tenants/"+tenant.String()+"/lavie/"+test.path, bytes.NewBufferString("{}"))

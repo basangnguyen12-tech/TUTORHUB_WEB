@@ -41,6 +41,7 @@ type ChatTurn struct {
 	Content   string      `json:"content"`
 	Images    []ChatImage `json:"-"`
 	sources   []untrustedPart
+	documents []documentSource
 	artifacts []contextArtifact
 }
 type ChatImage struct {
@@ -56,6 +57,9 @@ type ChatRequest struct {
 	PrivateValues                               []string
 	Title                                       bool
 	SuppressFullSolutions                       bool
+	ClassHintsOnly                              bool
+	classGuidance                               string
+	framedDocuments                             []documentSource
 	prepared                                    bool
 }
 type ChatEvent struct {
@@ -117,7 +121,7 @@ func NewProviders(environment string, cfg config.LavieConfig) (ChatProvider, Mod
 }
 
 const contextBudget = 24_000
-const PolicyVersion = "v3"
+const PolicyVersion = "v4"
 const imageTokens = 1500
 const maxChatImages = 8
 
@@ -159,14 +163,19 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 		}
 		available := remaining - 16 - len(m.Images)*imageTokens
 		if available < 0 {
+			if len(kept) == 0 {
+				return ChatRequest{}, ErrInvalid
+			}
 			break
 		}
-		content, truncated := turnContent(m, scrub, available)
+		content, truncated, framed := turnContent(m, scrub, available)
 		if truncated && len(kept) > 0 {
 			break
 		}
 		m.Content = content
+		req.framedDocuments = append(req.framedDocuments, m.documents[:framed]...)
 		m.sources = nil
+		m.documents = nil
 		kept = append(kept, m)
 		imagesLeft -= len(m.Images)
 		remaining -= len(m.Content) + 16 + len(m.Images)*imageTokens

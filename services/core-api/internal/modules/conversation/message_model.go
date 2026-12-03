@@ -117,7 +117,8 @@ type Message struct {
 	Reactions *MessageReactionsSummary `json:"reactions,omitempty"`
 	// Poll is the reader's projection of an active poll message
 	// (MSG-SYNC-03); tombstones never expose it.
-	Poll *PollEmbed `json:"poll,omitempty"`
+	Poll       *PollEmbed                `json:"poll,omitempty"`
+	LavieShare *LavieMessageShareSummary `json:"lavie_share,omitempty"`
 	// Pinned is set while an active message is pinned (MSG-SYNC-03).
 	Pinned *MessagePinInfo `json:"pinned,omitempty"`
 	// ViewerMarks is set while the reader starred an active message
@@ -152,7 +153,8 @@ type MessageEmbedInput struct {
 	MediaSpaceID uuid.UUID
 	StickerID    string
 	// Poll is set only for EmbedKindPoll (MSG-SYNC-03).
-	Poll *PollEmbedInput
+	Poll       *PollEmbedInput
+	lavieShare *lavieShareSend
 }
 
 // MessageEmbed is resolved for each reader at read time. A contact card
@@ -291,8 +293,9 @@ func (page ChangesPage) MarshalJSON() ([]byte, error) {
 
 // MessageContextInput bounds the neighbours around a target (0..50 each).
 type MessageContextInput struct {
-	Before int
-	After  int
+	Before           int
+	After            int
+	lavieShareDetail *LavieMessageShareDetail
 }
 
 // MessageContextWindow is newest-first like MessagePage.

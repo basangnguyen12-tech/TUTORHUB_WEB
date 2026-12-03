@@ -2114,7 +2114,13 @@ Các bảng `lavie_threads`, `lavie_messages` và `lavie_safety_events` ràng bu
 
 `lavie_artifacts` giữ khóa ổn định theo thread và bộ đếm phiên bản. `lavie_artifact_versions` lưu từng phiên bản bất biến cùng message sinh ra nó, số byte, SHA-256 và kết quả xác thực. `message_offset` là vị trí byte UTF-8 của ký tự xuống dòng ngay trước token do server ghi, hoặc NULL nếu message không có tham chiếu. Metadata trả về cho UI có vị trí này để phân biệt token minh họa trong lời giảng với tham chiếu thực. Core API dùng cùng vị trí khi replay và dựng ngữ cảnh. Mỗi nội dung tối đa 256 KiB. Khóa ngoại giới hạn cùng tenant, chủ sở hữu và thread. Khi hàm bảo trì xóa thread, PostgreSQL xóa cả hai bảng con theo khóa ngoại.
 
-Sau khi áp dụng `000068_lavie_artifacts.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
+### Lavie trong lớp học, migration 000069
+
+`lavie_threads.class_id` được gắn lúc tạo thread. `lavie_class_policies` lưu cấu hình lớp và thời điểm mở khóa thi. `lavie_class_document_pages` lưu văn bản trang do nhân sự lớp xác nhận cho đúng phiên bản PDF. `lavie_message_citations` giữ vị trí byte UTF-8 và liên kết đến trang đã xác thực. Khi dọn thread, các trích dẫn được xóa theo khóa ngoại. Thẻ `message_embeds.kind = 'lavie_share'` có snapshot riêng ở `lavie_message_shares`. Quyền đọc snapshot đi theo hội thoại và trạng thái active của tin nhắn cha. Snapshot tồn tại độc lập với lịch dọn thread của người gửi.
+
+Rollback `000069 → 000068` khóa bốn bảng mới cùng `lavie_threads` và `message_embeds`. Bất kỳ chính sách, trang, trích dẫn, snapshot, thread gắn lớp hoặc thẻ chia sẻ nào còn tồn tại đều chặn rollback với SQLSTATE `23001`.
+
+Sau khi áp dụng `000069_lavie_classroom.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
 
 <!-- lavie-acl-begin -->
 
@@ -2155,7 +2161,12 @@ BEGIN
         ('lavie_attachments', 'thread_id, message_id, parent_attachment_id, width_px, height_px, page_count, extracted_text, storage_version_id, inline_bytes, status, rejection_reason, version, updated_at'),
         ('lavie_artifacts', 'artifact_type, title, language, latest_version, updated_at'),
         ('lavie_artifact_versions', ''),
-        ('lavie_safety_events', '')
+        ('lavie_safety_events', ''),
+        ('lavie_class_policies', 'allow_full_solutions, exam_lock_mode, exam_lock_until, custom_instructions, version, updated_by_user_id, updated_at'),
+        ('lavie_class_document_pages', 'storage_version_id, content, indexed_by_user_id, updated_at'),
+        ('lavie_message_citations', ''),
+        ('lavie_message_shares', ''),
+        ('message_embeds', '')
     LOOP
         SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO STRICT cols
         FROM pg_attribute a WHERE a.attrelid = format('tutorhub.%I', rel)::regclass
@@ -2181,7 +2192,7 @@ COMMIT;
 
 <!-- lavie-acl-end -->
 
-Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, runtime chỉ có `SELECT, INSERT`. Trên năm bảng còn lại, runtime có thể cập nhật đúng các cột liệt kê. Cả bảy bảng có 0 quyền `DELETE`/`TRUNCATE` cho runtime. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô chọn tối đa 5.000 thread và attachment, ngoài các hàng con được xóa theo FK. Thread hết hạn hoặc đã ẩn 30 ngày được purge trước. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
+Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, `lavie_message_citations`, `lavie_message_shares` và `message_embeds`, runtime chỉ có `SELECT, INSERT`. Bảy bảng còn lại cho cập nhật đúng các cột liệt kê. Quyền cập nhật thread loại trừ `class_id`. Cả mười một bảng Lavie và `message_embeds` có 0 quyền `DELETE`/`TRUNCATE` cho runtime. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô chọn tối đa 5.000 thread và attachment, ngoài các hàng con được xóa theo FK. Thread hết hạn hoặc đã ẩn 30 ngày được purge trước. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
 
 Rollback `000068 → 000067` khóa cả hai bảng artifact và trả SQLSTATE `23001` nếu còn bất kỳ dòng nào. Khi cả hai bảng trống, rollback bỏ bảng phiên bản trước, sau đó bỏ bảng artifact.
 

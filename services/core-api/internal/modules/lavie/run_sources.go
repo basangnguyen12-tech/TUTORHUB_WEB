@@ -174,7 +174,7 @@ func messageTurn(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID, m Me
 	return turn, names, rows.Err()
 }
 
-func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID, path []Message, req ChatRequest) (ChatRequest, string, error) {
+func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID, path []Message, req ChatRequest, documents ...documentSource) (ChatRequest, string, error) {
 	// Walk backwards so an old branch never materializes all of its extracts or
 	// image bytes. PrepareChat applies the exact framing and image/token budget.
 	var size int
@@ -216,6 +216,12 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 			// beyond the provider's context window.
 			var b strings.Builder
 			b.WriteString(turn.Content)
+			turn.documents = documents
+			for _, d := range documents {
+				b.WriteString("\n")
+				b.WriteString(d.text)
+				size += len(d.text) + 128
+			}
 			for _, src := range turn.sources {
 				b.WriteString("\n")
 				b.WriteString(src.text)

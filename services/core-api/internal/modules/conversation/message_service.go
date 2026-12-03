@@ -145,6 +145,9 @@ func (service *Service) SendMessage(
 
 // validMessageEmbedInput requires exactly the identifier of the card kind.
 func validMessageEmbedInput(embed MessageEmbedInput) bool {
+	if embed.Kind == embedKindLavieShare {
+		return embed.lavieShare != nil && embed.Poll == nil && embed.UserID == uuid.Nil && embed.MediaSpaceID == uuid.Nil && embed.StickerID == ""
+	}
 	if embed.Kind == EmbedKindPoll {
 		return embed.Poll != nil && embed.UserID == uuid.Nil &&
 			embed.MediaSpaceID == uuid.Nil && embed.StickerID == ""
@@ -184,6 +187,9 @@ func sendRequestFingerprint(input SendMessageInput) [32]byte {
 func sendRequestPayload(input SendMessageInput) []byte {
 	if input.Embed == nil {
 		return messageRequestPayload(input.Content, input.AttachmentIDs)
+	}
+	if input.Embed.Kind == embedKindLavieShare && input.Embed.lavieShare != nil {
+		return input.Embed.lavieShare.fingerprintPayload()
 	}
 	if input.Embed.Kind == EmbedKindPoll && input.Embed.Poll != nil {
 		// MSG-SYNC-03: \x00embed:poll\x00 + every setting and option.

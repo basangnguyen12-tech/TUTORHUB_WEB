@@ -293,7 +293,13 @@ func (service *Service) IssueRoomDocumentViewCapability(
 	if err != nil {
 		return RoomDocumentViewCapability{}, normalizeRepositoryError(err)
 	}
-	presigned, err := service.storage.PresignDownload(ctx, objectstorage.DownloadPresignInput{
+	return PresignDocumentView(ctx, service.storage, target, now)
+}
+
+// PresignDocumentView signs the exact version returned by an authorized document
+// lookup. Classroom and room viewers share the same inline GET contract.
+func PresignDocumentView(ctx context.Context, storage objectstorage.TransferPresigner, target RoomViewTarget, now time.Time) (RoomDocumentViewCapability, error) {
+	presigned, err := storage.PresignDownload(ctx, objectstorage.DownloadPresignInput{
 		Key: target.ObjectKey, VersionID: target.VersionID, ContentType: target.MediaType,
 		ContentDisposition: "inline", Expires: roomViewCapabilityTTL,
 	})

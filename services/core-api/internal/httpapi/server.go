@@ -119,7 +119,8 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 	accountAuth := auth
 	schoolSSOHandlers{auth: accountAuth, service: options.SchoolSSO}.register(mux, options.Audit)
 	auth.tenantAccess = true
-	lavieHandlers{auth: auth, service: options.Lavie}.register(mux)
+	lavieShares, _ := options.Conversations.(conversation.LavieShareAPI)
+	lavieHandlers{auth: auth, service: options.Lavie, shares: lavieShares}.register(mux)
 	federation := federationHandlers{auth: accountAuth, limiter: options.AuthRateLimiter}
 	nativeAuth := nativeAuthHandlers{auth: accountAuth, service: options.NativeAuth, limiter: options.AuthRateLimiter}
 	nativeAuth.registerPasskeyRoutes(mux)

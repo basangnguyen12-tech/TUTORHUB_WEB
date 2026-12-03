@@ -368,7 +368,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 	if err := writes("run.started", startPayload(r)); err != nil {
 		return err
 	}
-	output := moderatedOutput{svc: s, actor: a, out: o, emit: writes, start: start}
+	output := moderatedOutput{svc: s, actor: a, out: o, emit: writes, start: start, citations: newCitationStream(r.Documents)}
 	artifacts := artifactOutput{ctx: ctx, run: r, output: &output}
 	output.parser = &artifactParser{sink: &artifacts}
 	defer func() {
@@ -469,6 +469,7 @@ type moderatedOutput struct {
 	partialRune  string
 	seq          int
 	thinking     bool
+	citations    citationStream
 }
 
 func (m *moderatedOutput) reasoning(state, summary string) error {
@@ -529,6 +530,12 @@ func (m *moderatedOutput) finishParsing(ctx context.Context, artifacts *artifact
 	if err := m.flush(ctx); err != nil || m.out.Status == "blocked" {
 		return err
 	}
+	if tail := m.citations.tail; tail != "" {
+		m.citations.tail = ""
+		if err := m.parser.Feed(tail); err != nil {
+			return err
+		}
+	}
 	if err := m.parser.Finish(); err != nil {
 		return err
 	}
@@ -570,7 +577,7 @@ func (m *moderatedOutput) flush(ctx context.Context) error {
 	}
 	m.previousText = moderationTail(checked)
 	m.checkedBatch = checked
-	err = m.parser.Feed(text)
+	err = m.parser.Feed(m.citations.replace(text))
 	m.checkedBatch = ""
 	if errors.Is(err, errArtifactBlocked) {
 		return nil

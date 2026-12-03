@@ -2985,6 +2985,250 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/classes:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    get:
+      operationId: listLavieClasses
+      summary: List active classes accessible to the caller and their role-filtered policies.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieClassList" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/policy:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - { $ref: "#/components/parameters/LavieClassID" }
+    get:
+      operationId: getLavieClassPolicy
+      summary: Read the class policy. Only staff receive custom instructions.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          headers:
+            ETag:
+              description: Strong entity tag for the current policy version.
+              schema: { type: string, example: '"1"' }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieClassPolicy" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+    put:
+      operationId: updateLavieClassPolicy
+      summary: Replace the class policy as class staff using its current version.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - name: If-Match
+          in: header
+          required: true
+          description: Strong entity tag containing the current policy version.
+          schema: { type: string, example: '"1"' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieClassPolicyUpdate" }
+      responses:
+        "200":
+          description: Successful private response
+          headers:
+            ETag:
+              description: Strong entity tag for the current policy version.
+              schema: { type: string, example: '"1"' }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieClassPolicy" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "412":
+          description: The policy changed after the supplied If-Match version.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/documents:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - { $ref: "#/components/parameters/LavieClassID" }
+    get:
+      operationId: listLavieClassDocuments
+      summary: List ready PDF files owned by the class.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieClassDocumentList" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/documents/{file_id}/view-capability:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - { $ref: "#/components/parameters/LavieClassID" }
+      - { $ref: "#/components/parameters/RoomDocumentFileID" }
+    post:
+      operationId: issueLavieClassDocumentView
+      summary: Issue an inline GET for the verified PDF version, valid for at most five minutes.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/RoomDocumentViewCapability" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/documents/{file_id}/pages:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - { $ref: "#/components/parameters/LavieClassID" }
+      - { $ref: "#/components/parameters/RoomDocumentFileID" }
+    put:
+      operationId: putLavieClassDocumentPages
+      summary: Index pages of the current verified PDF version as class staff.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieClassDocumentPages" }
+      responses:
+        "204":
+          description: Pages indexed successfully
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/shares:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    post:
+      operationId: createLavieMessageShare
+      summary: Share an immutable snapshot of an owned turn or artifact in a direct or class conversation.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieMessageShareRequest" }
+      responses:
+        "201":
+          description: New share message
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActiveMessage" }
+        "200":
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActiveMessage" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/shares/{message_id}:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - name: message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getLavieMessageShare
+      summary: Read the snapshot while its message is active and visible to the caller.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMessageShareDetail" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/tenants/{tenant_id}/lavie/threads:
     parameters:
       - $ref: "#/components/parameters/LavieTenantID"
@@ -3269,7 +3513,14 @@ paths:
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
-          $ref: "#/components/responses/ForbiddenResponse"
+          description: Access denied. An active locked exam returns exam_locked with its remaining duration. Restricted solutions return solve_disabled_by_class_policy.
+          headers:
+            Retry-After:
+              description: Seconds until the active exam lock expires, when applicable.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "404":
           $ref: "#/components/responses/NotFoundResponse"
         "409":
@@ -12666,6 +12917,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    LavieClassID:
+      name: class_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     LavieAttachmentID:
       name: attachment_id
       in: path
@@ -13046,6 +13302,253 @@ components:
   schemas:
     LavieMode: { type: string, enum: [tutor, solve, deep] }
     LavieModelAlias: { type: string, enum: [fast, standard, deep] }
+    LavieExamLockMode: { type: string, enum: [off, hints_only, locked] }
+    LavieActiveExamLock:
+      type: object
+      additionalProperties: false
+      required: [mode, until, remaining_seconds, class_id, class_title]
+      properties:
+        mode: { type: string, enum: [hints_only, locked] }
+        until: { type: string, format: date-time }
+        remaining_seconds: { type: integer, minimum: 1 }
+        class_id: { type: string, format: uuid }
+        class_title: { type: string }
+    LavieClassPolicy:
+      type: object
+      additionalProperties: false
+      required: [allow_full_solutions, exam_lock_mode, exam_lock_until, version]
+      properties:
+        allow_full_solutions: { type: boolean }
+        exam_lock_mode: { $ref: "#/components/schemas/LavieExamLockMode" }
+        exam_lock_until: { type: [string, "null"], format: date-time }
+        custom_instructions:
+          {
+            type: string,
+            maxLength: 2048,
+            description: At most 2048 UTF-8 bytes.,
+          }
+        version: { type: integer, minimum: 1 }
+    LavieClassPolicyUpdate:
+      type: object
+      additionalProperties: false
+      required: [allow_full_solutions, exam_lock_mode]
+      if: { properties: { exam_lock_mode: { const: "off" } } }
+      then: { properties: { exam_lock_until: { type: "null" } } }
+      else:
+        required: [exam_lock_until]
+        properties: { exam_lock_until: { type: string, format: date-time } }
+      properties:
+        allow_full_solutions: { type: boolean }
+        exam_lock_mode: { $ref: "#/components/schemas/LavieExamLockMode" }
+        exam_lock_until: { type: [string, "null"], format: date-time }
+        custom_instructions:
+          {
+            type: string,
+            maxLength: 2048,
+            description: At most 2048 UTF-8 bytes.,
+          }
+    LavieClass:
+      type: object
+      additionalProperties: false
+      required: [class_id, class_code, class_title, role, policy]
+      properties:
+        class_id: { type: string, format: uuid }
+        class_code: { type: string }
+        class_title: { type: string }
+        role: { type: string, enum: [staff, student] }
+        policy: { $ref: "#/components/schemas/LavieClassPolicy" }
+    LavieClassList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          { type: array, items: { $ref: "#/components/schemas/LavieClass" } }
+    LavieClassDocument:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          file_id,
+          display_name,
+          size_bytes,
+          page_count,
+          indexed_pages,
+          updated_at,
+        ]
+      properties:
+        file_id: { type: string, format: uuid }
+        display_name: { type: string }
+        size_bytes: { type: integer, format: int64, minimum: 1 }
+        page_count:
+          {
+            type: [integer, "null"],
+            minimum: 1,
+            maximum: 300,
+            description: Null for legacy files without verified page metadata.,
+          }
+        indexed_pages: { type: integer, minimum: 0, maximum: 300 }
+        updated_at: { type: string, format: date-time }
+    LavieClassDocumentList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/LavieClassDocument" },
+          }
+    LavieClassDocumentPage:
+      type: object
+      additionalProperties: false
+      required: [page_number, text]
+      properties:
+        page_number: { type: integer, minimum: 1, maximum: 300 }
+        text:
+          {
+            type: string,
+            maxLength: 16384,
+            description: At most 16384 UTF-8 bytes per page.,
+          }
+    LavieClassDocumentPages:
+      type: array
+      minItems: 1
+      maxItems: 150
+      description: Distinct pages of the verified file version. Combined page text is limited to 600 KiB of UTF-8.
+      items: { $ref: "#/components/schemas/LavieClassDocumentPage" }
+    LavieRunClassDocumentPage:
+      type: object
+      additionalProperties: false
+      required: [page_number, text]
+      properties:
+        page_number: { type: integer, minimum: 1, maximum: 300 }
+        text:
+          type: string
+          maxLength: 204800
+          description: Text supplied for this run only. Combined UTF-8 text size across all selected documents is limited to 200 KiB.
+    LavieRunClassDocument:
+      type: object
+      additionalProperties: false
+      required: [file_id]
+      properties:
+        file_id: { type: string, format: uuid }
+        pages:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 300,
+            items: { $ref: "#/components/schemas/LavieRunClassDocumentPage" },
+          }
+    LavieMessageCitation:
+      type: object
+      additionalProperties: false
+      required: [file_id, display_name, page]
+      properties:
+        file_id: { type: string, format: uuid }
+        display_name: { type: string }
+        page: { type: integer, minimum: 1, maximum: 300 }
+        message_offset:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 65535,
+            description: UTF-8 byte offset of the opening bracket of the verified citation.,
+          }
+    LavieShareTurnSource:
+      type: object
+      additionalProperties: false
+      required: [thread_id, assistant_message_id]
+      properties:
+        thread_id: { type: string, format: uuid }
+        assistant_message_id: { type: string, format: uuid }
+    LavieShareArtifactSource:
+      type: object
+      additionalProperties: false
+      required: [thread_id, artifact_id, version]
+      properties:
+        thread_id: { type: string, format: uuid }
+        artifact_id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1, maximum: 2147483647 }
+    LavieMessageShareRequest:
+      type: object
+      additionalProperties: false
+      required: [conversation_id, client_message_id]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        client_message_id: { type: string, format: uuid }
+        pin_on_create: { type: boolean }
+        note: { type: string, maxLength: 500 }
+        turn: { $ref: "#/components/schemas/LavieShareTurnSource" }
+        artifact: { $ref: "#/components/schemas/LavieShareArtifactSource" }
+      oneOf:
+        - required: [turn]
+          properties:
+            turn: { $ref: "#/components/schemas/LavieShareTurnSource" }
+            artifact: false
+        - required: [artifact]
+          properties:
+            artifact: { $ref: "#/components/schemas/LavieShareArtifactSource" }
+            turn: false
+    LavieMessageShareSummary:
+      type: object
+      additionalProperties: false
+      required: [share_kind, title, student_note]
+      properties:
+        share_kind: { type: string, enum: [turn, artifact] }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        student_note: { type: string, maxLength: 2048 }
+        class_id: { type: string, format: uuid }
+        artifact_type: { $ref: "#/components/schemas/LavieArtifactType" }
+        artifact_version: { type: integer, minimum: 1 }
+    LavieMessageShareDetail:
+      oneOf:
+        - { $ref: "#/components/schemas/LavieTurnShareDetail" }
+        - { $ref: "#/components/schemas/LavieArtifactShareDetail" }
+      discriminator:
+        propertyName: share_kind
+        mapping:
+          turn: "#/components/schemas/LavieTurnShareDetail"
+          artifact: "#/components/schemas/LavieArtifactShareDetail"
+    LavieTurnShareDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [share_kind, title, student_note, mode, question_text, answer_text]
+      properties:
+        share_kind: { type: string, const: turn }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        student_note: { type: string, maxLength: 2048 }
+        class_id: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/LavieMode" }
+        question_text: { type: string, maxLength: 16384 }
+        answer_text: { type: string, maxLength: 65536 }
+    LavieArtifactShareDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          share_kind,
+          title,
+          student_note,
+          artifact_key,
+          artifact_type,
+          artifact_version,
+          artifact_content,
+          artifact_sha256,
+        ]
+      properties:
+        share_kind: { type: string, const: artifact }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        student_note: { type: string, maxLength: 2048 }
+        class_id: { type: string, format: uuid }
+        artifact_key:
+          { type: string, pattern: "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$" }
+        artifact_type: { $ref: "#/components/schemas/LavieArtifactType" }
+        artifact_language: { type: string, pattern: "^[a-z0-9_+.#-]{1,32}$" }
+        artifact_version: { type: integer, minimum: 1 }
+        artifact_content: { type: string, maxLength: 262144 }
+        artifact_sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
     LavieThread:
       type: object
       additionalProperties: false
@@ -13065,6 +13568,9 @@ components:
       properties:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 60 }
+        class_id: { type: string, format: uuid }
+        class_title: { type: string }
+        class_code: { type: string }
         title_source: { type: string, enum: [auto, user] }
         default_mode: { $ref: "#/components/schemas/LavieMode" }
         pinned_at: { type: [string, "null"], format: date-time }
@@ -13392,6 +13898,11 @@ components:
           maxItems: 4
           items: { $ref: "#/components/schemas/LavieArtifactVersionSummary" }
         quote: { $ref: "#/components/schemas/LavieMessageQuote" }
+        citations:
+          {
+            type: array,
+            items: { $ref: "#/components/schemas/LavieMessageCitation" },
+          }
     LavieThreadList:
       type: object
       additionalProperties: false
@@ -13437,6 +13948,7 @@ components:
         runs: { $ref: "#/components/schemas/LavieUsageCounter" }
         deep_runs: { $ref: "#/components/schemas/LavieUsageCounter" }
         images_in: { type: integer, minimum: 0 }
+        active_exam_lock: { $ref: "#/components/schemas/LavieActiveExamLock" }
         reset_at: { type: string, format: date-time }
     LavieRunUsage:
       type: object
@@ -13507,6 +14019,15 @@ components:
         idempotency_key: { type: string, format: uuid }
         thread_id: { type: string, format: uuid }
         client_thread_id: { type: string, format: uuid }
+        class_id:
+          type: string
+          format: uuid
+          description: Class of a newly created thread. The class binding is immutable.
+        class_documents:
+          type: array
+          maxItems: 3
+          description: Up to three files of the thread's class. Omit pages to use the staff index. Supplied page text is private to this run and limited to 200 KiB of UTF-8 across all documents.
+          items: { $ref: "#/components/schemas/LavieRunClassDocument" }
         parent_message_id: { type: string, format: uuid }
         text: { type: string, maxLength: 16000 }
         attachment_ids:
@@ -16379,7 +16900,16 @@ components:
       description: MSG-SYNC-01. recalled is an author unsend; moderated is a removal by a conversation moderator.
     MessageContentKind:
       type: string
-      enum: [text, attachment, sticker, contact_card, instant_class, poll]
+      enum:
+        [
+          text,
+          attachment,
+          sticker,
+          contact_card,
+          instant_class,
+          poll,
+          lavie_share,
+        ]
       description: MSG-SYNC-01. What an active message carries; an embed kind wins, then attachment when the text is empty, otherwise text. poll (MSG-SYNC-03) uses the poll question as the excerpt.
     MessageReplyReference:
       type: object
@@ -16625,6 +17155,8 @@ components:
             $ref: "#/components/schemas/MessageAttachment"
         embed:
           $ref: "#/components/schemas/MessageEmbed"
+        lavie_share:
+          $ref: "#/components/schemas/LavieMessageShareSummary"
         reply_to:
           $ref: "#/components/schemas/MessageReplyReference"
         reactions:

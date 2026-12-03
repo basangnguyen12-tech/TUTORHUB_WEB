@@ -2090,6 +2090,30 @@ export async function getTenant(
 }
 
 export { readLavieStream, type LavieStreamEvent } from "./lavieStream";
+export type LavieExamLockMode = components["schemas"]["LavieExamLockMode"];
+export type LavieActiveExamLock = components["schemas"]["LavieActiveExamLock"];
+export type LavieClass = components["schemas"]["LavieClass"];
+export type LavieClassList = components["schemas"]["LavieClassList"];
+export type LavieClassPolicy = components["schemas"]["LavieClassPolicy"];
+export type LavieClassPolicyUpdate =
+  components["schemas"]["LavieClassPolicyUpdate"];
+export type LavieClassDocument = components["schemas"]["LavieClassDocument"];
+export type LavieClassDocumentList =
+  components["schemas"]["LavieClassDocumentList"];
+export type LavieClassDocumentPages =
+  components["schemas"]["LavieClassDocumentPages"];
+export type LavieClassDocumentPage =
+  components["schemas"]["LavieClassDocumentPage"];
+export type LavieRunClassDocument =
+  components["schemas"]["LavieRunClassDocument"];
+export type LavieMessageCitation =
+  components["schemas"]["LavieMessageCitation"];
+export type LavieMessageShareRequest =
+  components["schemas"]["LavieMessageShareRequest"];
+export type LavieMessageShareSummary =
+  components["schemas"]["LavieMessageShareSummary"];
+export type LavieMessageShareDetail =
+  components["schemas"]["LavieMessageShareDetail"];
 export type LavieThread = components["schemas"]["LavieThread"];
 export type LavieThreadDetail = components["schemas"]["LavieThreadDetail"];
 export type LavieThreadList = components["schemas"]["LavieThreadList"];
@@ -2131,6 +2155,184 @@ function lavieScope(tenantID: string) {
 function lavieWriteScope(tenantID: string, csrfToken: string) {
   if (!csrfToken.trim()) throw new TypeError("A CSRF token is required.");
   return { ...lavieScope(tenantID), "X-CSRF-Token": csrfToken };
+}
+
+export async function listLavieClasses(
+  tenantID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieClassList> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/classes",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieScope(tenantID),
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieClassList | undefined, error, response);
+}
+
+export async function getLavieClassPolicy(
+  tenantID: string,
+  classID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieClassPolicy> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/policy",
+    {
+      params: {
+        path: { tenant_id: tenantID, class_id: classID },
+        header: lavieScope(tenantID),
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function updateLavieClassPolicy(
+  tenantID: string,
+  classID: string,
+  input: LavieClassPolicyUpdate,
+  version: number,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieClassPolicy> {
+  if (!Number.isSafeInteger(version) || version < 1)
+    throw new TypeError("Invalid class policy version.");
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/policy",
+    {
+      params: {
+        path: { tenant_id: tenantID, class_id: classID },
+        header: {
+          ...lavieWriteScope(tenantID, csrfToken),
+          "If-Match": `"${version}"`,
+        },
+      },
+      body: input,
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function listLavieClassDocuments(
+  tenantID: string,
+  classID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieClassDocumentList> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/documents",
+    {
+      params: {
+        path: { tenant_id: tenantID, class_id: classID },
+        header: lavieScope(tenantID),
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(
+    data as LavieClassDocumentList | undefined,
+    error,
+    response,
+  );
+}
+
+export async function issueLavieClassDocumentView(
+  tenantID: string,
+  classID: string,
+  fileID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<RoomDocumentViewCapability> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/documents/{file_id}/view-capability",
+    {
+      params: {
+        path: { tenant_id: tenantID, class_id: classID, file_id: fileID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function putLavieClassDocumentPages(
+  tenantID: string,
+  classID: string,
+  fileID: string,
+  input: LavieClassDocumentPages,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  const { error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/tenants/{tenant_id}/lavie/classes/{class_id}/documents/{file_id}/pages",
+    {
+      params: {
+        path: { tenant_id: tenantID, class_id: classID, file_id: fileID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok) {
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
+  }
+}
+
+export async function createLavieMessageShare(
+  tenantID: string,
+  input: LavieMessageShareRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<ActiveMessage> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/shares",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as ActiveMessage | undefined, error, response);
+}
+
+export async function getLavieMessageShare(
+  tenantID: string,
+  messageID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMessageShareDetail> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/shares/{message_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, message_id: messageID },
+        header: lavieScope(tenantID),
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
 }
 
 export async function createLavieAttachmentIntent(

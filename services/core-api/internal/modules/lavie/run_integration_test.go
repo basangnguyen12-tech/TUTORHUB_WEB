@@ -79,7 +79,8 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 		"CREATE ROLE " + runtimeRole + " LOGIN PASSWORD '" + password + "'",
 		"CREATE ROLE " + maintenanceRole + " LOGIN",
 		lavieProvisioningBlock(t, runtimeRole, maintenanceRole),
-		"GRANT SELECT ON tutorhub.memberships, tutorhub.tenants, tutorhub.tenant_feature_overrides, tutorhub.tenant_quota_overrides TO " + runtimeRole,
+		"GRANT SELECT ON tutorhub.memberships, tutorhub.tenants, tutorhub.classes, tutorhub.class_enrollments, tutorhub.content_files, tutorhub.tenant_feature_overrides, tutorhub.tenant_quota_overrides TO " + runtimeRole,
+		"GRANT UPDATE(status) ON tutorhub.classes,tutorhub.class_enrollments,tutorhub.content_files TO " + runtimeRole,
 		// SELECT FOR SHARE also requires UPDATE privilege on one column.
 		"GRANT UPDATE(status) ON tutorhub.memberships TO " + runtimeRole,
 		"GRANT UPDATE(status) ON tutorhub.tenants TO " + runtimeRole,
@@ -265,6 +266,9 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 		setQuota("lavie_runs_per_member_per_day", 100)
 		artifactBranchFixture(t, svc, actor, other, foreign)
 		artifactSafetyFixture(t, svc, actor)
+	})
+	t.Run("Class policy and verified PDF pages", func(t *testing.T) {
+		classroomFixture(t, db, svc, actor, other, foreign)
 	})
 	setQuota("lavie_runs_per_member_per_day", 2)
 	var wg sync.WaitGroup

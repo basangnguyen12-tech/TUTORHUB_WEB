@@ -129,6 +129,19 @@ describe("lavie.v1 response reader", () => {
   });
   it.each([
     { attachments: [{ ...attachment, width_px: 4097 }] },
+    { citations: null },
+    { citations: [{ file_id: "bad", display_name: "PDF", page: 1 }] },
+    { citations: [{ file_id: thread, display_name: "PDF", page: 301 }] },
+    {
+      citations: [
+        { file_id: thread, display_name: "PDF", page: 1, message_offset: -1 },
+      ],
+    },
+    {
+      citations: [
+        { file_id: thread, display_name: "PDF", page: 1, object_key: "hidden" },
+      ],
+    },
     { attachments: [{ ...attachment, size_bytes: 10485761 }] },
     { attachments: [{ ...attachment, object_key: "private" }] },
     { attachments: [{ ...attachment, version: null }] },
@@ -153,7 +166,7 @@ describe("lavie.v1 response reader", () => {
       ).rejects.toThrow("Invalid Lavie event payload");
       const invalid = JSON.stringify({
         ...done.data,
-        assistant_message: { ...user, ...data },
+        assistant_message: { ...done.data.assistant_message, ...data },
       });
       await expect(
         collect(
@@ -164,6 +177,68 @@ describe("lavie.v1 response reader", () => {
       ).rejects.toThrow("Invalid Lavie event payload");
     },
   );
+  it("accepts page citations on the completed assistant message", async () => {
+    const citations = [
+      {
+        file_id: thread,
+        display_name: "Bài đọc.pdf",
+        page: 2,
+        message_offset: 5,
+      },
+    ];
+    const cited = {
+      ...done,
+      data: {
+        ...done.data,
+        assistant_message: {
+          ...done.data.assistant_message,
+          content: `Để[[cite:${thread}#p2]]`,
+          citations,
+        },
+      },
+    };
+    expect(
+      await collect(readLavieStream(bytes([encoded(frame(cited))]))),
+    ).toEqual([cited]);
+    const { assistant_message } = cited.data;
+    const malformed = [
+      { ...assistant_message, role: "user" },
+      { ...assistant_message, status: "blocked" },
+      { ...assistant_message, content: `Để[[cite:${assistant}#p2]]` },
+      { ...assistant_message, content: `Để[[cite:${thread}#p3]]` },
+      {
+        ...assistant_message,
+        citations: [{ ...citations[0], message_offset: 2 }],
+      },
+    ];
+    for (const invalid of malformed) {
+      const payload = JSON.stringify({
+        ...cited.data,
+        assistant_message: invalid,
+        status: invalid.status,
+      });
+      await expect(
+        collect(
+          readLavieStream(
+            bytes([encoded(`event: run.completed\ndata: ${payload}\n\n`)]),
+          ),
+        ),
+      ).rejects.toThrow("Invalid Lavie event payload");
+    }
+    await expect(
+      collect(
+        readLavieStream(
+          bytes([
+            encoded(
+              started({
+                citations: [{ file_id: thread, display_name: "PDF", page: 2 }],
+              }) + frame(done),
+            ),
+          ]),
+        ),
+      ),
+    ).rejects.toThrow("Invalid Lavie event payload");
+  });
   it("decodes every event across single-byte UTF-8, CRLF and heartbeat boundaries", async () => {
     const events: LavieStreamEvent[] = [
       {
