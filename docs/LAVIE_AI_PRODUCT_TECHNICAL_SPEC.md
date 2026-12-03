@@ -172,13 +172,13 @@ Tệp xuất có dòng chân trang "Tạo bởi Lavie AI".
    - **Không dùng Web Speech recognition**: audio của học sinh sẽ đi tới bên thứ ba không có DPA.
    - **Không lưu audio.**
 2. **`🔊 Nghe`**:
-   - Bước 1 dùng `speechSynthesis` của trình duyệt (miễn phí, on-device).
-   - Bước 2 dùng neural TTS phía server, chọn sau khi thử nghe tiếng Việt `gpt-realtime-2.1-mini` so với Azure Speech `vi-VN`. Không dùng `tts-1`/`gpt-4o-mini-tts` vì tắt ngày 2027-01-06.
+   - Bước 1 (`LAVIE-05`) dùng `speechSynthesis` của trình duyệt (miễn phí, on-device); endpoint `POST .../audio/speech` hỗ trợ `fake` cho dev/E2E và mặc định `disabled` (`503 tts_unavailable`) ở staging/production.
+   - Bước 2 bổ sung adapter neural TTS phía server sau khi thử nghe tiếng Việt `gpt-realtime-2.1-mini` so với Azure Speech `vi-VN`. Không dùng `tts-1`/`gpt-4o-mini-tts` vì tắt ngày 2027-01-06.
    - Bộ chuẩn hóa lời đọc: bỏ ký hiệu Markdown, tóm lược code, đọc ký hiệu Toán. Tốc độ `0.8×–1.5×`.
 3. **`🎧 Live Voice Mode`**:
-   - WebRTC **trực tiếp trình duyệt ↔ OpenAI** (`gpt-live-1.1`), với ephemeral secret do Core API cấp. Model, chỉ dẫn, tool và thời lượng bị khóa phía server.
+   - Luồng âm thanh đi **WebRTC trực tiếp trình duyệt ↔ OpenAI** (`gpt-live-1.1`), bắt tay bằng **SDP offer/answer qua Core API** (`POST /v1/live/sessions`, không phát khóa hay ephemeral secret xuống trình duyệt). Model, `store:false`, chỉ dẫn, danh sách trắng sự kiện data channel, tool và thời lượng bị khóa hoàn toàn phía server; Core API chủ động đóng phiên upstream khi hết hạn mức giây.
    - Có trạng thái Đang nghe / Đang nghĩ / Đang nói, phụ đề trực tiếp và **barge-in**.
-   - Transcript lưu thành message của thread; quota phút/ngày.
+   - Transcript lưu thành message của thread; quota phút/ngày (theo dõi chính xác theo giây); không lưu audio và không lưu SDP.
 
 ### `FR-LAVIE-09` — "✨ Hỏi Lavie AI" từ tin nhắn (Lát 02)
 
@@ -232,7 +232,7 @@ Mọi bề mặt hỗ trợ `vi` / `en`, Light/Dark, `prefers-reduced-motion`, `
 2. **`NFR-LAVIE-02` — Dữ liệu ra nhà cung cấp tối thiểu**:
    - `store:false`; `safety_identifier` = HMAC-SHA256 của `(tenant_id, user_id)`.
    - Không gửi email, số điện thoại, tên, OIDC subject, IP hay ID nội bộ dạng thô.
-   - Không bao giờ đưa key xuống trình duyệt (voice dùng ephemeral secret ngắn hạn có cấu hình khóa).
+   - Không bao giờ đưa key hay bearer secret xuống trình duyệt (voice bắt tay SDP offer/answer qua Core API với cấu hình khóa phía server).
    - Khi mở cho học sinh thật / `APP_ENV == "production"`, bắt buộc dùng **nhà cung cấp chính thức có DPA**; `LAVIE_OPENAI_BASE_URL` tùy chỉnh chỉ được phép ở môi trường test cá nhân của chủ dự án (`APP_ENV != "production"`, `LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY=true`) chưa có dữ liệu học sinh thật.
 3. **`NFR-LAVIE-03` — Sandbox**:
    - iframe `sandbox="allow-scripts"` (cấm `allow-same-origin`, `allow-top-navigation*`, `allow-popups*`, `allow-forms`, `allow-modals`, `allow-downloads`).
@@ -276,8 +276,8 @@ Năng lực AI nằm sau các port trong `internal/modules/lavie`. Tên model th
 | Vision           | `ChatProvider`              | Cùng model chat (`input_image`)                                                                  | Anthropic vision                        | Ảnh đã resize và xóa EXIF ở client                |
 | Tạo ảnh          | `ImageProvider`             | `gpt-image-2` (moderation hai chiều)                                                             | Tắt                                     | Bật cho cả học sinh & giáo viên khi bật tính năng |
 | STT              | `TranscribeProvider`        | `gpt-transcribe`                                                                                 | `gpt-4o-mini-transcribe`                | Không Web Speech recognition; không lưu audio     |
-| TTS              | (client) / `SpeechProvider` | `speechSynthesis` trình duyệt → neural TTS server (chọn sau thử nghe)                            | Trình duyệt                             | `tts-1`/`gpt-4o-mini-tts` tắt 2027-01-06          |
-| Voice realtime   | `VoiceSessionIssuer`        | `gpt-live-1.1` qua WebRTC trực tiếp                                                              | `gpt-realtime-2.1-mini`                 | Audio không đi qua Render                         |
+| TTS              | (client) / `SpeechProvider` | `speechSynthesis` trình duyệt (`LAVIE-05`: server `fake`/`disabled`) → neural TTS server sau     | Trình duyệt                             | `tts-1`/`gpt-4o-mini-tts` tắt 2027-01-06          |
+| Voice realtime   | `VoiceSessionManager`       | `gpt-live-1.1` qua WebRTC trực tiếp (bắt tay SDP offer/answer qua Go)                            | `gpt-realtime-2.1-mini`                 | Audio không đi qua Render; server chủ động đóng   |
 | Moderation       | `ModerationProvider`        | `omni-moderation-latest`                                                                         | Bộ lọc nội bộ + safety của model        | Miễn phí                                          |
 | **Không dùng**   | —                           | Gemini API (điều khoản cấm dịch vụ có người dưới 18 truy cập); gateway bán lại token gói ChatGPT | —                                       | Xem LAVIE-00 §3                                   |
 
