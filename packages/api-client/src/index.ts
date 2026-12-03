@@ -1,6 +1,12 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./generated/schema";
-import { readLavieStream, type LavieStreamEvent } from "./lavieStream";
+import {
+  isLavieAspectRatio,
+  isLavieToolResult,
+  validLavieToolAndImageProjections,
+  readLavieStream,
+  type LavieStreamEvent,
+} from "./lavieStream";
 
 let currentCSRFToken: string | null = null;
 
@@ -2126,6 +2132,13 @@ export type LavieArtifactVersion =
   components["schemas"]["LavieArtifactVersion"];
 export type LavieArtifact = components["schemas"]["LavieArtifact"];
 export type LavieArtifactList = components["schemas"]["LavieArtifactList"];
+export type LavieGeneratedImage = components["schemas"]["LavieGeneratedImage"];
+export type LavieToolExecution = components["schemas"]["LavieToolExecution"];
+export type LavieToolResult = components["schemas"]["LavieToolResult"];
+export type LavieImageAspectRatio =
+  components["schemas"]["LavieImageAspectRatio"];
+export type LavieImageGeneration =
+  components["schemas"]["LavieImageGeneration"];
 export type LavieRunRequest = components["schemas"]["LavieRunRequest"];
 export type LavieFeedbackRequest =
   components["schemas"]["LavieFeedbackRequest"];
@@ -2412,16 +2425,17 @@ export async function issueLavieAttachmentDownload(
 
 function lavieTransferTarget(
   tenantID: string,
-  attachmentID: string,
+  resourceID: string,
   capabilityURL: string,
   path: "upload-bytes" | "content",
   options: APIRequestOptions,
+  collection: "attachments" | "images" = "attachments",
 ) {
   requireTenantScope(tenantID);
   const baseURL = resolveBaseUrl(options.baseUrl ?? "/api");
   const url = new URL(capabilityURL, baseURL);
   const inline = url.origin === new URL(baseURL).origin;
-  const expected = `/api/v1/tenants/${encodeURIComponent(tenantID)}/lavie/attachments/${encodeURIComponent(attachmentID)}/${path}`;
+  const expected = `/api/v1/tenants/${encodeURIComponent(tenantID)}/lavie/${collection}/${encodeURIComponent(resourceID)}/${path}`;
   if (
     url.username ||
     url.password ||
@@ -2520,7 +2534,16 @@ export async function getLavieAttachmentContent(
     "content",
     options,
   );
-  const response = await fetchLavieTransfer(
+  return (await fetchLavieContent(tenantID, url, inline, options)).blob();
+}
+
+function fetchLavieContent(
+  tenantID: string,
+  url: URL,
+  inline: boolean,
+  options: APIRequestOptions,
+) {
+  return fetchLavieTransfer(
     new Request(url, {
       method: "GET",
       headers: inline ? lavieScope(tenantID) : {},
@@ -2533,7 +2556,113 @@ export async function getLavieAttachmentContent(
     inline,
     options,
   );
-  return response.blob();
+}
+
+function imageCapabilityTarget(
+  tenantID: string,
+  imageID: string,
+  capability: LavieDownloadCapability,
+  options: APIRequestOptions,
+) {
+  if (
+    !capability ||
+    capability.method !== "GET" ||
+    typeof capability.url !== "string" ||
+    !capability.url ||
+    typeof capability.expires_at !== "string" ||
+    !Number.isFinite(Date.parse(capability.expires_at))
+  ) {
+    throw new TypeError("Invalid generated image capability.");
+  }
+  const target = lavieTransferTarget(
+    tenantID,
+    imageID,
+    capability.url,
+    "content",
+    options,
+    "images",
+  );
+  if (target.inline && !target.url.searchParams.get("cap"))
+    throw new TypeError("Missing generated image capability.");
+  return target;
+}
+
+export async function issueLavieImageDownload(
+  tenantID: string,
+  imageID: string,
+  disposition: "inline" | "attachment" = "inline",
+  options: APIRequestOptions = {},
+): Promise<LavieDownloadCapability> {
+  if (disposition !== "inline" && disposition !== "attachment")
+    throw new TypeError("Invalid image disposition.");
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/images/{image_id}/download-capability",
+    {
+      params: {
+        path: { tenant_id: tenantID, image_id: imageID },
+        header: lavieScope(tenantID),
+        query: { disposition },
+      },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  const capability = requireData(data, error, response);
+  imageCapabilityTarget(tenantID, imageID, capability, options);
+  return capability;
+}
+
+export async function getLavieImageContent(
+  tenantID: string,
+  imageID: string,
+  capability: LavieDownloadCapability,
+  options: APIRequestOptions = {},
+): Promise<Blob> {
+  const { url, inline } = imageCapabilityTarget(
+    tenantID,
+    imageID,
+    capability,
+    options,
+  );
+  const response = await fetchLavieContent(tenantID, url, inline, options);
+  if (
+    response.headers
+      .get("Content-Type")
+      ?.split(";")[0]
+      ?.trim()
+      .toLowerCase() !== "image/png" ||
+    Number(response.headers.get("Content-Length")) > 10485760
+  ) {
+    await response.body?.cancel();
+    throw new TypeError("Invalid generated image content.");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new TypeError("Missing generated image content.");
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 10485760) {
+        await reader.cancel();
+        throw new TypeError("Generated image exceeds its size limit.");
+      }
+      parts.push(new Uint8Array(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const blob = new Blob(parts, { type: "image/png" });
+  const signature = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+  if (
+    ![137, 80, 78, 71, 13, 10, 26, 10].every(
+      (byte, index) => signature[index] === byte,
+    )
+  )
+    throw new TypeError("Invalid generated image content.");
+  return blob;
 }
 
 export async function listLavieThreads(
@@ -2574,7 +2703,17 @@ export async function getLavieThread(
       cache: "no-store",
     },
   );
-  return requireData(data as LavieThreadDetail | undefined, error, response);
+  const detail = requireData(
+    data as LavieThreadDetail | undefined,
+    error,
+    response,
+  );
+  if (
+    Array.isArray(detail.messages) &&
+    !detail.messages.every(validLavieToolAndImageProjections)
+  )
+    throw new TypeError("Invalid Lavie message projection.");
+  return detail;
 }
 
 export async function listLavieThreadArtifacts(
@@ -2699,7 +2838,17 @@ export async function selectLavieBranch(
       cache: "no-store",
     },
   );
-  return requireData(data as LavieThreadDetail | undefined, error, response);
+  const detail = requireData(
+    data as LavieThreadDetail | undefined,
+    error,
+    response,
+  );
+  if (
+    Array.isArray(detail.messages) &&
+    !detail.messages.every(validLavieToolAndImageProjections)
+  )
+    throw new TypeError("Invalid Lavie message projection.");
+  return detail;
 }
 
 export async function startLavieRun(
@@ -2708,6 +2857,20 @@ export async function startLavieRun(
   csrfToken: string,
   options: APIRequestOptions = {},
 ): Promise<AsyncGenerator<LavieStreamEvent>> {
+  if (
+    input.client_tools !== undefined &&
+    (!Array.isArray(input.client_tools) ||
+      input.client_tools.length > 1 ||
+      input.client_tools.some((name) => name !== "run_python"))
+  )
+    throw new TypeError("Invalid Lavie client tools.");
+  if (
+    input.image_generation !== undefined &&
+    (!input.image_generation ||
+      !isLavieAspectRatio(input.image_generation.aspect_ratio) ||
+      Object.keys(input.image_generation).length !== 1)
+  )
+    throw new TypeError("Invalid Lavie image generation request.");
   const { data, error, response } = await createTutorHubClient(options).POST(
     "/api/v1/tenants/{tenant_id}/lavie/runs",
     {
@@ -2735,6 +2898,35 @@ export async function startLavieRun(
     throw new Error("Expected a Lavie event stream.");
   }
   return readLavieStream(stream);
+}
+
+export async function submitLavieToolResult(
+  tenantID: string,
+  assistantMessageID: string,
+  input: LavieToolResult,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  if (!isLavieToolResult(input))
+    throw new TypeError("Invalid Lavie tool result.");
+  const { error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/runs/{assistant_message_id}/tool-results",
+    {
+      params: {
+        path: { tenant_id: tenantID, assistant_message_id: assistantMessageID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
 }
 
 export async function cancelLavieRun(

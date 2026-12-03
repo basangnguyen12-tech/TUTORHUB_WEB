@@ -6,6 +6,7 @@ export type TenantQuotaKey = keyof TenantCapabilities["quotas"];
 export const tenantFeatureKeys = [
   "lavie_ai",
   "lavie_voice",
+  "lavie_image_generation",
   "lavie_student_full_solutions",
   "membership_invitations",
   "class_management",
@@ -31,6 +32,7 @@ export const tenantQuotaKeys = [
   "lavie_runs_per_member_per_day",
   "lavie_deep_runs_per_member_per_day",
   "lavie_voice_minutes_per_member_per_day",
+  "lavie_images_per_member_per_day",
   "lavie_tokens_per_tenant_per_month",
   "members",
   "active_classes",

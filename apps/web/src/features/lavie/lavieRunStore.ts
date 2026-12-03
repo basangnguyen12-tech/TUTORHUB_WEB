@@ -306,6 +306,10 @@ export function reduceLavieRun(
   // completion that carries the saved answer.
   if (terminal && event.event !== "run.completed") return state;
   switch (event.event) {
+    case "tool.call":
+    case "image.started":
+    case "image.completed":
+      return state;
     case "artifact.started":
     case "artifact.delta":
     case "artifact.completed":

@@ -34,8 +34,8 @@ func (s *eventList) Next() (ChatEvent, error) {
 	s.events = s.events[1:]
 	return v, nil
 }
-func fakeRun(s string) pendingRun {
-	return pendingRun{Request: testChat(s), User: Message{Role: "user", Content: s}, Assistant: Message{Role: "assistant", Mode: "tutor", Alias: "standard"}}
+func fakeRun(s string) *pendingRun {
+	return &pendingRun{Request: testChat(s), User: Message{Role: "user", Content: s}, Assistant: Message{Role: "assistant", Mode: "tutor", Alias: "standard"}}
 }
 
 func TestGenerateClassifiesPreStreamAndMidStreamFailure(t *testing.T) {

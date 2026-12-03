@@ -99,7 +99,15 @@ func (p *openAIProvider) Stream(ctx context.Context, req ChatRequest) (ChatStrea
 		input["service_tier"] = "default"
 		input["safety_identifier"] = safetyID(p.cfg.SafetyIDKey, req.TenantID, req.UserID)
 	}
-	resp, err := p.post(ctx, "/responses", input, func(b *providerBody) { b.chat(req.Input) })
+	if req.RunPython && !req.Title {
+		input["tools"] = []json.RawMessage{json.RawMessage(pythonToolSchema)}
+	}
+	if (req.RunPython || len(req.toolHistory) > 0) && !req.Title {
+		input["parallel_tool_calls"] = false
+		input["include"] = []string{"reasoning.encrypted_content"}
+		input["store"] = false
+	}
+	resp, err := p.post(ctx, "/responses", input, func(b *providerBody) { b.chat(req.Input, req.toolHistory...) })
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +118,7 @@ func (p *openAIProvider) Stream(ctx context.Context, req ChatRequest) (ChatStrea
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 4096), 1<<20)
-	return &responsesStream{scanner: scanner, body: resp.Body, ctx: ctx}, nil
+	return &responsesStream{scanner: scanner, body: resp.Body, ctx: ctx, tools: req.RunPython && !req.Title}, nil
 }
 
 type responsesStream struct {
@@ -118,6 +126,8 @@ type responsesStream struct {
 	body    io.Closer
 	ctx     context.Context
 	done    bool
+	tools   bool
+	items   responseItems
 }
 
 func (s *responsesStream) Close() error { return s.body.Close() }
@@ -166,6 +176,9 @@ func (s *responsesStream) Next() (ChatEvent, error) {
 			continue
 		}
 		event, err := parseResponseEvent(data.Bytes())
+		if err == nil {
+			err = s.items.observe(data.Bytes(), s.tools, &event)
+		}
 		data.Reset()
 		if err != nil {
 			return ChatEvent{}, err

@@ -47,23 +47,25 @@ type Thread struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type Message struct {
-	AudioSeconds int                      `json:"audio_seconds,omitempty"`
-	Citations    []Citation               `json:"citations,omitempty"`
-	ID           uuid.UUID                `json:"id"`
-	Parent       *uuid.UUID               `json:"parent_message_id"`
-	Role         string                   `json:"role"`
-	Status       string                   `json:"status"`
-	Mode         string                   `json:"mode"`
-	Content      string                   `json:"content"`
-	Alias        string                   `json:"model_alias"`
-	Reasoning    *string                  `json:"reasoning_summary,omitempty"`
-	Rating       *int16                   `json:"feedback_rating,omitempty"`
-	Reason       *string                  `json:"feedback_reason,omitempty"`
-	CreatedAt    time.Time                `json:"created_at"`
-	Siblings     []string                 `json:"sibling_ids"`
-	Attachments  []Attachment             `json:"attachments,omitempty"`
-	Artifacts    []ArtifactVersionSummary `json:"artifacts,omitempty"`
-	Quote        *MessageQuote            `json:"quote,omitempty"`
+	GeneratedImages []GeneratedImage         `json:"generated_images,omitempty"`
+	ToolExecutions  []ToolExecution          `json:"tool_executions,omitempty"`
+	AudioSeconds    int                      `json:"audio_seconds,omitempty"`
+	Citations       []Citation               `json:"citations,omitempty"`
+	ID              uuid.UUID                `json:"id"`
+	Parent          *uuid.UUID               `json:"parent_message_id"`
+	Role            string                   `json:"role"`
+	Status          string                   `json:"status"`
+	Mode            string                   `json:"mode"`
+	Content         string                   `json:"content"`
+	Alias           string                   `json:"model_alias"`
+	Reasoning       *string                  `json:"reasoning_summary,omitempty"`
+	Rating          *int16                   `json:"feedback_rating,omitempty"`
+	Reason          *string                  `json:"feedback_reason,omitempty"`
+	CreatedAt       time.Time                `json:"created_at"`
+	Siblings        []string                 `json:"sibling_ids"`
+	Attachments     []Attachment             `json:"attachments,omitempty"`
+	Artifacts       []ArtifactVersionSummary `json:"artifacts,omitempty"`
+	Quote           *MessageQuote            `json:"quote,omitempty"`
 }
 type Detail struct {
 	Thread   Thread    `json:"thread"`
@@ -83,6 +85,7 @@ type Limit struct {
 	Limit int64 `json:"limit"`
 }
 type Usage struct {
+	ImagesOut      Limit     `json:"images_out"`
 	VoiceSeconds   Limit     `json:"voice_seconds"`
 	ActiveExamLock *ExamLock `json:"active_exam_lock,omitempty"`
 	ImagesIn       int64     `json:"images_in"`
@@ -125,6 +128,7 @@ type target struct {
 	includingHidden     bool
 	attachments         []uuid.UUID
 	artifact            *uuid.UUID
+	image               *uuid.UUID
 }
 
 func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(context.Context, pgx.Tx, string) error) error {
@@ -156,6 +160,15 @@ func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(co
 		}
 		if err = concealClassTarget(ctx, tx, a, role, resource); err != nil {
 			return err
+		}
+		if resource.image != nil {
+			var visible bool
+			if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1"+readableImage+")", a.Tenant, a.User, resource.image).Scan(&visible); err != nil {
+				return err
+			}
+			if !visible {
+				return ErrMissing
+			}
 		}
 		if err = s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieAI); err != nil {
 			return err
@@ -196,10 +209,16 @@ const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m
   FROM tutorhub.lavie_message_citations c JOIN tutorhub.content_files f ON f.tenant_id=c.tenant_id AND f.class_id=c.class_id AND f.id=c.file_id
   JOIN tutorhub.lavie_threads ct ON ct.tenant_id=c.tenant_id AND ct.id=c.thread_id AND ct.owner_user_id=c.owner_user_id AND ct.class_id=c.class_id
   WHERE c.tenant_id=m.tenant_id AND c.owner_user_id=m.owner_user_id AND c.thread_id=m.thread_id AND c.message_id=m.id AND m.role='assistant' AND m.status IN ('complete','interrupted')
-   AND f.owner_kind='class' AND f.status='ready' AND f.deleted_at IS NULL AND f.stored_media_type='application/pdf' AND c.page_number<=f.page_count)`
+   AND f.owner_kind='class' AND f.status='ready' AND f.deleted_at IS NULL AND f.stored_media_type='application/pdf' AND c.page_number<=f.page_count),
+ (SELECT jsonb_agg(jsonb_build_object('image_id',g.id,'aspect_ratio',g.aspect_ratio,'media_type',g.media_type,'width_px',g.width_px,'height_px',g.height_px,'size_bytes',g.size_bytes,'sha256',g.sha256,'ai_generated',g.ai_generated,'message_offset',g.message_offset) ORDER BY g.message_offset)
+  FROM tutorhub.lavie_generated_images g WHERE g.tenant_id=m.tenant_id AND g.owner_user_id=m.owner_user_id AND g.thread_id=m.thread_id AND g.message_id=m.id
+  AND m.status IN ('complete','interrupted') AND g.status='ready' AND g.message_offset IS NOT NULL AND g.retention_until>now()),
+ (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('round',e.round,'call_id',e.call_id,'tool_name',e.tool_name,'code',e.code,'purpose',e.purpose,
+  'status',e.status,'stdout_excerpt',e.stdout_excerpt,'stderr_excerpt',e.stderr_excerpt,'duration_ms',e.duration_ms)) ORDER BY e.round)
+  FROM tutorhub.lavie_tool_executions e WHERE e.tenant_id=m.tenant_id AND e.owner_user_id=m.owner_user_id AND e.thread_id=m.thread_id AND e.message_id=m.id AND m.status<>'blocked')`
 
 func scanMessage(row pgx.Row) (m Message, err error) {
-	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.AudioSeconds, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations)
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.AudioSeconds, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations, &m.GeneratedImages, &m.ToolExecutions)
 	return
 }
 func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {

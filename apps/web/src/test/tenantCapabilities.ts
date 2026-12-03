@@ -65,6 +65,7 @@ export function availableTenantCapabilities(
       },
       lavie_ai: { enabled: false, configured_enabled: false },
       lavie_voice: { enabled: false, configured_enabled: false },
+      lavie_image_generation: { enabled: false, configured_enabled: false },
       lavie_student_full_solutions: { enabled: true, configured_enabled: true },
       chat_stickers: {
         configured_enabled: true,
@@ -243,6 +244,12 @@ export function availableTenantCapabilities(
         remaining: 50,
       },
       lavie_deep_runs_per_member_per_day: {
+        configured_limit: 5,
+        limit: 5,
+        used: 0,
+        remaining: 5,
+      },
+      lavie_images_per_member_per_day: {
         configured_limit: 5,
         limit: 5,
         used: 0,

@@ -16,6 +16,8 @@ type LavieConfig struct {
 	ModerationAPIKey                                                   string
 	ModelFast, ModelStandard, ModelDeep                                string
 	ModelTranscribe, ModelVoice, TTSProvider                           string
+	ModelImage                                                         string
+	ImageMicros                                                        int64
 	TranscribeMicrosPerMinute, VoiceMicrosPerMinute, TTSMicrosPerMChar int64
 	CustomOwnerTest                                                    bool
 	BudgetMicros                                                       int64
@@ -103,6 +105,7 @@ func lavieConfig(lookup lookupEnv, environment string) LavieConfig {
 		ModelDeep:          get("LAVIE_MODEL_DEEP", "gpt-6.2-sol"),
 		ModelTranscribe:    get("LAVIE_MODEL_TRANSCRIBE", "gpt-transcribe"),
 		ModelVoice:         get("LAVIE_MODEL_VOICE", "gpt-live-1.1"),
+		ModelImage:         get("LAVIE_MODEL_IMAGE", "gpt-image-2"),
 		TTSProvider:        get("LAVIE_TTS_PROVIDER", tts),
 	}
 	var err error
@@ -117,6 +120,7 @@ func lavieConfig(lookup lookupEnv, environment string) LavieConfig {
 		{"LAVIE_PRICE_TRANSCRIBE_USD_PER_MIN", "0.0045", &cfg.TranscribeMicrosPerMinute},
 		{"LAVIE_PRICE_VOICE_USD_PER_MIN", "0.06", &cfg.VoiceMicrosPerMinute},
 		{"LAVIE_PRICE_TTS_USD_PER_MCHAR", "0", &cfg.TTSMicrosPerMChar},
+		{"LAVIE_PRICE_IMAGE_USD", "0.053", &cfg.ImageMicros},
 	} {
 		*price.target, err = usdMicros(get(price.key, price.fallback))
 		cfg.Invalid = cfg.Invalid || err != nil || *price.target > 1_000_000_000 || (*price.target == 0 && price.target != &cfg.TTSMicrosPerMChar)

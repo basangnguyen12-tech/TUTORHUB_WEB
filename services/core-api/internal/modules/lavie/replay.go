@@ -13,8 +13,10 @@ import (
 // After a process restart no request owns these streams. Keep any unresolved
 // provider reservation and expose the last durable checkpoint as interrupted.
 func expireAbandoned(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID) error {
-	_, err := tx.Exec(ctx, "UPDATE tutorhub.lavie_messages SET status='interrupted',finish_reason='connection_lost',completed_at=now(),updated_at=now() WHERE "+owner+` AND thread_id=$3 AND status='streaming'
- AND created_at < now() - CASE mode WHEN 'deep' THEN interval '9 minutes' ELSE interval '6 minutes' END`, a.Tenant, a.User, thread)
+	_, err := tx.Exec(ctx, `SELECT tutorhub.interrupt_stale_lavie_message(m.tenant_id,m.owner_user_id,m.thread_id,m.id)
+ FROM tutorhub.lavie_messages m WHERE m.tenant_id=$1 AND m.owner_user_id=$2 AND m.thread_id=$3
+ AND m.role='assistant' AND m.status='streaming'
+ AND m.created_at < now() - CASE m.mode WHEN 'deep' THEN interval '9 minutes' ELSE interval '6 minutes' END`, a.Tenant, a.User, thread)
 	return err
 }
 
@@ -110,6 +112,27 @@ func replayOutput(m Message, bodies map[int]string, emit Emit) error {
 		return emit("text.delta", map[string]any{"seq": textSeq, "text": part})
 	}
 	pos := 0
+	// Explicit image runs and chat artifact runs have distinct output paths.
+	for _, img := range m.GeneratedImages {
+		ref := imageReference(img.ImageID)
+		offset := img.MessageOffset
+		if offset < pos || offset > len(m.Content) || !strings.HasPrefix(m.Content[offset:], ref) {
+			return ErrUnavailable
+		}
+		if err := text(m.Content[pos:offset]); err != nil {
+			return err
+		}
+		if err := imageStarted(emit, img.ImageID, img.AspectRatio); err != nil {
+			return err
+		}
+		if err := emit("image.completed", img.ImageMetadata); err != nil {
+			return err
+		}
+		if err := text(ref); err != nil {
+			return err
+		}
+		pos = offset + len(ref)
+	}
 	for _, summary := range m.Artifacts {
 		reference := "\n" + artifactToken(summary.Key, summary.Version) + "\n"
 		if summary.MessageOffset == nil {

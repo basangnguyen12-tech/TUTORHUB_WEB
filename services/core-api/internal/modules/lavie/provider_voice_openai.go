@@ -18,7 +18,7 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/config"
 )
 
-func (p *openAIProvider) voiceJSON(ctx context.Context, path, media string, body io.Reader, length int, safety string, limit int, decode func([]byte) error) error {
+func (p *openAIProvider) postMediaJSON(ctx context.Context, path, media string, body io.Reader, length int, safety string, limit int, decode func([]byte) error) error {
 	req, err := http.NewRequestWithContext(ctx, "POST", p.base+path, body)
 	if err != nil {
 		return ErrProviderUnavailable
@@ -43,8 +43,7 @@ func (p *openAIProvider) voiceJSON(ctx context.Context, path, media string, body
 		return ErrProviderUnavailable
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
-	decodeErr := decode(data)
-	if err != nil || len(data) > limit || !utf8.Valid(data) || decodeErr != nil {
+	if err != nil || len(data) > limit || !utf8.Valid(data) || decode(data) != nil {
 		return ErrProviderUnavailable
 	}
 	return nil
@@ -96,7 +95,7 @@ func (p *openAIProvider) Transcribe(ctx context.Context, req TranscribeRequest) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	if err = p.voiceJSON(ctx, "/audio/transcriptions", w.FormDataContentType(), body, len(fields)+len(req.Audio), safety, 96<<10, func(data []byte) error { return json.Unmarshal(data, &out) }); err != nil {
+	if err = p.postMediaJSON(ctx, "/audio/transcriptions", w.FormDataContentType(), body, len(fields)+len(req.Audio), safety, 96<<10, func(data []byte) error { return json.Unmarshal(data, &out) }); err != nil {
 		return TranscribeResult{}, err
 	}
 	if out.Text == nil || len(*out.Text) > 64<<10 {
@@ -185,7 +184,7 @@ func (p *openAIProvider) CreateVoiceSession(ctx context.Context, r VoiceSessionI
 	var out liveResponse
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	err = p.voiceJSON(ctx, "/live/sessions", "application/json", bytes.NewReader(body), len(body), safety, 144<<10, out.decode)
+	err = p.postMediaJSON(ctx, "/live/sessions", "application/json", bytes.NewReader(body), len(body), safety, 144<<10, out.decode)
 	if err != nil && !upstreamSessionID.MatchString(out.Session.ID) {
 		return CreatedVoiceSession{}, err
 	}

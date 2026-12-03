@@ -8,6 +8,9 @@ type EventData = {
   "artifact.started": Schemas["LavieEventArtifactStarted"];
   "artifact.delta": Schemas["LavieEventArtifactDelta"];
   "artifact.completed": Schemas["LavieEventArtifactCompleted"];
+  "tool.call": Schemas["LavieEventToolCall"];
+  "image.started": Schemas["LavieEventImageStarted"];
+  "image.completed": Schemas["LavieEventImageCompleted"];
   "thread.updated": Schemas["LavieEventUpdated"];
   "run.completed": Schemas["LavieEventCompleted"];
   "run.error": Schemas["LavieEventError"];
@@ -151,6 +154,191 @@ function onlyKeys(data: Record<string, unknown>, keys: readonly string[]) {
   return Object.keys(data).every((key) => keys.includes(key));
 }
 
+const encoder = new TextEncoder();
+
+function utf8Text(
+  value: unknown,
+  maximum: number,
+  minimum = 0,
+): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length > maximum ||
+    value.includes("\u0000") ||
+    /[\uD800-\uDFFF]/u.test(value)
+  )
+    return false;
+  const bytes = encoder.encode(value).length;
+  return bytes >= minimum && bytes <= maximum;
+}
+
+function integerBetween(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+): value is number {
+  return count(value) && value >= minimum && value <= maximum;
+}
+
+function callId(value: unknown) {
+  return utf8Text(value, 128, 1) && value.trim().length > 0;
+}
+
+function toolStatus(value: unknown) {
+  return value === "completed" || value === "error" || value === "timed_out";
+}
+
+function toolCall(
+  value: Record<string, unknown>,
+): value is EventData["tool.call"] {
+  return (
+    onlyKeys(value, ["round", "call_id", "name", "input"]) &&
+    integerBetween(value.round, 1, 3) &&
+    callId(value.call_id) &&
+    value.name === "run_python" &&
+    record(value.input) &&
+    onlyKeys(value.input, ["code", "purpose"]) &&
+    utf8Text(value.input.code, 32768, 1) &&
+    value.input.code.trim().length > 0 &&
+    (value.input.purpose === undefined || utf8Text(value.input.purpose, 512))
+  );
+}
+
+export function isLavieToolResult(
+  value: unknown,
+): value is Schemas["LavieToolResult"] {
+  return (
+    record(value) &&
+    onlyKeys(value, ["call_id", "status", "stdout", "stderr", "duration_ms"]) &&
+    callId(value.call_id) &&
+    toolStatus(value.status) &&
+    (value.stdout === undefined || utf8Text(value.stdout, 65536)) &&
+    (value.stderr === undefined || utf8Text(value.stderr, 16384)) &&
+    (value.duration_ms === undefined ||
+      integerBetween(value.duration_ms, 0, 15000))
+  );
+}
+
+function toolExecution(value: unknown): value is Schemas["LavieToolExecution"] {
+  return (
+    record(value) &&
+    onlyKeys(value, [
+      "round",
+      "call_id",
+      "tool_name",
+      "code",
+      "purpose",
+      "status",
+      "stdout_excerpt",
+      "stderr_excerpt",
+      "duration_ms",
+    ]) &&
+    integerBetween(value.round, 1, 3) &&
+    callId(value.call_id) &&
+    value.tool_name === "run_python" &&
+    utf8Text(value.code, 32768, 1) &&
+    value.code.trim().length > 0 &&
+    (value.purpose === undefined || utf8Text(value.purpose, 512)) &&
+    toolStatus(value.status) &&
+    utf8Text(value.stdout_excerpt, 65536) &&
+    utf8Text(value.stderr_excerpt, 16384) &&
+    integerBetween(value.duration_ms, 0, 15000)
+  );
+}
+
+export function isLavieAspectRatio(
+  value: unknown,
+): value is Schemas["LavieImageAspectRatio"] {
+  return value === "1:1" || value === "16:9" || value === "9:16";
+}
+
+const imageCompletionKeys = [
+  "image_id",
+  "aspect_ratio",
+  "media_type",
+  "width_px",
+  "height_px",
+  "size_bytes",
+  "sha256",
+  "ai_generated",
+];
+
+function imageStart(
+  data: Record<string, unknown>,
+): data is Record<string, unknown> & EventData["image.started"] {
+  return (
+    typeof data.image_id === "string" &&
+    uuid.test(data.image_id) &&
+    isLavieAspectRatio(data.aspect_ratio)
+  );
+}
+
+function imageMetadata(
+  data: Record<string, unknown>,
+): data is Record<string, unknown> & EventData["image.completed"] {
+  return (
+    imageStart(data) &&
+    data.media_type === "image/png" &&
+    data.ai_generated === true &&
+    integerBetween(data.width_px, 64, 4096) &&
+    integerBetween(data.height_px, 64, 4096) &&
+    integerBetween(data.size_bytes, 1, 10485760) &&
+    typeof data.sha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(data.sha256)
+  );
+}
+
+export function validLavieToolAndImageProjections(value: unknown): boolean {
+  if (!record(value)) return false;
+  if (value.tool_executions !== undefined) {
+    const entries: unknown = value.tool_executions;
+    if (
+      !Array.isArray(entries) ||
+      entries.length > 3 ||
+      (entries.length > 0 &&
+        (value.role !== "assistant" || value.status === "blocked"))
+    )
+      return false;
+    const seen = new Set<string>();
+    let lastRound = 0;
+    for (const entry of entries) {
+      if (
+        !toolExecution(entry) ||
+        seen.has(entry.call_id) ||
+        entry.round <= lastRound
+      )
+        return false;
+      lastRound = entry.round;
+      seen.add(entry.call_id);
+    }
+  }
+  if (value.generated_images === undefined) return true;
+  if (
+    !Array.isArray(value.generated_images) ||
+    value.generated_images.length > 1
+  )
+    return false;
+  if (!value.generated_images.length) return true;
+  const image: unknown = value.generated_images[0];
+  if (
+    !record(image) ||
+    !onlyKeys(image, [...imageCompletionKeys, "message_offset"]) ||
+    !integerBetween(image.message_offset, 0, 65535) ||
+    !imageMetadata(image) ||
+    value.role !== "assistant" ||
+    (value.status !== "complete" && value.status !== "interrupted") ||
+    typeof value.content !== "string"
+  )
+    return false;
+  const offset = image.message_offset;
+  const marker = `\n[[image:${image.image_id}]]\n`;
+  const bytes = encoder.encode(value.content);
+  return (
+    new TextDecoder().decode(bytes.subarray(offset, offset + marker.length)) ===
+    marker
+  );
+}
+
 function artifactIdentity(data: Record<string, unknown>) {
   return (
     typeof data.artifact_id === "string" &&
@@ -280,6 +468,7 @@ function message(value: unknown): value is Schemas["LavieMessage"] {
         value.attachments.every(attachment))) &&
     (value.quote === undefined || quote(value.quote)) &&
     messageCitations(value, value.content) &&
+    validLavieToolAndImageProjections(value) &&
     (value.artifacts === undefined ||
       (Array.isArray(value.artifacts) &&
         value.artifacts.length <= 4 &&
@@ -308,6 +497,9 @@ const knownNames: ReadonlySet<string> = new Set<keyof EventData>([
   "artifact.started",
   "artifact.delta",
   "artifact.completed",
+  "tool.call",
+  "image.started",
+  "image.completed",
   "thread.updated",
   "run.completed",
   "run.error",
@@ -382,6 +574,17 @@ function parseEvent(
         )
           return { event: name, data: data as EventData[typeof name] };
         break;
+      case "tool.call":
+        if (toolCall(data)) return { event: name, data };
+        break;
+      case "image.started":
+        if (onlyKeys(data, ["image_id", "aspect_ratio"]) && imageStart(data))
+          return { event: name, data };
+        break;
+      case "image.completed":
+        if (onlyKeys(data, imageCompletionKeys) && imageMetadata(data))
+          return { event: name, data };
+        break;
       case "thread.updated":
         if (
           typeof data.thread_id === "string" &&
@@ -420,8 +623,10 @@ function parseEvent(
   throw new Error("Invalid Lavie event payload.");
 }
 
-// Covers the JSON-escaped maximum stored message and reasoning summary.
-const maxFrameLength = 1024 * 1024;
+// Three tool transcripts can expand sixfold under JSON escaping in a terminal message.
+function maxFrameLength(name: string) {
+  return (name === "run.completed" ? 3 : 1) * 1024 * 1024;
+}
 
 /** Reads lavie.v1 until a terminal frame. A transport EOF alone interrupts the run. */
 export async function* readLavieStream(
@@ -454,7 +659,7 @@ export async function* readLavieStream(
         }
         start = i + 1;
         frameLength += line.length + 1;
-        if (frameLength > maxFrameLength)
+        if (frameLength > maxFrameLength(name))
           throw new Error("Lavie event exceeds its size limit.");
         if (line === "") {
           const event = data.length
@@ -478,7 +683,7 @@ export async function* readLavieStream(
         }
       }
       partial += chunk.slice(start);
-      if (frameLength + partial.length > maxFrameLength)
+      if (frameLength + partial.length > maxFrameLength(name))
         throw new Error("Lavie event exceeds its size limit.");
     }
     throw new Error("Lavie stream ended before a terminal event.");

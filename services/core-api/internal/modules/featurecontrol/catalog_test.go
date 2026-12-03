@@ -33,6 +33,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 		FeatureInAppNotifications,
 		FeatureInstantStudyRooms,
 		FeatureLavieAI,
+		FeatureLavieImageGeneration,
 		FeatureLavieStudentFullSolutions,
 		FeatureLavieVoice,
 		FeatureMembershipInvitations,
@@ -46,7 +47,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 			definition.Key == FeatureCodeSnippetLibrary ||
 			definition.Key == FeatureClassroomFilesTool ||
 			definition.Key == FeatureClassroomPDFCollaboration ||
-			definition.Key == FeatureInstantStudyRooms || definition.Key == FeatureLavieAI || definition.Key == FeatureLavieVoice
+			definition.Key == FeatureInstantStudyRooms || definition.Key == FeatureLavieAI || definition.Key == FeatureLavieVoice || definition.Key == FeatureLavieImageGeneration
 		if definition.DefaultEnabled == mayDefaultOff {
 			t.Fatalf("unexpected compiled default for feature %q: %t", definition.Key, definition.DefaultEnabled)
 		}
@@ -70,6 +71,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 		QuotaFilesPerTenant,
 		QuotaInviteCreationsPerHour,
 		QuotaLavieDeepRunsPerMemberPerDay,
+		QuotaLavieImagesPerMemberPerDay,
 		QuotaLavieRunsPerMemberPerDay,
 		QuotaLavieTokensPerTenantPerMonth,
 		QuotaLavieVoiceMinutesPerMemberPerDay,
@@ -94,6 +96,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 		QuotaLavieRunsPerMemberPerDay:         {Key: QuotaLavieRunsPerMemberPerDay, DefaultLimit: 50, MinimumLimit: 1, MaximumLimit: 500},
 		QuotaLavieDeepRunsPerMemberPerDay:     {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
 		QuotaLavieTokensPerTenantPerMonth:     {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
+		QuotaLavieImagesPerMemberPerDay:       {Key: QuotaLavieImagesPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
 		QuotaLavieVoiceMinutesPerMemberPerDay: {Key: QuotaLavieVoiceMinutesPerMemberPerDay, DefaultLimit: 10, MinimumLimit: 1, MaximumLimit: 120},
 
 		QuotaMembers: {

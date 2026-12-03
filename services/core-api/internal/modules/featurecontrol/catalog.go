@@ -41,6 +41,7 @@ const (
 	FeatureLavieAI                   FeatureKey = "lavie_ai"
 	FeatureLavieStudentFullSolutions FeatureKey = "lavie_student_full_solutions"
 	FeatureLavieVoice                FeatureKey = "lavie_voice"
+	FeatureLavieImageGeneration      FeatureKey = "lavie_image_generation"
 )
 
 type QuotaKey string
@@ -77,6 +78,7 @@ const (
 	QuotaLavieDeepRunsPerMemberPerDay               QuotaKey = "lavie_deep_runs_per_member_per_day"
 	QuotaLavieTokensPerTenantPerMonth               QuotaKey = "lavie_tokens_per_tenant_per_month"
 	QuotaLavieVoiceMinutesPerMemberPerDay           QuotaKey = "lavie_voice_minutes_per_member_per_day"
+	QuotaLavieImagesPerMemberPerDay                 QuotaKey = "lavie_images_per_member_per_day"
 )
 
 type ValueSource string
@@ -117,6 +119,7 @@ var featureDefinitions = map[FeatureKey]FeatureDefinition{
 	FeatureLavieAI:                   {Key: FeatureLavieAI, DefaultEnabled: false},
 	FeatureLavieStudentFullSolutions: {Key: FeatureLavieStudentFullSolutions, DefaultEnabled: true},
 	FeatureLavieVoice:                {Key: FeatureLavieVoice, DefaultEnabled: false},
+	FeatureLavieImageGeneration:      {Key: FeatureLavieImageGeneration, DefaultEnabled: false},
 
 	FeatureMembershipInvitations: {
 		Key: FeatureMembershipInvitations, DefaultEnabled: true,
@@ -179,6 +182,7 @@ var quotaDefinitions = map[QuotaKey]QuotaDefinition{
 	QuotaLavieDeepRunsPerMemberPerDay:     {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
 	QuotaLavieTokensPerTenantPerMonth:     {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
 	QuotaLavieVoiceMinutesPerMemberPerDay: {Key: QuotaLavieVoiceMinutesPerMemberPerDay, DefaultLimit: 10, MinimumLimit: 1, MaximumLimit: 120},
+	QuotaLavieImagesPerMemberPerDay:       {Key: QuotaLavieImagesPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
 
 	QuotaMembers: {
 		Key: QuotaMembers, DefaultLimit: 100, MinimumLimit: 1, MaximumLimit: 10000,

@@ -81,6 +81,7 @@ describe("modes", () => {
       runs: { used: 1, limit: 50 },
       deep_runs: { used: 5, limit: 5 },
       voice_seconds: { used: 0, limit: 600 },
+      images_out: { used: 0, limit: 5 },
       reset_at: "2026-12-03T00:00:00+07:00",
     };
     expect(deepAllowance(usage)).toEqual({ limit: 5, remaining: 0 });

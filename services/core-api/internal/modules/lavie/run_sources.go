@@ -3,6 +3,7 @@ package lavie
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -212,6 +213,9 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 			continue
 		}
 		if i == len(path)-1 {
+			if req.RunPython {
+				req.dataFiles = pythonDataFiles(m.Attachments)
+			}
 			// Keep the whole current extract for moderation, including parts
 			// beyond the provider's context window.
 			var b strings.Builder
@@ -249,4 +253,25 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 		err = hydrateArtifactContext(ctx, tx, a, thread, prepared)
 	}
 	return prepared, moderation, err
+}
+
+// The browser mounts this ordered list under /data/. Both sides derive names
+// from the same owner-scoped attachment order and verified kind/media type.
+func pythonDataFiles(attachments []Attachment) []string {
+	var names []string
+	for _, file := range attachments {
+		ext := "txt"
+		switch {
+		case file.Kind == "spreadsheet":
+			ext = "xlsx"
+		case file.MediaType == "text/csv":
+			ext = "csv"
+		case file.MediaType == "application/json":
+			ext = "json"
+		case file.Kind != "text":
+			continue
+		}
+		names = append(names, fmt.Sprintf("data-%d.%s", len(names)+1, ext))
+	}
+	return names
 }

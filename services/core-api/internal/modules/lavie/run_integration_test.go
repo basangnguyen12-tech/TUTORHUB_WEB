@@ -270,6 +270,10 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 	t.Run("Class policy and verified PDF pages", func(t *testing.T) {
 		classroomFixture(t, db, svc, actor, other, foreign)
 	})
+	t.Run("Client Python rounds, cancellation and replay", func(t *testing.T) {
+		setQuota("lavie_runs_per_member_per_day", 100)
+		pythonToolFixture(t, db, svc, actor, other)
+	})
 	t.Run("Voice reservations, recovery and replay", func(t *testing.T) {
 		setFeature(actor.Tenant, "lavie_voice", true)
 		setQuota("lavie_voice_minutes_per_member_per_day", 1)
@@ -327,4 +331,9 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 	if strings.TrimSpace(m.Content) == "" {
 		t.Fatal("unexpected empty checkpoint")
 	}
+	t.Run("Confirmed image generation and retention", func(t *testing.T) {
+		setQuota("lavie_runs_per_member_per_day", 100)
+		setQuota("lavie_tokens_per_tenant_per_month", 5_000_000)
+		generatedImageFixture(t, db, svc, actor, other, foreign)
+	})
 }

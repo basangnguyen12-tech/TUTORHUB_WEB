@@ -65,6 +65,39 @@ function apply(state: LavieRunState, events: LavieStreamEvent[]) {
 }
 
 describe("reduceLavieRun", () => {
+  it("preserves streaming state on client tool and image notifications", () => {
+    const state = apply(initial(), [started]);
+    expect(
+      apply(state, [
+        {
+          event: "tool.call",
+          data: {
+            call_id: "a",
+            name: "run_python",
+            round: 1,
+            input: { code: "print(1)" },
+          },
+        },
+        {
+          event: "image.started",
+          data: { image_id: assistantID, aspect_ratio: "1:1" },
+        },
+        {
+          event: "image.completed",
+          data: {
+            image_id: assistantID,
+            aspect_ratio: "1:1",
+            media_type: "image/png",
+            width_px: 64,
+            height_px: 64,
+            size_bytes: 120,
+            sha256: "a".repeat(64),
+            ai_generated: true,
+          },
+        },
+      ]),
+    ).toBe(state);
+  });
   describe("LAVIE-03B artifacts", () => {
     const artifactID = "f1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c53";
     const artifactStarted = (version = 1): LavieStreamEvent => ({

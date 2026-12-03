@@ -84,6 +84,7 @@ function usage(overrides: Partial<LavieDailyUsage> = {}): LavieDailyUsage {
     reset_at: new Date(Date.now() + 2 * 3600_000).toISOString(),
     runs: { limit: 50, used: 1 },
     voice_seconds: { limit: 600, used: 30 },
+    images_out: { used: 0, limit: 5 },
     ...overrides,
   };
 }

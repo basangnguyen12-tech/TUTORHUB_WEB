@@ -83,24 +83,26 @@ describe("principal-bound client drafts", () => {
     expect(sessionStorage.getItem(key)).toBeNull();
   });
 
-  it.each(["lavie_voice", "lavie_voice_minutes_per_member_per_day"])(
-    "drops a pre-voice draft missing %s",
-    (key) => {
-      expect(writeTenantFeatureControlDraft(scope, draft(), 1000)).toBe(true);
-      const storageKey = sessionStorage.key(0)!;
-      const envelope = JSON.parse(sessionStorage.getItem(storageKey)!) as {
-        value: {
-          features: Record<string, boolean>;
-          quotas: Record<string, string>;
-        };
+  it.each([
+    "lavie_voice",
+    "lavie_voice_minutes_per_member_per_day",
+    "lavie_image_generation",
+    "lavie_images_per_member_per_day",
+  ])("drops a draft missing %s", (key) => {
+    expect(writeTenantFeatureControlDraft(scope, draft(), 1000)).toBe(true);
+    const storageKey = sessionStorage.key(0)!;
+    const envelope = JSON.parse(sessionStorage.getItem(storageKey)!) as {
+      value: {
+        features: Record<string, boolean>;
+        quotas: Record<string, string>;
       };
-      delete envelope.value.features[key];
-      delete envelope.value.quotas[key];
-      sessionStorage.setItem(storageKey, JSON.stringify(envelope));
-      expect(readTenantFeatureControlDraft(scope, 1001)).toBeNull();
-      expect(sessionStorage.getItem(storageKey)).toBeNull();
-    },
-  );
+    };
+    delete envelope.value.features[key];
+    delete envelope.value.quotas[key];
+    sessionStorage.setItem(storageKey, JSON.stringify(envelope));
+    expect(readTenantFeatureControlDraft(scope, 1001)).toBeNull();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+  });
 
   it("deletes expired and malformed records without throwing", () => {
     expect(writeTenantFeatureControlDraft(scope, draft(), 1_000)).toBe(true);

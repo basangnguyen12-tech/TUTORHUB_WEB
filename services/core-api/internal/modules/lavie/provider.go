@@ -2,6 +2,7 @@ package lavie
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -56,6 +57,10 @@ type ChatRequest struct {
 	Input                                       []ChatTurn
 	PrivateValues                               []string
 	Title                                       bool
+	RunPython                                   bool
+	ImageGenerationEnabled                      bool
+	toolHistory                                 []json.RawMessage
+	dataFiles                                   []string
 	SuppressFullSolutions                       bool
 	ClassHintsOnly                              bool
 	classGuidance                               string
@@ -66,6 +71,8 @@ type ChatEvent struct {
 	privatePayload
 	Kind, Text, FinishReason string
 	Usage                    TokenUsage
+	toolCall                 *pythonCall
+	outputItems              []json.RawMessage
 }
 type TokenUsage struct {
 	Input       int64 `json:"input_tokens"`
@@ -121,7 +128,7 @@ func NewProviders(environment string, cfg config.LavieConfig) (ChatProvider, Mod
 }
 
 const contextBudget = 24_000
-const PolicyVersion = "v4"
+const PolicyVersion = "v5"
 const imageTokens = 1500
 const maxChatImages = 8
 
@@ -143,9 +150,12 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 		return ChatRequest{}, ErrProviderUnavailable
 	}
 	if req.prepared {
+		if inputEstimate(req) > contextBudget {
+			return ChatRequest{}, ErrInvalid
+		}
 		return req, nil
 	}
-	remaining := contextBudget - len(instructions(req)) - 64
+	remaining := contextBudget - int(requestOverhead(req))
 	imagesLeft := maxChatImages
 	scrub := newScrubber(append(append([]string{}, req.PrivateValues...), req.TenantID, req.UserID))
 	kept := make([]ChatTurn, 0, min(len(req.Input), 500))
@@ -192,12 +202,23 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 	return req, nil
 }
 
-func inputEstimate(req ChatRequest) int64 {
+func requestOverhead(req ChatRequest) int64 {
 	n := int64(64 + len(instructions(req)))
+	if req.RunPython && !req.Title {
+		n += int64(len(pythonToolSchema))
+	}
+	for _, item := range req.toolHistory {
+		n += int64(len(item)) + 16
+	}
+	return n
+}
+
+func inputEstimate(req ChatRequest) int64 {
+	n := requestOverhead(req)
 	for _, m := range req.Input {
 		n += int64(16 + len(m.Content) + len(m.Images)*imageTokens)
 	}
-	return min(n, contextBudget)
+	return n
 }
 
 func Reservation(req ChatRequest, cfg config.LavieConfig) (tokens, costMicros int64) {

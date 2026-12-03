@@ -204,6 +204,9 @@ func run() int {
 			lavieService = lavie.NewService(store, cfg.Lavie, chat, moderation, metrics).
 				WithVoiceProviders(transcriber, speech, voiceManager).
 				WithAttachments(lavie.NewAttachmentService(store, cfg.Environment, objects))
+			if imageProvider, ok := chat.(lavie.ImageProvider); ok {
+				lavieService.WithImageProvider(imageProvider)
+			}
 			stopVoice := lavieService.StartVoiceRecovery(context.Background())
 			defer stopVoice()
 		} else if cfg.FeatureControls.EnableLavieAI {

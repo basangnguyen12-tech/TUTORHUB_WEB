@@ -16,21 +16,29 @@ import (
 )
 
 type RunInput struct {
-	Action         string        `json:"action"`
-	Mode           string        `json:"mode"`
-	Thread         *uuid.UUID    `json:"thread_id,omitempty"`
-	ClientThread   *uuid.UUID    `json:"client_thread_id,omitempty"`
-	Parent         *uuid.UUID    `json:"parent_message_id,omitempty"`
-	Text           string        `json:"text,omitempty"`
-	Key            uuid.UUID     `json:"idempotency_key"`
-	AttachmentIDs  []uuid.UUID   `json:"attachment_ids,omitempty"`
-	Quote          *QuoteRef     `json:"quote,omitempty"`
-	ClassID        *uuid.UUID    `json:"class_id,omitempty"`
-	ClassDocuments []RunDocument `json:"class_documents,omitempty"`
+	Action          string                `json:"action"`
+	Mode            string                `json:"mode"`
+	Thread          *uuid.UUID            `json:"thread_id,omitempty"`
+	ClientThread    *uuid.UUID            `json:"client_thread_id,omitempty"`
+	Parent          *uuid.UUID            `json:"parent_message_id,omitempty"`
+	Text            string                `json:"text,omitempty"`
+	Key             uuid.UUID             `json:"idempotency_key"`
+	AttachmentIDs   []uuid.UUID           `json:"attachment_ids,omitempty"`
+	Quote           *QuoteRef             `json:"quote,omitempty"`
+	ClassID         *uuid.UUID            `json:"class_id,omitempty"`
+	ClassDocuments  []RunDocument         `json:"class_documents,omitempty"`
+	ClientTools     []string              `json:"client_tools,omitempty"`
+	ImageGeneration *ImageGenerationInput `json:"image_generation,omitempty"`
 }
 
 func (in RunInput) valid() bool {
 	if !validMode(in.Mode) || in.Key == uuid.Nil {
+		return false
+	}
+	if len(in.ClientTools) > 1 || len(in.ClientTools) == 1 && in.ClientTools[0] != "run_python" {
+		return false
+	}
+	if in.ImageGeneration != nil && (!in.ImageGeneration.valid() || in.Action != "regenerate" && !validText(in.Text, 16000)) {
 		return false
 	}
 	for _, id := range []*uuid.UUID{in.Thread, in.ClientThread, in.Parent, in.ClassID} {
@@ -71,6 +79,7 @@ type pendingRun struct {
 	ModerationText         string
 	ClassID                *uuid.UUID
 	Documents              []documentSource
+	ImageGeneration        *ImageGenerationInput
 }
 
 func digest(in RunInput) []byte {
@@ -118,7 +127,12 @@ func (s *Store) daily(ctx context.Context, tx pgx.Tx, a Actor, now time.Time) (u
 		return u, err
 	}
 	u.VoiceSeconds.Limit = q.Limit * 60
-	err = tx.QueryRow(ctx, `SELECT coalesce(sum(runs),0)::bigint,coalesce(sum(deep_runs),0)::bigint,coalesce(sum(images_in),0)::bigint,coalesce(sum(audio_seconds+reserved_audio_seconds),0)::bigint FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly)).Scan(&u.Runs.Used, &u.Deep.Used, &u.ImagesIn, &u.VoiceSeconds.Used)
+	q, err = s.quotas.ResolveQuota(ctx, tx, a.Tenant, featurecontrol.QuotaLavieImagesPerMemberPerDay)
+	if err != nil {
+		return u, err
+	}
+	u.ImagesOut.Limit = q.Limit
+	err = tx.QueryRow(ctx, `SELECT coalesce(sum(runs),0)::bigint,coalesce(sum(deep_runs),0)::bigint,coalesce(sum(images_in),0)::bigint,coalesce(sum(audio_seconds+reserved_audio_seconds),0)::bigint,coalesce(sum(images_out+reserved_images_out),0)::bigint FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly)).Scan(&u.Runs.Used, &u.Deep.Used, &u.ImagesIn, &u.VoiceSeconds.Used, &u.ImagesOut.Used)
 	return
 }
 func (s *Store) Usage(ctx context.Context, a Actor) (u Usage, err error) {
@@ -151,6 +165,25 @@ func (s *Store) reserve(ctx context.Context, tx pgx.Tx, a Actor, run pendingRun,
 	if usage.Runs.Used >= usage.Runs.Limit || deep == 1 && usage.Deep.Used >= usage.Deep.Limit {
 		return quotaError{usage.Reset}
 	}
+	imageCount := 0
+	if run.ImageGeneration != nil {
+		if usage.ImagesOut.Used >= usage.ImagesOut.Limit {
+			return quotaError{usage.Reset}
+		}
+		imageCount = 1
+	}
+	if err := s.checkMonthlyBudget(ctx, tx, a, now, run.Reserved, run.ReservedCost, budget); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_usage_daily(tenant_id,user_id,usage_date,runs,deep_runs,reserved_tokens,reserved_cost_micros_usd,reserved_images_out)
+ VALUES($1,$2,$3::date,1,$4,$5,$6,$7) ON CONFLICT (tenant_id,user_id,usage_date) DO UPDATE SET runs=lavie_usage_daily.runs+1,
+ deep_runs=lavie_usage_daily.deep_runs+excluded.deep_runs,reserved_tokens=lavie_usage_daily.reserved_tokens+excluded.reserved_tokens,
+ reserved_cost_micros_usd=lavie_usage_daily.reserved_cost_micros_usd+excluded.reserved_cost_micros_usd,
+ reserved_images_out=lavie_usage_daily.reserved_images_out+excluded.reserved_images_out,updated_at=now()`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly), deep, run.Reserved, run.ReservedCost, imageCount)
+	return err
+}
+
+func (s *Store) checkMonthlyBudget(ctx context.Context, tx pgx.Tx, a Actor, now time.Time, reserved, reservedCost, budget int64) error {
 	monthly, err := s.quotas.ResolveQuota(ctx, tx, a.Tenant, featurecontrol.QuotaLavieTokensPerTenantPerMonth)
 	if err != nil {
 		return err
@@ -163,19 +196,52 @@ func (s *Store) reserve(ctx context.Context, tx pgx.Tx, a Actor, run pendingRun,
 	if err != nil {
 		return err
 	}
-	if run.Reserved > monthly.Limit-tokens {
+	if reserved > monthly.Limit-tokens {
 		return quotaError{nextMonth(now)}
 	}
 	if budget <= 0 {
 		return ErrUnavailable
 	}
-	if run.ReservedCost > budget-cost {
+	if reservedCost > budget-cost {
 		return ErrBudget
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_usage_daily(tenant_id,user_id,usage_date,runs,deep_runs,reserved_tokens,reserved_cost_micros_usd)
- VALUES($1,$2,$3::date,1,$4,$5,$6) ON CONFLICT (tenant_id,user_id,usage_date) DO UPDATE SET runs=lavie_usage_daily.runs+1,
- deep_runs=lavie_usage_daily.deep_runs+excluded.deep_runs,reserved_tokens=lavie_usage_daily.reserved_tokens+excluded.reserved_tokens,
- reserved_cost_micros_usd=lavie_usage_daily.reserved_cost_micros_usd+excluded.reserved_cost_micros_usd,updated_at=now()`, a.Tenant, a.User, date, deep, run.Reserved, run.ReservedCost)
+	return nil
+}
+
+func (s *Store) reserveToolContinuation(ctx context.Context, a Actor, r *pendingRun, req ChatRequest, cfg config.LavieConfig) error {
+	tokens, cost := Reservation(req, cfg)
+	day := r.Assistant.CreatedAt.In(localDay)
+	err := s.scoped(ctx, a, target{thread: &r.ThreadID, message: &r.Assistant.ID}, func(ctx context.Context, tx pgx.Tx, role string) error {
+		if err := budgetLock(ctx, tx); err != nil {
+			return err
+		}
+		lock, err := activeExam(ctx, tx, a, role)
+		if err != nil {
+			return err
+		}
+		if _, err = enforceClassPolicy(lock, Classroom{}, req.Mode); err != nil {
+			return err
+		}
+		if err = s.checkMonthlyBudget(ctx, tx, a, day, tokens, cost, cfg.BudgetMicros); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE tutorhub.lavie_messages SET reserved_tokens=reserved_tokens+$4,reserved_cost_micros_usd=reserved_cost_micros_usd+$5 WHERE `+owner+` AND id=$3 AND status='streaming'`, a.Tenant, a.User, r.Assistant.ID, tokens, cost)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrConflict
+		}
+		tag, err = tx.Exec(ctx, `UPDATE tutorhub.lavie_usage_daily SET reserved_tokens=reserved_tokens+$4,reserved_cost_micros_usd=reserved_cost_micros_usd+$5,updated_at=now() WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, day.Format(time.DateOnly), tokens, cost)
+		if err == nil && tag.RowsAffected() != 1 {
+			return ErrConflict
+		}
+		return err
+	})
+	if err == nil {
+		r.Reserved += tokens
+		r.ReservedCost += cost
+	}
 	return err
 }
 func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.LavieConfig, quote *MessageQuote) (r pendingRun, err error) {
@@ -228,6 +294,11 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 			return e
 		}
 		suppressSolutions := false
+		imageFeatureErr := s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieImageGeneration)
+		if imageFeatureErr != nil && (in.ImageGeneration != nil || !errors.Is(imageFeatureErr, featurecontrol.ErrFeatureDisabled)) {
+			return imageFeatureErr
+		}
+		r.ImageGeneration = in.ImageGeneration
 		if policy.OrganizationRole(role) == policy.OrganizationRoleStudent {
 			if e := s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieStudentFullSolutions); e != nil {
 				if !errors.Is(e, featurecontrol.ErrFeatureDisabled) || in.Mode == "solve" {
@@ -336,6 +407,8 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 			alias = "deep"
 		}
 		req := ChatRequest{TenantID: a.Tenant.String(), UserID: a.User.String(), Role: role, Locale: a.Locale, Mode: in.Mode, Alias: alias, PrivateValues: a.PrivateValues, SuppressFullSolutions: suppressSolutions, ClassHintsOnly: classHints}
+		req.ImageGenerationEnabled = imageFeatureErr == nil && in.ImageGeneration == nil
+		req.RunPython = len(in.ClientTools) == 1 && in.ImageGeneration == nil
 		if class.Policy.CustomInstructions != nil {
 			req.classGuidance = *class.Policy.CustomInstructions
 		}
@@ -375,9 +448,20 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 		r.Documents = r.Request.framedDocuments
 		r.Request.framedDocuments = nil
 		r.Reserved, r.ReservedCost = Reservation(r.Request, cfg)
+		providerModel := cfg.Model(alias)
+		if r.ImageGeneration != nil {
+			if !validText(r.User.Content, 16000) {
+				return ErrInvalid
+			}
+			if cfg.ImageMicros <= 0 || cfg.ModelImage == "" {
+				return ErrUnavailable
+			}
+			r.Reserved, r.ReservedCost, r.Title = 0, cfg.ImageMicros, false
+			providerModel = cfg.ModelImage
+		}
 		if r.Title {
 			title := req
-			title.PrivateValues = r.Request.PrivateValues
+			title.RunPython, title.ImageGenerationEnabled = false, false
 			title.PrivateValues = r.Request.PrivateValues
 			title.Title = true
 			title.classGuidance = ""
@@ -404,8 +488,8 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 		}
 
 		id = uuid.New()
-		_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_messages(id,tenant_id,owner_user_id,thread_id,parent_message_id,role,status,mode,content,model_alias,provider,provider_model,prompt_policy_version,idempotency_key,request_digest,reserved_tokens,reserved_cost_micros_usd)
- VALUES($1,$2,$3,$4,$5,'assistant','streaming',$6,'',$7,$8,$9,$14,$10,$11,$12,$13)`, id, a.Tenant, a.User, r.ThreadID, r.User.ID, in.Mode, alias, cfg.Provider, cfg.Model(alias), in.Key, digest(in), r.Reserved, r.ReservedCost, PolicyVersion)
+		_, e = tx.Exec(ctx, `INSERT INTO tutorhub.lavie_messages(id,tenant_id,owner_user_id,thread_id,parent_message_id,role,status,mode,content,model_alias,provider,provider_model,prompt_policy_version,idempotency_key,request_digest,reserved_tokens,reserved_cost_micros_usd,reserved_images_out)
+ VALUES($1,$2,$3,$4,$5,'assistant','streaming',$6,'',$7,$8,$9,$14,$10,$11,$12,$13,CASE WHEN $15::boolean THEN 1 ELSE 0 END)`, id, a.Tenant, a.User, r.ThreadID, r.User.ID, in.Mode, alias, cfg.Provider, providerModel, in.Key, digest(in), r.Reserved, r.ReservedCost, PolicyVersion, r.ImageGeneration != nil)
 		if e != nil {
 			return e
 		}
@@ -427,6 +511,7 @@ type outcome struct {
 	// without provider usage. Never present a local estimate as billed tokens.
 	UnknownTokens, UnknownCost int64
 	ImagesIn                   int64
+	ImagesOut                  int64
 }
 
 func (s *Store) checkpoint(ctx context.Context, a Actor, id uuid.UUID, text, summary string) error {
@@ -444,8 +529,9 @@ func (s *Store) finish(ctx context.Context, a Actor, r pendingRun, o outcome) (m
 			return e
 		}
 		tag, e := tx.Exec(ctx, `UPDATE tutorhub.lavie_messages SET status=$4,content=$5,reasoning_summary=NULLIF($6,''),finish_reason=$7,error_code=NULLIF($8,''),
- input_tokens=$9,cached_input_tokens=$10,output_tokens=$11,reasoning_tokens=$12,cost_micros_usd=$13,ttft_ms=$14,reserved_tokens=$15,reserved_cost_micros_usd=$16,images_in=$17,completed_at=now(),updated_at=now()
- WHERE `+owner+" AND id=$3 AND status='streaming'", a.Tenant, a.User, r.Assistant.ID, o.Status, o.Text, o.Summary, o.Reason, o.Code, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.TTFT, o.UnknownTokens, o.UnknownCost, o.ImagesIn)
+ input_tokens=$9,cached_input_tokens=$10,output_tokens=$11,reasoning_tokens=$12,cost_micros_usd=$13,ttft_ms=$14,reserved_tokens=$15,reserved_cost_micros_usd=$16,images_in=$17,images_out=$18,
+ reserved_images_out=0,tool_calls_count=(SELECT count(*) FROM tutorhub.lavie_tool_executions WHERE tenant_id=$1 AND owner_user_id=$2 AND message_id=$3),completed_at=now(),updated_at=now()
+ WHERE `+owner+" AND id=$3 AND status='streaming'", a.Tenant, a.User, r.Assistant.ID, o.Status, o.Text, o.Summary, o.Reason, o.Code, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.TTFT, o.UnknownTokens, o.UnknownCost, o.ImagesIn, o.ImagesOut)
 		if e != nil {
 			return e
 		}
@@ -455,7 +541,8 @@ func (s *Store) finish(ctx context.Context, a Actor, r pendingRun, o outcome) (m
 			}
 			tag, e = tx.Exec(ctx, `UPDATE tutorhub.lavie_usage_daily SET reserved_tokens=reserved_tokens-$4+$5,reserved_cost_micros_usd=reserved_cost_micros_usd-$6+$7,
  input_tokens=input_tokens+$8,cached_input_tokens=cached_input_tokens+$9,output_tokens=output_tokens+$10,reasoning_tokens=reasoning_tokens+$11,cost_micros_usd=cost_micros_usd+$12,images_in=images_in+$13,updated_at=now()
- WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, r.Assistant.CreatedAt.In(localDay).Format(time.DateOnly), r.Reserved, o.UnknownTokens, r.ReservedCost, o.UnknownCost, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.ImagesIn)
+ ,images_out=images_out+$14,reserved_images_out=reserved_images_out-CASE WHEN $15::boolean THEN 1 ELSE 0 END
+ WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, r.Assistant.CreatedAt.In(localDay).Format(time.DateOnly), r.Reserved, o.UnknownTokens, r.ReservedCost, o.UnknownCost, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.ImagesIn, o.ImagesOut, r.ImageGeneration != nil)
 			if e != nil {
 				return e
 			}

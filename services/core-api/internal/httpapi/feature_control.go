@@ -64,6 +64,7 @@ type tenantFeatureCapabilitiesResponse struct {
 	LavieAI                    featureCapabilityResponse `json:"lavie_ai"`
 	LavieStudentFullSolutions  featureCapabilityResponse `json:"lavie_student_full_solutions"`
 	LavieVoice                 featureCapabilityResponse `json:"lavie_voice"`
+	LavieImageGeneration       featureCapabilityResponse `json:"lavie_image_generation"`
 }
 
 type tenantQuotaCapabilitiesResponse struct {
@@ -98,6 +99,7 @@ type tenantQuotaCapabilitiesResponse struct {
 	LavieDeepRunsPerMemberPerDay               quotaCapabilityResponse `json:"lavie_deep_runs_per_member_per_day"`
 	LavieTokensPerTenantPerMonth               quotaCapabilityResponse `json:"lavie_tokens_per_tenant_per_month"`
 	LavieVoiceMinutesPerMemberPerDay           quotaCapabilityResponse `json:"lavie_voice_minutes_per_member_per_day"`
+	LavieImagesPerMemberPerDay                 quotaCapabilityResponse `json:"lavie_images_per_member_per_day"`
 }
 
 type tenantOperationCapabilitiesResponse struct {
@@ -153,6 +155,7 @@ type updateTenantFeatureControlValuesRequest struct {
 	LavieAI                    *bool `json:"lavie_ai"`
 	LavieStudentFullSolutions  *bool `json:"lavie_student_full_solutions"`
 	LavieVoice                 *bool `json:"lavie_voice"`
+	LavieImageGeneration       *bool `json:"lavie_image_generation"`
 }
 
 type updateTenantQuotaControlValuesRequest struct {
@@ -187,6 +190,7 @@ type updateTenantQuotaControlValuesRequest struct {
 	LavieDeepRunsPerMemberPerDay               *int64 `json:"lavie_deep_runs_per_member_per_day"`
 	LavieTokensPerTenantPerMonth               *int64 `json:"lavie_tokens_per_tenant_per_month"`
 	LavieVoiceMinutesPerMemberPerDay           *int64 `json:"lavie_voice_minutes_per_member_per_day"`
+	LavieImagesPerMemberPerDay                 *int64 `json:"lavie_images_per_member_per_day"`
 }
 
 func (request updateTenantFeatureControlsRequest) complete() bool {
@@ -211,6 +215,7 @@ func (request updateTenantFeatureControlsRequest) complete() bool {
 		request.Features.LavieAI != nil &&
 		request.Features.LavieStudentFullSolutions != nil &&
 		request.Features.LavieVoice != nil &&
+		request.Features.LavieImageGeneration != nil &&
 		request.Features.ChatStickers != nil &&
 		request.Quotas != nil && request.Quotas.Members != nil &&
 		request.Quotas.ActiveClasses != nil &&
@@ -242,6 +247,7 @@ func (request updateTenantFeatureControlsRequest) complete() bool {
 		request.Quotas.LavieDeepRunsPerMemberPerDay != nil &&
 		request.Quotas.LavieTokensPerTenantPerMonth != nil &&
 		request.Quotas.LavieVoiceMinutesPerMemberPerDay != nil &&
+		request.Quotas.LavieImagesPerMemberPerDay != nil &&
 		request.Quotas.CodeStorageBytesPerTenant != nil
 }
 
@@ -341,6 +347,7 @@ func (handlers featureControlHandlers) update(w http.ResponseWriter, r *http.Req
 				{Key: featurecontrol.FeatureLavieAI, Enabled: *request.Features.LavieAI},
 				{Key: featurecontrol.FeatureLavieStudentFullSolutions, Enabled: *request.Features.LavieStudentFullSolutions},
 				{Key: featurecontrol.FeatureLavieVoice, Enabled: *request.Features.LavieVoice},
+				{Key: featurecontrol.FeatureLavieImageGeneration, Enabled: *request.Features.LavieImageGeneration},
 			},
 			QuotaOverrides: []featurecontrol.QuotaOverride{
 				{Key: featurecontrol.QuotaMembers, Limit: *request.Quotas.Members},
@@ -374,6 +381,7 @@ func (handlers featureControlHandlers) update(w http.ResponseWriter, r *http.Req
 				{Key: featurecontrol.QuotaLavieDeepRunsPerMemberPerDay, Limit: *request.Quotas.LavieDeepRunsPerMemberPerDay},
 				{Key: featurecontrol.QuotaLavieTokensPerTenantPerMonth, Limit: *request.Quotas.LavieTokensPerTenantPerMonth},
 				{Key: featurecontrol.QuotaLavieVoiceMinutesPerMemberPerDay, Limit: *request.Quotas.LavieVoiceMinutesPerMemberPerDay},
+				{Key: featurecontrol.QuotaLavieImagesPerMemberPerDay, Limit: *request.Quotas.LavieImagesPerMemberPerDay},
 			},
 		},
 	)
@@ -524,6 +532,7 @@ func mapTenantCapabilities(
 	lavieAIFeature, lavieAIOK := features[featurecontrol.FeatureLavieAI]
 	lavieStudentFullSolutionsFeature, lavieStudentFullSolutionsOK := features[featurecontrol.FeatureLavieStudentFullSolutions]
 	lavieVoiceFeature, lavieVoiceOK := features[featurecontrol.FeatureLavieVoice]
+	lavieImageGenerationFeature, lavieImageGenerationOK := features[featurecontrol.FeatureLavieImageGeneration]
 	membersQuota, membersOK := quotas[featurecontrol.QuotaMembers]
 	classesQuota, classesOK := quotas[featurecontrol.QuotaActiveClasses]
 	invitesQuota, invitesOK := quotas[featurecontrol.QuotaInviteCreationsPerHour]
@@ -555,6 +564,7 @@ func mapTenantCapabilities(
 	lavieDeepRunsPerMemberPerDayQuota, lavieDeepRunsPerMemberPerDayOK := quotas[featurecontrol.QuotaLavieDeepRunsPerMemberPerDay]
 	lavieTokensPerTenantPerMonthQuota, lavieTokensPerTenantPerMonthOK := quotas[featurecontrol.QuotaLavieTokensPerTenantPerMonth]
 	lavieVoiceMinutesPerMemberPerDayQuota, lavieVoiceMinutesPerMemberPerDayOK := quotas[featurecontrol.QuotaLavieVoiceMinutesPerMemberPerDay]
+	lavieImagesPerMemberPerDayQuota, lavieImagesPerMemberPerDayOK := quotas[featurecontrol.QuotaLavieImagesPerMemberPerDay]
 	if !membershipOK || !classOK || !inviteOK || !sessionOK || !recurrenceOK || !notificationOK ||
 		!availabilityPollOK || !conversationOK || !fileUploadOK || !membersOK || !classesOK || !invitesOK || !activePollsOK ||
 		!pollRangeOK || !pollSlotsOK || !pollParticipantsOK || !pollCreationsOK || !pollCapabilitiesOK ||
@@ -566,6 +576,7 @@ func mapTenantCapabilities(
 		!whiteboardStorageBytesOK || !whiteboardOperationsOK ||
 		!classroomCodeToolOK || !classroomCodeCollaborationOK ||
 		!codeSnippetLibraryOK || !classroomFilesToolOK || !classroomPDFCollaborationOK || !chatStickersOK ||
+		!lavieImageGenerationOK || !lavieImagesPerMemberPerDayOK ||
 		!lavieVoiceOK || !lavieVoiceMinutesPerMemberPerDayOK || !lavieAIOK || !lavieStudentFullSolutionsOK || !lavieRunsPerMemberPerDayOK ||
 		!lavieDeepRunsPerMemberPerDayOK || !lavieTokensPerTenantPerMonthOK ||
 		!codeSnippetsPerMemberOK || !codeStorageBytesOK {
@@ -596,6 +607,7 @@ func mapTenantCapabilities(
 			LavieAI:                    mapFeatureCapability(lavieAIFeature, capabilities.AllowedAction.ManageControls),
 			LavieStudentFullSolutions:  mapFeatureCapability(lavieStudentFullSolutionsFeature, capabilities.AllowedAction.ManageControls),
 			LavieVoice:                 mapFeatureCapability(lavieVoiceFeature, capabilities.AllowedAction.ManageControls),
+			LavieImageGeneration:       mapFeatureCapability(lavieImageGenerationFeature, capabilities.AllowedAction.ManageControls),
 			ChatStickers:               mapFeatureCapability(chatStickersFeature, capabilities.AllowedAction.ManageControls),
 		},
 		Quotas: tenantQuotaCapabilitiesResponse{
@@ -629,6 +641,7 @@ func mapTenantCapabilities(
 			LavieDeepRunsPerMemberPerDay:               mapQuotaCapability(lavieDeepRunsPerMemberPerDayQuota, capabilities.AllowedAction.ManageControls),
 			LavieTokensPerTenantPerMonth:               mapQuotaCapability(lavieTokensPerTenantPerMonthQuota, capabilities.AllowedAction.ManageControls),
 			LavieVoiceMinutesPerMemberPerDay:           mapQuotaCapability(lavieVoiceMinutesPerMemberPerDayQuota, capabilities.AllowedAction.ManageControls),
+			LavieImagesPerMemberPerDay:                 mapQuotaCapability(lavieImagesPerMemberPerDayQuota, capabilities.AllowedAction.ManageControls),
 			CodeStorageBytesPerTenant:                  mapQuotaCapability(codeStorageBytesQuota, capabilities.AllowedAction.ManageControls),
 		},
 	}

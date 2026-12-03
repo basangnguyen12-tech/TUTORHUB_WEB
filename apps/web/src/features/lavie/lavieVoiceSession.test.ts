@@ -141,6 +141,7 @@ function completion(): LavieVoiceSessionCompletion {
       reset_at: "2026-12-04T00:00:00+07:00",
       runs: { limit: 50, used: 1 },
       voice_seconds: { limit: 600, used: 12 },
+      images_out: { used: 0, limit: 5 },
     },
   };
 }

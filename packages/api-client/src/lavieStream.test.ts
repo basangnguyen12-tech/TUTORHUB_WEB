@@ -10,6 +10,9 @@ import {
   selectLavieBranch,
   setLavieFeedback,
   startLavieRun,
+  submitLavieToolResult,
+  issueLavieImageDownload,
+  getLavieImageContent,
   updateLavieThread,
   type LavieMessage,
   type LavieStreamEvent,
@@ -79,7 +82,168 @@ async function collect(events: AsyncIterable<LavieStreamEvent>) {
   for await (const event of events) result.push(event);
   return result;
 }
+const imageMetadata = {
+  image_id: assistant,
+  aspect_ratio: "16:9",
+  media_type: "image/png",
+  width_px: 1536,
+  height_px: 1024,
+  size_bytes: 22000,
+  sha256: "c".repeat(64),
+  ai_generated: true,
+} as const;
+const toolCall = {
+  round: 1,
+  call_id: "call_1",
+  name: "run_python",
+  input: { code: "print(42)", purpose: "Tính tổng" },
+} as const;
+const execution = {
+  round: 1,
+  call_id: "call_1",
+  tool_name: "run_python",
+  code: "print(42)",
+  purpose: "Tính tổng",
+  status: "completed",
+  stdout_excerpt: "42",
+  stderr_excerpt: "",
+  duration_ms: 14,
+} as const;
+const reference = `\n[[image:${assistant}]]\n`;
+const prefix = "Kết quả 😀";
+const resultMessage = {
+  ...done.data.assistant_message,
+  content: prefix + reference,
+  tool_executions: [execution],
+  generated_images: [
+    { ...imageMetadata, message_offset: encoded(prefix).length },
+  ],
+};
+function wire(event: string, data: unknown) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
 describe("lavie.v1 response reader", () => {
+  it("parses client tool and image events with the authenticated terminal reference after multibyte text", async () => {
+    const events: LavieStreamEvent[] = [
+      { event: "tool.call", data: toolCall },
+      {
+        event: "image.started",
+        data: { image_id: assistant, aspect_ratio: "16:9" },
+      },
+      { event: "image.completed", data: imageMetadata },
+      { ...done, data: { ...done.data, assistant_message: resultMessage } },
+    ];
+    const chunks = Array.from(encoded(events.map(frame).join("")), (b) =>
+      Uint8Array.of(b),
+    );
+    expect(await collect(readLavieStream(bytes(chunks)))).toEqual(events);
+  });
+  it.each([
+    ["tool.call", { ...toolCall, name: "generate_image" }],
+    ["tool.call", { ...toolCall, round: 4 }],
+    ["tool.call", { ...toolCall, call_id: "   " }],
+    ["tool.call", { ...toolCall, input: { code: "x\u0000y" } }],
+    ["tool.call", { ...toolCall, call_id: "x".repeat(129) }],
+    ["tool.call", { ...toolCall, input: { code: "" } }],
+    ["tool.call", { ...toolCall, input: { code: "đ".repeat(16385) } }],
+    [
+      "tool.call",
+      { ...toolCall, input: { code: "1", purpose: "đ".repeat(257) } },
+    ],
+    ["tool.call", { ...toolCall, input: { code: "1", untrusted: true } }],
+    ["image.started", { image_id: "invalid", aspect_ratio: "1:1" }],
+    ["image.started", { image_id: assistant, aspect_ratio: "3:2" }],
+    ["image.started", { ...imageMetadata }],
+    ["image.completed", { ...imageMetadata, ai_generated: false }],
+    ["image.completed", { ...imageMetadata, width_px: 63 }],
+    ["image.completed", { ...imageMetadata, height_px: 4097 }],
+    ["image.completed", { ...imageMetadata, size_bytes: 10485761 }],
+    ["image.completed", { ...imageMetadata, sha256: "g".repeat(64) }],
+    ["image.completed", { ...imageMetadata, media_type: "image/svg+xml" }],
+    ["image.completed", { ...imageMetadata, object_key: "private" }],
+  ])("rejects invalid tool/image frame %s", async (name, data) => {
+    await expect(
+      collect(readLavieStream(bytes([encoded(wire(String(name), data))]))),
+    ).rejects.toThrow("Invalid Lavie event payload");
+  });
+  it.each([
+    { tool_executions: [execution, execution] },
+    { tool_executions: [{ ...execution, status: "unknown" }] },
+    { tool_executions: [{ ...execution, stderr_excerpt: "đ".repeat(8193) }] },
+    { tool_executions: [{ ...execution, duration_ms: 15001 }] },
+    { tool_executions: [{ ...execution, full_file: "hidden" }] },
+    { generated_images: [{ ...imageMetadata, message_offset: prefix.length }] },
+    {
+      generated_images: [
+        { ...imageMetadata, message_offset: encoded(prefix).length + 1 },
+      ],
+    },
+    {
+      generated_images: [
+        {
+          ...imageMetadata,
+          message_offset: encoded(prefix).length,
+          storage_version_id: "private",
+        },
+      ],
+    },
+    {
+      generated_images: [
+        {
+          ...imageMetadata,
+          image_id: tenant,
+          message_offset: encoded(prefix).length,
+        },
+      ],
+    },
+  ])(
+    "rejects invalid stored tool or image projections on SSE and on reload",
+    async (overrides) => {
+      const badMessage = { ...resultMessage, ...overrides };
+      await expect(
+        collect(
+          readLavieStream(
+            bytes([
+              encoded(
+                wire("run.completed", {
+                  ...done.data,
+                  assistant_message: badMessage,
+                }),
+              ),
+            ]),
+          ),
+        ),
+      ).rejects.toThrow("Invalid Lavie event payload");
+      await expect(
+        getLavieThread(tenant, thread, {
+          fetch: async () => Response.json({ messages: [badMessage] }),
+        }),
+      ).rejects.toThrow("Invalid Lavie message projection");
+    },
+  );
+  it("decodes the bounded terminal payload including JSON-expanded tool output", async () => {
+    const entries = [1, 2, 3].map((round) => ({
+      ...execution,
+      round,
+      call_id: "call_" + round,
+      stdout_excerpt: "\u0001".repeat(65536),
+    }));
+    const payload = frame({
+      ...done,
+      data: {
+        ...done.data,
+        assistant_message: {
+          ...done.data.assistant_message,
+          tool_executions: entries,
+        },
+      },
+    });
+    expect(payload.length).toBeGreaterThan(1024 * 1024);
+    expect(
+      await collect(readLavieStream(bytes([encoded(payload)]))),
+    ).toHaveLength(1);
+  });
   const artifact = {
     artifact_id: assistant,
     key: "plot",
@@ -394,6 +558,163 @@ describe("lavie.v1 response reader", () => {
 });
 
 describe("Lavie HTTP client", () => {
+  it("sends tool results with CSRF on the assistant endpoint and surfaces a pending-call conflict", async () => {
+    const requests: Request[] = [];
+    const result = {
+      call_id: "call_1",
+      status: "completed",
+      stdout: "42",
+      stderr: "",
+      duration_ms: 9,
+    } as const;
+    const options = {
+      fetch: async (request: Request) => {
+        requests.push(request);
+        return new Response(null, { status: 204 });
+      },
+    };
+    await submitLavieToolResult(tenant, assistant, result, "csrf", options);
+    const req = requests[0]!;
+    expect(new URL(req.url).pathname).toBe(
+      `/api/v1/tenants/${tenant}/lavie/runs/${assistant}/tool-results`,
+    );
+    expect(req.headers.get("X-Active-Tenant-ID")).toBe(tenant);
+    expect(req.headers.get("X-CSRF-Token")).toBe("csrf");
+    expect(req.credentials).toBe("include");
+    expect(await req.json()).toEqual(result);
+    await expect(
+      submitLavieToolResult(tenant, assistant, result, "", options),
+    ).rejects.toThrow("CSRF");
+    for (const invalid of [
+      { duration_ms: -1 },
+      { duration_ms: 15001 },
+      { stdout: "đ".repeat(32769) },
+      { stderr: "đ".repeat(8193) },
+      { call_id: "" },
+    ]) {
+      await expect(
+        submitLavieToolResult(
+          tenant,
+          assistant,
+          { ...result, ...invalid },
+          "csrf",
+          options,
+        ),
+      ).rejects.toThrow("Invalid Lavie tool result");
+    }
+    expect(requests).toHaveLength(1);
+    await expect(
+      submitLavieToolResult(tenant, assistant, result, "csrf", {
+        fetch: async () =>
+          Response.json({ status: 409, title: "Not waiting" }, { status: 409 }),
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+  it.each(["inline", "attachment"] as const)(
+    "issues a %s image capability and reads the signed inline URL",
+    async (disposition) => {
+      const baseUrl = "https://tutorhub.example/api";
+      const path = `/api/v1/tenants/${tenant}/lavie/images/${assistant}`;
+      const capability = {
+        method: "GET",
+        url: `${path}/content?cap=abc&disposition=${disposition}`,
+        expires_at: "2026-12-03T10:00:00Z",
+      } as const;
+      const requests: Request[] = [];
+      const options = {
+        baseUrl,
+        fetch: async (req: Request) => {
+          requests.push(req);
+          if (new URL(req.url).pathname.endsWith("/download-capability"))
+            return Response.json(capability);
+          return new Response(Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), {
+            headers: { "Content-Type": "image/png" },
+          });
+        },
+      };
+      expect(
+        await issueLavieImageDownload(tenant, assistant, disposition, options),
+      ).toEqual(capability);
+      const blob = await getLavieImageContent(
+        tenant,
+        assistant,
+        capability,
+        options,
+      );
+      expect(blob.type).toBe("image/png");
+      expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual([
+        137, 80, 78, 71, 13, 10, 26, 10,
+      ]);
+      const [issuance, read] = requests as [Request, Request];
+      expect(new URL(issuance.url).pathname).toBe(
+        path + "/download-capability",
+      );
+      expect(new URL(issuance.url).searchParams.get("disposition")).toBe(
+        disposition,
+      );
+      expect(new URL(read.url).pathname + new URL(read.url).search).toBe(
+        capability.url,
+      );
+      for (const req of requests) {
+        expect(req.credentials).toBe("include");
+        expect(req.headers.get("X-Active-Tenant-ID")).toBe(tenant);
+      }
+    },
+  );
+  it("keeps B2 image requests credential-free, enforces a bounded PNG and rejects confused inline capabilities", async () => {
+    const baseUrl = "https://tutorhub.example/api";
+    const cap = {
+      method: "GET",
+      url: "https://bucket.example/object.png?versionId=pin&sig=signed",
+      expires_at: "2026-12-03T10:00:00Z",
+    } as const;
+    const fetch = vi.fn(async (req: Request) => {
+      expect(req.url).toBe(cap.url);
+      expect(req.credentials).toBe("omit");
+      expect(req.headers.has("X-Active-Tenant-ID")).toBe(false);
+      expect(req.redirect).toBe("error");
+      return new Response("bad", { headers: { "Content-Type": "text/html" } });
+    });
+    await expect(
+      getLavieImageContent(tenant, assistant, cap, { baseUrl, fetch }),
+    ).rejects.toThrow("Invalid generated image content");
+    for (const url of [
+      "http://bucket.example/a",
+      "/api/v1/other?cap=signed",
+      `/api/v1/tenants/${tenant}/lavie/images/${assistant}/content`,
+    ]) {
+      await expect(
+        getLavieImageContent(
+          tenant,
+          assistant,
+          { ...cap, url },
+          { baseUrl, fetch },
+        ),
+      ).rejects.toThrow();
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(
+      getLavieImageContent(tenant, assistant, cap, {
+        baseUrl,
+        fetch: async () =>
+          new Response("not PNG", { headers: { "Content-Type": "image/png" } }),
+      }),
+    ).rejects.toThrow("Invalid generated image content");
+    const tooLarge = new Uint8Array(10485761);
+    await expect(
+      getLavieImageContent(tenant, assistant, cap, {
+        baseUrl,
+        fetch: async () =>
+          new Response(tooLarge, { headers: { "Content-Type": "image/png" } }),
+      }),
+    ).rejects.toThrow("size limit");
+    await expect(
+      issueLavieImageDownload(tenant, assistant, "inline", {
+        baseUrl,
+        fetch: async () => Response.json({ ...cap, expires_at: "bad" }),
+      }),
+    ).rejects.toThrow("Invalid generated image capability");
+  });
   it("asserts tenant on reads, CSRF on writes and preserves JSON and CAS headers", async () => {
     const requests: Request[] = [];
     const options = {
@@ -435,6 +756,8 @@ describe("Lavie HTTP client", () => {
             idempotency_key: assistant,
             mode: "tutor",
             text: "test",
+            client_tools: ["run_python"],
+            image_generation: { aspect_ratio: "1:1" },
           },
           "csrf",
           options,
@@ -466,6 +789,10 @@ describe("Lavie HTTP client", () => {
     expect(await requests[4]!.json()).toEqual({ message_id: user.id });
     expect(await requests[7]!.json()).toEqual({ rating: null });
     expect(requests[5]!.headers.get("Accept")).toBe("text/event-stream");
+    expect(await requests[5]!.json()).toMatchObject({
+      client_tools: ["run_python"],
+      image_generation: { aspect_ratio: "1:1" },
+    });
   });
   it("returns HTTP Problem Details before stream open, including retry delay", async () => {
     const problem = {

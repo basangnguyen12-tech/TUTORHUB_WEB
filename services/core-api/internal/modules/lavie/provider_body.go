@@ -40,7 +40,7 @@ func (b *providerBody) dataURL(img ChatImage) {
 	b.length += int64(base64.StdEncoding.EncodedLen(len(img.Data)))
 	b.append(`"`)
 }
-func (b *providerBody) chat(turns []ChatTurn) {
+func (b *providerBody) chat(turns []ChatTurn, continuation ...json.RawMessage) {
 	b.append("[")
 	for i, turn := range turns {
 		if i > 0 {
@@ -62,6 +62,10 @@ func (b *providerBody) chat(turns []ChatTurn) {
 			b.append("]")
 		}
 		b.append("}")
+	}
+	for _, item := range continuation {
+		b.append(",")
+		b.json(item)
 	}
 	b.append("]")
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/policy"
 )
 
-//go:embed prompts/v4/system.md
+//go:embed prompts/v5/system.md
 var basePolicy string
 
 type untrustedPart struct{ source, kind, text string }
@@ -123,6 +123,12 @@ func instructions(req ChatRequest) string {
 	if req.classGuidance != "" && !req.Title {
 		guidance := html.EscapeString(newScrubber(req.PrivateValues).clean(req.classGuidance))
 		mode += "\n" + `<class_guidance priority="below_system_safety">` + guidance + "</class_guidance>"
+	}
+	if req.RunPython && !req.Title {
+		mode += "\nUse run_python for exact calculations on the learner's data. Read only the listed files in /data/. Print compact aggregate statistics, never raw rows or personal details. Use the result to explain the answer and optionally produce an inline svg or html artifact. Available filenames: " + strings.Join(req.dataFiles, ", ")
+	}
+	if req.ImageGenerationEnabled && !req.Title {
+		mode += "\nIf the learner asks to generate or draw a raster image, suggest a short image description and ask them to select 🎨 Tạo ảnh to confirm."
 	}
 	return strings.Join([]string{basePolicy, locale, role, mode}, "\n")
 }

@@ -21,22 +21,25 @@ type Observer interface {
 type Service struct {
 	*Store
 	*AttachmentService
-	quotes       QuoteReader
-	cfg          config.LavieConfig
-	chat         ChatProvider
-	moderation   ModerationProvider
-	metrics      Observer
-	mu           sync.Mutex
-	runs         map[uuid.UUID]context.CancelFunc
-	transcriber  TranscribeProvider
-	speech       SpeechProvider
-	voiceManager VoiceSessionManager
-	voiceTimers  map[uuid.UUID]*time.Timer
-	voiceStopped bool
+	quotes        QuoteReader
+	cfg           config.LavieConfig
+	chat          ChatProvider
+	moderation    ModerationProvider
+	metrics       Observer
+	mu            sync.Mutex
+	runs          map[uuid.UUID]context.CancelFunc
+	waiters       map[uuid.UUID]*toolWaiter
+	toolWait      time.Duration
+	imageProvider ImageProvider
+	transcriber   TranscribeProvider
+	speech        SpeechProvider
+	voiceManager  VoiceSessionManager
+	voiceTimers   map[uuid.UUID]*time.Timer
+	voiceStopped  bool
 }
 
 func NewService(store *Store, cfg config.LavieConfig, chat ChatProvider, moderation ModerationProvider, metrics Observer) *Service {
-	return &Service{Store: store, cfg: cfg, chat: chat, moderation: moderation, metrics: metrics, runs: map[uuid.UUID]context.CancelFunc{}}
+	return &Service{Store: store, cfg: cfg, chat: chat, moderation: moderation, metrics: metrics, runs: map[uuid.UUID]context.CancelFunc{}, waiters: map[uuid.UUID]*toolWaiter{}, toolWait: 20 * time.Second}
 }
 func (s *Service) WithQuoteReader(r QuoteReader) *Service { s.quotes = r; return s }
 func (s *Service) WithAttachments(files *AttachmentService) *Service {
@@ -188,9 +191,10 @@ func (s *Service) Run(parent context.Context, a Actor, in RunInput, emit Emit) e
 	started := time.Now()
 	o := outcome{Status: "failed", Reason: "provider_error", Code: "lavie_provider_error"}
 	opened := false
-	err = s.loadImages(ctx, a, r.Request.Input)
-	if err == nil {
-		err = s.generate(ctx, a, r, &o, started, emit, &opened)
+	if r.ImageGeneration != nil {
+		err = s.generateImage(ctx, a, r, &o, emit, &opened)
+	} else if err = s.loadImages(ctx, a, r.Request.Input); err == nil {
+		err = s.generate(ctx, a, &r, &o, started, emit, &opened)
 	}
 	if o.Status != "blocked" && err != nil && (ctx.Err() != nil || errors.Is(err, errClientWrite)) {
 		o.Status = "interrupted"
@@ -305,12 +309,16 @@ func block(o *outcome, locale, category string) {
 
 // Start moderation concurrently with the provider connection. Hold all deltas
 // until both are ready. Closing the request cancels both external calls.
-func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcome, start time.Time, emit Emit, opened *bool) (runErr error) {
+func (s *Service) generate(ctx context.Context, a Actor, r *pendingRun, o *outcome, start time.Time, emit Emit, opened *bool) (runErr error) {
 	for _, turn := range r.Request.Input {
 		o.ImagesIn += int64(len(turn.Images))
 	}
 	src, settle := s.pump(ctx, r.Request, o)
-	defer settle()
+	defer func() {
+		if settle != nil {
+			settle()
+		}
+	}()
 	text := r.ModerationText
 	if text == "" {
 		text = r.User.Content
@@ -350,7 +358,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 			if v.result.Blocked {
 				block(o, a.Locale, v.result.Category)
 				*opened = true
-				return writes("run.started", startPayload(r))
+				return writes("run.started", startPayload(*r))
 			}
 		case v, ok := <-wait:
 			if !ok {
@@ -370,11 +378,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 		}
 	}
 	*opened = true
-	if err := writes("run.started", startPayload(r)); err != nil {
+	if err := writes("run.started", startPayload(*r)); err != nil {
 		return err
 	}
 	output := moderatedOutput{svc: s, actor: a, out: o, emit: writes, start: start, citations: newCitationStream(r.Documents)}
-	artifacts := artifactOutput{ctx: ctx, run: r, output: &output}
+	artifacts := artifactOutput{ctx: ctx, run: *r, output: &output}
 	output.parser = &artifactParser{sink: &artifacts}
 	defer func() {
 		// Persist the approved prefix even when the client or provider goes away.
@@ -399,6 +407,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 	defer flush.Stop()
 	checkpoint := time.NewTicker(3 * time.Second)
 	defer checkpoint.Stop()
+	round := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -421,6 +430,9 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 				}
 				return ErrUnavailable
 			}
+			if v.ready {
+				continue
+			}
 			e := v.event
 			switch e.Kind {
 			case "text", "reasoning":
@@ -430,6 +442,17 @@ func (s *Service) generate(ctx context.Context, a Actor, r pendingRun, o *outcom
 			case "completed", "incomplete":
 				if err := output.finishParsing(ctx, &artifacts); err != nil || o.Status == "blocked" {
 					return err
+				}
+				if e.Kind == "completed" && e.toolCall != nil {
+					settle()
+					settle = nil
+					round++
+					again, err := s.continueTool(ctx, a, r, round, e, o, writes)
+					if err != nil || !again {
+						return err
+					}
+					src, settle = s.pump(ctx, r.Request, o)
+					continue
 				}
 				if o.Text != "" || o.Summary != "" {
 					verdict, err := s.check(ctx, o.Text+"\n"+o.Summary, a.PrivateValues)

@@ -3,6 +3,7 @@ package lavie
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"regexp"
@@ -24,7 +25,7 @@ func (localModeration) Check(ctx context.Context, text string, _ []string, image
 		}
 	}
 	for _, img := range images {
-		if bytes.Contains(img.Data, []byte("#unsafe-image")) {
+		if bytes.Contains(img.Data, []byte("#unsafe-image")) || isUnsafeFixturePNG(img.Data) {
 			return ModerationResult{true, "unsafe_content"}, nil
 		}
 	}
@@ -48,6 +49,7 @@ type fakeStream struct {
 	delay            time.Duration
 	done             bool
 	reasoningEmitted bool
+	toolCall         *pythonCall
 }
 
 func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, error) {
@@ -89,6 +91,27 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 		}
 	}
 	switch cmd {
+	case "#analyze", "#python-tool":
+		if req.Title {
+			break
+		}
+		if len(req.toolHistory) > 0 {
+			reply = fakeAnalysisReply(req.toolHistory[len(req.toolHistory)-1])
+		} else if req.RunPython {
+			code := "from statistics import mean\nprint(mean([2, 4, 6]))"
+			if len(req.dataFiles) > 0 && strings.HasSuffix(req.dataFiles[0], ".csv") {
+				code = fmt.Sprintf("import csv\nwith open('/data/%s', newline='') as f:\n    rows = csv.reader(f)\n    print(sum(1 for row in rows) - 1)", req.dataFiles[0])
+			}
+			s.toolCall = &pythonCall{CallID: "call_analysis_1", Input: PythonInput{Code: code, Purpose: "Tính thống kê mô tả"}}
+			reply = ""
+		}
+	case "#image":
+		if req.ImageGenerationEnabled {
+			reply = "Gợi ý mô tả ảnh: một hình minh họa cho bài học. Chọn 🎨 Tạo ảnh để xác nhận."
+			if strings.HasPrefix(strings.ToLower(req.Locale), "en") {
+				reply = "Suggested prompt: an illustration of the lesson. Select 🎨 Tạo ảnh to confirm."
+			}
+		}
 	case "#class-doc":
 		if p := fakeClassDocumentFrame.FindStringSubmatch(user); p != nil {
 			reply = "Theo tài liệu lớp [[cite:" + p[1] + "#p" + p[2] + "]]."
@@ -243,7 +266,13 @@ func (s *fakeStream) Next() (ChatEvent, error) {
 	}
 	if s.at == len(s.text) {
 		s.done = true
-		return ChatEvent{Kind: "completed", Usage: s.usage, FinishReason: "stop"}, nil
+		e := ChatEvent{Kind: "completed", Usage: s.usage, FinishReason: "stop", toolCall: s.toolCall}
+		if s.toolCall != nil {
+			args, _ := json.Marshal(s.toolCall.Input)
+			item, _ := json.Marshal(map[string]string{"type": "function_call", "id": "fc_analysis", "call_id": s.toolCall.CallID, "name": "run_python", "arguments": string(args)})
+			e.outputItems = []json.RawMessage{item}
+		}
+		return e, nil
 	}
 	if s.delay > 0 {
 		select {

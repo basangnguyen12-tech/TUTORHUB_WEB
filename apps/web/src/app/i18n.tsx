@@ -2085,6 +2085,9 @@ const messages = {
       "Trình chiếu PDF và chú thích cộng tác trong lớp học",
     "capabilities.featureLavieAI": "Trợ lý Lavie AI",
     "capabilities.featureLavieVoice": "Giọng nói Lavie",
+    "capabilities.featureLavieImageGeneration": "Tạo ảnh bằng Lavie",
+    "capabilities.quotaLavieDailyImages":
+      "Số ảnh Lavie mỗi thành viên mỗi ngày",
     "capabilities.quotaLavieDailyVoiceMinutes":
       "Số phút giọng nói Lavie mỗi thành viên mỗi ngày",
     "capabilities.featureLavieStudentFullSolutions":
@@ -7624,6 +7627,8 @@ const messages = {
       "Classroom PDF presentation and collaborative annotations",
     "capabilities.featureLavieAI": "Lavie AI assistant",
     "capabilities.featureLavieVoice": "Lavie Voice",
+    "capabilities.featureLavieImageGeneration": "Lavie image generation",
+    "capabilities.quotaLavieDailyImages": "Lavie images per member per day",
     "capabilities.quotaLavieDailyVoiceMinutes":
       "Lavie voice minutes per member per day",
     "capabilities.featureLavieStudentFullSolutions":

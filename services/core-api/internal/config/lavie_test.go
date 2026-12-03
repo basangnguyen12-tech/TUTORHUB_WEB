@@ -75,3 +75,22 @@ func TestLavieVoiceConfiguration(t *testing.T) {
 		t.Fatal("enabled fake speech at production")
 	}
 }
+
+func TestLavieImageConfiguration(t *testing.T) {
+	vars := map[string]string{}
+	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
+	cfg := lavieConfig(lookup, "test")
+	if cfg.Invalid || cfg.ModelImage != "gpt-image-2" || cfg.ImageMicros != 53000 {
+		t.Fatal("image defaults")
+	}
+	vars["LAVIE_MODEL_IMAGE"] = "configured-image-model"
+	vars["LAVIE_PRICE_IMAGE_USD"] = "0.042001"
+	cfg = lavieConfig(lookup, "test")
+	if cfg.Invalid || cfg.ModelImage != "configured-image-model" || cfg.ImageMicros != 42001 {
+		t.Fatal("image overrides")
+	}
+	vars["LAVIE_PRICE_IMAGE_USD"] = "0"
+	if !lavieConfig(lookup, "test").Invalid {
+		t.Fatal("missing image rate")
+	}
+}

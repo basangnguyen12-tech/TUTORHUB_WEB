@@ -2985,6 +2985,81 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/images/{image_id}/download-capability:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - $ref: "#/components/parameters/LavieImageID"
+    get:
+      operationId: issueLavieImageDownload
+      summary: Issue a two-minute download capability for an owned, retained generated image.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: disposition
+          in: query
+          schema: { type: string, enum: [inline, attachment], default: inline }
+      responses:
+        "200":
+          description: Version-pinned B2 or signed inline development URL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieDownloadCapability" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/images/{image_id}/content:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - $ref: "#/components/parameters/LavieImageID"
+    get:
+      operationId: getLavieImageContent
+      summary: Read an owned inline development PNG using its signed capability.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: cap
+          in: query
+          required: true
+          schema: { type: string }
+        - name: disposition
+          in: query
+          schema: { type: string, enum: [inline, attachment], default: inline }
+      responses:
+        "200":
+          description: Moderated, provenance-labelled PNG.
+          headers:
+            Content-Disposition:
+              schema: { type: string, enum: [inline, attachment] }
+            Content-Security-Policy:
+              schema: { type: string, const: sandbox }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/tenants/{tenant_id}/lavie/classes:
     parameters:
       - { $ref: "#/components/parameters/LavieTenantID" }
@@ -3505,6 +3580,11 @@ paths:
                   { $ref: "#/components/schemas/LavieEventArtifactDelta" }
                 artifact.completed:
                   { $ref: "#/components/schemas/LavieEventArtifactCompleted" }
+                tool.call: { $ref: "#/components/schemas/LavieEventToolCall" }
+                image.started:
+                  { $ref: "#/components/schemas/LavieEventImageStarted" }
+                image.completed:
+                  { $ref: "#/components/schemas/LavieEventImageCompleted" }
                 thread.updated:
                   { $ref: "#/components/schemas/LavieEventUpdated" }
                 run.completed:
@@ -3529,6 +3609,43 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         "429":
           $ref: "#/components/responses/LavieQuotaResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/runs/{assistant_message_id}/tool-results:
+    parameters:
+      - $ref: "#/components/parameters/LavieTenantID"
+      - $ref: "#/components/parameters/LavieActiveTenantID"
+      - name: assistant_message_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: submitLavieToolResult
+      summary: Submit an owned pending client tool call's result idempotently.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRFToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieToolResult" }
+      responses:
+        "204":
+          description: Result accepted, or previously received for this call.
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
         "503":
           $ref: "#/components/responses/ProblemResponse"
         default:
@@ -13089,6 +13206,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    LavieImageID:
+      name: image_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     LavieActiveTenantID:
       name: X-Active-Tenant-ID
       in: header
@@ -14026,6 +14148,174 @@ components:
             maxLength: 16384,
             description: Scrubbed snapshot of at most 16 KiB of UTF-8.,
           }
+    LavieImageAspectRatio:
+      type: string
+      enum: ["1:1", "16:9", "9:16"]
+    LavieImageGeneration:
+      type: object
+      additionalProperties: false
+      required: [aspect_ratio]
+      properties:
+        aspect_ratio: { $ref: "#/components/schemas/LavieImageAspectRatio" }
+    LaviePythonInput:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 32768,
+            description: At most 32768 UTF-8 bytes.,
+          }
+        purpose:
+          {
+            type: string,
+            minLength: 0,
+            maxLength: 512,
+            description: At most 512 UTF-8 bytes.,
+          }
+    LavieEventToolCall:
+      type: object
+      additionalProperties: false
+      required: [round, call_id, name, input]
+      properties:
+        round: { type: integer, minimum: 1, maximum: 3 }
+        call_id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, const: run_python }
+        input: { $ref: "#/components/schemas/LaviePythonInput" }
+    LavieToolResult:
+      type: object
+      additionalProperties: false
+      required: [call_id, status]
+      properties:
+        call_id: { type: string, minLength: 1, maxLength: 128 }
+        status: { type: string, enum: [completed, error, timed_out] }
+        stdout:
+          {
+            type: string,
+            minLength: 0,
+            maxLength: 65536,
+            description: At most 65536 UTF-8 bytes.,
+          }
+        stderr:
+          {
+            type: string,
+            minLength: 0,
+            maxLength: 16384,
+            description: At most 16384 UTF-8 bytes.,
+          }
+        duration_ms: { type: integer, minimum: 0, maximum: 15000 }
+    LavieToolExecution:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          round,
+          call_id,
+          tool_name,
+          code,
+          status,
+          stdout_excerpt,
+          stderr_excerpt,
+          duration_ms,
+        ]
+      properties:
+        round: { type: integer, minimum: 1, maximum: 3 }
+        call_id: { type: string, minLength: 1, maxLength: 128 }
+        tool_name: { type: string, const: run_python }
+        code:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 32768,
+            description: At most 32768 UTF-8 bytes.,
+          }
+        purpose:
+          {
+            type: string,
+            minLength: 0,
+            maxLength: 512,
+            description: At most 512 UTF-8 bytes.,
+          }
+        status: { type: string, enum: [completed, error, timed_out] }
+        stdout_excerpt:
+          {
+            type: string,
+            minLength: 0,
+            maxLength: 65536,
+            description: At most 65536 UTF-8 bytes.,
+          }
+        stderr_excerpt:
+          {
+            type: string,
+            minLength: 0,
+            maxLength: 16384,
+            description: At most 16384 UTF-8 bytes.,
+          }
+        duration_ms: { type: integer, minimum: 0, maximum: 15000 }
+    LavieEventImageStarted:
+      type: object
+      additionalProperties: false
+      required: [image_id, aspect_ratio]
+      properties:
+        image_id: { type: string, format: uuid }
+        aspect_ratio: { $ref: "#/components/schemas/LavieImageAspectRatio" }
+    LavieEventImageCompleted:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          image_id,
+          aspect_ratio,
+          media_type,
+          width_px,
+          height_px,
+          size_bytes,
+          sha256,
+          ai_generated,
+        ]
+      properties:
+        image_id: { type: string, format: uuid }
+        aspect_ratio: { $ref: "#/components/schemas/LavieImageAspectRatio" }
+        media_type: { type: string, const: image/png }
+        width_px: { type: integer, minimum: 64, maximum: 4096 }
+        height_px: { type: integer, minimum: 64, maximum: 4096 }
+        size_bytes: { type: integer, minimum: 1, maximum: 10485760 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        ai_generated: { type: boolean, const: true }
+    LavieGeneratedImage:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          image_id,
+          aspect_ratio,
+          media_type,
+          width_px,
+          height_px,
+          size_bytes,
+          sha256,
+          ai_generated,
+          message_offset,
+        ]
+      properties:
+        image_id: { type: string, format: uuid }
+        aspect_ratio: { $ref: "#/components/schemas/LavieImageAspectRatio" }
+        media_type: { type: string, const: image/png }
+        width_px: { type: integer, minimum: 64, maximum: 4096 }
+        height_px: { type: integer, minimum: 64, maximum: 4096 }
+        size_bytes: { type: integer, minimum: 1, maximum: 10485760 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        ai_generated: { type: boolean, const: true }
+        message_offset:
+          {
+            type: integer,
+            minimum: 0,
+            maximum: 65535,
+            description: UTF-8 byte offset of the leading newline of the server-authored image reference.,
+          }
     LavieMessage:
       type: object
       additionalProperties: false
@@ -14069,6 +14359,14 @@ components:
           type: array
           maxItems: 4
           items: { $ref: "#/components/schemas/LavieArtifactVersionSummary" }
+        tool_executions:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/LavieToolExecution" }
+        generated_images:
+          type: array
+          maxItems: 1
+          items: { $ref: "#/components/schemas/LavieGeneratedImage" }
         quote: { $ref: "#/components/schemas/LavieMessageQuote" }
         citations:
           {
@@ -14238,10 +14536,11 @@ components:
     LavieDailyUsage:
       type: object
       additionalProperties: false
-      required: [runs, deep_runs, reset_at, voice_seconds]
+      required: [runs, deep_runs, reset_at, voice_seconds, images_out]
       properties:
         runs: { $ref: "#/components/schemas/LavieUsageCounter" }
         deep_runs: { $ref: "#/components/schemas/LavieUsageCounter" }
+        images_out: { $ref: "#/components/schemas/LavieUsageCounter" }
         voice_seconds:
           description: Daily voice seconds used or reserved, against the member limit in seconds.
           $ref: "#/components/schemas/LavieUsageCounter"
@@ -14321,6 +14620,12 @@ components:
           type: string
           format: uuid
           description: Class of a newly created thread. The class binding is immutable.
+        client_tools:
+          type: array
+          uniqueItems: true
+          maxItems: 1
+          items: { type: string, const: run_python }
+        image_generation: { $ref: "#/components/schemas/LavieImageGeneration" }
         class_documents:
           type: array
           maxItems: 3
@@ -15986,6 +16291,7 @@ components:
       required:
         - lavie_ai
         - lavie_voice
+        - lavie_image_generation
         - lavie_student_full_solutions
         - membership_invitations
         - class_management
@@ -16007,6 +16313,8 @@ components:
         - chat_stickers
       properties:
         lavie_voice: { $ref: "#/components/schemas/FeatureCapability" }
+        lavie_image_generation:
+          { $ref: "#/components/schemas/FeatureCapability" }
         lavie_ai: { $ref: "#/components/schemas/FeatureCapability" }
         lavie_student_full_solutions:
           { $ref: "#/components/schemas/FeatureCapability" }
@@ -16053,6 +16361,7 @@ components:
         - lavie_runs_per_member_per_day
         - lavie_deep_runs_per_member_per_day
         - lavie_voice_minutes_per_member_per_day
+        - lavie_images_per_member_per_day
         - lavie_tokens_per_tenant_per_month
         - members
         - active_classes
@@ -16087,6 +16396,8 @@ components:
         lavie_deep_runs_per_member_per_day:
           { $ref: "#/components/schemas/QuotaCapability" }
         lavie_voice_minutes_per_member_per_day:
+          { $ref: "#/components/schemas/QuotaCapability" }
+        lavie_images_per_member_per_day:
           { $ref: "#/components/schemas/QuotaCapability" }
         lavie_tokens_per_tenant_per_month:
           { $ref: "#/components/schemas/QuotaCapability" }
@@ -16280,6 +16591,7 @@ components:
       required:
         - lavie_ai
         - lavie_voice
+        - lavie_image_generation
         - lavie_student_full_solutions
         - membership_invitations
         - class_management
@@ -16301,6 +16613,7 @@ components:
         - chat_stickers
       properties:
         lavie_voice: { type: boolean }
+        lavie_image_generation: { type: boolean }
         lavie_ai: { type: boolean }
         lavie_student_full_solutions: { type: boolean }
         membership_invitations:
@@ -18811,6 +19124,7 @@ components:
         - lavie_runs_per_member_per_day
         - lavie_deep_runs_per_member_per_day
         - lavie_voice_minutes_per_member_per_day
+        - lavie_images_per_member_per_day
         - lavie_tokens_per_tenant_per_month
         - members
         - active_classes
@@ -18846,6 +19160,8 @@ components:
           { type: integer, minimum: 1, maximum: 50 }
         lavie_voice_minutes_per_member_per_day:
           { type: integer, minimum: 1, maximum: 120 }
+        lavie_images_per_member_per_day:
+          { type: integer, minimum: 1, maximum: 50 }
         lavie_tokens_per_tenant_per_month:
           { type: integer, minimum: 1, maximum: 500000000 }
         members:
