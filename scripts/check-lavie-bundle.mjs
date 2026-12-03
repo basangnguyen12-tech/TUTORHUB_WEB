@@ -35,6 +35,10 @@ import { pathToFileURL } from "node:url";
  *   and referenced by the closure that opens them (the workspace, or the
  *   Messages page for the viewer). The classroom DocumentViewer (and the
  *   pdfjs-dist it renders with) is never in those three closures either.
+ * - LAVIE-05B: the 🎧 live voice dialog (WebRTC call, captions, its CSS)
+ *   is one lazy chunk of its own, outside the entry, Messages and
+ *   workspace static closures, and referenced by the workspace, which
+ *   loads it only when "Thoại trực tiếp" is pressed.
  *
  * Chunks are recognised by content signatures, not by hashed file names.
  */
@@ -64,14 +68,15 @@ export const XLSX_WRITER_SIGNATURE = "[write-excel-file]";
 /** A class name only the classroom DocumentViewer renders (its zoom bar). */
 export const DOCUMENT_VIEWER_SIGNATURE = "classroom-files-topbar__zoom";
 /**
- * LAVIE-04B dialogs that load only when opened: chunk name prefix, label,
- * and the static closure that must reference the lazy chunk.
+ * LAVIE-04B/05B dialogs that load only when opened: chunk name prefix,
+ * label, and the static closure that must reference the lazy chunk.
  */
 export const LAVIE_LAZY_DIALOGS = Object.freeze([
   ["LavieClassPdfDialog-", "the cited PDF dialog", "workspace"],
   ["LavieClassPolicyDialog-", "the class policy dialog", "workspace"],
   ["LavieShareDialog-", "the share dialog", "workspace"],
   ["LavieShareViewerDialog-", "the shared content viewer", "messages"],
+  ["LavieVoiceModeDialog-", "the live voice dialog", "workspace"],
 ]);
 /** The sandbox policy, first in the head of `lavie-sandbox.html`. */
 export const LAVIE_SANDBOX_CSP_PREFIX =

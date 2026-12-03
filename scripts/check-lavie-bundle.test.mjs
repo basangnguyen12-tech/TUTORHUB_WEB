@@ -20,7 +20,7 @@ import {
 
 const katex = `const e="${KATEX_SIGNATURE}";export default e;`;
 const marked = `const m="${MARKED_SIGNATURE}";export{m as marked};`;
-const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");export{c,k,o,p,q,s,t};`;
+const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");const l=()=>import("./LavieVoiceModeDialog-1.js");export{c,k,l,o,p,q,s,t};`;
 const pdfjs = `const w="${PDFJS_SIGNATURE}.";export{w};`;
 const ooxml = `const r="${OOXML_SIGNATURE}";export{r};`;
 // LAVIE-03B: the Artifacts panel and its lazy writers.
@@ -79,6 +79,8 @@ async function fixture(files, rootFiles = {}) {
     "LavieClassPolicyDialog-1.js": lazyDialog,
     "LavieShareDialog-1.js": lazyDialog,
     "LavieShareViewerDialog-1.js": lazyDialog,
+    // LAVIE-05B: the live voice dialog.
+    "LavieVoiceModeDialog-1.js": lazyDialog,
   };
   for (const [name, source] of Object.entries({ ...defaults, ...files })) {
     if (source !== null) await writeFile(join(assets, name), source, "utf8");
@@ -116,7 +118,57 @@ test("accepts a lazy Lavie workspace with its own KaTeX chunk", async () => {
       "LavieClassPolicyDialog-1.js",
       "LavieShareDialog-1.js",
       "LavieShareViewerDialog-1.js",
+      "LavieVoiceModeDialog-1.js",
     ]);
+  });
+});
+
+test("LAVIE-05B: the live voice dialog stays a lazy chunk of its own", async () => {
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const l=()=>import("./LavieVoiceModeDialog-1.js");',
+        'import"./LavieVoiceModeDialog-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace statically imports the live voice dialog \(LavieVoiceModeDialog-1\.js\)/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "index-app.js":
+        'import"./react-1.js";import"./LavieVoiceModeDialog-1.js";const p=()=>import("./ConversationsPage-1.js");',
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /client entry statically imports the live voice dialog/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const l=()=>import("./LavieVoiceModeDialog-1.js");',
+        "",
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace does not reference the lazy chunk of the live voice dialog/,
+      );
+    },
+  );
+  await withFixture({ "LavieVoiceModeDialog-1.js": null }, (result) => {
+    assert.match(
+      result.issues.join("\n"),
+      /exactly one lazy LavieVoiceModeDialog chunk is required/,
+    );
   });
 });
 

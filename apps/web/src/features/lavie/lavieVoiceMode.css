@@ -1,0 +1,520 @@
+/*
+ * LAVIE-05B: 🎧 live voice dialog (lazy chunk with the dialog). Tokens come
+ * from `.conversations-dialog` (--msg-*, --neutral-*) and `.lavie-dialog`
+ * (--lavie-*), so light/dark and their contrast pairs carry over.
+ *
+ * "Kết thúc cuộc gọi": #ffffff on #b91c1c 6.5:1; dark #ffffff on #dc2626 4.8:1.
+ */
+.th-dialog-content.conversations-dialog.lavie-live {
+  display: flex;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  --lavie-live-end: #b91c1c;
+  --lavie-live-end-hover: #991b1b;
+}
+
+[data-theme="dark"] .th-dialog-content.conversations-dialog.lavie-live,
+.th-dialog-content.conversations-dialog.lavie-live[data-theme="dark"] {
+  --lavie-live-end: #dc2626;
+  --lavie-live-end-hover: #b91c1c;
+}
+
+.lavie-live :is(button, select):focus-visible,
+.lavie-live__mode:has(input:focus-visible) {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-live__header {
+  display: grid;
+  gap: 8px;
+  padding: 18px 56px 12px 20px;
+  border-bottom: 1px solid var(--msg-line);
+}
+
+.lavie-live__title.th-dialog-title,
+.lavie-live__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.lavie-live__badges {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lavie-live__badge {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  color: var(--msg-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.lavie-live__badge svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.lavie-live__badge[data-mode="tutor"] svg {
+  color: #15803d;
+}
+
+.lavie-live__badge[data-mode="solve"] svg {
+  color: #b45309;
+}
+
+[data-theme="dark"] .lavie-live__badge[data-mode="tutor"] svg {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .lavie-live__badge[data-mode="solve"] svg {
+  color: #fbbf24;
+}
+
+.lavie-live__badge-text {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-live__timer {
+  margin-left: auto;
+  color: var(--msg-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lavie-live__disclosure {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+/* Setup: mode, voice, allowance, start. */
+.lavie-live__setup {
+  display: grid;
+  gap: 16px;
+  padding: 18px 20px 20px;
+  overflow-y: auto;
+}
+
+.lavie-live__field {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lavie-live__field > legend,
+.lavie-live__field > label {
+  margin-bottom: 0;
+  padding: 0;
+  color: var(--msg-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.lavie-live__modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lavie-live__mode {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+  color: var(--msg-ink);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lavie-live__mode:has(input:checked) {
+  border-color: var(--lavie-accent);
+  background: var(--lavie-accent-soft);
+}
+
+.lavie-live__mode[data-disabled="true"] {
+  color: var(--msg-muted);
+  cursor: not-allowed;
+}
+
+.lavie-live__mode input {
+  margin: 0;
+  accent-color: var(--lavie-accent);
+}
+
+.lavie-live__mode svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.lavie-live__mode[data-mode="tutor"] svg {
+  color: #15803d;
+}
+
+.lavie-live__mode[data-mode="solve"] svg {
+  color: #b45309;
+}
+
+[data-theme="dark"] .lavie-live__mode[data-mode="tutor"] svg {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .lavie-live__mode[data-mode="solve"] svg {
+  color: #fbbf24;
+}
+
+.lavie-live__select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.lavie-live__hint {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+.lavie-live__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lavie-live__start {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--neutral-primary);
+  color: var(--neutral-primary-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lavie-live__start:hover {
+  background: var(--neutral-primary-hover);
+}
+
+.lavie-live__start svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The call. */
+.lavie-live__stage {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px 20px 20px;
+  outline: none;
+}
+
+.lavie-live__orb-wrap {
+  display: grid;
+  width: 132px;
+  height: 132px;
+  place-items: center;
+}
+
+.lavie-live__orb {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #c4b5fd,
+    var(--lavie-accent) 72%
+  );
+  box-shadow: 0 0 0 calc(var(--lavie-live-remote, 0) * 36px)
+    rgb(109 40 217 / 0.14);
+  transform: scale(
+    calc(1 + var(--lavie-live-mic, 0) * 0.5 + var(--lavie-live-remote, 0) * 0.8)
+  );
+  transition:
+    transform 90ms linear,
+    box-shadow 90ms linear;
+}
+
+.lavie-live__orb[data-phase="connecting"],
+.lavie-live__orb[data-phase="thinking"] {
+  animation: lavie-live-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes lavie-live-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.lavie-live__phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--msg-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.lavie-live__spinner {
+  width: 16px;
+  height: 16px;
+  color: var(--lavie-accent);
+  animation: lavie-live-spin 1s linear infinite;
+}
+
+@keyframes lavie-live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lavie-live__captions {
+  display: flex;
+  width: 100%;
+  min-height: 112px;
+  max-height: 34vh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--msg-line);
+  border-radius: 14px;
+  background: var(--lavie-history);
+}
+
+.lavie-live__captions-empty {
+  margin: 0;
+  padding: 14px;
+  color: var(--msg-muted);
+  font-size: 13.5px;
+}
+
+.lavie-live__turns {
+  display: grid;
+  min-height: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.lavie-live__turn {
+  display: grid;
+  gap: 2px;
+}
+
+.lavie-live__speaker {
+  color: var(--msg-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lavie-live__turn[data-role="assistant"] .lavie-live__speaker {
+  color: var(--lavie-accent);
+}
+
+.lavie-live__text {
+  color: var(--msg-ink);
+  font-size: 14.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lavie-live__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.lavie-live__control {
+  display: inline-flex;
+  width: 52px;
+  height: 52px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--neutral-line);
+  border-radius: 50%;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  cursor: pointer;
+}
+
+.lavie-live__control:hover:not(:disabled) {
+  background: var(--neutral-hover);
+}
+
+.lavie-live__control[aria-pressed="true"] {
+  border-color: var(--neutral-line-strong);
+  background: var(--neutral-selected);
+}
+
+.lavie-live__control:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.lavie-live__control svg {
+  width: 22px;
+  height: 22px;
+}
+
+.lavie-live__control.lavie-live__end {
+  width: auto;
+  gap: 8px;
+  padding: 0 20px;
+  border-color: var(--lavie-live-end);
+  border-radius: 999px;
+  background: var(--lavie-live-end);
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lavie-live__control.lavie-live__end:hover {
+  background: var(--lavie-live-end-hover);
+}
+
+.lavie-live__result {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px 20px;
+  color: var(--msg-ink);
+  text-align: center;
+}
+
+.lavie-live__result p {
+  max-width: 44ch;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.lavie-live__result .lavie-live__actions {
+  justify-content: center;
+}
+
+.lavie-live__audio {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lavie-live__orb {
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+
+  .lavie-live__orb[data-phase="connecting"],
+  .lavie-live__orb[data-phase="thinking"],
+  .lavie-live__spinner {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .lavie-live__badge,
+  .lavie-live__mode,
+  .lavie-live__select,
+  .lavie-live__captions,
+  .lavie-live__control {
+    border: 1px solid ButtonText;
+  }
+
+  .lavie-live__mode:has(input:checked),
+  .lavie-live__control[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  .lavie-live__orb {
+    background: Highlight;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+
+  .lavie-live__control.lavie-live__end {
+    border: 2px solid ButtonText;
+    forced-color-adjust: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .th-dialog-content.conversations-dialog.lavie-live {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .lavie-live__header {
+    padding: 14px 52px 10px 16px;
+  }
+
+  .lavie-live__setup,
+  .lavie-live__stage {
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lavie-live__captions {
+    max-height: none;
+  }
+
+  .lavie-live__modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lavie-live__orb-wrap {
+    width: 108px;
+    height: 108px;
+  }
+
+  .lavie-live__orb {
+    width: 72px;
+    height: 72px;
+  }
+}

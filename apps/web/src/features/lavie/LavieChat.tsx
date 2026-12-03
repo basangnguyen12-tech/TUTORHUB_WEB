@@ -109,6 +109,7 @@ import {
   type LavieStartFailure,
 } from "./lavieRunController";
 import { isLavieRunActive, type LavieRunState } from "./lavieRunStore";
+import { LavieSpeechContext } from "./lavieVoiceContext";
 import { LavieWelcome } from "./LavieWelcome";
 import { LAVIE_PATH } from "./lavieAccess";
 import { LavieTenantContext } from "./laviePreviewCache";
@@ -118,6 +119,7 @@ import {
   readLavieQuote,
   type LavieQuoteDraft,
 } from "./lavieQuoteHandoff";
+import { useLavieVoice, type LavieVoiceBridge } from "./useLavieVoice";
 
 // LAVIE-04B: the cited PDF opens in its own chunk (viewer, pdfjs).
 const LavieClassPdfDialog = lazy(() => import("./LavieClassPdfDialog"));
@@ -555,6 +557,49 @@ export function LavieChat({
     setValue(next);
     writeLavieComposerDraft({ actorID: userID, tenantID, threadKey }, next);
   };
+
+  // LAVIE-05B: 🎤 dictation, 🔊 read aloud and 🎧 live voice (lavie_voice).
+  const voiceBridge = useRef<LavieVoiceBridge | null>(null);
+  useEffect(() => {
+    voiceBridge.current = {
+      announce,
+      changeValue,
+      focusComposer,
+      newChatClientID,
+      onExamLocked: (until) => {
+        setLockFallback({ classID: "", classTitle: "", mode: "locked", until });
+        announce(t("lavie.examLockedFailure"));
+      },
+      onSolveRefused: () => {
+        setSolveRefused(classID ?? "");
+        void queryClient.invalidateQueries({
+          exact: true,
+          queryKey: lavieQueryKeys.classes(tenantID),
+        });
+      },
+      solveLockedReason: solveBlock ? solveReason(solveBlock) : null,
+      textarea,
+      value,
+    };
+  });
+  const voice = useLavieVoice({
+    bridge: voiceBridge,
+    busyAnywhere,
+    classID,
+    classTitle,
+    examLocked,
+    features,
+    mode,
+    newChatClassID,
+    online,
+    role,
+    setNewChatClientID,
+    solveLocked,
+    tenantID,
+    threadID,
+    threadKey,
+    usage: usage.data,
+  });
 
   /** Puts back what a submission took from the composer or edit form. */
   const giveBack = (restore: SubmissionRestore, submittedKey: string) => {
@@ -1003,6 +1048,7 @@ export function LavieChat({
       }
       value={value}
       variant={variant}
+      voice={voice.composerVoice}
     />
   );
 
@@ -1223,26 +1269,29 @@ export function LavieChat({
   return (
     <LavieTenantContext value={tenantID}>
       <LavieDocumentOpenContext value={documentOpener}>
-        <section
-          aria-label={t("lavie.chatLabel")}
-          className="lavie-chat__body"
-          data-dragging={dragging || undefined}
-          onKeyDown={handleKeyDown}
-          ref={root}
-          {...dropHandlers}
-        >
-          {liveRegion}
-          {body}
-          {dragging && (
-            <div aria-hidden="true" className="lavie-drop">
-              <div className="lavie-drop__panel">
-                <Upload className="lavie-drop__icon" />
-                <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
-                <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+        <LavieSpeechContext value={voice.speechControl}>
+          <section
+            aria-label={t("lavie.chatLabel")}
+            className="lavie-chat__body"
+            data-dragging={dragging || undefined}
+            onKeyDown={handleKeyDown}
+            ref={root}
+            {...dropHandlers}
+          >
+            {liveRegion}
+            {body}
+            {dragging && (
+              <div aria-hidden="true" className="lavie-drop">
+                <div className="lavie-drop__panel">
+                  <Upload className="lavie-drop__icon" />
+                  <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
+                  <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+                </div>
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
+        </LavieSpeechContext>
+        {voice.dialog}
         {pdf && classID && (
           <Suspense
             fallback={

@@ -5451,6 +5451,91 @@ const messages = {
       "Hỏi Lavie dựa trên tài liệu PDF của lớp, có trích dẫn đúng trang.",
     "lavie.classroomAsk": "Hỏi Lavie về lớp này",
     "lavie.classroomPolicy": "Chính sách Lavie của lớp",
+    "lavie.speak": "Nghe câu trả lời",
+    "lavie.speakStop": "Dừng đọc",
+    "lavie.speakSpeed": "Tốc độ đọc: {speed}",
+    "lavie.speakSpeedTitle": "Tốc độ đọc",
+    "lavie.speakBlocked": "Không thể đọc to nội dung này.",
+    "lavie.speakFailed": "Không phát được âm thanh. Bạn thử lại nhé.",
+    "lavie.speakQuota": "Đã hết lượt đọc to lúc này. Bạn thử lại sau nhé.",
+    "lavie.speakUnavailable":
+      "Tính năng đọc to đang tạm thời không khả dụng. Bạn thử lại sau nhé.",
+    "lavie.dictate": "Nhập bằng giọng nói",
+    "lavie.talk": "Thoại trực tiếp",
+    "lavie.dictationStarting": "Đang bật micrô…",
+    "lavie.dictationRecording":
+      "Đang ghi âm. Chọn Xác nhận ghi âm để chuyển thành chữ, hoặc nhấn Escape để hủy.",
+    "lavie.dictationElapsed": "Thời gian ghi âm",
+    "lavie.dictationCancel": "Hủy ghi âm",
+    "lavie.dictationConfirm": "Xác nhận ghi âm",
+    "lavie.dictationTranscribing": "Đang chuyển giọng nói thành chữ…",
+    "lavie.dictationCancelTranscribe": "Hủy chuyển giọng nói thành chữ",
+    "lavie.dictationEmpty": "Không nghe rõ lời nói, bạn thử nói lại nhé",
+    "lavie.dictationInserted": "Đã thêm lời nói vào ô soạn tin.",
+    "lavie.micDenied":
+      "Lavie chưa được phép dùng micrô. Hãy bấm biểu tượng ổ khóa cạnh địa chỉ trang, cho phép Micrô rồi thử lại.",
+    "lavie.micMissing":
+      "Không tìm thấy micrô. Hãy cắm hoặc bật micrô rồi thử lại.",
+    "lavie.micBusy":
+      "Micrô đang được ứng dụng khác sử dụng. Hãy đóng ứng dụng đó rồi thử lại.",
+    "lavie.micUnsupported":
+      "Trình duyệt này chưa hỗ trợ ghi âm. Hãy dùng bản mới của Chrome, Edge, Firefox hoặc Safari.",
+    "lavie.micTryAgain": "Thử lại micrô",
+    "lavie.voiceBadAudio":
+      "Định dạng âm thanh chưa được hỗ trợ. Bạn thử ghi lại nhé.",
+    "lavie.voiceBlocked": "Nội dung này không được phép.",
+    "lavie.voiceBusy":
+      "Đợi Lavie trả lời xong rồi hãy bắt đầu thoại trực tiếp nhé.",
+    "lavie.voiceDisabled": "Tính năng giọng nói đang tắt với tài khoản này.",
+    "lavie.voiceExamLocked":
+      "Lớp đang trong giờ kiểm tra nên tạm khóa giọng nói.",
+    "lavie.voiceMissing": "Không tìm thấy cuộc hội thoại hoặc phiên thoại này.",
+    "lavie.voiceNetwork":
+      "Không kết nối được với máy chủ. Bạn kiểm tra mạng rồi thử lại nhé.",
+    "lavie.voiceQuota": "Đã hết thời lượng giọng nói. Bạn thử lại sau nhé.",
+    "lavie.voiceQuotaRetry":
+      "Đã hết thời lượng giọng nói. Có thể thử lại sau {time}.",
+    "lavie.voiceQuotaExhausted":
+      "Hôm nay bạn đã dùng hết thời lượng giọng nói. Làm mới sau {time}.",
+    "lavie.voiceQuotaExhaustedToday":
+      "Hôm nay bạn đã dùng hết thời lượng giọng nói.",
+    "lavie.voiceSessionActive":
+      "Bạn đang có một cuộc thoại khác. Hãy kết thúc cuộc đó rồi thử lại.",
+    "lavie.voiceTooLong": "Đoạn ghi âm quá dài. Hãy nói trong vòng 2 phút.",
+    "lavie.voiceUnavailable":
+      "Dịch vụ giọng nói đang tạm gián đoạn. Bạn thử lại sau ít phút nhé.",
+    "lavie.voiceUsageLoading": "Đang tải thời lượng giọng nói còn lại…",
+    "lavie.liveLoading": "Đang mở thoại trực tiếp…",
+    "lavie.liveTitle": "Thoại trực tiếp với Lavie",
+    "lavie.liveDisclosure":
+      "Lavie là AI · Không lưu âm thanh, chỉ lưu bản ghi chữ",
+    "lavie.liveModeLabel": "Chế độ trả lời",
+    "lavie.liveVoiceLabel": "Giọng của Lavie",
+    "lavie.liveAllowance": "Cuộc gọi này dài tối đa {time}.",
+    "lavie.liveStart": "Bắt đầu trò chuyện",
+    "lavie.liveStageLabel": "Cuộc gọi với Lavie",
+    "lavie.livePhaseConnecting": "Đang kết nối…",
+    "lavie.livePhaseListening": "Đang nghe…",
+    "lavie.livePhaseThinking": "Lavie đang suy nghĩ…",
+    "lavie.livePhaseSpeaking": "Lavie đang nói…",
+    "lavie.liveCaptions": "Phụ đề trực tiếp",
+    "lavie.liveCaptionsEmpty": "Hãy bắt đầu nói, phụ đề sẽ hiện ở đây.",
+    "lavie.liveYou": "Bạn",
+    "lavie.liveLavie": "Lavie",
+    "lavie.liveMute": "Tắt micrô",
+    "lavie.liveUnmute": "Bật micrô",
+    "lavie.liveInterrupt": "Ngắt lời",
+    "lavie.liveEnd": "Kết thúc cuộc gọi",
+    "lavie.liveTimerLabel": "Thời gian cuộc gọi",
+    "lavie.liveSaving": "Đang lưu bản ghi…",
+    "lavie.liveSaved": "Đã lưu bản ghi cuộc gọi.",
+    "lavie.liveSavedAnnounce": "Đã lưu bản ghi cuộc gọi vào cuộc hội thoại.",
+    "lavie.liveSaveFailed": "Chưa lưu được bản ghi.",
+    "lavie.liveSaveRetry": "Lưu lại bản ghi",
+    "lavie.liveDiscard": "Đóng và bỏ bản ghi",
+    "lavie.liveFailed": "Không bắt đầu được cuộc gọi.",
+    "lavie.liveClose": "Đóng",
+    "lavie.liveCloseCall": "Đóng và kết thúc cuộc gọi",
   },
   en: {
     "privateAlpha.loading": "Loading Private Alpha enrollment",
@@ -10935,6 +11020,91 @@ const messages = {
       "Ask Lavie about the class PDFs, with page citations.",
     "lavie.classroomAsk": "Ask Lavie about this class",
     "lavie.classroomPolicy": "Class Lavie policy",
+    "lavie.speak": "Listen to the answer",
+    "lavie.speakStop": "Stop reading",
+    "lavie.speakSpeed": "Reading speed: {speed}",
+    "lavie.speakSpeedTitle": "Reading speed",
+    "lavie.speakBlocked": "This content can't be read aloud.",
+    "lavie.speakFailed": "The audio couldn't play. Please try again.",
+    "lavie.speakQuota":
+      "Reading aloud is paused for now. Please try again later.",
+    "lavie.speakUnavailable":
+      "Reading aloud is temporarily unavailable. Please try again later.",
+    "lavie.dictate": "Dictate",
+    "lavie.talk": "Live voice",
+    "lavie.dictationStarting": "Turning on the microphone…",
+    "lavie.dictationRecording":
+      "Recording. Choose Confirm recording to turn it into text, or press Escape to cancel.",
+    "lavie.dictationElapsed": "Recording time",
+    "lavie.dictationCancel": "Cancel recording",
+    "lavie.dictationConfirm": "Confirm recording",
+    "lavie.dictationTranscribing": "Turning speech into text…",
+    "lavie.dictationCancelTranscribe": "Cancel speech to text",
+    "lavie.dictationEmpty": "Lavie couldn't hear any words. Please try again",
+    "lavie.dictationInserted": "Your words were added to the message box.",
+    "lavie.micDenied":
+      "Lavie isn't allowed to use the microphone. Select the lock icon next to the page address, allow Microphone, then try again.",
+    "lavie.micMissing":
+      "No microphone was found. Connect or turn on a microphone, then try again.",
+    "lavie.micBusy":
+      "Another app is using the microphone. Close it, then try again.",
+    "lavie.micUnsupported":
+      "This browser can't record audio. Use a recent Chrome, Edge, Firefox or Safari.",
+    "lavie.micTryAgain": "Try the microphone again",
+    "lavie.voiceBadAudio":
+      "That audio format isn't supported. Please record again.",
+    "lavie.voiceBlocked": "This content isn't allowed.",
+    "lavie.voiceBusy":
+      "Wait for Lavie to finish answering before starting live voice.",
+    "lavie.voiceDisabled": "Voice is turned off for this account.",
+    "lavie.voiceExamLocked": "Voice is paused while your class has an exam.",
+    "lavie.voiceMissing": "This conversation or voice session wasn't found.",
+    "lavie.voiceNetwork":
+      "Couldn't reach the server. Check your connection and try again.",
+    "lavie.voiceQuota": "You're out of voice time. Please try again later.",
+    "lavie.voiceQuotaRetry":
+      "You're out of voice time. You can try again in {time}.",
+    "lavie.voiceQuotaExhausted":
+      "You've used today's voice time. It renews in {time}.",
+    "lavie.voiceQuotaExhaustedToday": "You've used today's voice time.",
+    "lavie.voiceSessionActive":
+      "Another voice call is open. End it, then try again.",
+    "lavie.voiceTooLong": "The recording is too long. Keep it under 2 minutes.",
+    "lavie.voiceUnavailable":
+      "Voice is temporarily unavailable. Please try again in a few minutes.",
+    "lavie.voiceUsageLoading": "Loading your remaining voice time…",
+    "lavie.liveLoading": "Opening live voice…",
+    "lavie.liveTitle": "Live voice with Lavie",
+    "lavie.liveDisclosure":
+      "Lavie is an AI · No audio is kept, only the text transcript",
+    "lavie.liveModeLabel": "Answer mode",
+    "lavie.liveVoiceLabel": "Lavie's voice",
+    "lavie.liveAllowance": "This call can last up to {time}.",
+    "lavie.liveStart": "Start talking",
+    "lavie.liveStageLabel": "Call with Lavie",
+    "lavie.livePhaseConnecting": "Connecting…",
+    "lavie.livePhaseListening": "Listening…",
+    "lavie.livePhaseThinking": "Lavie is thinking…",
+    "lavie.livePhaseSpeaking": "Lavie is speaking…",
+    "lavie.liveCaptions": "Live captions",
+    "lavie.liveCaptionsEmpty": "Start talking and captions will appear here.",
+    "lavie.liveYou": "You",
+    "lavie.liveLavie": "Lavie",
+    "lavie.liveMute": "Mute microphone",
+    "lavie.liveUnmute": "Unmute microphone",
+    "lavie.liveInterrupt": "Interrupt",
+    "lavie.liveEnd": "End call",
+    "lavie.liveTimerLabel": "Call time",
+    "lavie.liveSaving": "Saving the transcript…",
+    "lavie.liveSaved": "The call transcript was saved.",
+    "lavie.liveSavedAnnounce":
+      "The call transcript was saved to the conversation.",
+    "lavie.liveSaveFailed": "The transcript isn't saved yet.",
+    "lavie.liveSaveRetry": "Save the transcript again",
+    "lavie.liveDiscard": "Close without saving",
+    "lavie.liveFailed": "The call couldn't start.",
+    "lavie.liveClose": "Close",
+    "lavie.liveCloseCall": "Close and end the call",
   },
 } as const satisfies Record<Language, Record<string, string>>;
 

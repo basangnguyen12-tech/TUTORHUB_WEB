@@ -49,6 +49,7 @@ import { splitSavedAnswer, splitStreamingAnswer } from "./lavieCitationModel";
 import { useLavieDocumentOpener, useLavieShare } from "./lavieClassContext";
 import { useLavieRunSnapshot } from "./lavieHooks";
 import { LavieMessageSources } from "./LavieMessageAttachments";
+import { LavieSpeakButton } from "./LavieSpeakButton";
 import { useLavieTenant } from "./laviePreviewCache";
 import { branchPosition, isComposingKey, LAVIE_TEXT_LIMIT } from "./lavieModel";
 import {
@@ -727,6 +728,8 @@ export const LavieAnswer = memo(function LavieAnswer({
             <Send aria-hidden="true" />
           </button>
         )}
+        {/* LAVIE-05B: read aloud (only while lavie_voice is on). */}
+        <LavieSpeakButton message={message} />
         {settled && (
           <>
             <button

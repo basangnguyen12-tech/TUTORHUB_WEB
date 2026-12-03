@@ -12,6 +12,8 @@ import {
   Brain,
   ChevronDown,
   GraduationCap,
+  Headphones,
+  Mic,
   Square,
   Zap,
 } from "lucide-react";
@@ -56,6 +58,22 @@ const modeDescriptions: Record<LavieMode, TranslationKey> = {
   deep: "lavie.modeDeepDescription",
 };
 
+/** LAVIE-05B: 🎤 dictation and 🎧 live voice (absent ⇒ voice is off). */
+export interface LavieComposerVoice {
+  /** The recording strip while dictating; it takes the toolbar's place. */
+  panel: ReactNode | null;
+  /** Microphone problems and dictation failures, above the box. */
+  notice: ReactNode | null;
+  /** Why 🎤 cannot start now (exam lock, no voice time left…). */
+  dictateDisabledReason: string | null;
+  /** Why 🎧 cannot start now. */
+  talkDisabledReason: string | null;
+  onDictate: () => void;
+  onTalk: (opener: HTMLButtonElement) => void;
+  /** Escape while dictating; true when it was handled (cancelled). */
+  onEscape: () => boolean;
+}
+
 export interface LavieComposerProps {
   /** LAVIE-02B: `+`, paste and drop of files; absent ⇒ text only. */
   attach?: LavieAttachControl | null;
@@ -91,6 +109,8 @@ export interface LavieComposerProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   variant: "welcome" | "dock";
+  /** LAVIE-05B: voice controls, only while `lavie_voice` is on. */
+  voice?: LavieComposerVoice | null;
 }
 
 export function LavieComposer({
@@ -115,6 +135,7 @@ export function LavieComposer({
   tools,
   value,
   variant,
+  voice = null,
 }: LavieComposerProps) {
   const { language, t } = useI18n();
   const hintID = useId();
@@ -123,13 +144,24 @@ export function LavieComposer({
   const tooLong = length > LAVIE_TEXT_LIMIT;
   const empty = value.trim().length === 0;
   const [explainAttach, setExplainAttach] = useState(false);
+  const [voiceExplain, setVoiceExplain] = useState<"dictate" | "talk" | null>(
+    null,
+  );
+  const voiceReason =
+    voiceExplain === "dictate"
+      ? (voice?.dictateDisabledReason ?? null)
+      : voiceExplain === "talk"
+        ? (voice?.talkDisabledReason ?? null)
+        : null;
   const canSend =
     !busy &&
     (!empty || hasSources) &&
     !tooLong &&
     !blockedReason &&
     !blockedByNotice &&
-    !filesBusy;
+    !filesBusy &&
+    // LAVIE-05B: the question waits for the dictation to finish.
+    !voice?.panel;
   const deepExhausted = deep !== null && deep.remaining === 0;
   const numbers = new Intl.NumberFormat(language === "vi" ? "vi-VN" : "en-US");
 
@@ -173,8 +205,20 @@ export function LavieComposer({
     .join(" ");
 
   return (
-    <div className="lavie-composer" data-variant={variant}>
+    <div
+      className="lavie-composer"
+      data-variant={variant}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && voice?.onEscape()) event.preventDefault();
+      }}
+    >
       {notice}
+      {voice?.notice}
+      {voiceReason && (
+        <p className="lavie-composer__blocked" role="status">
+          {voiceReason}
+        </p>
+      )}
       {blockedReason && (
         <p className="lavie-composer__blocked" id={`${hintID}-blocked`}>
           {blockedReason}
@@ -208,120 +252,175 @@ export function LavieComposer({
           rows={1}
           value={value}
         />
-        <div className="lavie-composer__bar">
-          <Menu modal={false}>
-            <MenuTrigger asChild>
+        {voice?.panel ? (
+          <div className="lavie-composer__bar" data-recording="true">
+            {voice.panel}
+          </div>
+        ) : (
+          <div className="lavie-composer__bar">
+            <Menu modal={false}>
+              <MenuTrigger asChild>
+                <button
+                  aria-label={t("lavie.modeLabel", {
+                    mode: t(modeLabels[mode]),
+                  })}
+                  className="lavie-composer__mode"
+                  data-mode={mode}
+                  type="button"
+                >
+                  {modeIcons[mode]}
+                  <span>{t(modeLabels[mode])}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="lavie-composer__chevron"
+                  />
+                </button>
+              </MenuTrigger>
+              <MenuContent
+                align="start"
+                className="conversation-row-menu lavie-menu lavie-mode-menu"
+                side="top"
+              >
+                <MenuLabel>{t("lavie.modeMenuTitle")}</MenuLabel>
+                <MenuRadioGroup
+                  onValueChange={(next) => {
+                    if (next === "tutor" || next === "solve" || next === "deep")
+                      onModeChange(next);
+                  }}
+                  value={mode}
+                >
+                  {(["tutor", "solve", "deep"] as const)
+                    .filter((option) => option !== "solve" || !solveLocked)
+                    .map((option) => (
+                      <MenuRadioItem
+                        disabled={option === "deep" && deepExhausted}
+                        key={option}
+                        value={option}
+                      >
+                        <span className="lavie-mode-option">
+                          <span className="lavie-mode-option__title">
+                            {modeIcons[option]}
+                            {t(modeLabels[option])}
+                          </span>
+                          <span className="lavie-mode-option__description">
+                            {option === "deep" && deepExhausted
+                              ? t("lavie.modeDeepExhausted")
+                              : t(modeDescriptions[option])}
+                          </span>
+                          {option === "deep" && deep && !deepExhausted && (
+                            <span className="lavie-mode-option__meta">
+                              {t("lavie.modeDeepRemaining", {
+                                count: deep.remaining,
+                                limit: deep.limit,
+                              })}
+                            </span>
+                          )}
+                        </span>
+                      </MenuRadioItem>
+                    ))}
+                </MenuRadioGroup>
+                {solveLocked && (
+                  <p className="lavie-mode-menu__note">
+                    {solveLockedReason ?? t("lavie.modeSolveLocked")}
+                  </p>
+                )}
+              </MenuContent>
+            </Menu>
+            {/* After the mode menu: Tab from the message keeps reaching the
+              mode first (LAVIE-01), and the visual order matches. */}
+            {attach && (
+              <LavieAttachButton
+                disabledReason={attach.disabledReason}
+                onExplain={() => {
+                  setExplainAttach(true);
+                  attach.onExplain?.();
+                }}
+                onFiles={attach.onFiles}
+              />
+            )}
+            {tools}
+            <span className="lavie-composer__spacer" />
+            {length >= LAVIE_COUNTER_FROM && (
+              <span
+                className="lavie-composer__counter"
+                data-over={tooLong ? "true" : undefined}
+                id={counterID}
+              >
+                {t("lavie.characterCount", {
+                  count: numbers.format(length),
+                  limit: numbers.format(LAVIE_TEXT_LIMIT),
+                })}
+              </span>
+            )}
+            {voice && (
+              <>
+                <button
+                  aria-describedby={
+                    voice.dictateDisabledReason
+                      ? `${hintID}-dictate-reason`
+                      : undefined
+                  }
+                  aria-disabled={voice.dictateDisabledReason ? true : undefined}
+                  aria-label={t("lavie.dictate")}
+                  className="lavie-composer__voice"
+                  data-tooltip={t("lavie.dictate")}
+                  onClick={() => {
+                    if (voice.dictateDisabledReason) setVoiceExplain("dictate");
+                    else {
+                      setVoiceExplain(null);
+                      voice.onDictate();
+                    }
+                  }}
+                  type="button"
+                >
+                  <Mic aria-hidden="true" />
+                </button>
+                <button
+                  aria-describedby={
+                    voice.talkDisabledReason
+                      ? `${hintID}-talk-reason`
+                      : undefined
+                  }
+                  aria-disabled={voice.talkDisabledReason ? true : undefined}
+                  aria-haspopup="dialog"
+                  aria-label={t("lavie.talk")}
+                  className="lavie-composer__voice lavie-composer__voice--talk"
+                  data-tooltip={t("lavie.talk")}
+                  onClick={(event) => {
+                    if (voice.talkDisabledReason) setVoiceExplain("talk");
+                    else {
+                      setVoiceExplain(null);
+                      voice.onTalk(event.currentTarget);
+                    }
+                  }}
+                  type="button"
+                >
+                  <Headphones aria-hidden="true" />
+                </button>
+              </>
+            )}
+            {busy ? (
               <button
-                aria-label={t("lavie.modeLabel", { mode: t(modeLabels[mode]) })}
-                className="lavie-composer__mode"
-                data-mode={mode}
+                aria-label={t("lavie.stop")}
+                className="lavie-composer__send lavie-composer__send--stop"
+                onClick={onStop}
                 type="button"
               >
-                {modeIcons[mode]}
-                <span>{t(modeLabels[mode])}</span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="lavie-composer__chevron"
-                />
+                <Square aria-hidden="true" />
               </button>
-            </MenuTrigger>
-            <MenuContent
-              align="start"
-              className="conversation-row-menu lavie-menu lavie-mode-menu"
-              side="top"
-            >
-              <MenuLabel>{t("lavie.modeMenuTitle")}</MenuLabel>
-              <MenuRadioGroup
-                onValueChange={(next) => {
-                  if (next === "tutor" || next === "solve" || next === "deep")
-                    onModeChange(next);
-                }}
-                value={mode}
+            ) : (
+              <button
+                aria-label={t("lavie.send")}
+                className="lavie-composer__send"
+                disabled={!canSend}
+                onClick={onSend}
+                type="button"
               >
-                {(["tutor", "solve", "deep"] as const)
-                  .filter((option) => option !== "solve" || !solveLocked)
-                  .map((option) => (
-                    <MenuRadioItem
-                      disabled={option === "deep" && deepExhausted}
-                      key={option}
-                      value={option}
-                    >
-                      <span className="lavie-mode-option">
-                        <span className="lavie-mode-option__title">
-                          {modeIcons[option]}
-                          {t(modeLabels[option])}
-                        </span>
-                        <span className="lavie-mode-option__description">
-                          {option === "deep" && deepExhausted
-                            ? t("lavie.modeDeepExhausted")
-                            : t(modeDescriptions[option])}
-                        </span>
-                        {option === "deep" && deep && !deepExhausted && (
-                          <span className="lavie-mode-option__meta">
-                            {t("lavie.modeDeepRemaining", {
-                              count: deep.remaining,
-                              limit: deep.limit,
-                            })}
-                          </span>
-                        )}
-                      </span>
-                    </MenuRadioItem>
-                  ))}
-              </MenuRadioGroup>
-              {solveLocked && (
-                <p className="lavie-mode-menu__note">
-                  {solveLockedReason ?? t("lavie.modeSolveLocked")}
-                </p>
-              )}
-            </MenuContent>
-          </Menu>
-          {/* After the mode menu: Tab from the message keeps reaching the
-              mode first (LAVIE-01), and the visual order matches. */}
-          {attach && (
-            <LavieAttachButton
-              disabledReason={attach.disabledReason}
-              onExplain={() => {
-                setExplainAttach(true);
-                attach.onExplain?.();
-              }}
-              onFiles={attach.onFiles}
-            />
-          )}
-          {tools}
-          <span className="lavie-composer__spacer" />
-          {length >= LAVIE_COUNTER_FROM && (
-            <span
-              className="lavie-composer__counter"
-              data-over={tooLong ? "true" : undefined}
-              id={counterID}
-            >
-              {t("lavie.characterCount", {
-                count: numbers.format(length),
-                limit: numbers.format(LAVIE_TEXT_LIMIT),
-              })}
-            </span>
-          )}
-          {busy ? (
-            <button
-              aria-label={t("lavie.stop")}
-              className="lavie-composer__send lavie-composer__send--stop"
-              onClick={onStop}
-              type="button"
-            >
-              <Square aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              aria-label={t("lavie.send")}
-              className="lavie-composer__send"
-              disabled={!canSend}
-              onClick={onSend}
-              type="button"
-            >
-              <ArrowUp aria-hidden="true" />
-            </button>
-          )}
-        </div>
+                <ArrowUp aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {tooLong && (
         <p className="lavie-composer__error" id={`${hintID}-long`}>
@@ -335,6 +434,16 @@ export function LavieComposer({
       {filesBusy && (
         <span className="visually-hidden" id={`${hintID}-files`}>
           {t("lavie.filesBusy")}
+        </span>
+      )}
+      {voice?.dictateDisabledReason && (
+        <span className="visually-hidden" id={`${hintID}-dictate-reason`}>
+          {voice.dictateDisabledReason}
+        </span>
+      )}
+      {voice?.talkDisabledReason && (
+        <span className="visually-hidden" id={`${hintID}-talk-reason`}>
+          {voice.talkDisabledReason}
         </span>
       )}
     </div>

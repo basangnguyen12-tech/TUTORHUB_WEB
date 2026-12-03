@@ -2837,3 +2837,257 @@ button.lavie-cite:focus-visible {
     display: none;
   }
 }
+
+/* ---------- LAVIE-05B: voice ---------- */
+
+/* Composer: 🎤 dictation and 🎧 live voice, beside send. */
+.lavie-composer__voice {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--msg-ink);
+  cursor: pointer;
+}
+
+.lavie-composer__voice:hover:not([aria-disabled="true"]) {
+  border-color: var(--neutral-line);
+  background: var(--neutral-hover);
+}
+
+.lavie-composer__voice[aria-disabled="true"] {
+  color: var(--msg-muted);
+  cursor: not-allowed;
+}
+
+.lavie-composer__voice svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lavie-composer__voice--talk:not([aria-disabled="true"]) {
+  color: var(--lavie-accent);
+}
+
+/* The recording strip takes the toolbar's place inside the box. */
+.lavie-composer__bar[data-recording="true"] {
+  min-height: 34px;
+}
+
+.lavie-recorder {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.lavie-recorder__dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #dc2626;
+  animation: lavie-pulse 1.2s ease-in-out infinite;
+}
+
+[data-theme="dark"] .lavie-recorder__dot {
+  background: #f87171;
+}
+
+.lavie-recorder[data-phase="starting"] .lavie-recorder__dot {
+  background: var(--msg-muted);
+}
+
+.lavie-recorder__status {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--msg-ink);
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-recorder__spinner {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  color: var(--lavie-accent);
+  animation: lavie-artifact-spin 1s linear infinite;
+}
+
+.lavie-recorder__time {
+  flex: 0 0 auto;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lavie-recorder__button {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--neutral-line);
+  border-radius: 50%;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  cursor: pointer;
+}
+
+.lavie-recorder__button:hover:not(:disabled) {
+  background: var(--neutral-hover);
+}
+
+.lavie-recorder__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.lavie-recorder__button--confirm {
+  border-color: var(--neutral-primary);
+  background: var(--neutral-primary);
+  color: var(--neutral-primary-ink);
+}
+
+.lavie-recorder__button--confirm:hover:not(:disabled) {
+  background: var(--neutral-primary-hover);
+}
+
+.lavie-recorder__button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Live waveform: bars scaled from the analyser (no layout per frame). */
+.lavie-wave {
+  display: flex;
+  min-width: 0;
+  height: 28px;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.lavie-wave__bar {
+  width: 3px;
+  height: 100%;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  background: var(--lavie-accent);
+  transform: scaleY(var(--lavie-wave-level, 0.08));
+  transition: transform 80ms linear;
+}
+
+.lavie-wave[data-reduced="true"] {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--neutral-hover);
+}
+
+.lavie-wave__meter {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--lavie-accent);
+  transform: scaleX(var(--lavie-wave-level, 0.05));
+  transform-origin: left center;
+  transition: transform 240ms ease-out;
+}
+
+.lavie-voice-notice[data-kind="blocked"] {
+  border-color: var(--color-danger);
+}
+
+/* Answers: 🔊 read aloud, its speed and its note. */
+.lavie-speak[data-state="playing"],
+.lavie-speak[data-state="loading"] {
+  color: var(--lavie-accent);
+}
+
+.lavie-speak__spinner {
+  animation: lavie-artifact-spin 1s linear infinite;
+}
+
+.lavie-action .lavie-speak__stop {
+  width: 12px;
+  height: 12px;
+  fill: currentcolor;
+}
+
+.lavie-pill.lavie-speak__speed {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lavie-speak__note {
+  display: inline-flex;
+  max-width: 100%;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--lavie-warning-line);
+  border-radius: 10px;
+  background: var(--lavie-warning-bg);
+  color: var(--lavie-warning-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lavie-recorder__dot,
+  .lavie-recorder__spinner,
+  .lavie-speak__spinner {
+    animation: none;
+  }
+
+  .lavie-wave__bar,
+  .lavie-wave__meter {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .lavie-composer__voice,
+  .lavie-recorder__button,
+  .lavie-speak__note {
+    border: 1px solid ButtonText;
+  }
+
+  .lavie-recorder__dot,
+  .lavie-wave__bar,
+  .lavie-wave__meter {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .lavie-wave[data-reduced="true"] {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (max-width: 768px) {
+  .lavie-recorder {
+    gap: 6px;
+  }
+
+  .lavie-recorder__status {
+    font-size: 13px;
+  }
+
+  .lavie-wave__bar:nth-child(n + 17) {
+    display: none;
+  }
+}
