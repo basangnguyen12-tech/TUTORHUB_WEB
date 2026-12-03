@@ -32,7 +32,7 @@ Nghiên cứu LAVIE-00 rút ra năm dữ kiện ràng buộc quyết định:
 ### 2. Nhà cung cấp
 
 - **OpenAI API chính thức** (`https://api.openai.com/v1/responses`) là nhà cung cấp chính; **Anthropic** là dự phòng. Fallback chỉ diễn ra trước token đầu tiên, tối đa một lần, và ghi nhận provider thật.
-- Khi gọi OpenAI chính thức: mọi request đặt `store:false`, gửi `safety_identifier` = HMAC-SHA256 của `(tenant_id, user_id)` với khóa riêng. Không bao giờ gửi tên, email, OIDC subject, IP hay ID nội bộ dạng thô tới bất kỳ endpoint nào.
+- Khi gọi OpenAI chính thức: các endpoint có trạng thái (`Responses API` `/v1/responses`, `Live API` `/v1/live/sessions`) bắt buộc đặt `store:false`; các endpoint media phi trạng thái không khai báo trường `store` trong schema (`Audio Transcriptions` `/v1/audio/transcriptions`, `Images API` `/v1/images/generations` — không giữ application state và đủ điều kiện ZDR trên project được duyệt) tuân theo chính sách lưu giữ riêng của từng endpoint (với `Images API`, gửi `safety_identifier` dạng HMAC trong JSON body, `moderation:"auto"`, `n:1`, `output_format:"png"`). Mọi request chính thức đều gắn `safety_identifier` = HMAC-SHA256 của `(tenant_id, user_id)` với khóa riêng (qua trường JSON hoặc header `OpenAI-Safety-Identifier` tùy schema từng API). Không bao giờ gửi tên, email, OIDC subject, IP hay ID nội bộ dạng thô tới bất kỳ endpoint nào.
 - **Gemini API không được dùng** trong luồng có học sinh. Vertex AI chỉ được đưa vào sau khi pháp chế xác nhận điều khoản GA.
 - **Chính sách `LAVIE_OPENAI_BASE_URL` (Quyết định chủ dự án `2026-12-02`)**:
   - Cho phép cấu hình `LAVIE_OPENAI_BASE_URL` tùy chỉnh (gọi `{TrimRight(baseURL, "/")}/responses`, bắt buộc HTTPS host công khai hợp lệ) kèm `LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY=true` **chỉ ở môi trường `APP_ENV != "production"` để chủ dự án tự kiểm thử cá nhân khi chưa có dữ liệu học sinh thật** (cho phép tắt gửi `store`/`safety_identifier` nếu endpoint tùy chỉnh từ chối trường mở rộng và dùng `LAVIE_MODERATION_PROVIDER=local_only`).
@@ -41,7 +41,7 @@ Nghiên cứu LAVIE-00 rút ra năm dữ kiện ràng buộc quyết định:
 
 ### 3. Streaming
 
-- `POST /api/v1/tenants/{tenant_id}/lavie/runs` trả `text/event-stream` theo giao thức sự kiện `lavie.v1`: `run.started`, `reasoning.status`, `text.delta`, `artifact.started|delta|completed`, `tool.call`, `thread.updated`, `run.completed`, `run.error`.
+- `POST /api/v1/tenants/{tenant_id}/lavie/runs` trả `text/event-stream` theo giao thức sự kiện `lavie.v1`: `run.started`, `reasoning.status`, `text.delta`, `artifact.started|delta|completed`, `tool.call`, `image.started|completed`, `thread.updated`, `run.completed`, `run.error`.
 - Lỗi trước khi mở stream dùng Problem Details. Lỗi sau khi đã mở stream dùng `run.error`.
 - Writer SSE dùng `http.ResponseController` (Flush + `SetWriteDeadline` cuộn theo từng sự kiện), heartbeat comment 15 s, trần thời lượng mỗi run, `Cache-Control: no-store, no-transform`, không nén.
 - Client đọc stream bằng `fetch` + `ReadableStream` (cần `POST` + CSRF). Nút Dừng thực hiện cả abort lẫn `POST …/cancel` idempotent.
@@ -69,14 +69,14 @@ Nghiên cứu LAVIE-00 rút ra năm dữ kiện ràng buộc quyết định:
 - Hội thoại là cây: `lavie_messages.parent_message_id`, và `lavie_threads.current_leaf_message_id` trỏ nhánh đang xem. Sửa câu hỏi hoặc thử lại tạo nút anh em.
 - Mọi bảng có `tenant_id` với khóa ngoại hợp phần. `REVOKE ALL FROM PUBLIC`. Runtime có `SELECT`/`INSERT` và `UPDATE` theo danh sách cột; không có `DELETE`/`TRUNCATE`.
 - Purge dùng hàm `SECURITY DEFINER` + login maintenance riêng + lịch GitHub Actions, theo mẫu retention hiện có.
-- Không lưu audio. Tệp tải lên và ảnh tạo lưu ở B2 qua upload intent, có `retention_until`.
+- Không lưu audio. Tệp tải lên lưu ở B2 qua upload intent (`lavie/`, 30 ngày); ảnh AI tạo lưu ở B2 qua `PutVersioned` của server (`lavie-images/`, lifecycle riêng 90 ngày; `inline_dev` khi dev/test), đều có `retention_until`.
 - Chi phí và usage ghi theo message và tổng hợp vào `lavie_usage_daily`. Quota và feature đi qua catalog ADR-0015: `lavie_ai` mặc định **tắt**, guardrail ngân sách toàn cục fail closed.
 
 ### 7. An toàn và liêm chính học thuật
 
 - Độ tuổi tối thiểu sử dụng Lavie là **13+**. Vai trò học sinh luôn áp dụng hồ sơ vị thành niên, không phụ thuộc ngày sinh. Chế độ mặc định của học sinh là **Gia sư (Socratic)**, nhưng học sinh vẫn chuyển sang **Giải chi tiết** được trừ khi tổ chức hoặc lớp khóa `lavie_student_full_solutions`.
 - Tổ chức và lớp có thể khóa lời giải đầy đủ. Khóa thi theo lớp (`exam_lock_until`) được thực thi ở server.
-- Tạo ảnh AI (từ Lát 06, khi workspace bật `lavie_image_generation`): bật sẵn cho **cả Học sinh và Giáo viên**, bắt buộc qua kiểm duyệt tự động hai chiều (moderation prompt đầu vào + moderation ảnh kết quả + hồ sơ an toàn vị thành niên với học sinh).
+- Tạo ảnh AI (từ Lát 06, khi workspace bật `lavie_image_generation`): bật sẵn cho **cả Học sinh và Giáo viên**, bắt buộc qua kiểm duyệt tự động hai chiều (moderation prompt đầu vào + moderation ảnh kết quả `<= 10 MiB` + hồ sơ an toàn vị thành niên với học sinh). Tuân thủ nguyên tắc xác nhận hành động ghi (§7 dưới đây): server **chỉ** giữ chỗ hạn mức `lavie_images_per_member_per_day`, gọi `ImageProvider` và ghi PNG lên B2 khi request gửi kèm trường xác nhận `image_generation` rõ ràng từ người dùng (không cho model tự gọi tool tạo ảnh trong lượt chat thường để chặn prompt injection từ tệp/trích dẫn không tin cậy; khi chưa bật `image_generation`, model chỉ gợi ý câu lệnh ảnh trong lời trả lời để người dùng xác nhận).
 - Moderation đầu vào chạy song song và giữ token tới khi có kết quả. Vi phạm nặng ⇒ `blocked`, kèm tài nguyên hỗ trợ (Tổng đài 111), và sự kiện an toàn không chứa nội dung.
 - Nội dung tệp, tin nhắn và kết quả tool là dữ liệu không tin cậy, được bọc tách khỏi chỉ thị.
 - Tool chỉ đọc. Mọi hành động ghi cần người dùng xác nhận và server tái kiểm quyền.

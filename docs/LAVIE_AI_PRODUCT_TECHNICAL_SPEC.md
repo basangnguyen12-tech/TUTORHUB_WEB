@@ -159,8 +159,8 @@ Tệp xuất có dòng chân trang "Tạo bởi Lavie AI".
 
 ### `FR-LAVIE-07` — Tạo ảnh bằng AI (Lát 06)
 
-1. Kích hoạt: gõ tự nhiên hoặc chip **`🎨 Tạo ảnh`** (tỷ lệ `1:1`, `16:9`, `9:16`).
-2. Server gọi `gpt-image-2` với moderation, rồi moderation ảnh kết quả, lưu B2 theo `tenant_id` (90 ngày).
+1. Kích hoạt: chọn chip **`🎨 Tạo ảnh`** (tỷ lệ `1:1`, `16:9`, `9:16`) hoặc `Tạo lại / Chỉnh sửa` (gửi trường xác nhận `image_generation` rõ ràng từ người dùng). Khi người dùng hỏi vẽ ảnh trong luồng chat thường chưa bật `image_generation`, model gợi ý câu lệnh ảnh và mời người dùng bấm xác nhận tạo ảnh thay vì tự động gọi tool trừ hạn mức (chống prompt injection từ tệp/trích dẫn không tin cậy).
+2. Server tái kiểm quyền/hạn mức, gọi `gpt-image-2` (`moderation:"auto"`, `safety_identifier` HMAC trong JSON), rồi moderation ảnh kết quả (`<= 10 MiB`), lưu B2 qua `PutVersioned` theo `tenant_id` ở tiền tố `lavie-images/` (lifecycle `90` ngày; `inline_dev` khi dev/test).
 3. UI: thẻ shimmer khi đang tạo, Lightbox, `Tải ảnh (.png)`, `Tạo lại / Chỉnh sửa`.
 4. **Bật sẵn cho cả Học sinh và Giáo viên** khi workspace bật tính năng tạo ảnh (tổ chức có thể tắt riêng nếu muốn), bắt buộc qua kiểm duyệt nội dung tự động hai chiều và áp dụng hồ sơ an toàn vị thành niên cho học sinh. Ảnh gắn nhãn **"Ảnh do AI tạo"** và metadata nguồn gốc (Luật AI 134/2025).
 
