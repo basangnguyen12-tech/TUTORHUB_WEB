@@ -47,22 +47,23 @@ type Thread struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type Message struct {
-	Citations   []Citation               `json:"citations,omitempty"`
-	ID          uuid.UUID                `json:"id"`
-	Parent      *uuid.UUID               `json:"parent_message_id"`
-	Role        string                   `json:"role"`
-	Status      string                   `json:"status"`
-	Mode        string                   `json:"mode"`
-	Content     string                   `json:"content"`
-	Alias       string                   `json:"model_alias"`
-	Reasoning   *string                  `json:"reasoning_summary,omitempty"`
-	Rating      *int16                   `json:"feedback_rating,omitempty"`
-	Reason      *string                  `json:"feedback_reason,omitempty"`
-	CreatedAt   time.Time                `json:"created_at"`
-	Siblings    []string                 `json:"sibling_ids"`
-	Attachments []Attachment             `json:"attachments,omitempty"`
-	Artifacts   []ArtifactVersionSummary `json:"artifacts,omitempty"`
-	Quote       *MessageQuote            `json:"quote,omitempty"`
+	AudioSeconds int                      `json:"audio_seconds,omitempty"`
+	Citations    []Citation               `json:"citations,omitempty"`
+	ID           uuid.UUID                `json:"id"`
+	Parent       *uuid.UUID               `json:"parent_message_id"`
+	Role         string                   `json:"role"`
+	Status       string                   `json:"status"`
+	Mode         string                   `json:"mode"`
+	Content      string                   `json:"content"`
+	Alias        string                   `json:"model_alias"`
+	Reasoning    *string                  `json:"reasoning_summary,omitempty"`
+	Rating       *int16                   `json:"feedback_rating,omitempty"`
+	Reason       *string                  `json:"feedback_reason,omitempty"`
+	CreatedAt    time.Time                `json:"created_at"`
+	Siblings     []string                 `json:"sibling_ids"`
+	Attachments  []Attachment             `json:"attachments,omitempty"`
+	Artifacts    []ArtifactVersionSummary `json:"artifacts,omitempty"`
+	Quote        *MessageQuote            `json:"quote,omitempty"`
 }
 type Detail struct {
 	Thread   Thread    `json:"thread"`
@@ -82,6 +83,7 @@ type Limit struct {
 	Limit int64 `json:"limit"`
 }
 type Usage struct {
+	VoiceSeconds   Limit     `json:"voice_seconds"`
 	ActiveExamLock *ExamLock `json:"active_exam_lock,omitempty"`
 	ImagesIn       int64     `json:"images_in"`
 	Runs           Limit     `json:"runs"`
@@ -183,7 +185,7 @@ func threadAt(ctx context.Context, tx pgx.Tx, a Actor, id uuid.UUID, lock bool) 
 	return scanThread(tx.QueryRow(ctx, q, a.Tenant, a.User, id))
 }
 
-const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m.model_alias,m.reasoning_summary,m.feedback_rating,m.feedback_reason,m.created_at,
+const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m.model_alias,m.reasoning_summary,m.feedback_rating,m.feedback_reason,m.created_at,m.audio_seconds,
  ARRAY(SELECT b.id::text FROM tutorhub.lavie_messages b WHERE b.tenant_id=m.tenant_id AND b.thread_id=m.thread_id AND b.owner_user_id=m.owner_user_id AND b.parent_message_id IS NOT DISTINCT FROM m.parent_message_id ORDER BY b.created_at,b.id),
  CASE WHEN m.quoted_message_id IS NOT NULL THEN jsonb_build_object('conversation_id',m.quoted_conversation_id,'message_id',m.quoted_message_id,'kind',m.quoted_kind,'excerpt',m.quoted_excerpt) END,
  (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',a.id,'kind',a.kind,'display_name',a.display_name,'media_type',a.media_type,'size_bytes',a.size_bytes,'width_px',a.width_px,'height_px',a.height_px,'page_count',a.page_count,'status',a.status,'version',a.version)) ORDER BY a.created_at,a.id)
@@ -197,7 +199,7 @@ const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m
    AND f.owner_kind='class' AND f.status='ready' AND f.deleted_at IS NULL AND f.stored_media_type='application/pdf' AND c.page_number<=f.page_count)`
 
 func scanMessage(row pgx.Row) (m Message, err error) {
-	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations)
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.AudioSeconds, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations)
 	return
 }
 func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {

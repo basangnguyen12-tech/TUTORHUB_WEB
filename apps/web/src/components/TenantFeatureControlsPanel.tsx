@@ -30,6 +30,7 @@ import {
 
 const featureLabelKeys: Record<FeatureKey, TranslationKey> = {
   lavie_ai: "capabilities.featureLavieAI",
+  lavie_voice: "capabilities.featureLavieVoice",
   lavie_student_full_solutions: "capabilities.featureLavieStudentFullSolutions",
   availability_polls: "capabilities.featureAvailabilityPolls",
   class_invite_links: "capabilities.featureClassInviteLinks",
@@ -55,6 +56,8 @@ const featureLabelKeys: Record<FeatureKey, TranslationKey> = {
 const quotaLabelKeys: Record<QuotaKey, TranslationKey> = {
   lavie_runs_per_member_per_day: "capabilities.quotaLavieDailyRuns",
   lavie_deep_runs_per_member_per_day: "capabilities.quotaLavieDailyDeepRuns",
+  lavie_voice_minutes_per_member_per_day:
+    "capabilities.quotaLavieDailyVoiceMinutes",
   lavie_tokens_per_tenant_per_month: "capabilities.quotaLavieMonthlyTokens",
   active_availability_polls: "capabilities.quotaActiveAvailabilityPolls",
   active_classes: "capabilities.quotaActiveClasses",
@@ -109,6 +112,7 @@ function controlsDraft(capabilities: TenantCapabilities): ControlsDraft {
     },
     features: {
       lavie_ai: configuredFeature(capabilities, "lavie_ai"),
+      lavie_voice: configuredFeature(capabilities, "lavie_voice"),
       lavie_student_full_solutions: configuredFeature(
         capabilities,
         "lavie_student_full_solutions",
@@ -174,6 +178,9 @@ function controlsDraft(capabilities: TenantCapabilities): ControlsDraft {
       ),
       lavie_deep_runs_per_member_per_day: String(
         configuredQuota(capabilities, "lavie_deep_runs_per_member_per_day"),
+      ),
+      lavie_voice_minutes_per_member_per_day: String(
+        configuredQuota(capabilities, "lavie_voice_minutes_per_member_per_day"),
       ),
       lavie_tokens_per_tenant_per_month: String(
         configuredQuota(capabilities, "lavie_tokens_per_tenant_per_month"),
@@ -519,6 +526,9 @@ function TenantFeatureControlsForm({
       ),
       lavie_deep_runs_per_member_per_day: Number(
         draft.quotas.lavie_deep_runs_per_member_per_day,
+      ),
+      lavie_voice_minutes_per_member_per_day: Number(
+        draft.quotas.lavie_voice_minutes_per_member_per_day,
       ),
       lavie_tokens_per_tenant_per_month: Number(
         draft.quotas.lavie_tokens_per_tenant_per_month,

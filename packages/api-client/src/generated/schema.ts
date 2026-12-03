@@ -4435,6 +4435,50 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/audio/speech": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Read moderated text aloud when server speech is enabled. */
+    readonly post: operations["synthesizeLavieSpeech"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/audio/transcriptions": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Transcribe a short audio clip in memory and moderate its text. */
+    readonly post: operations["transcribeLavieAudio"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/tenants/{tenant_id}/lavie/classes": {
     readonly parameters: {
       readonly query?: never;
@@ -4799,6 +4843,51 @@ export type paths = {
     readonly get: operations["getLavieUsage"];
     readonly put?: never;
     readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/voice/sessions": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Reserve voice time and negotiate a WebRTC session with server-controlled settings. */
+    readonly post: operations["createLavieVoiceSession"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/tenants/{tenant_id}/lavie/voice/sessions/{session_id}/complete": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+      };
+      readonly path: {
+        readonly session_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Close an owned session and settle its transcript and usage idempotently. */
+    readonly post: operations["completeLavieVoiceSession"];
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -7435,6 +7524,8 @@ export type components = {
       /** Format: date-time */
       readonly reset_at: string;
       readonly runs: components["schemas"]["LavieUsageCounter"];
+      /** @description Daily voice seconds used or reserved, against the member limit in seconds. */
+      readonly voice_seconds: components["schemas"]["LavieUsageCounter"];
     };
     readonly LavieDownloadCapability: {
       /** Format: date-time */
@@ -7519,6 +7610,7 @@ export type components = {
     readonly LavieMessage: {
       readonly artifacts?: readonly components["schemas"]["LavieArtifactVersionSummary"][];
       readonly attachments?: readonly components["schemas"]["LavieAttachment"][];
+      readonly audio_seconds?: number;
       readonly citations?: readonly components["schemas"]["LavieMessageCitation"][];
       readonly content: string;
       /** Format: date-time */
@@ -7694,6 +7786,15 @@ export type components = {
       /** Format: uuid */
       readonly thread_id: string;
     };
+    readonly LavieSpeechRequest: {
+      readonly locale?: components["schemas"]["LavieVoiceLocale"];
+      /** Format: uuid */
+      readonly message_id?: string;
+      /** @default 1 */
+      readonly speed: number;
+      /** @description Up to 4096 UTF-8 bytes. */
+      readonly text: string;
+    };
     readonly LavieThread: {
       readonly class_code?: string;
       /** Format: uuid */
@@ -7730,6 +7831,19 @@ export type components = {
       readonly pinned?: boolean;
       readonly title?: string;
     };
+    readonly LavieTranscription: {
+      readonly duration_seconds: number;
+      readonly text: string;
+    };
+    readonly LavieTranscriptionUpload: {
+      readonly duration_ms?: number;
+      /**
+       * Format: binary
+       * @description A short WebM, Ogg, WAVE, MP4/M4A or MPEG clip. The entire multipart body is limited to 10 MiB.
+       */
+      readonly file: string;
+      readonly locale?: components["schemas"]["LavieVoiceLocale"];
+    };
     readonly LavieTurnShareDetail: {
       readonly answer_text: string;
       /** Format: uuid */
@@ -7759,6 +7873,75 @@ export type components = {
     readonly LavieUsageCounter: {
       readonly limit: number;
       readonly used: number;
+    };
+    /** @enum {string} */
+    readonly LavieVoiceLocale: "vi" | "en";
+    /** @enum {string} */
+    readonly LavieVoiceMode: "tutor" | "solve";
+    /**
+     * @default sage
+     * @enum {string}
+     */
+    readonly LavieVoiceName:
+      | "alloy"
+      | "ash"
+      | "ballad"
+      | "coral"
+      | "echo"
+      | "sage"
+      | "shimmer"
+      | "verse"
+      | "marin";
+    readonly LavieVoiceSession: {
+      /** Format: date-time */
+      readonly expires_at: string;
+      readonly max_duration_seconds: number;
+      readonly mode: components["schemas"]["LavieVoiceMode"];
+      /** @constant */
+      readonly model_alias: "voice";
+      /** @description Transient WebRTC answer. */
+      readonly sdp_answer: string;
+      /** Format: uuid */
+      readonly session_id: string;
+      /** @enum {string} */
+      readonly transport: "webrtc" | "fake";
+      readonly voice: components["schemas"]["LavieVoiceName"];
+    };
+    readonly LavieVoiceSessionCompleteRequest: {
+      readonly duration_seconds: number;
+      /** @enum {string} */
+      readonly status: "completed" | "cancelled";
+      readonly turns?: readonly components["schemas"]["LavieVoiceTurn"][];
+    };
+    readonly LavieVoiceSessionCompletion: {
+      readonly billed_seconds: number;
+      readonly messages: readonly components["schemas"]["LavieMessage"][];
+      /** Format: uuid */
+      readonly session_id: string;
+      /** @enum {string} */
+      readonly status: "completed" | "cancelled" | "expired" | "blocked";
+      /** Format: uuid */
+      readonly thread_id?: string;
+      readonly usage: components["schemas"]["LavieDailyUsage"];
+    };
+    readonly LavieVoiceSessionRequest: {
+      /** Format: uuid */
+      readonly class_id?: string;
+      /** Format: uuid */
+      readonly client_thread_id?: string;
+      readonly locale?: components["schemas"]["LavieVoiceLocale"];
+      readonly mode: components["schemas"]["LavieVoiceMode"];
+      /** @description Transient WebRTC offer of at most 64 KiB. */
+      readonly sdp_offer: string;
+      /** Format: uuid */
+      readonly thread_id?: string;
+      readonly voice?: components["schemas"]["LavieVoiceName"];
+    };
+    readonly LavieVoiceTurn: {
+      /** @enum {string} */
+      readonly role: "user" | "assistant";
+      /** @description Up to 16000 UTF-8 bytes per turn. */
+      readonly text: string;
     };
     readonly LinkIntentConfirmResponse: {
       /** @description Server-sanitized relative return path from the original OAuth flow */
@@ -9895,6 +10078,7 @@ export type components = {
       readonly instant_study_rooms: components["schemas"]["FeatureCapability"];
       readonly lavie_ai: components["schemas"]["FeatureCapability"];
       readonly lavie_student_full_solutions: components["schemas"]["FeatureCapability"];
+      readonly lavie_voice: components["schemas"]["FeatureCapability"];
       readonly membership_invitations: components["schemas"]["FeatureCapability"];
     };
     readonly TenantFeatureControlValues: {
@@ -9917,6 +10101,7 @@ export type components = {
       readonly instant_study_rooms: boolean;
       readonly lavie_ai: boolean;
       readonly lavie_student_full_solutions: boolean;
+      readonly lavie_voice: boolean;
       readonly membership_invitations: boolean;
     };
     readonly TenantListResponse: {
@@ -9968,6 +10153,7 @@ export type components = {
       readonly lavie_deep_runs_per_member_per_day: components["schemas"]["QuotaCapability"];
       readonly lavie_runs_per_member_per_day: components["schemas"]["QuotaCapability"];
       readonly lavie_tokens_per_tenant_per_month: components["schemas"]["QuotaCapability"];
+      readonly lavie_voice_minutes_per_member_per_day: components["schemas"]["QuotaCapability"];
       readonly media_participants_per_space: components["schemas"]["QuotaCapability"];
       readonly media_space_starts_per_hour: components["schemas"]["QuotaCapability"];
       readonly members: components["schemas"]["QuotaCapability"];
@@ -10002,6 +10188,7 @@ export type components = {
       readonly lavie_deep_runs_per_member_per_day: number;
       readonly lavie_runs_per_member_per_day: number;
       readonly lavie_tokens_per_tenant_per_month: number;
+      readonly lavie_voice_minutes_per_member_per_day: number;
       readonly media_participants_per_space: number;
       readonly media_space_starts_per_hour: number;
       readonly members: number;
@@ -10530,6 +10717,17 @@ export type components = {
       headers: {
         /** @description Seconds until retry. */
         readonly "Retry-After": number;
+        readonly [name: string]: unknown;
+      };
+      content: {
+        readonly "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
+    /** @description Voice or access is disabled, or an exam or classroom policy prevents this operation. */
+    readonly LavieVoiceForbiddenResponse: {
+      headers: {
+        /** @description Seconds remaining for an active exam lock. */
+        readonly "Retry-After"?: number;
         readonly [name: string]: unknown;
       };
       content: {
@@ -20018,6 +20216,84 @@ export interface operations {
       readonly default: components["responses"]["ProblemResponse"];
     };
   };
+  readonly synthesizeLavieSpeech: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieSpeechRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly "X-Content-Type-Options"?: "nosniff";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "audio/wav": string;
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["LavieVoiceForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 429: components["responses"]["LavieQuotaResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly transcribeLavieAudio: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "multipart/form-data": components["schemas"]["LavieTranscriptionUpload"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieTranscription"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["LavieVoiceForbiddenResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 429: components["responses"]["LavieQuotaResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
   readonly listLavieClasses: {
     readonly parameters: {
       readonly query?: never;
@@ -20687,6 +20963,85 @@ export interface operations {
         };
         content: {
           readonly "application/json": components["schemas"]["LavieDailyUsage"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly createLavieVoiceSession: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieVoiceSessionRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 201: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieVoiceSession"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["LavieVoiceForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 422: components["responses"]["ProblemResponse"];
+      readonly 429: components["responses"]["LavieQuotaResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly completeLavieVoiceSession: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        /** @description Assert the active BFF tenant matching the tenant path. */
+        readonly "X-Active-Tenant-ID": components["parameters"]["LavieActiveTenantID"];
+        /** @description Double-submit CSRF token bound to the active authenticated session. */
+        readonly "X-CSRF-Token": components["parameters"]["CSRFToken"];
+      };
+      readonly path: {
+        readonly session_id: string;
+        readonly tenant_id: components["parameters"]["LavieTenantID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["LavieVoiceSessionCompleteRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful private response */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["LavieVoiceSessionCompletion"];
         };
       };
       readonly 401: components["responses"]["UnauthorizedResponse"];

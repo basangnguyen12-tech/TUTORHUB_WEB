@@ -196,9 +196,11 @@ describe("TenantFeatureControlsPanel", () => {
       expect.objectContaining({
         features: expect.objectContaining({
           lavie_ai: false,
+          lavie_voice: false,
           lavie_student_full_solutions: true,
         }),
         quotas: expect.objectContaining({
+          lavie_voice_minutes_per_member_per_day: 10,
           lavie_runs_per_member_per_day: 50,
           lavie_deep_runs_per_member_per_day: 5,
           lavie_tokens_per_tenant_per_month: 5000000,

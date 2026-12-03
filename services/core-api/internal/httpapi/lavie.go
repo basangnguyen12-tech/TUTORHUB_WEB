@@ -35,6 +35,10 @@ func (h lavieHandlers) register(mux *http.ServeMux) {
 		{"GET", "threads/{thread_id}/artifacts/{artifact_id}/versions/{version}", h.artifactVersion},
 		{"POST", "threads/{thread_id}/branch", h.branch}, {"POST", "runs", h.run}, {"POST", "runs/{assistant_message_id}/cancel", h.cancel}, {"PUT", "messages/{message_id}/feedback", h.feedback}, {"GET", "usage", h.usage},
 		{"POST", "attachments/intents", h.intent},
+		{"POST", "audio/transcriptions", h.voice(h.transcribe)},
+		{"POST", "audio/speech", h.voice(h.speechAudio)},
+		{"POST", "voice/sessions", h.voice(h.startVoice)},
+		{"POST", "voice/sessions/{session_id}/complete", h.voice(h.completeVoice)},
 		{"PUT", "attachments/{attachment_id}/upload-bytes", h.upload},
 		{"POST", "attachments/{attachment_id}/finalize", h.finalize},
 		{"GET", "attachments/{attachment_id}/download-capability", h.download},
@@ -88,7 +92,21 @@ func (h lavieHandlers) guard(next lavieEndpoint) http.HandlerFunc {
 func lavieProblem(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusServiceUnavailable, "lavie_unavailable"
 	var validation *lavie.AttachmentError
+	var blocked *lavie.ContentBlocked
 	switch {
+	case errors.As(err, &blocked):
+		writeCodedProblem(w, r, 422, "content_blocked", http.StatusText(422), blocked.Support)
+		return
+	case errors.Is(err, lavie.ErrAudioTooLarge):
+		status, code = 422, "audio_too_large"
+	case errors.Is(err, lavie.ErrInvalidAudioFormat):
+		status, code = 422, "invalid_audio_format"
+	case errors.Is(err, lavie.ErrAudioTooLong):
+		status, code = 422, "audio_too_long"
+	case errors.Is(err, lavie.ErrTTSUnavailable):
+		code = "tts_unavailable"
+	case errors.Is(err, lavie.ErrVoiceSessionActive):
+		status, code = 409, "voice_session_active"
 	case errors.Is(err, lavie.ErrExamLocked):
 		status, code = http.StatusForbidden, "exam_locked"
 		if seconds, ok := lavie.ExamRetryAfter(err); ok {

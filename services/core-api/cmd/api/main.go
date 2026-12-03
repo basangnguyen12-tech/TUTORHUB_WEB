@@ -174,6 +174,10 @@ func run() int {
 		)
 		featureControlQuotas = featureControlRepository
 		chat, moderation, lavieErr := lavie.NewProviders(cfg.Environment, cfg.Lavie)
+		transcriber, speech, voiceManager, voiceErr := lavie.NewVoiceProviders(cfg.Environment, cfg.Lavie)
+		if lavieErr == nil {
+			lavieErr = voiceErr
+		}
 		if lavieErr == nil {
 			lavieEnforcer := featureControlEnforcer
 			// Only Lavie has a local upload data plane when B2 is absent.
@@ -198,7 +202,10 @@ func run() int {
 				objects = objectStore
 			}
 			lavieService = lavie.NewService(store, cfg.Lavie, chat, moderation, metrics).
+				WithVoiceProviders(transcriber, speech, voiceManager).
 				WithAttachments(lavie.NewAttachmentService(store, cfg.Environment, objects))
+			stopVoice := lavieService.StartVoiceRecovery(context.Background())
+			defer stopVoice()
 		} else if cfg.FeatureControls.EnableLavieAI {
 			logger.Warn("Lavie provider configuration unavailable")
 		}

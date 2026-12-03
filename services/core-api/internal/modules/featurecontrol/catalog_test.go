@@ -34,6 +34,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 		FeatureInstantStudyRooms,
 		FeatureLavieAI,
 		FeatureLavieStudentFullSolutions,
+		FeatureLavieVoice,
 		FeatureMembershipInvitations,
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("feature catalog order = %v, want %v", got, want)
@@ -45,7 +46,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 			definition.Key == FeatureCodeSnippetLibrary ||
 			definition.Key == FeatureClassroomFilesTool ||
 			definition.Key == FeatureClassroomPDFCollaboration ||
-			definition.Key == FeatureInstantStudyRooms || definition.Key == FeatureLavieAI
+			definition.Key == FeatureInstantStudyRooms || definition.Key == FeatureLavieAI || definition.Key == FeatureLavieVoice
 		if definition.DefaultEnabled == mayDefaultOff {
 			t.Fatalf("unexpected compiled default for feature %q: %t", definition.Key, definition.DefaultEnabled)
 		}
@@ -71,6 +72,7 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 		QuotaLavieDeepRunsPerMemberPerDay,
 		QuotaLavieRunsPerMemberPerDay,
 		QuotaLavieTokensPerTenantPerMonth,
+		QuotaLavieVoiceMinutesPerMemberPerDay,
 		QuotaMediaParticipantsPerSpace,
 		QuotaMediaSpaceStartsPerHour,
 		QuotaMembers,
@@ -89,9 +91,10 @@ func TestCatalogDefaultsAndStableOrder(t *testing.T) {
 		t.Fatalf("bounded quota metric keys = %v, want %v", got, quotaKeys(quotas))
 	}
 	want := map[QuotaKey]QuotaDefinition{
-		QuotaLavieRunsPerMemberPerDay:     {Key: QuotaLavieRunsPerMemberPerDay, DefaultLimit: 50, MinimumLimit: 1, MaximumLimit: 500},
-		QuotaLavieDeepRunsPerMemberPerDay: {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
-		QuotaLavieTokensPerTenantPerMonth: {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
+		QuotaLavieRunsPerMemberPerDay:         {Key: QuotaLavieRunsPerMemberPerDay, DefaultLimit: 50, MinimumLimit: 1, MaximumLimit: 500},
+		QuotaLavieDeepRunsPerMemberPerDay:     {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
+		QuotaLavieTokensPerTenantPerMonth:     {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
+		QuotaLavieVoiceMinutesPerMemberPerDay: {Key: QuotaLavieVoiceMinutesPerMemberPerDay, DefaultLimit: 10, MinimumLimit: 1, MaximumLimit: 120},
 
 		QuotaMembers: {
 			Key: QuotaMembers, DefaultLimit: 100, MinimumLimit: 1, MaximumLimit: 10000,

@@ -50,9 +50,9 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 	adminContext := tenancy.Context{TenantID: fixture.tenantID, ActorID: fixture.adminID}
 
 	if _, err := outer.Exec(ctx, `INSERT INTO tutorhub.lavie_usage_daily
-		(tenant_id, user_id, usage_date, runs, deep_runs, reserved_tokens, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens)
-		VALUES ($1,$2,'2026-07-20',3,1,90,100,10,20,5),($1,$2,'2026-07-19',6,2,0,40,0,40,0),
-		       ($1,$2,'2026-06-30',80,4,0,1000,0,500,0)`, fixture.tenantID, fixture.adminID); err != nil {
+		(tenant_id, user_id, usage_date, runs, deep_runs, reserved_tokens, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, audio_seconds, reserved_audio_seconds)
+		VALUES ($1,$2,'2026-07-20',3,1,90,100,10,20,5,42,19),($1,$2,'2026-07-19',6,2,0,40,0,40,0,140,0),
+		       ($1,$2,'2026-06-30',80,4,0,1000,0,500,0,100,0)`, fixture.tenantID, fixture.adminID); err != nil {
 		t.Fatal("seed Lavie daily/monthly usage", err)
 	}
 	defaults, err := service.GetCapabilities(ctx, adminContext)
@@ -71,6 +71,8 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 	)
 	assertFeatureCapability(t, defaults, FeatureClassroomMediaRooms, false, ValueSourceCatalogDefault)
 	assertFeatureCapability(t, defaults, FeatureInstantStudyRooms, false, ValueSourceCatalogDefault)
+	assertFeatureCapability(t, defaults, FeatureLavieVoice, false, ValueSourceCatalogDefault)
+	assertQuotaCapability(t, defaults, QuotaLavieVoiceMinutesPerMemberPerDay, 10, 2, ValueSourceCatalogDefault)
 	assertFeatureCapability(t, defaults, FeatureLavieAI, false, ValueSourceCatalogDefault)
 	assertFeatureCapability(t, defaults, FeatureLavieStudentFullSolutions, true, ValueSourceCatalogDefault)
 	assertQuotaCapability(t, defaults, QuotaLavieRunsPerMemberPerDay, 50, 3, ValueSourceCatalogDefault)
@@ -96,6 +98,7 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 			{Key: FeatureClassroomMediaRooms, Enabled: false},
 			{Key: FeatureInstantStudyRooms, Enabled: true},
 			{Key: FeatureLavieAI, Enabled: true},
+			{Key: FeatureLavieVoice, Enabled: true},
 			{Key: FeatureLavieStudentFullSolutions, Enabled: false},
 		},
 		QuotaOverrides: []QuotaOverride{
@@ -103,6 +106,7 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 			{Key: QuotaActiveClasses, Limit: 1},
 			{Key: QuotaInviteCreationsPerHour, Limit: 1},
 			{Key: QuotaLavieRunsPerMemberPerDay, Limit: 500},
+			{Key: QuotaLavieVoiceMinutesPerMemberPerDay, Limit: 120},
 			{Key: QuotaLavieDeepRunsPerMemberPerDay, Limit: 50},
 			{Key: QuotaLavieTokensPerTenantPerMonth, Limit: 500000000},
 		},
@@ -124,6 +128,8 @@ func TestPostgresRepositoryCapabilitiesOverridesAndAuthoritativeAuthorization(t 
 	assertFeatureCapability(t, updated, FeatureInstantStudyRooms, false, ValueSourceTenantOverride)
 	assertFeatureCapability(t, updated, FeatureLavieAI, true, ValueSourceTenantOverride)
 	assertFeatureCapability(t, updated, FeatureLavieStudentFullSolutions, false, ValueSourceTenantOverride)
+	assertFeatureCapability(t, updated, FeatureLavieVoice, true, ValueSourceTenantOverride)
+	assertQuotaCapability(t, updated, QuotaLavieVoiceMinutesPerMemberPerDay, 120, 2, ValueSourceTenantOverride)
 	assertQuotaCapability(t, updated, QuotaLavieRunsPerMemberPerDay, 500, 3, ValueSourceTenantOverride)
 	assertQuotaCapability(t, updated, QuotaLavieDeepRunsPerMemberPerDay, 50, 1, ValueSourceTenantOverride)
 	assertQuotaCapability(t, updated, QuotaLavieTokensPerTenantPerMonth, 500000000, 290, ValueSourceTenantOverride)
@@ -156,6 +162,7 @@ VALUES ($1, $2, $3, 'active', $4)`,
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertQuotaCapability(t, studentCaps, QuotaLavieVoiceMinutesPerMemberPerDay, 120, 0, ValueSourceTenantOverride)
 	assertQuotaCapability(t, studentCaps, QuotaLavieRunsPerMemberPerDay, 500, 0, ValueSourceTenantOverride)
 	assertQuotaCapability(t, studentCaps, QuotaLavieDeepRunsPerMemberPerDay, 50, 0, ValueSourceTenantOverride)
 	assertQuotaCapability(t, studentCaps, QuotaLavieTokensPerTenantPerMonth, 500000000, 290, ValueSourceTenantOverride)

@@ -25,6 +25,10 @@ import {
   getHealth,
   getLoginURL,
   createLavieAttachmentIntent,
+  transcribeLavieAudio,
+  synthesizeLavieSpeech,
+  createLavieVoiceSession,
+  completeLavieVoiceSession,
   finalizeLavieAttachment,
   issueLavieAttachmentDownload,
   uploadLavieAttachmentBytes,
@@ -111,6 +115,156 @@ import type {
   UpdateTenantFeatureControlsRequest,
   UpdateTenantRequest,
 } from "./index";
+
+describe("Lavie voice requests", () => {
+  const tenant = "00000000-0000-4000-8000-000000000001";
+  const session = "00000000-0000-4000-8000-000000000002";
+  const path = "/api/v1/tenants/" + tenant + "/lavie/";
+
+  function expectScopedPost(request: Request, endpoint: string) {
+    expect(new URL(request.url).pathname).toBe(path + endpoint);
+    expect(request.method).toBe("POST");
+    expect(request.credentials).toBe("include");
+    expect(request.cache).toBe("no-store");
+    expect(request.redirect).toBe("error");
+    expect(request.referrerPolicy).toBe("no-referrer");
+    expect(request.headers.get("X-Active-Tenant-ID")).toBe(tenant);
+    expect(request.headers.get("X-CSRF-Token")).toBe("csrf");
+  }
+
+  it("sends a bounded clip as multipart with a neutral filename", async () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const file = new File([bytes], "private-student-name.webm", {
+      type: "audio/webm",
+    });
+    const result = { text: "Xin chào", duration_seconds: 2 };
+    const options = {
+      fetch: async (request: Request) => {
+        expectScopedPost(request, "audio/transcriptions");
+        expect(request.headers.get("content-type")).toMatch(
+          /^multipart\/form-data;\s*boundary=/,
+        );
+        const form = await request.formData();
+        const clip = form.get("file") as File;
+        expect(clip.name).toBe("clip");
+        expect(clip.type).toBe(file.type);
+        expect(new Uint8Array(await clip.arrayBuffer())).toEqual(bytes);
+        expect(form.get("duration_ms")).toBe("1250");
+        expect(form.get("locale")).toBe("vi");
+        return Response.json(result);
+      },
+    };
+    expect(
+      await transcribeLavieAudio(
+        tenant,
+        { file, duration_ms: 1250, locale: "vi" },
+        "csrf",
+        options,
+      ),
+    ).toEqual(result);
+  });
+
+  it("reads server speech as a binary Blob and preserves API problems", async () => {
+    const input = {
+      text: "Xin chào",
+      message_id: session,
+      speed: 1.2,
+      locale: "vi",
+    } as const;
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const result = await synthesizeLavieSpeech(tenant, input, "csrf", {
+      fetch: async (request) => {
+        expectScopedPost(request, "audio/speech");
+        expect(request.headers.get("accept")).toBe("audio/wav");
+        expect(await request.json()).toEqual(input);
+        return new Response(bytes, {
+          headers: { "Content-Type": "audio/wav" },
+        });
+      },
+    });
+    expect(result.type).toBe("audio/wav");
+    expect(new Uint8Array(await result.arrayBuffer())).toEqual(bytes);
+    await expect(
+      synthesizeLavieSpeech(tenant, input, "csrf", {
+        fetch: async () =>
+          Response.json(
+            {
+              title: "Speech unavailable",
+              status: 503,
+              code: "tts_unavailable",
+              type: "about:blank",
+            },
+            { status: 503 },
+          ),
+      }),
+    ).rejects.toMatchObject({
+      status: 503,
+      problem: { code: "tts_unavailable" },
+    });
+  });
+
+  it("exchanges a transient offer for the brokered answer in the POST body", async () => {
+    const input = {
+      mode: "tutor",
+      sdp_offer: crypto.randomUUID(),
+      voice: "sage",
+      locale: "en",
+    } as const;
+    const result = {
+      session_id: session,
+      transport: "fake",
+      sdp_answer: crypto.randomUUID(),
+      model_alias: "voice",
+      voice: "sage",
+      mode: "tutor",
+      max_duration_seconds: 300,
+      expires_at: "2026-12-03T00:05:00Z",
+    };
+    const response = await createLavieVoiceSession(tenant, input, "csrf", {
+      fetch: async (request) => {
+        expectScopedPost(request, "voice/sessions");
+        expect(await request.json()).toEqual(input);
+        expect(new URL(request.url).search).toBe("");
+        return Response.json(result, { status: 201 });
+      },
+    });
+    expect(response).toEqual(result);
+  });
+
+  it("completes the scoped session with turns and returns the billed seconds", async () => {
+    const input = {
+      status: "completed",
+      duration_seconds: 12,
+      turns: [{ role: "user", text: "Xin chào" }],
+    } as const;
+    const result = {
+      session_id: session,
+      status: "completed",
+      billed_seconds: 12,
+      messages: [],
+      usage: {
+        runs: { used: 1, limit: 50 },
+        deep_runs: { used: 0, limit: 5 },
+        voice_seconds: { used: 12, limit: 600 },
+        reset_at: "2026-12-04T00:00:00+07:00",
+      },
+    };
+    const response = await completeLavieVoiceSession(
+      tenant,
+      session,
+      input,
+      "csrf",
+      {
+        fetch: async (request) => {
+          expectScopedPost(request, "voice/sessions/" + session + "/complete");
+          expect(await request.json()).toEqual(input);
+          return Response.json(result);
+        },
+      },
+    );
+    expect(response).toEqual(result);
+  });
+});
 
 describe("Lavie artifact reads", () => {
   const tenant = "00000000-0000-4000-8000-000000000001";
@@ -1088,6 +1242,7 @@ describe("getHealth", () => {
         code_snippet_library: { enabled: false },
         classroom_files_tool: { enabled: false },
         classroom_pdf_collaboration: { enabled: false },
+        lavie_voice: { enabled: false },
         lavie_ai: { enabled: false },
         lavie_student_full_solutions: { enabled: true },
         chat_stickers: { enabled: true },
@@ -1198,6 +1353,11 @@ describe("getHealth", () => {
           remaining: 200,
           used: 0,
         },
+        lavie_voice_minutes_per_member_per_day: {
+          limit: 10,
+          used: 0,
+          remaining: 10,
+        },
         lavie_runs_per_member_per_day: { limit: 50, used: 0, remaining: 50 },
         lavie_deep_runs_per_member_per_day: { limit: 5, used: 0, remaining: 5 },
         lavie_tokens_per_tenant_per_month: {
@@ -1277,6 +1437,7 @@ describe("getHealth", () => {
         code_snippet_library: false,
         classroom_files_tool: false,
         classroom_pdf_collaboration: false,
+        lavie_voice: false,
         lavie_ai: false,
         lavie_student_full_solutions: true,
         chat_stickers: true,
@@ -1308,6 +1469,7 @@ describe("getHealth", () => {
         whiteboard_storage_bytes_per_tenant: 1073741824,
         whiteboard_operations_per_minute: 6000,
         code_snippets_per_member: 200,
+        lavie_voice_minutes_per_member_per_day: 10,
         lavie_runs_per_member_per_day: 50,
         lavie_deep_runs_per_member_per_day: 5,
         lavie_tokens_per_tenant_per_month: 5000000,

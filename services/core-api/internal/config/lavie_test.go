@@ -49,3 +49,29 @@ func TestLavieRatesFollowModelAndRequireCompleteOverrides(t *testing.T) {
 		t.Fatal("audited rate override")
 	}
 }
+
+func TestLavieVoiceConfiguration(t *testing.T) {
+	vars := map[string]string{"LAVIE_GLOBAL_MONTHLY_BUDGET_USD": "10"}
+	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
+	for _, env := range []string{"development", "test", "staging", "production"} {
+		cfg := lavieConfig(lookup, env)
+		tts := "disabled"
+		if env == "development" || env == "test" {
+			tts = "fake"
+		}
+		if cfg.Invalid || cfg.TTSProvider != tts || cfg.ModelTranscribe != "gpt-transcribe" || cfg.ModelVoice != "gpt-live-1.1" || cfg.VoiceMicrosPerMinute != 60000 || cfg.TranscribeMicrosPerMinute != 4500 {
+			t.Fatalf("unexpected voice defaults in %s", env)
+		}
+	}
+	for key, val := range map[string]string{"LAVIE_TTS_PROVIDER": "openai", "LAVIE_PRICE_VOICE_USD_PER_MIN": "0", "LAVIE_PRICE_TRANSCRIBE_USD_PER_MIN": "-1", "LAVIE_PRICE_TTS_USD_PER_MCHAR": "9999999999999"} {
+		vars[key] = val
+		if !lavieConfig(lookup, "test").Invalid {
+			t.Fatalf("invalid setting accepted: %s", key)
+		}
+		delete(vars, key)
+	}
+	vars["LAVIE_TTS_PROVIDER"] = "fake"
+	if !lavieConfig(lookup, "production").Invalid {
+		t.Fatal("enabled fake speech at production")
+	}
+}

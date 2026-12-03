@@ -174,8 +174,8 @@ func TestCodeSnippetLibraryFeatureQuotaMigrationExtendsAndRestoresAllowlists(t *
 	}
 	// Every previously valid key must survive the forward constraint rewrite.
 	for _, key := range QuotaKeys() {
-		if key == QuotaLavieDeepRunsPerMemberPerDay || key == QuotaLavieRunsPerMemberPerDay || key == QuotaLavieTokensPerTenantPerMonth {
-			continue // introduced by 000066
+		if key == QuotaLavieDeepRunsPerMemberPerDay || key == QuotaLavieRunsPerMemberPerDay || key == QuotaLavieTokensPerTenantPerMonth || key == QuotaLavieVoiceMinutesPerMemberPerDay {
+			continue // introduced by the Lavie migrations
 		}
 		if !strings.Contains(up, "'"+string(key)+"'") {
 			t.Fatalf("forward quota allowlist dropped %q", key)
@@ -215,6 +215,7 @@ func TestCodeSnippetLibraryFeatureQuotaMigrationExtendsAndRestoresAllowlists(t *
 var featuresIntroducedAfter000055 = map[FeatureKey]bool{
 	FeatureLavieAI:                   true,
 	FeatureLavieStudentFullSolutions: true,
+	FeatureLavieVoice:                true,
 	FeatureClassroomFilesTool:        true,
 	FeatureClassroomPDFCollaboration: true,
 	FeatureChatStickers:              true,
@@ -224,6 +225,7 @@ var featuresIntroducedAfter000055 = map[FeatureKey]bool{
 var featuresIntroducedAfter000056 = map[FeatureKey]bool{
 	FeatureLavieAI:                   true,
 	FeatureLavieStudentFullSolutions: true,
+	FeatureLavieVoice:                true,
 	FeatureClassroomPDFCollaboration: true,
 	FeatureChatStickers:              true,
 }
@@ -232,6 +234,7 @@ var featuresIntroducedAfter000056 = map[FeatureKey]bool{
 var featuresIntroducedAfter000057 = map[FeatureKey]bool{
 	FeatureLavieAI:                   true,
 	FeatureLavieStudentFullSolutions: true,
+	FeatureLavieVoice:                true,
 	FeatureChatStickers:              true,
 }
 
@@ -386,8 +389,8 @@ func TestChatStickersFeatureMigrationExtendsAndRestoresAllowlist(t *testing.T) {
 	}
 	upAllowlist := featureAllowlistBlock(t, up)
 	for _, definition := range catalog.Features() {
-		if definition.Key == FeatureLavieAI || definition.Key == FeatureLavieStudentFullSolutions {
-			continue // introduced by 000066
+		if definition.Key == FeatureLavieAI || definition.Key == FeatureLavieStudentFullSolutions || definition.Key == FeatureLavieVoice {
+			continue // introduced by the Lavie migrations
 		}
 		if !strings.Contains(upAllowlist, "'"+string(definition.Key)+"'") {
 			t.Fatalf("forward feature allowlist dropped %q", definition.Key)
@@ -447,16 +450,24 @@ func TestLavieMigrationPreservesCatalogAndRestoresFeatureAllowlist(t *testing.T)
 	if quotaChecks(down) != quotaChecks(oldQuotas) {
 		t.Fatal("down must restore the pre-Lavie quota allowlist and limits")
 	}
-	features := featureAllowlistBlock(t, up)
+	voiceUp := read("000070_lavie_voice.up.sql")
+	voiceDown := read("000070_lavie_voice.down.sql")
+	if normalizeSQLWhitespace(featureAllowlistBlock(t, voiceDown)) != normalizeSQLWhitespace(featureAllowlistBlock(t, up)) || quotaChecks(voiceDown) != quotaChecks(up) {
+		t.Fatal("voice rollback must restore all 000066 catalog constraints")
+	}
+	features := featureAllowlistBlock(t, voiceUp)
+	coreFeatures := featureAllowlistBlock(t, up)
 	for _, d := range NewDefaultCatalog().Features() {
-		if !strings.Contains(features, "'"+string(d.Key)+"'") {
+		key := "'" + string(d.Key) + "'"
+		if !strings.Contains(features, key) || strings.Contains(coreFeatures, key) != (d.Key != FeatureLavieVoice) {
 			t.Fatalf("missing feature %s", d.Key)
 		}
 	}
-	quotas := quotaChecks(up)
+	quotas := quotaChecks(voiceUp)
+	coreQuotas := quotaChecks(up)
 	for _, d := range NewDefaultCatalog().Quotas() {
 		fragment := "quota_key = '" + string(d.Key) + "' AND limit_value BETWEEN " + strconv.FormatInt(d.MinimumLimit, 10) + " AND " + strconv.FormatInt(d.MaximumLimit, 10) + ")"
-		if !strings.Contains(quotas, fragment) {
+		if !strings.Contains(quotas, fragment) || strings.Contains(coreQuotas, fragment) != (d.Key != QuotaLavieVoiceMinutesPerMemberPerDay) {
 			t.Fatalf("missing quota bounds for %s", d.Key)
 		}
 	}

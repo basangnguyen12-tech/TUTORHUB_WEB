@@ -798,7 +798,7 @@ func readQuotaUsage(
 ) (int64, time.Time, time.Time, error) {
 	var query string
 	switch key {
-	case QuotaLavieRunsPerMemberPerDay, QuotaLavieDeepRunsPerMemberPerDay, QuotaLavieTokensPerTenantPerMonth:
+	case QuotaLavieRunsPerMemberPerDay, QuotaLavieDeepRunsPerMemberPerDay, QuotaLavieTokensPerTenantPerMonth, QuotaLavieVoiceMinutesPerMemberPerDay:
 		return readLavieQuotaUsage(ctx, transaction, tenantID, actorID, key, now)
 	case QuotaMembers:
 		query = `SELECT count(*) FROM tutorhub.memberships WHERE tenant_id = $1 AND status = 'active'`
@@ -908,6 +908,11 @@ func readLavieQuotaUsage(ctx context.Context, tx Transaction, tenantID, actorID 
 		err = tx.QueryRow(ctx, `SELECT coalesce(sum(input_tokens + output_tokens + reserved_tokens),0)
             FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND usage_date >= $2::date AND usage_date < $3::date`,
 			tenantID, start.Format(time.DateOnly), end.Format(time.DateOnly)).Scan(&used)
+	} else if key == QuotaLavieVoiceMinutesPerMemberPerDay {
+		err = tx.QueryRow(ctx, `SELECT coalesce((
+            SELECT ceil((audio_seconds::numeric + reserved_audio_seconds) / 60)::bigint
+            FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date
+        ),0)`, tenantID, actorID, start.Format(time.DateOnly)).Scan(&used)
 	} else {
 		err = tx.QueryRow(ctx, `SELECT coalesce((SELECT CASE WHEN $4 THEN deep_runs ELSE runs END
             FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date),0)`,

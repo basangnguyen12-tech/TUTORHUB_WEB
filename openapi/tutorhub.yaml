@@ -3599,6 +3599,168 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/audio/transcriptions:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    post:
+      operationId: transcribeLavieAudio
+      summary: Transcribe a short audio clip in memory and moderate its text.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/LavieTranscriptionUpload" }
+      responses:
+        "200":
+          description: Successful private response
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieTranscription" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/LavieVoiceForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "429":
+          $ref: "#/components/responses/LavieQuotaResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        "default":
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/audio/speech:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    post:
+      operationId: synthesizeLavieSpeech
+      summary: Read moderated text aloud when server speech is enabled.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieSpeechRequest" }
+      responses:
+        "200":
+          description: Successful private response
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+          content:
+            audio/wav:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/LavieVoiceForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "429":
+          $ref: "#/components/responses/LavieQuotaResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        "default":
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/voice/sessions:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    post:
+      operationId: createLavieVoiceSession
+      summary: Reserve voice time and negotiate a WebRTC session with server-controlled settings.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieVoiceSessionRequest" }
+      responses:
+        "201":
+          description: Successful private response
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieVoiceSession" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/LavieVoiceForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "429":
+          $ref: "#/components/responses/LavieQuotaResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        "default":
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/voice/sessions/{session_id}/complete:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - name: session_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: completeLavieVoiceSession
+      summary: Close an owned session and settle its transcript and usage idempotently.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { $ref: "#/components/schemas/LavieVoiceSessionCompleteRequest" }
+      responses:
+        "200":
+          description: Successful private response
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/LavieVoiceSessionCompletion" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ProblemResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        "default":
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/tenants/{tenant_id}/lavie/usage:
     parameters:
       - $ref: "#/components/parameters/LavieTenantID"
@@ -13116,6 +13278,15 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    LavieVoiceForbiddenResponse:
+      description: Voice or access is disabled, or an exam or classroom policy prevents this operation.
+      headers:
+        Retry-After:
+          description: Seconds remaining for an active exam lock.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     LavieQuotaResponse:
       description: A pre-stream quota or budget limit has been reached.
       headers:
@@ -13885,6 +14056,7 @@ components:
         created_at: { type: string, format: date-time }
         sibling_ids: { type: array, items: { type: string, format: uuid } }
         reasoning_summary: { type: [string, "null"] }
+        audio_seconds: { type: integer, minimum: 0, maximum: 7200 }
         feedback_rating: { type: [integer, "null"], enum: [-1, 1, null] }
         feedback_reason: { type: [string, "null"], maxLength: 240 }
         attachments:
@@ -13940,13 +14112,139 @@ components:
       properties:
         used: { type: integer, minimum: 0 }
         limit: { type: integer, minimum: 1 }
+    LavieVoiceLocale: { type: string, enum: [vi, en] }
+    LavieVoiceMode: { type: string, enum: [tutor, solve] }
+    LavieVoiceName:
+      {
+        type: string,
+        enum: [alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin],
+        default: sage,
+      }
+    LavieTranscriptionUpload:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file:
+          {
+            type: string,
+            format: binary,
+            description: "A short WebM, Ogg, WAVE, MP4/M4A or MPEG clip. The entire multipart body is limited to 10 MiB.",
+          }
+        duration_ms: { type: integer, minimum: 1, maximum: 120000 }
+        locale: { $ref: "#/components/schemas/LavieVoiceLocale" }
+    LavieTranscription:
+      type: object
+      additionalProperties: false
+      required: [text, duration_seconds]
+      properties:
+        text: { type: string }
+        duration_seconds: { type: integer, minimum: 0, maximum: 120 }
+    LavieSpeechRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 4096,
+            description: Up to 4096 UTF-8 bytes.,
+          }
+        message_id: { type: string, format: uuid }
+        locale: { $ref: "#/components/schemas/LavieVoiceLocale" }
+        speed: { type: number, minimum: 0.8, maximum: 1.5, default: 1 }
+    LavieVoiceSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [sdp_offer, mode]
+      properties:
+        sdp_offer:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 65536,
+            description: Transient WebRTC offer of at most 64 KiB.,
+          }
+        thread_id: { type: string, format: uuid }
+        client_thread_id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        mode: { $ref: "#/components/schemas/LavieVoiceMode" }
+        voice: { $ref: "#/components/schemas/LavieVoiceName" }
+        locale: { $ref: "#/components/schemas/LavieVoiceLocale" }
+    LavieVoiceSession:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          session_id,
+          transport,
+          sdp_answer,
+          model_alias,
+          voice,
+          mode,
+          expires_at,
+          max_duration_seconds,
+        ]
+      properties:
+        session_id: { type: string, format: uuid }
+        transport: { type: string, enum: [webrtc, fake] }
+        sdp_answer:
+          { type: string, minLength: 1, description: Transient WebRTC answer. }
+        model_alias: { type: string, const: voice }
+        voice: { $ref: "#/components/schemas/LavieVoiceName" }
+        mode: { $ref: "#/components/schemas/LavieVoiceMode" }
+        expires_at: { type: string, format: date-time }
+        max_duration_seconds: { type: integer, minimum: 15, maximum: 300 }
+    LavieVoiceTurn:
+      type: object
+      additionalProperties: false
+      required: [role, text]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        text:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 16000,
+            description: Up to 16000 UTF-8 bytes per turn.,
+          }
+    LavieVoiceSessionCompleteRequest:
+      type: object
+      additionalProperties: false
+      required: [status, duration_seconds]
+      properties:
+        status: { type: string, enum: [completed, cancelled] }
+        duration_seconds: { type: integer, minimum: 0, maximum: 300 }
+        turns:
+          {
+            type: array,
+            maxItems: 40,
+            items: { $ref: "#/components/schemas/LavieVoiceTurn" },
+          }
+    LavieVoiceSessionCompletion:
+      type: object
+      additionalProperties: false
+      required: [session_id, status, billed_seconds, messages, usage]
+      properties:
+        session_id: { type: string, format: uuid }
+        status: { type: string, enum: [completed, cancelled, expired, blocked] }
+        billed_seconds: { type: integer, minimum: 0, maximum: 300 }
+        thread_id: { type: string, format: uuid }
+        messages:
+          { type: array, items: { $ref: "#/components/schemas/LavieMessage" } }
+        usage: { $ref: "#/components/schemas/LavieDailyUsage" }
     LavieDailyUsage:
       type: object
       additionalProperties: false
-      required: [runs, deep_runs, reset_at]
+      required: [runs, deep_runs, reset_at, voice_seconds]
       properties:
         runs: { $ref: "#/components/schemas/LavieUsageCounter" }
         deep_runs: { $ref: "#/components/schemas/LavieUsageCounter" }
+        voice_seconds:
+          description: Daily voice seconds used or reserved, against the member limit in seconds.
+          $ref: "#/components/schemas/LavieUsageCounter"
         images_in: { type: integer, minimum: 0 }
         active_exam_lock: { $ref: "#/components/schemas/LavieActiveExamLock" }
         reset_at: { type: string, format: date-time }
@@ -15687,6 +15985,7 @@ components:
       additionalProperties: false
       required:
         - lavie_ai
+        - lavie_voice
         - lavie_student_full_solutions
         - membership_invitations
         - class_management
@@ -15707,6 +16006,7 @@ components:
         - classroom_pdf_collaboration
         - chat_stickers
       properties:
+        lavie_voice: { $ref: "#/components/schemas/FeatureCapability" }
         lavie_ai: { $ref: "#/components/schemas/FeatureCapability" }
         lavie_student_full_solutions:
           { $ref: "#/components/schemas/FeatureCapability" }
@@ -15752,6 +16052,7 @@ components:
       required:
         - lavie_runs_per_member_per_day
         - lavie_deep_runs_per_member_per_day
+        - lavie_voice_minutes_per_member_per_day
         - lavie_tokens_per_tenant_per_month
         - members
         - active_classes
@@ -15784,6 +16085,8 @@ components:
         lavie_runs_per_member_per_day:
           { $ref: "#/components/schemas/QuotaCapability" }
         lavie_deep_runs_per_member_per_day:
+          { $ref: "#/components/schemas/QuotaCapability" }
+        lavie_voice_minutes_per_member_per_day:
           { $ref: "#/components/schemas/QuotaCapability" }
         lavie_tokens_per_tenant_per_month:
           { $ref: "#/components/schemas/QuotaCapability" }
@@ -15976,6 +16279,7 @@ components:
       additionalProperties: false
       required:
         - lavie_ai
+        - lavie_voice
         - lavie_student_full_solutions
         - membership_invitations
         - class_management
@@ -15996,6 +16300,7 @@ components:
         - classroom_pdf_collaboration
         - chat_stickers
       properties:
+        lavie_voice: { type: boolean }
         lavie_ai: { type: boolean }
         lavie_student_full_solutions: { type: boolean }
         membership_invitations:
@@ -18505,6 +18810,7 @@ components:
       required:
         - lavie_runs_per_member_per_day
         - lavie_deep_runs_per_member_per_day
+        - lavie_voice_minutes_per_member_per_day
         - lavie_tokens_per_tenant_per_month
         - members
         - active_classes
@@ -18538,6 +18844,8 @@ components:
           { type: integer, minimum: 1, maximum: 500 }
         lavie_deep_runs_per_member_per_day:
           { type: integer, minimum: 1, maximum: 50 }
+        lavie_voice_minutes_per_member_per_day:
+          { type: integer, minimum: 1, maximum: 120 }
         lavie_tokens_per_tenant_per_month:
           { type: integer, minimum: 1, maximum: 500000000 }
         members:

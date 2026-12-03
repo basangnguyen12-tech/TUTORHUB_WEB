@@ -40,6 +40,7 @@ const (
 	FeatureChatStickers              FeatureKey = "chat_stickers"
 	FeatureLavieAI                   FeatureKey = "lavie_ai"
 	FeatureLavieStudentFullSolutions FeatureKey = "lavie_student_full_solutions"
+	FeatureLavieVoice                FeatureKey = "lavie_voice"
 )
 
 type QuotaKey string
@@ -75,6 +76,7 @@ const (
 	QuotaLavieRunsPerMemberPerDay                   QuotaKey = "lavie_runs_per_member_per_day"
 	QuotaLavieDeepRunsPerMemberPerDay               QuotaKey = "lavie_deep_runs_per_member_per_day"
 	QuotaLavieTokensPerTenantPerMonth               QuotaKey = "lavie_tokens_per_tenant_per_month"
+	QuotaLavieVoiceMinutesPerMemberPerDay           QuotaKey = "lavie_voice_minutes_per_member_per_day"
 )
 
 type ValueSource string
@@ -114,6 +116,7 @@ type Catalog struct {
 var featureDefinitions = map[FeatureKey]FeatureDefinition{
 	FeatureLavieAI:                   {Key: FeatureLavieAI, DefaultEnabled: false},
 	FeatureLavieStudentFullSolutions: {Key: FeatureLavieStudentFullSolutions, DefaultEnabled: true},
+	FeatureLavieVoice:                {Key: FeatureLavieVoice, DefaultEnabled: false},
 
 	FeatureMembershipInvitations: {
 		Key: FeatureMembershipInvitations, DefaultEnabled: true,
@@ -172,9 +175,10 @@ var featureDefinitions = map[FeatureKey]FeatureDefinition{
 }
 
 var quotaDefinitions = map[QuotaKey]QuotaDefinition{
-	QuotaLavieRunsPerMemberPerDay:     {Key: QuotaLavieRunsPerMemberPerDay, DefaultLimit: 50, MinimumLimit: 1, MaximumLimit: 500},
-	QuotaLavieDeepRunsPerMemberPerDay: {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
-	QuotaLavieTokensPerTenantPerMonth: {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
+	QuotaLavieRunsPerMemberPerDay:         {Key: QuotaLavieRunsPerMemberPerDay, DefaultLimit: 50, MinimumLimit: 1, MaximumLimit: 500},
+	QuotaLavieDeepRunsPerMemberPerDay:     {Key: QuotaLavieDeepRunsPerMemberPerDay, DefaultLimit: 5, MinimumLimit: 1, MaximumLimit: 50},
+	QuotaLavieTokensPerTenantPerMonth:     {Key: QuotaLavieTokensPerTenantPerMonth, DefaultLimit: 5000000, MinimumLimit: 1, MaximumLimit: 500000000},
+	QuotaLavieVoiceMinutesPerMemberPerDay: {Key: QuotaLavieVoiceMinutesPerMemberPerDay, DefaultLimit: 10, MinimumLimit: 1, MaximumLimit: 120},
 
 	QuotaMembers: {
 		Key: QuotaMembers, DefaultLimit: 100, MinimumLimit: 1, MaximumLimit: 10000,

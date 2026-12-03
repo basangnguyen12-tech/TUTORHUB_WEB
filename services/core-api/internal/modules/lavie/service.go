@@ -21,13 +21,18 @@ type Observer interface {
 type Service struct {
 	*Store
 	*AttachmentService
-	quotes     QuoteReader
-	cfg        config.LavieConfig
-	chat       ChatProvider
-	moderation ModerationProvider
-	metrics    Observer
-	mu         sync.Mutex
-	runs       map[uuid.UUID]context.CancelFunc
+	quotes       QuoteReader
+	cfg          config.LavieConfig
+	chat         ChatProvider
+	moderation   ModerationProvider
+	metrics      Observer
+	mu           sync.Mutex
+	runs         map[uuid.UUID]context.CancelFunc
+	transcriber  TranscribeProvider
+	speech       SpeechProvider
+	voiceManager VoiceSessionManager
+	voiceTimers  map[uuid.UUID]*time.Timer
+	voiceStopped bool
 }
 
 func NewService(store *Store, cfg config.LavieConfig, chat ChatProvider, moderation ModerationProvider, metrics Observer) *Service {

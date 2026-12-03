@@ -45,6 +45,7 @@ function usage(lock?: LavieDailyUsage["active_exam_lock"]): LavieDailyUsage {
   return {
     runs: { used: 1, limit: 50 },
     deep_runs: { used: 0, limit: 5 },
+    voice_seconds: { used: 0, limit: 600 },
     reset_at: "2026-12-04T00:00:00+07:00",
     ...(lock ? { active_exam_lock: lock } : {}),
   };

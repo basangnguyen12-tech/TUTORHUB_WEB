@@ -17,6 +17,37 @@ type lavieMetrics struct {
 	errors               map[[2]string]int64
 	ttftCount, ttftNanos int64
 	buckets              [6]int64
+	voiceSessions        map[[2]string]int64
+	voiceSeconds         map[string]int64
+	transcriptions       map[string]int64
+	speech               map[string]int64
+}
+
+func (m *Metrics) LavieVoice(kind, outcome, mode string, seconds int) {
+	if seconds < 0 || !slices.Contains([]string{"created", "completed", "cancelled", "expired", "blocked", "failed"}, outcome) {
+		return
+	}
+	if !slices.Contains([]string{"live", "speech", "transcription"}, kind) || kind == "live" && mode != "tutor" && mode != "solve" {
+		return
+	}
+	l := &m.lavie
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.voiceSeconds == nil {
+		l.voiceSeconds = make(map[string]int64)
+		l.voiceSessions = make(map[[2]string]int64)
+		l.transcriptions = make(map[string]int64)
+		l.speech = make(map[string]int64)
+	}
+	l.voiceSeconds[kind] += int64(seconds)
+	switch kind {
+	case "live":
+		l.voiceSessions[[2]string{outcome, mode}]++
+	case "transcription":
+		l.transcriptions[outcome]++
+	case "speech":
+		l.speech[outcome]++
+	}
 }
 
 var lavieBuckets = [...]time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 1200 * time.Millisecond, 2500 * time.Millisecond, 5 * time.Second}
@@ -78,6 +109,22 @@ func (m *Metrics) writeLavie(destination io.Writer) {
 	l := &m.lavie
 	l.mu.Lock()
 	fmt.Fprintln(w, "# TYPE lavie_runs_total counter")
+	fmt.Fprintln(w, "# TYPE lavie_voice_sessions_total counter")
+	for k, n := range l.voiceSessions {
+		fmt.Fprintf(w, "lavie_voice_sessions_total{outcome=%q,mode=%q} %d\n", k[0], k[1], n)
+	}
+	fmt.Fprintln(w, "# TYPE lavie_voice_seconds_total counter")
+	for k, n := range l.voiceSeconds {
+		fmt.Fprintf(w, "lavie_voice_seconds_total{kind=%q} %d\n", k, n)
+	}
+	fmt.Fprintln(w, "# TYPE lavie_transcriptions_total counter")
+	for k, n := range l.transcriptions {
+		fmt.Fprintf(w, "lavie_transcriptions_total{outcome=%q} %d\n", k, n)
+	}
+	fmt.Fprintln(w, "# TYPE lavie_speech_total counter")
+	for k, n := range l.speech {
+		fmt.Fprintf(w, "lavie_speech_total{outcome=%q} %d\n", k, n)
+	}
 	for labels, n := range l.runs {
 		fmt.Fprintf(w, "lavie_runs_total{outcome=%q,mode=%q,model_alias=%q} %d\n", labels[0], labels[1], labels[2], n)
 	}

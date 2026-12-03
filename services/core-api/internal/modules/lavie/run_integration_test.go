@@ -270,6 +270,11 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 	t.Run("Class policy and verified PDF pages", func(t *testing.T) {
 		classroomFixture(t, db, svc, actor, other, foreign)
 	})
+	t.Run("Voice reservations, recovery and replay", func(t *testing.T) {
+		setFeature(actor.Tenant, "lavie_voice", true)
+		setQuota("lavie_voice_minutes_per_member_per_day", 1)
+		voiceLifecycleFixture(t, db, svc, actor, other, foreign)
+	})
 	setQuota("lavie_runs_per_member_per_day", 2)
 	var wg sync.WaitGroup
 	results := make(chan error, 6)

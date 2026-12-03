@@ -52,20 +52,20 @@ func TestFeatureControlPUTRequiresAllLavieSettingsBeforeWrite(t *testing.T) {
 	}
 	// Every individual omission must fail before replace-all, even when the
 	// remaining values are valid. This includes the previously accepted client.
-	for _, key := range []string{"lavie_ai", "lavie_student_full_solutions"} {
+	for _, key := range []string{"lavie_ai", "lavie_student_full_solutions", "lavie_voice"} {
 		old := features[key]
 		delete(features, key)
 		send(http.StatusBadRequest)
 		features[key] = old
 	}
-	for _, key := range []string{"lavie_runs_per_member_per_day", "lavie_deep_runs_per_member_per_day", "lavie_tokens_per_tenant_per_month"} {
+	for _, key := range []string{"lavie_runs_per_member_per_day", "lavie_deep_runs_per_member_per_day", "lavie_tokens_per_tenant_per_month", "lavie_voice_minutes_per_member_per_day"} {
 		old := quotas[key]
 		delete(quotas, key)
 		send(http.StatusBadRequest)
 		quotas[key] = old
 	}
 	// A previously deployed client sends several old controls and none of the
-	// five new ones. Preserve tenant overrides by rejecting that whole body.
+	// Lavie controls. Preserve tenant overrides by rejecting that whole body.
 	for key := range features {
 		if strings.HasPrefix(key, "lavie_") {
 			delete(features, key)
@@ -80,8 +80,10 @@ func TestFeatureControlPUTRequiresAllLavieSettingsBeforeWrite(t *testing.T) {
 	if len(writer.writes) != 0 {
 		t.Fatal("an incomplete control snapshot reached the service")
 	}
+	features["lavie_voice"] = true
 	features["lavie_ai"] = true
 	features["lavie_student_full_solutions"] = false
+	quotas["lavie_voice_minutes_per_member_per_day"] = 17
 	quotas["lavie_runs_per_member_per_day"] = 99
 	quotas["lavie_deep_runs_per_member_per_day"] = 7
 	quotas["lavie_tokens_per_tenant_per_month"] = 12345

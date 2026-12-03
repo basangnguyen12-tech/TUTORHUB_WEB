@@ -2120,7 +2120,9 @@ Các bảng `lavie_threads`, `lavie_messages` và `lavie_safety_events` ràng bu
 
 Rollback `000069 → 000068` khóa bốn bảng mới cùng `lavie_threads` và `message_embeds`. Bất kỳ chính sách, trang, trích dẫn, snapshot, thread gắn lớp hoặc thẻ chia sẻ nào còn tồn tại đều chặn rollback với SQLSTATE `23001`.
 
-Sau khi áp dụng `000069_lavie_classroom.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
+Rollback `000070 → 000069` khóa hai bảng override, `lavie_messages`, `lavie_usage_daily` và `lavie_voice_sessions`. Override Voice, số giây đã dùng hoặc đang giữ, hay bất kỳ hàng phiên nào đều chặn rollback với SQLSTATE `23001`.
+
+Sau khi áp dụng `000070_lavie_voice.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
 
 <!-- lavie-acl-begin -->
 
@@ -2157,7 +2159,7 @@ BEGIN
     FOR rel, updates IN VALUES
         ('lavie_threads', 'title, title_source, default_mode, pinned_at, current_leaf_message_id, last_message_at, hidden_at, retention_until, version, updated_at'),
         ('lavie_messages', 'status, content, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
-        ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, updated_at'),
+        ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, audio_seconds, reserved_audio_seconds, updated_at'),
         ('lavie_attachments', 'thread_id, message_id, parent_attachment_id, width_px, height_px, page_count, extracted_text, storage_version_id, inline_bytes, status, rejection_reason, version, updated_at'),
         ('lavie_artifacts', 'artifact_type, title, language, latest_version, updated_at'),
         ('lavie_artifact_versions', ''),
@@ -2166,6 +2168,7 @@ BEGIN
         ('lavie_class_document_pages', 'storage_version_id, content, indexed_by_user_id, updated_at'),
         ('lavie_message_citations', ''),
         ('lavie_message_shares', ''),
+        ('lavie_voice_sessions', 'status, thread_id, upstream_session_id, close_pending, reserved_seconds, reserved_cost_micros_usd, actual_seconds, cost_micros_usd, user_message_id, assistant_message_id, message_ids, completed_at, updated_at'),
         ('message_embeds', '')
     LOOP
         SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO STRICT cols
@@ -2184,6 +2187,8 @@ BEGIN
     END LOOP;
     EXECUTE format('GRANT USAGE ON SCHEMA tutorhub TO %I, %I', runtime_name, maintenance_name);
     EXECUTE format('REVOKE ALL ON FUNCTION tutorhub.purge_lavie_expired(integer) FROM PUBLIC, %I, %I', runtime_name, maintenance_name);
+    EXECUTE format('REVOKE ALL ON FUNCTION tutorhub.expire_lavie_voice_session(uuid,uuid,uuid) FROM PUBLIC, %I, %I', runtime_name, maintenance_name);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION tutorhub.expire_lavie_voice_session(uuid,uuid,uuid) TO %I', runtime_name);
     EXECUTE format('GRANT EXECUTE ON FUNCTION tutorhub.purge_lavie_expired(integer) TO %I', maintenance_name);
 END
 $acl$;
@@ -2192,7 +2197,13 @@ COMMIT;
 
 <!-- lavie-acl-end -->
 
-Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, `lavie_message_citations`, `lavie_message_shares` và `message_embeds`, runtime chỉ có `SELECT, INSERT`. Bảy bảng còn lại cho cập nhật đúng các cột liệt kê. Quyền cập nhật thread loại trừ `class_id`. Cả mười một bảng Lavie và `message_embeds` có 0 quyền `DELETE`/`TRUNCATE` cho runtime. Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô chọn tối đa 5.000 thread và attachment, ngoài các hàng con được xóa theo FK. Thread hết hạn hoặc đã ẩn 30 ngày được purge trước. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
+Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, `lavie_message_citations`, `lavie_message_shares` và `message_embeds`, runtime chỉ có `SELECT, INSERT`. Tám bảng còn lại cho cập nhật đúng các cột liệt kê. Quyền cập nhật thread loại trừ `class_id`. Cả mười hai bảng Lavie và `message_embeds` có 0 quyền `DELETE`/`TRUNCATE` cho runtime.
+
+Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô xử lý tối đa 5.000 mục, ngoài các hàng con được xóa theo FK.
+
+Khi chủ phiên kết thúc cuộc gọi có transcript, trạng thái `finalizing` ghi thời lượng thực và giải phóng chỗ giữ trước khi kiểm duyệt. Hàm bảo trì quyết toán trước các phiên Voice hoặc lượt STT hết hạn, theo ngày Việt Nam đã giữ chỗ. Toàn bộ số giây và chi phí đang giữ chuyển thành đã dùng. Phiên có mã upstream được đánh dấu để Core API đóng. Sau 30 ngày, hàm dọn cả phiên mà nhà cung cấp chưa xác nhận đóng. Phiên mồ côi vừa được quyết toán có một phút để Core API thử đóng lần cuối trước khi hàng đủ điều kiện xóa. Bảng chỉ giữ định danh, trạng thái, mốc thời gian và số liệu quyết toán. Audio và SDP chỉ đi qua bộ nhớ.
+
+Thread hết hạn hoặc đã ẩn 30 ngày được dọn tiếp. Attachment được purge ở hạn retention, khi intent pending hết hạn, hoặc sau 24 giờ ở trạng thái ready chưa gắn, rejected hay expired. Usage được giữ lại. Gatekeeper cấu hình lịch mỗi giờ và lifecycle B2 cho prefix `lavie/` để dọn cả phiên bản cũ sau thời hạn 30 ngày. Các nhánh chia sẻ cùng object nên purge metadata từng nhánh không trực tiếp xóa object.
 
 Rollback `000068 → 000067` khóa cả hai bảng artifact và trả SQLSTATE `23001` nếu còn bất kỳ dòng nào. Khi cả hai bảng trống, rollback bỏ bảng phiên bản trước, sau đó bỏ bảng artifact.
 

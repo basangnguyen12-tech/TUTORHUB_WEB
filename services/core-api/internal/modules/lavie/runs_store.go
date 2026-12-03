@@ -113,7 +113,12 @@ func (s *Store) daily(ctx context.Context, tx pgx.Tx, a Actor, now time.Time) (u
 		return u, err
 	}
 	u.Deep.Limit = q.Limit
-	err = tx.QueryRow(ctx, `SELECT coalesce(sum(runs),0)::bigint,coalesce(sum(deep_runs),0)::bigint,coalesce(sum(images_in),0)::bigint FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly)).Scan(&u.Runs.Used, &u.Deep.Used, &u.ImagesIn)
+	q, err = s.quotas.ResolveQuota(ctx, tx, a.Tenant, featurecontrol.QuotaLavieVoiceMinutesPerMemberPerDay)
+	if err != nil {
+		return u, err
+	}
+	u.VoiceSeconds.Limit = q.Limit * 60
+	err = tx.QueryRow(ctx, `SELECT coalesce(sum(runs),0)::bigint,coalesce(sum(deep_runs),0)::bigint,coalesce(sum(images_in),0)::bigint,coalesce(sum(audio_seconds+reserved_audio_seconds),0)::bigint FROM tutorhub.lavie_usage_daily WHERE tenant_id=$1 AND user_id=$2 AND usage_date=$3::date`, a.Tenant, a.User, now.In(localDay).Format(time.DateOnly)).Scan(&u.Runs.Used, &u.Deep.Used, &u.ImagesIn, &u.VoiceSeconds.Used)
 	return
 }
 func (s *Store) Usage(ctx context.Context, a Actor) (u Usage, err error) {
@@ -305,7 +310,18 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 				}
 			case "send":
 				if last.Role != "assistant" {
-					return ErrInvalid
+					// A learner can close the microphone before the model replies.
+					// That completed transcript can be followed by a normal chat
+					// question, including after the voice session metadata expires.
+					var voiceTurn bool
+					e = tx.QueryRow(ctx, `SELECT coalesce(finish_reason='voice_transcript',false) FROM tutorhub.lavie_messages
+						WHERE tenant_id=$1 AND owner_user_id=$2 AND thread_id=$3 AND id=$4`, a.Tenant, a.User, r.ThreadID, last.ID).Scan(&voiceTurn)
+					if e != nil {
+						return e
+					}
+					if !voiceTurn {
+						return ErrInvalid
+					}
 				}
 				if last.Status == "streaming" {
 					return ErrConflict

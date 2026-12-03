@@ -2130,6 +2130,19 @@ export type LavieRunRequest = components["schemas"]["LavieRunRequest"];
 export type LavieFeedbackRequest =
   components["schemas"]["LavieFeedbackRequest"];
 export type LavieDailyUsage = components["schemas"]["LavieDailyUsage"];
+export type LavieTranscriptionInput = Omit<
+  components["schemas"]["LavieTranscriptionUpload"],
+  "file"
+> & { readonly file: Blob };
+export type LavieTranscription = components["schemas"]["LavieTranscription"];
+export type LavieSpeechRequest = components["schemas"]["LavieSpeechRequest"];
+export type LavieVoiceSessionRequest =
+  components["schemas"]["LavieVoiceSessionRequest"];
+export type LavieVoiceSession = components["schemas"]["LavieVoiceSession"];
+export type LavieVoiceSessionCompleteRequest =
+  components["schemas"]["LavieVoiceSessionCompleteRequest"];
+export type LavieVoiceSessionCompletion =
+  components["schemas"]["LavieVoiceSessionCompletion"];
 export type LavieMode = components["schemas"]["LavieMode"];
 export type LavieModelAlias = components["schemas"]["LavieModelAlias"];
 export type LavieAttachment = components["schemas"]["LavieAttachment"];
@@ -2776,6 +2789,113 @@ export async function setLavieFeedback(
       isProblem(error) ? error : undefined,
       retryAfterSeconds(response),
     );
+}
+
+export async function transcribeLavieAudio(
+  tenantID: string,
+  input: LavieTranscriptionInput,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieTranscription> {
+  const form = new FormData();
+  form.append("file", input.file, "clip");
+  if (input.duration_ms !== undefined)
+    form.append("duration_ms", String(input.duration_ms));
+  if (input.locale !== undefined) form.append("locale", input.locale);
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/audio/transcriptions",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      // OpenAPI represents binary form parts as strings. Send the actual Blob and
+      // let fetch supply the multipart boundary without exposing the original filename.
+      body: form as unknown as components["schemas"]["LavieTranscriptionUpload"],
+      bodySerializer: () => form,
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: options.signal,
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function synthesizeLavieSpeech(
+  tenantID: string,
+  input: LavieSpeechRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<Blob> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/audio/speech",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "audio/wav" },
+      parseAs: "blob",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: options.signal,
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function createLavieVoiceSession(
+  tenantID: string,
+  input: LavieVoiceSessionRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieVoiceSession> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/voice/sessions",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: options.signal,
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function completeLavieVoiceSession(
+  tenantID: string,
+  sessionID: string,
+  input: LavieVoiceSessionCompleteRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieVoiceSessionCompletion> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/voice/sessions/{session_id}/complete",
+    {
+      params: {
+        path: { tenant_id: tenantID, session_id: sessionID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      signal: options.signal,
+    },
+  );
+  return requireData(
+    data as LavieVoiceSessionCompletion | undefined,
+    error,
+    response,
+  );
 }
 
 export async function getLavieUsage(

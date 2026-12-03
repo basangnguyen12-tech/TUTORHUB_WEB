@@ -11,14 +11,16 @@ const LavieOfficialURL = "https://api.openai.com/v1"
 // setting disables only Lavie. The rest of the API can still start.
 type LavieConfig struct {
 	redactedConfig
-	Provider, ModerationProvider        string
-	BaseURL, APIKey, SafetyIDKey        string
-	ModerationAPIKey                    string
-	ModelFast, ModelStandard, ModelDeep string
-	CustomOwnerTest                     bool
-	BudgetMicros                        int64
-	Invalid                             bool
-	Prices                              map[string]LavieRates
+	Provider, ModerationProvider                                       string
+	BaseURL, APIKey, SafetyIDKey                                       string
+	ModerationAPIKey                                                   string
+	ModelFast, ModelStandard, ModelDeep                                string
+	ModelTranscribe, ModelVoice, TTSProvider                           string
+	TranscribeMicrosPerMinute, VoiceMicrosPerMinute, TTSMicrosPerMChar int64
+	CustomOwnerTest                                                    bool
+	BudgetMicros                                                       int64
+	Invalid                                                            bool
+	Prices                                                             map[string]LavieRates
 }
 
 // Rates are integer microdollars per million tokens.
@@ -85,6 +87,10 @@ func lavieConfig(lookup lookupEnv, environment string) LavieConfig {
 	if environment == "development" || environment == "test" {
 		provider = "fake"
 	}
+	tts := "disabled"
+	if environment == "development" || environment == "test" {
+		tts = "fake"
+	}
 	cfg := LavieConfig{
 		Provider:           get("LAVIE_PROVIDER", provider),
 		ModerationProvider: get("LAVIE_MODERATION_PROVIDER", "openai"),
@@ -95,10 +101,26 @@ func lavieConfig(lookup lookupEnv, environment string) LavieConfig {
 		ModelFast:          get("LAVIE_MODEL_FAST", "gpt-6-luna"),
 		ModelStandard:      get("LAVIE_MODEL_STANDARD", "gpt-6.1-terra"),
 		ModelDeep:          get("LAVIE_MODEL_DEEP", "gpt-6.2-sol"),
+		ModelTranscribe:    get("LAVIE_MODEL_TRANSCRIBE", "gpt-transcribe"),
+		ModelVoice:         get("LAVIE_MODEL_VOICE", "gpt-live-1.1"),
+		TTSProvider:        get("LAVIE_TTS_PROVIDER", tts),
 	}
 	var err error
 	cfg.CustomOwnerTest, err = strconv.ParseBool(get("LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY", "false"))
 	cfg.Invalid = err != nil
+	cfg.Invalid = cfg.Invalid || (cfg.TTSProvider != "fake" && cfg.TTSProvider != "disabled") ||
+		(environment == "production" && cfg.TTSProvider == "fake")
+	for _, price := range []struct {
+		key, fallback string
+		target        *int64
+	}{
+		{"LAVIE_PRICE_TRANSCRIBE_USD_PER_MIN", "0.0045", &cfg.TranscribeMicrosPerMinute},
+		{"LAVIE_PRICE_VOICE_USD_PER_MIN", "0.06", &cfg.VoiceMicrosPerMinute},
+		{"LAVIE_PRICE_TTS_USD_PER_MCHAR", "0", &cfg.TTSMicrosPerMChar},
+	} {
+		*price.target, err = usdMicros(get(price.key, price.fallback))
+		cfg.Invalid = cfg.Invalid || err != nil || *price.target > 1_000_000_000 || (*price.target == 0 && price.target != &cfg.TTSMicrosPerMChar)
+	}
 	budgetDefault := ""
 	if cfg.Provider == "fake" && environment != "production" {
 		budgetDefault = "50"
