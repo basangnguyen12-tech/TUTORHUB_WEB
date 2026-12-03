@@ -121,7 +121,9 @@ describe("splitSavedArtifacts", () => {
       parts.map((part) =>
         part.kind === "text"
           ? part.text
-          : `${part.ref.key}@${part.ref.version}`,
+          : part.kind === "artifact"
+            ? `${part.ref.key}@${part.ref.version}`
+            : part.image.imageID,
       ),
     ).toEqual(["a@1", "giữa", "b@3"]);
   });
@@ -158,7 +160,9 @@ describe("splitStreamingArtifacts", () => {
       parts.map((part) =>
         part.kind === "text"
           ? part.text
-          : `${part.ref.version}:${part.ref.status}`,
+          : part.kind === "artifact"
+            ? `${part.ref.version}:${part.ref.status}`
+            : part.image.imageID,
       ),
     ).toEqual(["Mở đầu", "1:complete", "Tiếp theo", "2:streaming"]);
   });

@@ -22,6 +22,7 @@ import {
   type PreparedFile,
   type UploadedFile,
 } from "./lavieAttachmentUpload";
+import { seedLavieDataFile } from "./lavieDataFiles";
 import { seedLaviePreview } from "./laviePreviewCache";
 
 /**
@@ -194,6 +195,8 @@ export function createLavieTray(
       });
       signal.throwIfAborted();
       if (file.preview) seedLaviePreview(result.attachment.id, file.preview);
+      // LAVIE-06B: a Python round reads these bytes from memory.
+      seedLavieDataFile(tenantID, result.attachment, file.main.blob);
       update(id, {
         attachment: result.attachment,
         pages: result.pages,

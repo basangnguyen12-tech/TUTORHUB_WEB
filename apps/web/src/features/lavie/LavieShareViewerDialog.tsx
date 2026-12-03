@@ -173,7 +173,11 @@ export default function LavieShareViewerDialog({
 function TurnView({ detail }: { detail: LavieTurnShareDetail }) {
   const { t } = useI18n();
   const { citations, parts } = markUnverifiedCitations(
-    lavieSharedAnswerText(detail.answer_text, t("lavie.shareArtifactOmitted")),
+    lavieSharedAnswerText(
+      detail.answer_text,
+      t("lavie.shareArtifactOmitted"),
+      t("lavie.shareImageOmitted"),
+    ),
   );
   return (
     <div className="lavie-share-viewer__turn">

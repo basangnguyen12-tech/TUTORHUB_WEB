@@ -65,38 +65,115 @@ function apply(state: LavieRunState, events: LavieStreamEvent[]) {
 }
 
 describe("reduceLavieRun", () => {
-  it("preserves streaming state on client tool and image notifications", () => {
+  it("LAVIE-06B: records Python rounds and the picture without touching the text", () => {
     const state = apply(initial(), [started]);
+    const toolCall: LavieStreamEvent = {
+      event: "tool.call",
+      data: {
+        call_id: "a",
+        name: "run_python",
+        round: 1,
+        input: { code: "print(1)", purpose: "  " },
+      },
+    };
+    const next = apply(state, [
+      toolCall,
+      // A repeated call is one round.
+      toolCall,
+      {
+        event: "image.started",
+        data: { image_id: assistantID, aspect_ratio: "1:1" },
+      },
+      {
+        event: "image.completed",
+        data: {
+          image_id: assistantID,
+          aspect_ratio: "1:1",
+          media_type: "image/png",
+          width_px: 64,
+          height_px: 64,
+          size_bytes: 120,
+          sha256: "a".repeat(64),
+          ai_generated: true,
+        },
+      },
+    ]);
+    expect(next.text).toBe(state.text);
+    expect(next.phase).toBe("streaming");
+    expect(next.tools).toEqual([
+      {
+        callID: "a",
+        code: "print(1)",
+        durationMs: null,
+        purpose: null,
+        round: 1,
+        status: "running",
+        stderr: "",
+        stdout: "",
+        submitFailed: false,
+        truncated: false,
+      },
+    ]);
+    expect(next.image).toEqual({
+      anchor: null,
+      aspectRatio: "1:1",
+      height: 64,
+      imageID: assistantID,
+      sizeBytes: 120,
+      status: "ready",
+      width: 64,
+    });
+    // The line of the picture is anchored where the next delta puts it.
+    const anchored = apply(next, [
+      delta(1, `Đây là ảnh:\n[[image:${assistantID}]]\n`),
+    ]);
+    expect(anchored.image?.anchor).toBe("Đây là ảnh:".length);
+    // Local progress of a round also lands after Stop.
+    const stopped = reduceLavieRun(anchored, { type: "stop" });
+    const cancelled = reduceLavieRun(stopped, {
+      callID: "a",
+      patch: { status: "cancelled" },
+      type: "tool-update",
+    });
+    expect(cancelled.tools[0]?.status).toBe("cancelled");
     expect(
-      apply(state, [
-        {
-          event: "tool.call",
-          data: {
-            call_id: "a",
-            name: "run_python",
-            round: 1,
-            input: { code: "print(1)" },
-          },
+      reduceLavieRun(cancelled, {
+        callID: "missing",
+        patch: { status: "completed" },
+        type: "tool-update",
+      }),
+    ).toBe(cancelled);
+  });
+
+  it("LAVIE-06B: a 🎨 run shows its ratio at once and drops the picture when it fails", () => {
+    const pending = createLavieRunState({
+      action: "send",
+      basePathIDs: [],
+      clientThreadID: null,
+      imageAspectRatio: "16:9",
+      key: "k",
+      mode: "tutor",
+      scope: "t:u",
+      threadID: null,
+      userText: "Vẽ sơ đồ quang hợp",
+    });
+    expect(pending.image?.status).toBe("generating");
+    expect(pending.image?.aspectRatio).toBe("16:9");
+    expect(pending.imageRatio).toBe("16:9");
+    const failed = apply(apply(pending, [started]), [
+      {
+        event: "run.error",
+        data: {
+          type: "urn:tutorhub:problem:http-503",
+          title: "Lavie run failed",
+          code: "lavie_provider_error",
+          retryable: true,
         },
-        {
-          event: "image.started",
-          data: { image_id: assistantID, aspect_ratio: "1:1" },
-        },
-        {
-          event: "image.completed",
-          data: {
-            image_id: assistantID,
-            aspect_ratio: "1:1",
-            media_type: "image/png",
-            width_px: 64,
-            height_px: 64,
-            size_bytes: 120,
-            sha256: "a".repeat(64),
-            ai_generated: true,
-          },
-        },
-      ]),
-    ).toBe(state);
+      },
+    ]);
+    expect(failed.image).toBeNull();
+    // The requested ratio stays for a retry.
+    expect(failed.imageRatio).toBe("16:9");
   });
   describe("LAVIE-03B artifacts", () => {
     const artifactID = "f1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c53";

@@ -1,4 +1,4 @@
-import type { LavieMode } from "@tutorhub/api-client";
+import type { LavieImageAspectRatio, LavieMode } from "@tutorhub/api-client";
 import {
   Menu,
   MenuContent,
@@ -14,12 +14,15 @@ import {
   GraduationCap,
   Headphones,
   Mic,
+  Palette,
   Square,
+  X,
   Zap,
 } from "lucide-react";
 import {
   useId,
   useLayoutEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type ClipboardEvent,
@@ -33,6 +36,7 @@ import {
   type LavieAttachControl,
 } from "./LavieAttachmentChips";
 import { pastedFiles } from "./lavieAttachmentTray";
+import { LAVIE_IMAGE_RATIOS } from "./lavieImageModel";
 import {
   isComposingKey,
   LAVIE_COUNTER_FROM,
@@ -74,6 +78,119 @@ export interface LavieComposerVoice {
   onEscape: () => boolean;
 }
 
+/** LAVIE-06B: 🎨 explicit picture generation (absent ⇒ off for the tenant). */
+export interface LavieComposerImage {
+  active: boolean;
+  ratio: LavieImageAspectRatio;
+  /** Pictures left today; null while the usage is unknown. */
+  remaining: { count: number; limit: number } | null;
+  /** Why 🎨 cannot be used now (exam lock, offline, none left…). */
+  lockedReason: string | null;
+  onToggle: (active: boolean) => void;
+  onRatioChange: (ratio: LavieImageAspectRatio) => void;
+}
+
+const ratioLabels: Record<LavieImageAspectRatio, TranslationKey> = {
+  "1:1": "lavie.imageRatioSquare",
+  "16:9": "lavie.imageRatioLandscape",
+  "9:16": "lavie.imageRatioPortrait",
+};
+
+/** The chip of an active 🎨 request: ratio radios, what is left, ✕. */
+function ImageModeChip({
+  image,
+  lockedID,
+}: {
+  image: LavieComposerImage;
+  lockedID: string;
+}) {
+  const { language, t } = useI18n();
+  const radios = useRef<(HTMLButtonElement | null)[]>([]);
+  const numbers = new Intl.NumberFormat(language === "vi" ? "vi-VN" : "en-US");
+  const choose = (index: number) => {
+    const count = LAVIE_IMAGE_RATIOS.length;
+    const next = LAVIE_IMAGE_RATIOS[((index % count) + count) % count];
+    if (!next) return;
+    image.onRatioChange(next);
+    radios.current[LAVIE_IMAGE_RATIOS.indexOf(next)]?.focus();
+  };
+  const current = LAVIE_IMAGE_RATIOS.indexOf(image.ratio);
+  return (
+    <div
+      className="lavie-image-mode"
+      data-locked={image.lockedReason ? "true" : undefined}
+    >
+      <span className="lavie-image-mode__chip">
+        <span className="lavie-image-mode__label">
+          {t("lavie.imageChip", { ratio: image.ratio })}
+        </span>
+        <button
+          aria-label={t("lavie.imageOff")}
+          className="lavie-image-mode__off"
+          data-tooltip={t("lavie.imageOff")}
+          onClick={() => image.onToggle(false)}
+          type="button"
+        >
+          <X aria-hidden="true" />
+        </button>
+      </span>
+      <span
+        aria-label={t("lavie.imageRatioLabel")}
+        className="lavie-image-mode__ratios"
+        role="radiogroup"
+      >
+        {LAVIE_IMAGE_RATIOS.map((ratio, index) => (
+          <button
+            aria-checked={ratio === image.ratio}
+            aria-label={`${ratio} · ${t(ratioLabels[ratio])}`}
+            className="lavie-image-mode__ratio"
+            data-ratio={ratio}
+            key={ratio}
+            onClick={() => image.onRatioChange(ratio)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+                event.preventDefault();
+                choose(current + 1);
+              } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+                event.preventDefault();
+                choose(current - 1);
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                choose(0);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                choose(LAVIE_IMAGE_RATIOS.length - 1);
+              }
+            }}
+            ref={(element) => {
+              radios.current[index] = element;
+            }}
+            role="radio"
+            tabIndex={ratio === image.ratio ? 0 : -1}
+            type="button"
+          >
+            <span aria-hidden="true" className="lavie-image-mode__shape" />
+            {ratio}
+          </button>
+        ))}
+      </span>
+      {image.remaining && (
+        <span className="lavie-image-mode__remaining">
+          {t("lavie.imageRemaining", {
+            count: numbers.format(image.remaining.count),
+            limit: numbers.format(image.remaining.limit),
+          })}
+        </span>
+      )}
+      {image.lockedReason && (
+        <span className="lavie-image-mode__locked" id={lockedID}>
+          {image.lockedReason}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export interface LavieComposerProps {
   /** LAVIE-02B: `+`, paste and drop of files; absent ⇒ text only. */
   attach?: LavieAttachControl | null;
@@ -111,6 +228,8 @@ export interface LavieComposerProps {
   variant: "welcome" | "dock";
   /** LAVIE-05B: voice controls, only while `lavie_voice` is on. */
   voice?: LavieComposerVoice | null;
+  /** LAVIE-06B: 🎨 picture generation, only while it is on. */
+  image?: LavieComposerImage | null;
 }
 
 export function LavieComposer({
@@ -122,6 +241,7 @@ export function LavieComposer({
   filesBusy = false,
   hasSources = false,
   deep,
+  image = null,
   mode,
   notice,
   noticeID,
@@ -147,6 +267,8 @@ export function LavieComposer({
   const [voiceExplain, setVoiceExplain] = useState<"dictate" | "talk" | null>(
     null,
   );
+  const [imageExplain, setImageExplain] = useState(false);
+  const imageActive = image?.active === true;
   const voiceReason =
     voiceExplain === "dictate"
       ? (voice?.dictateDisabledReason ?? null)
@@ -155,7 +277,8 @@ export function LavieComposer({
         : null;
   const canSend =
     !busy &&
-    (!empty || hasSources) &&
+    // LAVIE-06B: a picture needs a description, and 🎨 must be usable.
+    (imageActive ? !empty && !image?.lockedReason : !empty || hasSources) &&
     !tooLong &&
     !blockedReason &&
     !blockedByNotice &&
@@ -200,6 +323,9 @@ export function LavieComposer({
     blockedReason ? `${hintID}-blocked` : "",
     blockedByNotice && noticeID ? noticeID : "",
     filesBusy ? `${hintID}-files` : "",
+    imageActive ? `${hintID}-image` : "",
+    imageActive && image?.lockedReason ? `${hintID}-image-locked` : "",
+    imageActive && empty ? `${hintID}-image-text` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -229,11 +355,19 @@ export function LavieComposer({
           {attach.disabledReason}
         </p>
       )}
+      {image?.lockedReason && imageExplain && !imageActive && (
+        <p className="lavie-composer__blocked" role="status">
+          {image.lockedReason}
+        </p>
+      )}
       <div
         className="lavie-composer__box"
         data-busy={busy ? "true" : undefined}
       >
         {attachments}
+        {image && imageActive && (
+          <ImageModeChip image={image} lockedID={`${hintID}-image-locked`} />
+        )}
         <label className="visually-hidden" htmlFor={`${hintID}-input`}>
           {t("lavie.composerLabel")}
         </label>
@@ -247,7 +381,11 @@ export function LavieComposer({
           }
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          placeholder={t("lavie.composerPlaceholder")}
+          placeholder={
+            imageActive
+              ? t("lavie.imagePlaceholder")
+              : t("lavie.composerPlaceholder")
+          }
           ref={textareaRef}
           rows={1}
           value={value}
@@ -339,6 +477,35 @@ export function LavieComposer({
               />
             )}
             {tools}
+            {image && (
+              <button
+                aria-describedby={
+                  !imageActive && image.lockedReason
+                    ? `${hintID}-image-reason`
+                    : undefined
+                }
+                aria-disabled={
+                  !imageActive && image.lockedReason ? true : undefined
+                }
+                aria-label={t("lavie.imageToggleLabel")}
+                aria-pressed={imageActive}
+                className="lavie-composer__image"
+                data-tooltip={image.lockedReason ?? t("lavie.imageToggleLabel")}
+                onClick={() => {
+                  // Turning 🎨 off is always allowed; on only when usable.
+                  if (!imageActive && image.lockedReason) {
+                    setImageExplain(true);
+                    return;
+                  }
+                  setImageExplain(false);
+                  image.onToggle(!imageActive);
+                }}
+                type="button"
+              >
+                <Palette aria-hidden="true" />
+                <span>{t("lavie.imageToggle")}</span>
+              </button>
+            )}
             <span className="lavie-composer__spacer" />
             {length >= LAVIE_COUNTER_FROM && (
               <span
@@ -444,6 +611,21 @@ export function LavieComposer({
       {voice?.talkDisabledReason && (
         <span className="visually-hidden" id={`${hintID}-talk-reason`}>
           {voice.talkDisabledReason}
+        </span>
+      )}
+      {image?.lockedReason && (
+        <span className="visually-hidden" id={`${hintID}-image-reason`}>
+          {image.lockedReason}
+        </span>
+      )}
+      {imageActive && (
+        <span className="visually-hidden" id={`${hintID}-image`}>
+          {t("lavie.imageChip", { ratio: image?.ratio ?? "" })}
+        </span>
+      )}
+      {imageActive && empty && (
+        <span className="visually-hidden" id={`${hintID}-image-text`}>
+          {t("lavie.imageNeedsText")}
         </span>
       )}
     </div>

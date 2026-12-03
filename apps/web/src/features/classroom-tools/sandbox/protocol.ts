@@ -22,6 +22,53 @@ const MAX_TEXT_CHUNK = 70_000;
 const MAX_CELL_LENGTH = 4_096;
 const MAX_CHUNKS = 256;
 
+/**
+ * LAVIE-06B: read-only data files a Python run may open under `/data/`.
+ * Only server-style aliases (`data-<n>.<ext>`) ever cross into the
+ * sandbox — never the user's own file name — and only as raw bytes.
+ */
+export const SANDBOX_DATA_FILE_PATTERN =
+  /^data-(?:[1-9]|1[0-2])\.(?:csv|xlsx|json|txt)$/;
+export const SANDBOX_DATA_MAX_FILES = 12;
+export const SANDBOX_DATA_MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const SANDBOX_DATA_MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+
+export interface SandboxDataFile {
+  /** Alias such as `data-1.csv`; mounted at `/data/<name>`. */
+  readonly name: string;
+  readonly bytes: ArrayBuffer;
+}
+
+/** The files when they are within every bound, else `null`. */
+export function parseSandboxDataFiles(
+  value: unknown,
+): readonly SandboxDataFile[] | null {
+  if (!Array.isArray(value) || value.length > SANDBOX_DATA_MAX_FILES) {
+    return null;
+  }
+  const names = new Set<string>();
+  const files: SandboxDataFile[] = [];
+  let total = 0;
+  for (const file of value) {
+    if (!isRecord(file)) return null;
+    const { bytes, name } = file;
+    if (
+      typeof name !== "string" ||
+      !SANDBOX_DATA_FILE_PATTERN.test(name) ||
+      names.has(name) ||
+      !(bytes instanceof ArrayBuffer) ||
+      bytes.byteLength > SANDBOX_DATA_MAX_FILE_BYTES
+    ) {
+      return null;
+    }
+    total += bytes.byteLength;
+    if (total > SANDBOX_DATA_MAX_TOTAL_BYTES) return null;
+    names.add(name);
+    files.push({ bytes, name });
+  }
+  return files;
+}
+
 export type SqlCell = string | number | null;
 
 export interface SqlResultTable {

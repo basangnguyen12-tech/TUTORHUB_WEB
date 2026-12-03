@@ -2,7 +2,9 @@ import { CodeOutputBuffer, type CodeOutputChunk } from "./outputBuffer";
 import {
   SANDBOX_PROTOCOL,
   SANDBOX_PROTOCOL_VERSION,
+  parseSandboxDataFiles,
   parseSandboxInbound,
+  type SandboxDataFile,
   type SandboxLanguage,
   type SandboxRuntimeName,
   type SqlResultTable,
@@ -26,6 +28,12 @@ export interface CodeRunRequest {
     | { readonly name: "python"; readonly payload: PythonRuntimePayload }
     | { readonly name: "sql"; readonly payload: SqlRuntimePayload };
   readonly stdin: string;
+  /**
+   * LAVIE-06B: read-only files mounted at `/data/<name>` for this Python
+   * run only (aliases such as `data-1.csv`). The runner removes `/data`
+   * before and after a run that used it. Omitted ⇒ nothing changes.
+   */
+  readonly files?: readonly SandboxDataFile[];
 }
 
 export interface CodeRunCallbacks {
@@ -109,6 +117,8 @@ export class CodeSandboxController {
       readonly frameTitle: string;
       readonly sandboxURL?: string | null;
       readonly timeoutMs?: number;
+      /** Bound before user code starts (default 45 s). */
+      readonly runtimeStartTimeoutMs?: number;
     },
   ) {}
 
@@ -123,6 +133,15 @@ export class CodeSandboxController {
     if (this.disposed) return Promise.reject(new Error("sandbox disposed"));
     if (this.active) {
       return Promise.reject(new Error("a run is already active"));
+    }
+    let files: readonly SandboxDataFile[] = [];
+    if (request.files !== undefined && request.files.length > 0) {
+      const parsed =
+        request.language === "python"
+          ? parseSandboxDataFiles(request.files)
+          : null;
+      if (!parsed) return Promise.reject(new Error("invalid data files"));
+      files = parsed;
     }
     const startedAt = performance.now();
     const buffer = new CodeOutputBuffer();
@@ -141,7 +160,10 @@ export class CodeSandboxController {
     };
     this.active = active;
     // Until user code starts, only a generous runtime-start bound applies.
-    this.arm(active, CODE_RUNTIME_START_TIMEOUT_MS);
+    this.arm(
+      active,
+      this.options.runtimeStartTimeoutMs ?? CODE_RUNTIME_START_TIMEOUT_MS,
+    );
 
     // Detached: Stop / timeout settle `result` at once, even while the frame
     // is still starting.
@@ -163,6 +185,8 @@ export class CodeSandboxController {
           language: request.language,
           stdin: request.stdin,
           type: "run",
+          // Structured clone: the caller keeps its bytes.
+          ...(files.length > 0 ? { files } : {}),
         });
       },
       () => this.settle(active, "crashed"),

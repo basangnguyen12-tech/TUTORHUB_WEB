@@ -1,13 +1,16 @@
 import type {
   LavieArtifactVersionSummary,
+  LavieGeneratedImage,
   LavieMessageCitation,
 } from "@tutorhub/api-client";
 import {
   lavieArtifactReference,
+  lavieImageReference,
   summaryRef,
   utf8OffsetToIndex,
   type LavieArtifactRef,
   type LavieContentPart,
+  type LavieImageRef,
   type LavieStreamingArtifact,
 } from "./lavieArtifactModel";
 
@@ -100,8 +103,9 @@ interface Span {
   length: number;
 }
 
-interface ArtifactSpan extends Span {
-  ref: LavieArtifactRef;
+/** An artifact card or (LAVIE-06B) an AI-generated picture. */
+interface BlockSpan extends Span {
+  part: Extract<LavieContentPart, { kind: "artifact" | "image" }>;
 }
 
 interface CitationSpan extends Span {
@@ -110,9 +114,9 @@ interface CitationSpan extends Span {
 
 function assemble(
   text: string,
-  artifacts: ArtifactSpan[],
+  blocks: BlockSpan[],
   citationSpans: CitationSpan[],
-  pending: readonly LavieArtifactRef[] = [],
+  pending: readonly BlockSpan["part"][] = [],
 ): LavieAnswerParts {
   const parts: LavieContentPart[] = [];
   const citations: LavieCitationRef[] = [];
@@ -133,15 +137,52 @@ function assemble(
     if (out) parts.push({ kind: "text", text: out });
   };
   let cursor = 0;
-  for (const artifact of [...artifacts].sort((a, b) => a.index - b.index)) {
-    if (artifact.index < cursor) continue; // overlapping: keep the first
-    pushText(cursor, artifact.index);
-    parts.push({ kind: "artifact", ref: artifact.ref });
-    cursor = artifact.index + artifact.length;
+  for (const block of [...blocks].sort((a, b) => a.index - b.index)) {
+    if (block.index < cursor) continue; // overlapping: keep the first
+    pushText(cursor, block.index);
+    parts.push(block.part);
+    cursor = block.index + block.length;
   }
   pushText(cursor, text.length);
-  for (const ref of pending) parts.push({ kind: "artifact", ref });
+  parts.push(...pending);
   return { parts, citations };
+}
+
+function artifactPart(ref: LavieArtifactRef): BlockSpan["part"] {
+  return { kind: "artifact", ref };
+}
+
+/** LAVIE-06B: what a saved picture card needs. */
+export function generatedImageRef(image: LavieGeneratedImage): LavieImageRef {
+  return {
+    aspectRatio: image.aspect_ratio,
+    height: image.height_px,
+    imageID: image.image_id,
+    sizeBytes: image.size_bytes,
+    width: image.width_px,
+  };
+}
+
+/**
+ * Pictures at the offsets the server recorded: only the exact
+ * `\n[[image:<id>]]\n` line of a picture of this answer becomes a card.
+ */
+function imageSpans(
+  text: string,
+  images: readonly LavieGeneratedImage[] | undefined,
+): BlockSpan[] {
+  const spans: BlockSpan[] = [];
+  for (const image of images ?? []) {
+    const index = utf8OffsetToIndex(text, image.message_offset);
+    const reference = lavieImageReference(image.image_id);
+    if (index < 0 || !text.startsWith(reference, index)) continue;
+    spans.push({
+      index,
+      length: reference.length,
+      part: { image: generatedImageRef(image), kind: "image" },
+    });
+  }
+  return spans;
 }
 
 /**
@@ -153,9 +194,10 @@ export function splitSavedAnswer(
   content: string,
   artifacts: readonly LavieArtifactVersionSummary[] | undefined,
   citations: readonly LavieMessageCitation[] | undefined,
+  images?: readonly LavieGeneratedImage[],
 ): LavieAnswerParts {
   const text = neutralizeCiteMarkers(content);
-  const artifactSpans: ArtifactSpan[] = [];
+  const artifactSpans: BlockSpan[] = imageSpans(text, images);
   for (const summary of artifacts ?? []) {
     if (summary.message_offset === undefined) continue;
     const index = utf8OffsetToIndex(text, summary.message_offset);
@@ -164,7 +206,7 @@ export function splitSavedAnswer(
     artifactSpans.push({
       index,
       length: reference.length,
-      ref: summaryRef(summary),
+      part: artifactPart(summaryRef(summary)),
     });
   }
   const citationSpans: CitationSpan[] = [];
@@ -231,19 +273,34 @@ export function splitStreamingAnswer(
   artifacts: readonly LavieStreamingArtifact[],
   names: (fileID: string) => string | null,
   streaming: boolean,
+  /** LAVIE-06B: the picture of this run once `image.completed` arrived. */
+  image: (LavieImageRef & { anchor: number | null }) | null = null,
 ): LavieAnswerParts {
   let text = neutralizeCiteMarkers(rawText);
   if (streaming) text = text.replace(trailingPartialCitation, "");
-  const artifactSpans: ArtifactSpan[] = [];
-  const pending: LavieArtifactRef[] = [];
+  const blocks: BlockSpan[] = [];
+  const pending: BlockSpan["part"][] = [];
   for (const artifact of artifacts) {
     const { anchor, ...ref } = artifact;
     const reference = lavieArtifactReference(ref.key, ref.version);
     if (anchor !== null && text.startsWith(reference, anchor))
-      artifactSpans.push({ index: anchor, length: reference.length, ref });
-    else if (anchor === null) pending.push(ref);
+      blocks.push({
+        index: anchor,
+        length: reference.length,
+        part: artifactPart(ref),
+      });
+    else if (anchor === null) pending.push(artifactPart(ref));
   }
-  return assemble(text, artifactSpans, unverifiedSpans(text, names), pending);
+  if (image) {
+    const { anchor, ...ref } = image;
+    const reference = lavieImageReference(ref.imageID);
+    const part = { image: ref, kind: "image" } as const;
+    // Only the server's own line at the recorded place; never a look-alike.
+    if (anchor !== null && text.startsWith(reference, anchor))
+      blocks.push({ index: anchor, length: reference.length, part });
+    else if (anchor === null) pending.push(part);
+  }
+  return assemble(text, blocks, unverifiedSpans(text, names), pending);
 }
 
 /**

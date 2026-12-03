@@ -4,12 +4,17 @@ import {
   cancelLavieRun,
   getLavieThread,
   startLavieRun,
+  submitLavieToolResult,
   type LavieAttachment,
   type LavieMessage,
   type LavieMessageQuote,
   type LavieRunRequest,
+  type LavieStreamEvent,
   type LavieThreadDetail,
+  type LavieToolResult,
 } from "@tutorhub/api-client";
+import { setLavieDataScope } from "./lavieDataFiles";
+import type { LaviePythonOutcome } from "./laviePythonTool";
 import {
   lavieBaseUrl,
   lavieQueryKeys,
@@ -21,6 +26,7 @@ import {
   createLavieRunStore,
   isLavieRunActive,
   type LavieRunState,
+  type LavieRunStoreAction,
 } from "./lavieRunStore";
 
 export const lavieRunStore = createLavieRunStore();
@@ -101,6 +107,8 @@ export interface LavieRunInput {
   /** LAVIE-02B: shown on the question until `run.started` saves it. */
   pendingAttachments?: readonly LavieAttachment[];
   pendingQuote?: LavieMessageQuote | null;
+  /** LAVIE-06B: accessible name of the hidden Python runner frame. */
+  toolFrameTitle?: string;
 }
 
 export type LavieRunResult =
@@ -118,6 +126,8 @@ function scopeOf(tenantID: string, userID: string) {
 
 /** Aborts and forgets a run that belongs to another tenant or user. */
 export function resetLavieRunsOutside(tenantID: string, userID: string) {
+  // LAVIE-06B: data file bytes kept in memory belong to one tenant and user.
+  setLavieDataScope(scopeOf(tenantID, userID));
   const run = lavieRunStore.getSnapshot();
   if (run && run.scope !== scopeOf(tenantID, userID)) {
     activeAbort?.abort();
@@ -216,6 +226,115 @@ async function reconcile(
     lavieRunStore.dispatch({ type: "reconciled" }, true);
 }
 
+type ToolCallData = Extract<LavieStreamEvent, { event: "tool.call" }>["data"];
+type ToolPatch = Extract<LavieRunStoreAction, { type: "tool-update" }>["patch"];
+
+/** LAVIE-06B: one Python round of the current run. */
+interface ToolRound {
+  abort: AbortController;
+  /** The result is being posted: only Stop or a switch still cancels it. */
+  posting: boolean;
+}
+
+/** Local progress of a round, only while its run is still the shown one. */
+function updateTool(key: string, callID: string, patch: ToolPatch) {
+  if (lavieRunStore.getSnapshot()?.key !== key) return;
+  lavieRunStore.dispatch({ callID, patch, type: "tool-update" }, true);
+}
+
+function roundFailure(stderr: string): LaviePythonOutcome {
+  return {
+    result: { duration_ms: 0, status: "error", stderr, stdout: "" },
+    truncated: false,
+  };
+}
+
+/**
+ * Runs the round in the lazily loaded sandbox chunk. Any failure other than
+ * a cancel becomes an `error` result, so the model can still answer.
+ */
+async function executeRound(
+  tenantID: string,
+  call: ToolCallData,
+  attachments: readonly LavieAttachment[],
+  frameTitle: string,
+  signal: AbortSignal,
+): Promise<LaviePythonOutcome | null> {
+  try {
+    const { runLaviePythonRound } = await import("./laviePythonTool");
+    if (signal.aborted) return null;
+    return await runLaviePythonRound({
+      attachments,
+      code: call.input.code,
+      frameTitle,
+      signal,
+      tenantID,
+    });
+  } catch {
+    // Cancelled rounds reject too; only a real failure is reported.
+    return signal.aborted
+      ? null
+      : roundFailure("The Python round could not be completed.\n");
+  }
+}
+
+/**
+ * LAVIE-06B (FR-LAVIE-07): answers one `tool.call` while the stream stays
+ * open. The server waits for the result (at most 20 s), then goes on
+ * streaming the answer. Nothing is posted for a cancelled round.
+ */
+async function runToolRound(
+  tenantID: string,
+  key: string,
+  call: ToolCallData,
+  round: ToolRound,
+  frameTitle: string,
+) {
+  const { signal } = round.abort;
+  const run = lavieRunStore.getSnapshot();
+  const assistantID = run?.key === key ? run.assistantMessageID : null;
+  if (!run || !assistantID) return;
+  const attachments = run.userMessage?.attachments ?? run.userAttachments;
+  const outcome = await executeRound(
+    tenantID,
+    call,
+    attachments,
+    frameTitle,
+    signal,
+  );
+  if (!outcome || signal.aborted) {
+    updateTool(key, call.call_id, { status: "cancelled" });
+    return;
+  }
+  const { result, truncated } = outcome;
+  updateTool(key, call.call_id, {
+    durationMs: result.duration_ms ?? null,
+    status: "submitting",
+    stderr: result.stderr ?? "",
+    stdout: result.stdout ?? "",
+    truncated,
+  });
+  round.posting = true;
+  const body: LavieToolResult = { call_id: call.call_id, ...result };
+  try {
+    await withLavieWrite((csrfToken) =>
+      submitLavieToolResult(tenantID, assistantID, body, csrfToken, {
+        baseUrl: lavieBaseUrl(),
+        signal,
+      }),
+    );
+    updateTool(key, call.call_id, { status: result.status });
+  } catch {
+    updateTool(
+      key,
+      call.call_id,
+      signal.aborted
+        ? { status: "cancelled" }
+        : { status: result.status, submitFailed: true },
+    );
+  }
+}
+
 export async function runLavie(
   queryClient: QueryClient,
   input: LavieRunInput,
@@ -230,6 +349,7 @@ export async function runLavie(
       action: request.action,
       basePathIDs: input.basePathIDs,
       clientThreadID: request.client_thread_id ?? null,
+      imageAspectRatio: request.image_generation?.aspect_ratio ?? null,
       key,
       mode: request.mode,
       scope: scopeOf(tenantID, input.userID),
@@ -239,6 +359,16 @@ export async function runLavie(
       userQuote: input.pendingQuote ?? null,
     }),
   );
+  // LAVIE-06B: Stop, a switch or a newer run cancels every Python round;
+  // the end of the stream cancels the rounds that have not posted yet.
+  const rounds = new Map<string, ToolRound>();
+  const cancelRounds = (posting: boolean) => {
+    for (const round of rounds.values())
+      if (posting || !round.posting) round.abort.abort();
+  };
+  abort.signal.addEventListener("abort", () => cancelRounds(true), {
+    once: true,
+  });
   let started = false;
   try {
     const events = await withLavieWrite((csrfToken) =>
@@ -266,6 +396,22 @@ export async function runLavie(
           ...t,
           title: event.data.title,
         }));
+      } else if (
+        event.event === "tool.call" &&
+        !rounds.has(event.data.call_id)
+      ) {
+        const round: ToolRound = {
+          abort: new AbortController(),
+          posting: false,
+        };
+        rounds.set(event.data.call_id, round);
+        void runToolRound(
+          tenantID,
+          key,
+          event.data,
+          round,
+          input.toolFrameTitle ?? "Python",
+        );
       }
     }
     lavieRunStore.flush();
@@ -291,6 +437,7 @@ export async function runLavie(
     }
     return { ok: true, phase: "interrupted" };
   } finally {
+    cancelRounds(false);
     if (activeAbort === abort) activeAbort = null;
   }
 }

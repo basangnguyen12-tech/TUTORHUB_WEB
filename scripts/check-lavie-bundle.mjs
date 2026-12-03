@@ -39,6 +39,11 @@ import { pathToFileURL } from "node:url";
  *   is one lazy chunk of its own, outside the entry, Messages and
  *   workspace static closures, and referenced by the workspace, which
  *   loads it only when "Thoại trực tiếp" is pressed.
+ * - LAVIE-06B: the browser `run_python` round (`laviePythonTool`) and the
+ *   AI picture lightbox are lazy chunks of their own, referenced by the
+ *   workspace. The code sandbox runner (CodeSandboxController, its runner
+ *   document and the Pyodide loader) is never in the entry, Messages or
+ *   workspace static closures; the Python round reaches it statically.
  *
  * Chunks are recognised by content signatures, not by hashed file names.
  */
@@ -65,6 +70,8 @@ export const MERMAID_SIGNATURE =
 export const DOCX_SIGNATURE = "createMacros from docx/macros";
 /** `write-excel-file` prefixes its errors with its own name. */
 export const XLSX_WRITER_SIGNATURE = "[write-excel-file]";
+/** The `<title>` of the code sandbox runner document (ADR-0043). */
+export const CODE_RUNNER_SIGNATURE = "TutorHub code sandbox";
 /** A class name only the classroom DocumentViewer renders (its zoom bar). */
 export const DOCUMENT_VIEWER_SIGNATURE = "classroom-files-topbar__zoom";
 /**
@@ -77,6 +84,8 @@ export const LAVIE_LAZY_DIALOGS = Object.freeze([
   ["LavieShareDialog-", "the share dialog", "workspace"],
   ["LavieShareViewerDialog-", "the shared content viewer", "messages"],
   ["LavieVoiceModeDialog-", "the live voice dialog", "workspace"],
+  ["laviePythonTool-", "the Python tool round", "workspace"],
+  ["LavieImageLightbox-", "the AI picture lightbox", "workspace"],
 ]);
 /** The sandbox policy, first in the head of `lavie-sandbox.html`. */
 export const LAVIE_SANDBOX_CSP_PREFIX =
@@ -231,6 +240,31 @@ export async function scanLavieBundle(
       }
     }
   }
+  // LAVIE-06B: the code sandbox runner loads only for a Python round.
+  const runnerChunks = await withSignature(CODE_RUNNER_SIGNATURE);
+  if (runnerChunks.length === 0) {
+    issues.push("the code sandbox runner signature was not found in any chunk");
+  }
+  for (const name of runnerChunks) {
+    for (const [closure, where] of pageClosures) {
+      if (closure.has(name)) {
+        issues.push(
+          `${where} statically imports the code sandbox runner (${name})`,
+        );
+      }
+    }
+  }
+  const pythonTool = lazyDialogs.find(({ name }) =>
+    name.startsWith("laviePythonTool-"),
+  );
+  if (pythonTool && runnerChunks.length > 0) {
+    const toolClosure = await staticClosure(source, pythonTool.name);
+    if (!runnerChunks.some((name) => toolClosure.has(name))) {
+      issues.push(
+        "the Python tool round does not reach the code sandbox runner",
+      );
+    }
+  }
   for (const { label, name, owner } of lazyDialogs) {
     for (const [closure, where] of pageClosures) {
       if (closure.has(name)) {
@@ -342,6 +376,7 @@ export async function scanLavieBundle(
     : 0;
 
   return {
+    codeRunnerChunks: runnerChunks.sort(),
     docxName: docxChunks[0] ?? null,
     documentViewerChunks: viewerChunks.sort(),
     entryName,
@@ -454,6 +489,7 @@ if (isMain) {
         mermaidAssetChunks: result.mermaidChunks.length,
         documentViewerChunks: result.documentViewerChunks,
         lazyDialogChunks: result.lazyDialogChunks,
+        codeRunnerChunks: result.codeRunnerChunks,
       })}).`,
     );
   }

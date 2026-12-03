@@ -31,6 +31,69 @@ export function sanitizeOutputText(text: string): string {
 
 const encoder = new TextEncoder();
 
+/** The longest prefix of `text` within `maxBytes` UTF-8 bytes. */
+export function utf8Prefix(text: string, maxBytes: number): string {
+  if (encoder.encode(text).byteLength <= maxBytes) return text;
+  let bytes = 0;
+  let end = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    // A lone surrogate is written as U+FFFD (3 bytes) by every encoder.
+    const size = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    if (bytes + size > maxBytes) break;
+    bytes += size;
+    end += char.length;
+  }
+  return text.slice(0, end);
+}
+
+/** LAVIE-06B: separate bounds for a tool result (UTF-8 bytes). */
+export const TOOL_STDOUT_MAX_BYTES = 64 * 1024;
+export const TOOL_STDERR_MAX_BYTES = 16 * 1024;
+
+const loneSurrogate = /[\uD800-\uDFFF]/gu;
+
+export interface SplitOutput {
+  readonly stdout: string;
+  readonly stderr: string;
+  /** Either stream was cut here, or the run output was already cut. */
+  readonly truncated: boolean;
+}
+
+/**
+ * Splits run output into stdout and stderr, each cut on a character
+ * boundary at its own byte bound (64 KiB / 16 KiB by default).
+ */
+export function splitOutputStreams(
+  chunks: readonly CodeOutputChunk[],
+  limits: { readonly stdout: number; readonly stderr: number } = {
+    stderr: TOOL_STDERR_MAX_BYTES,
+    stdout: TOOL_STDOUT_MAX_BYTES,
+  },
+  alreadyTruncated = false,
+): SplitOutput {
+  let stdout = "";
+  let stderr = "";
+  for (const chunk of chunks) {
+    if (chunk.stream === "stdout") stdout += chunk.text;
+    else stderr += chunk.text;
+  }
+  // A lone surrogate cannot be sent as UTF-8; it becomes U+FFFD (the same
+  // three bytes `utf8Prefix` counts for it).
+  stdout = stdout.replace(loneSurrogate, "�");
+  stderr = stderr.replace(loneSurrogate, "�");
+  const cutOut = utf8Prefix(stdout, limits.stdout);
+  const cutErr = utf8Prefix(stderr, limits.stderr);
+  return {
+    stderr: cutErr,
+    stdout: cutOut,
+    truncated:
+      alreadyTruncated ||
+      cutOut.length !== stdout.length ||
+      cutErr.length !== stderr.length,
+  };
+}
+
 export class CodeOutputBuffer {
   private chunks: CodeOutputChunk[] = [];
   private bytes = 0;

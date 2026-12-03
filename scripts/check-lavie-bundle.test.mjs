@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  CODE_RUNNER_SIGNATURE,
   DOCUMENT_VIEWER_SIGNATURE,
   DOCX_SIGNATURE,
   KATEX_SIGNATURE,
@@ -20,7 +21,7 @@ import {
 
 const katex = `const e="${KATEX_SIGNATURE}";export default e;`;
 const marked = `const m="${MARKED_SIGNATURE}";export{m as marked};`;
-const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");const l=()=>import("./LavieVoiceModeDialog-1.js");export{c,k,l,o,p,q,s,t};`;
+const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");const l=()=>import("./LavieVoiceModeDialog-1.js");const y=()=>import("./laviePythonTool-1.js");const g=()=>import("./LavieImageLightbox-1.js");export{c,g,k,l,o,p,q,s,t,y};`;
 const pdfjs = `const w="${PDFJS_SIGNATURE}.";export{w};`;
 const ooxml = `const r="${OOXML_SIGNATURE}";export{r};`;
 // LAVIE-03B: the Artifacts panel and its lazy writers.
@@ -33,6 +34,9 @@ const documentViewer = `import"./react-1.js";const z="${DOCUMENT_VIEWER_SIGNATUR
 const pdfDialog =
   'import"./react-1.js";import"./DocumentViewer-1.js";export default 1;';
 const lazyDialog = 'import"./react-1.js";export default 1;';
+// LAVIE-06B: the Python round reaches the code sandbox runner statically.
+const pythonTool = 'import"./sandboxRunner-1.js";export const r=1;';
+const codeRunner = `const t="<title>${CODE_RUNNER_SIGNATURE}</title>";export{t};`;
 const messages =
   'import"./react-1.js";import"./ChatCodeBlock-1.js";const w=()=>import("./LavieWorkspace-1.js");const v=()=>import("./LavieShareViewerDialog-1.js");';
 const sandboxFiles = {
@@ -81,6 +85,10 @@ async function fixture(files, rootFiles = {}) {
     "LavieShareViewerDialog-1.js": lazyDialog,
     // LAVIE-05B: the live voice dialog.
     "LavieVoiceModeDialog-1.js": lazyDialog,
+    // LAVIE-06B: the Python round, its runner and the picture lightbox.
+    "laviePythonTool-1.js": pythonTool,
+    "sandboxRunner-1.js": codeRunner,
+    "LavieImageLightbox-1.js": lazyDialog,
   };
   for (const [name, source] of Object.entries({ ...defaults, ...files })) {
     if (source !== null) await writeFile(join(assets, name), source, "utf8");
@@ -116,10 +124,117 @@ test("accepts a lazy Lavie workspace with its own KaTeX chunk", async () => {
     assert.deepEqual(result.lazyDialogChunks, [
       "LavieClassPdfDialog-1.js",
       "LavieClassPolicyDialog-1.js",
+      "LavieImageLightbox-1.js",
       "LavieShareDialog-1.js",
       "LavieShareViewerDialog-1.js",
       "LavieVoiceModeDialog-1.js",
+      "laviePythonTool-1.js",
     ]);
+    assert.deepEqual(result.codeRunnerChunks, ["sandboxRunner-1.js"]);
+  });
+});
+
+test("LAVIE-06B: the Python round and its sandbox runner stay lazy", async () => {
+  // The workspace importing the round statically pulls the runner in.
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const y=()=>import("./laviePythonTool-1.js");',
+        'import"./laviePythonTool-1.js";',
+      ),
+    },
+    (result) => {
+      const issues = result.issues.join("\n");
+      assert.match(
+        issues,
+        /Lavie workspace statically imports the Python tool round \(laviePythonTool-1\.js\)/,
+      );
+      assert.match(
+        issues,
+        /Lavie workspace statically imports the code sandbox runner \(sandboxRunner-1\.js\)/,
+      );
+    },
+  );
+  // A runner merged into the Messages page or the entry is refused too.
+  await withFixture(
+    {
+      "ConversationsPage-1.js": messages.replace(
+        'import"./react-1.js";',
+        'import"./react-1.js";import"./sandboxRunner-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Messages page statically imports the code sandbox runner/,
+      );
+    },
+  );
+  await withFixture(
+    {
+      "index-app.js":
+        'import"./react-1.js";import"./sandboxRunner-1.js";const p=()=>import("./ConversationsPage-1.js");',
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /client entry statically imports the code sandbox runner/,
+      );
+    },
+  );
+  // The workspace must still load the round on demand.
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const y=()=>import("./laviePythonTool-1.js");',
+        "",
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace does not reference the lazy chunk of the Python tool round/,
+      );
+    },
+  );
+  // A round that no longer reaches the runner, or a runner that is gone.
+  await withFixture(
+    { "laviePythonTool-1.js": "export const r=1;" },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /the Python tool round does not reach the code sandbox runner/,
+      );
+    },
+  );
+  await withFixture({ "sandboxRunner-1.js": "export const t=1;" }, (result) => {
+    assert.match(
+      result.issues.join("\n"),
+      /the code sandbox runner signature was not found in any chunk/,
+    );
+  });
+});
+
+test("LAVIE-06B: the AI picture lightbox stays a lazy chunk of its own", async () => {
+  await withFixture(
+    {
+      "LavieWorkspace-1.js": workspace.replace(
+        'const g=()=>import("./LavieImageLightbox-1.js");',
+        'import"./LavieImageLightbox-1.js";',
+      ),
+    },
+    (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        /Lavie workspace statically imports the AI picture lightbox \(LavieImageLightbox-1\.js\)/,
+      );
+    },
+  );
+  await withFixture({ "LavieImageLightbox-1.js": null }, (result) => {
+    assert.match(
+      result.issues.join("\n"),
+      /exactly one lazy LavieImageLightbox chunk is required/,
+    );
   });
 });
 

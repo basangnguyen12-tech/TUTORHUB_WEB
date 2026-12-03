@@ -18,6 +18,8 @@ export type LavieSpeechLocale = "vi" | "en";
 
 interface Words {
   attachment: string;
+  /** LAVIE-06B: what an AI-generated picture in the answer reads as. */
+  generatedImage: string;
   citePage: (page: string) => string;
   code: string;
   codeIn: (language: string) => string;
@@ -63,6 +65,7 @@ const greek = (vi: boolean): Record<string, string> => ({
 
 const vietnamese: Words = {
   attachment: "xem nội dung đính kèm",
+  generatedImage: "Hình minh họa do AI tạo",
   citePage: (page) => `theo tài liệu lớp trang ${page}`,
   code: "Đoạn mã.",
   codeIn: (language) => `Đoạn mã ${language}.`,
@@ -140,6 +143,7 @@ const vietnamese: Words = {
 
 const english: Words = {
   attachment: "see the attached content",
+  generatedImage: "An AI-generated illustration",
   citePage: (page) => `according to the class document, page ${page}`,
   code: "Code snippet.",
   codeIn: (language) => `Code snippet in ${language}.`,
@@ -526,7 +530,8 @@ const citeToken = new RegExp(
   "g",
 );
 const artifactToken = /\[\[artifact:[^\]\s]{1,80}@\d{1,6}\]\]/g;
-const anyToken = /\[\[(?:cite|artifact):[^\]]{0,120}\]\]/g;
+const imageToken = new RegExp(`\\[\\[image:${uuidPattern}\\]\\]`, "g");
+const anyToken = /\[\[(?:cite|artifact|image):[^\]]{0,120}\]\]/g;
 const bareUUID = new RegExp(`\\b${uuidPattern}\\b`, "g");
 const privateUse = /[-]/g;
 const unicodeOperators = /[±×÷≤≥≠≈∞π√²³→⇒°]/;
@@ -628,6 +633,7 @@ export function normalizeForSpeech(
     (_, page: string) => ` (${words.citePage(String(Number(page)))}) `,
   );
   text = text.replace(artifactToken, `\n${words.attachment}.\n`);
+  text = text.replace(imageToken, `\n${words.generatedImage}.\n`);
   text = text.replace(anyToken, " ");
   text = text.replace(bareUUID, " ");
 

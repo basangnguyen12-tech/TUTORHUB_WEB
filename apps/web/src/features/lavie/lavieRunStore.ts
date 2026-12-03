@@ -1,12 +1,17 @@
 import type {
   LavieArtifactType,
   LavieAttachment,
+  LavieImageAspectRatio,
   LavieMessage,
   LavieMessageQuote,
   LavieMode,
   LavieStreamEvent,
+  LavieToolResult,
 } from "@tutorhub/api-client";
-import { lavieArtifactReference } from "./lavieArtifactModel";
+import {
+  lavieArtifactReference,
+  lavieImageReference,
+} from "./lavieArtifactModel";
 
 /**
  * LAVIE-01B: one Lavie run at a time, kept outside React. Stream events are
@@ -63,6 +68,51 @@ export interface LavieRunArtifact {
   anchor: number | null;
 }
 
+/**
+ * LAVIE-06B: one `run_python` round requested by the model. The browser
+ * runs it in the isolated sandbox, then posts the result; the server keeps
+ * streaming the answer on the same connection.
+ */
+export type LavieRunToolStatus =
+  /** Loading the runtime and data files, or running. */
+  | "running"
+  /** Finished here; the result is being posted. */
+  | "submitting"
+  | LavieToolResult["status"]
+  /** Stopped by the user or a workspace switch: nothing was posted. */
+  | "cancelled";
+
+export interface LavieRunTool {
+  callID: string;
+  round: number;
+  code: string;
+  purpose: string | null;
+  status: LavieRunToolStatus;
+  stdout: string;
+  stderr: string;
+  /** Output was cut here (the result itself has no such field). */
+  truncated: boolean;
+  durationMs: number | null;
+  /** Posting the result failed; the server ends the run on its own. */
+  submitFailed: boolean;
+}
+
+/**
+ * LAVIE-06B: the picture of an explicit 🎨 run. `imageID` is set by
+ * `image.started`; `ready` once `image.completed` brings its metadata, and
+ * `anchor` once the next text delta carries its `\n[[image:<id>]]\n` line.
+ */
+export interface LavieRunImage {
+  imageID: string | null;
+  aspectRatio: LavieImageAspectRatio;
+  status: "generating" | "ready";
+  width: number | null;
+  height: number | null;
+  sizeBytes: number | null;
+  /** UTF-16 index in `text` of the newline before the image token. */
+  anchor: number | null;
+}
+
 export interface LavieRunState {
   /** Local key, stable for React lists. */
   key: string;
@@ -100,13 +150,35 @@ export interface LavieRunState {
   artifacts: readonly LavieRunArtifact[];
   /** The completed artifact whose reference the next text delta carries. */
   pendingReference: { artifactID: string; version: number } | null;
+  /** LAVIE-06B: Python rounds of this turn, in order. */
+  tools: readonly LavieRunTool[];
+  /** LAVIE-06B: the requested picture (🎨 runs only). */
+  image: LavieRunImage | null;
+  /** LAVIE-06B: the ratio this 🎨 run asked for (kept for a retry). */
+  imageRatio: LavieImageAspectRatio | null;
 }
 
 export type LavieRunStoreAction =
   | { type: "event"; event: LavieStreamEvent }
   | { type: "stop" }
   | { type: "transport-error" }
-  | { type: "reconciled" };
+  | { type: "reconciled" }
+  /** LAVIE-06B: local progress of one Python round. */
+  | {
+      type: "tool-update";
+      callID: string;
+      patch: Partial<
+        Pick<
+          LavieRunTool,
+          | "durationMs"
+          | "status"
+          | "stderr"
+          | "stdout"
+          | "submitFailed"
+          | "truncated"
+        >
+      >;
+    };
 
 export function isLavieRunActive(run: Pick<LavieRunState, "phase"> | null) {
   return run?.phase === "connecting" || run?.phase === "streaming";
@@ -124,12 +196,16 @@ export function createLavieRunState(
     | "threadID"
     | "userText"
   > &
-    Partial<Pick<LavieRunState, "userAttachments" | "userQuote">>,
+    Partial<Pick<LavieRunState, "userAttachments" | "userQuote">> & {
+      /** LAVIE-06B: the ratio of an explicit 🎨 request. */
+      imageAspectRatio?: LavieImageAspectRatio | null;
+    },
 ): LavieRunState {
+  const { imageAspectRatio = null, ...rest } = input;
   return {
     userAttachments: [],
     userQuote: null,
-    ...input,
+    ...rest,
     threadCreated: false,
     userMessage: null,
     assistantMessageID: null,
@@ -145,6 +221,19 @@ export function createLavieRunState(
     reconciled: false,
     artifacts: [],
     pendingReference: null,
+    tools: [],
+    image: imageAspectRatio
+      ? {
+          anchor: null,
+          aspectRatio: imageAspectRatio,
+          height: null,
+          imageID: null,
+          sizeBytes: null,
+          status: "generating",
+          width: null,
+        }
+      : null,
+    imageRatio: imageAspectRatio,
   };
 }
 
@@ -273,6 +362,71 @@ function anchorReference(state: LavieRunState, text: string): LavieRunState {
   return { ...state, artifacts, pendingReference: null };
 }
 
+type ToolEvent = Extract<LavieStreamEvent, { event: "tool.call" }>;
+
+function reduceToolCall(state: LavieRunState, event: ToolEvent): LavieRunState {
+  const { data } = event;
+  if (state.tools.some((tool) => tool.callID === data.call_id)) return state;
+  const tool: LavieRunTool = {
+    callID: data.call_id,
+    code: data.input.code,
+    durationMs: null,
+    purpose: data.input.purpose?.trim() ? data.input.purpose : null,
+    round: data.round,
+    status: "running",
+    stderr: "",
+    stdout: "",
+    submitFailed: false,
+    truncated: false,
+  };
+  return { ...state, tools: [...state.tools, tool] };
+}
+
+type ImageEvent = Extract<
+  LavieStreamEvent,
+  { event: "image.started" | "image.completed" }
+>;
+
+function reduceImage(state: LavieRunState, event: ImageEvent): LavieRunState {
+  const { data } = event;
+  if (event.event === "image.started") {
+    return {
+      ...state,
+      image: {
+        anchor: null,
+        aspectRatio: data.aspect_ratio,
+        height: null,
+        imageID: data.image_id,
+        sizeBytes: null,
+        status: "generating",
+        width: null,
+      },
+    };
+  }
+  const completed = event.data;
+  return {
+    ...state,
+    image: {
+      anchor: null,
+      aspectRatio: completed.aspect_ratio,
+      height: completed.height_px,
+      imageID: completed.image_id,
+      sizeBytes: completed.size_bytes,
+      status: "ready",
+      width: completed.width_px,
+    },
+  };
+}
+
+/** Marks where the line of the completed picture begins. */
+function anchorImage(state: LavieRunState, text: string): LavieRunImage | null {
+  const image = state.image;
+  if (!image || image.status !== "ready" || image.anchor !== null) return image;
+  if (!image.imageID) return image;
+  const at = text.indexOf(lavieImageReference(image.imageID));
+  return at < 0 ? image : { ...image, anchor: state.text.length + at };
+}
+
 /** Pure transition used by the store and by unit tests. */
 export function reduceLavieRun(
   state: LavieRunState,
@@ -298,6 +452,16 @@ export function reduceLavieRun(
       return terminal && !state.reconciled
         ? { ...state, reconciled: true }
         : state;
+    case "tool-update": {
+      // Local progress: also applied after Stop (the round is cancelled).
+      let changed = false;
+      const tools = state.tools.map((tool) => {
+        if (tool.callID !== action.callID) return tool;
+        changed = true;
+        return { ...tool, ...action.patch };
+      });
+      return changed ? { ...state, tools } : state;
+    }
     case "event":
       break;
   }
@@ -307,9 +471,10 @@ export function reduceLavieRun(
   if (terminal && event.event !== "run.completed") return state;
   switch (event.event) {
     case "tool.call":
+      return reduceToolCall(state, event);
     case "image.started":
     case "image.completed":
-      return state;
+      return reduceImage(state, event);
     case "artifact.started":
     case "artifact.delta":
     case "artifact.completed":
@@ -340,6 +505,7 @@ export function reduceLavieRun(
       const anchored = anchorReference(state, event.data.text);
       return {
         ...anchored,
+        image: anchorImage(state, event.data.text),
         text: state.text + event.data.text,
         lastSeq: event.data.seq,
         reasoning:
@@ -359,6 +525,8 @@ export function reduceLavieRun(
         pendingReference: null,
         // A blocked turn keeps nothing it drafted, artifacts included.
         artifacts: event.data.status === "blocked" ? [] : state.artifacts,
+        // A picture is shown only once the saved answer names it.
+        image: event.data.status === "complete" ? state.image : null,
         reasoning: state.reasoning
           ? { ...state.reasoning, state: "done" }
           : state.reasoning,
@@ -367,6 +535,7 @@ export function reduceLavieRun(
       return {
         ...state,
         phase: "failed",
+        image: null,
         error: {
           code: event.data.code,
           retryable: event.data.retryable,
@@ -382,7 +551,13 @@ export function reduceLavieRun(
  */
 export type LavieRunShape = Omit<
   LavieRunState,
-  "artifacts" | "lastSeq" | "pendingReference" | "reasoning" | "text"
+  | "artifacts"
+  | "image"
+  | "lastSeq"
+  | "pendingReference"
+  | "reasoning"
+  | "text"
+  | "tools"
 >;
 
 function sameShape(previous: LavieRunShape, next: LavieRunState) {
@@ -407,10 +582,12 @@ function shapeOf(state: LavieRunState): LavieRunShape {
   const {
     /* eslint-disable @typescript-eslint/no-unused-vars -- dropped on purpose */
     artifacts,
+    image,
     lastSeq,
     pendingReference,
     reasoning,
     text,
+    tools,
     /* eslint-enable @typescript-eslint/no-unused-vars */
     ...shape
   } = state;

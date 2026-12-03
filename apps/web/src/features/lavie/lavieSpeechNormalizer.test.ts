@@ -76,6 +76,22 @@ describe("normalizeForSpeech · Markdown", () => {
     expect(normalizeForSpeech("A\uE000 1\uE001B", "vi")).toBe("A 1B.");
   });
 
+  it("LAVIE-06B: reads an AI picture as such, never its token", () => {
+    const vi = normalizeForSpeech(
+      `Đây là sơ đồ quang hợp:\n[[image:${fileID}]]\nCây hấp thụ ánh sáng.`,
+      "vi",
+    );
+    expect(vi).toContain("Hình minh họa do AI tạo.");
+    expect(vi).toContain("Cây hấp thụ ánh sáng.");
+    expect(vi).not.toContain("[[");
+    expect(vi).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    expect(
+      normalizeForSpeech(`Here it is:\n[[image:${fileID}]]\n`, "en"),
+    ).toContain("An AI-generated illustration.");
+    // A malformed token is dropped, not spelled out.
+    expect(normalizeForSpeech("A [[image:not-an-id]] B", "vi")).toBe("A B.");
+  });
+
   it("drops raw HTML tags and stray markers", () => {
     expect(normalizeForSpeech("Dòng<br>mới | `code` #tag", "vi")).toBe(
       "Dòng mới code tag.",

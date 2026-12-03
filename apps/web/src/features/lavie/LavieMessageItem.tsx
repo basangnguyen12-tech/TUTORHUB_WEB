@@ -1,5 +1,6 @@
 import type {
   LavieAttachment,
+  LavieImageAspectRatio,
   LavieMessage,
   LavieMessageQuote,
   LavieMode,
@@ -44,6 +45,10 @@ import {
   type LavieTrayInitial,
 } from "./lavieAttachmentTray";
 import { LavieAnswerBody } from "./LavieArtifactCard";
+import { LavieImageShimmer } from "./LavieGeneratedImageCard";
+import { suggestsLavieImage, useLavieImageActions } from "./lavieImageModel";
+import { LavieToolExecutions } from "./LavieToolExecutions";
+import { liveToolViews, savedToolViews } from "./lavieToolViews";
 import type { LavieStreamingArtifact } from "./lavieArtifactModel";
 import { splitSavedAnswer, splitStreamingAnswer } from "./lavieCitationModel";
 import { useLavieDocumentOpener, useLavieShare } from "./lavieClassContext";
@@ -549,6 +554,53 @@ const feedbackReasons: readonly { key: TranslationKey; value: string }[] = [
   { key: "lavie.feedbackOther", value: "other" },
 ];
 
+/** LAVIE-06B: a picture answer is made again as a picture, at its ratio. */
+export type LavieRegenerate = (
+  assistantID: string,
+  mode: LavieMode,
+  imageRatio?: LavieImageAspectRatio | null,
+) => void;
+
+/** LAVIE-06B: "🎨 Create the illustration" under a picture suggestion. */
+function ImageSuggestion({ messageID }: { messageID: string }) {
+  const { t } = useI18n();
+  const actions = useLavieImageActions();
+  const [explain, setExplain] = useState(false);
+  const reasonID = useId();
+  if (!actions) return null;
+  const locked = actions.lockedReason;
+  return (
+    <div className="lavie-image-suggest">
+      <button
+        aria-describedby={locked ? reasonID : undefined}
+        aria-disabled={locked ? true : undefined}
+        aria-label={t("lavie.imageSuggestionLabel")}
+        className="lavie-pill lavie-image-suggest__button"
+        onClick={() => {
+          if (locked) setExplain(true);
+          else {
+            setExplain(false);
+            actions.confirmSuggestion(messageID);
+          }
+        }}
+        type="button"
+      >
+        {t("lavie.imageSuggestionConfirm")}
+      </button>
+      {locked && (
+        <span className="visually-hidden" id={reasonID}>
+          {locked}
+        </span>
+      )}
+      {explain && locked && (
+        <span className="lavie-image-suggest__note" role="status">
+          {locked}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export interface LavieAnswerProps {
   announce: LavieAnnounce;
   busy: boolean;
@@ -558,7 +610,7 @@ export interface LavieAnswerProps {
     rating: -1 | 1 | null,
     reason?: string,
   ) => void;
-  onRegenerate: (assistantID: string, mode: LavieMode) => void;
+  onRegenerate: LavieRegenerate;
   onSelectBranch: (siblingID: string) => void;
   runError?: LavieRunError | null;
   /** LAVIE-04B: the saved thread (an answer can then be shared). */
@@ -648,13 +700,29 @@ export const LavieAnswer = memo(function LavieAnswer({
   const shareable =
     Boolean(share && threadID) &&
     (message.status === "complete" || message.status === "interrupted");
-  const regenerate = () => onRegenerate(message.id, message.mode);
-  // LAVIE-03B / 04B: only tokens at offsets the server recorded become
-  // artifact cards or citation buttons.
+  const imageRatio = message.generated_images?.[0]?.aspect_ratio ?? null;
+  const regenerate = () => onRegenerate(message.id, message.mode, imageRatio);
+  // LAVIE-03B / 04B / 06B: only tokens at offsets the server recorded become
+  // artifact cards, citation buttons or pictures.
   const { citations, parts } = useMemo(
     () =>
-      splitSavedAnswer(message.content, message.artifacts, message.citations),
-    [message.artifacts, message.citations, message.content],
+      splitSavedAnswer(
+        message.content,
+        message.artifacts,
+        message.citations,
+        message.generated_images,
+      ),
+    [
+      message.artifacts,
+      message.citations,
+      message.content,
+      message.generated_images,
+    ],
+  );
+  // LAVIE-06B: saved Python rounds are shown, never run again.
+  const tools = useMemo(
+    () => savedToolViews(message.tool_executions),
+    [message.tool_executions],
   );
 
   const rate = (next: -1 | 1) => {
@@ -684,8 +752,16 @@ export const LavieAnswer = memo(function LavieAnswer({
       {message.status === "blocked" && (
         <AnswerStatus busy={busy} status="blocked" />
       )}
+      <LavieToolExecutions tools={tools} />
       {parts.length > 0 && (
-        <LavieAnswerBody citations={citations} parts={parts} />
+        <LavieAnswerBody
+          citations={citations}
+          messageID={message.id}
+          parts={parts}
+        />
+      )}
+      {suggestsLavieImage(message) && (
+        <ImageSuggestion messageID={message.id} />
       )}
       {(message.status === "interrupted" || message.status === "failed") && (
         <AnswerStatus
@@ -809,7 +885,7 @@ export function LavieRunAnswer({
   onRegenerate,
 }: {
   busy: boolean;
-  onRegenerate: (assistantID: string, mode: LavieMode) => void;
+  onRegenerate: LavieRegenerate;
 }) {
   const { t } = useI18n();
   const run = useLavieRunSnapshot();
@@ -818,11 +894,29 @@ export function LavieRunAnswer({
   const streaming = isLavieRunActive(run);
   const assistantID = run.assistantMessageID;
   // LAVIE-04B: citations are only chips until run.completed verifies them.
+  // LAVIE-06B: the picture joins the answer once `image.completed` came.
+  const image = run.image;
+  const ready =
+    image?.status === "ready" &&
+    image.imageID &&
+    image.width &&
+    image.height &&
+    image.sizeBytes !== null
+      ? {
+          anchor: image.anchor,
+          aspectRatio: image.aspectRatio,
+          height: image.height,
+          imageID: image.imageID,
+          sizeBytes: image.sizeBytes,
+          width: image.width,
+        }
+      : null;
   const { citations, parts } = splitStreamingAnswer(
     run.text,
     run.artifacts.map(streamingArtifact),
     (fileID) => documents?.displayName(fileID) ?? null,
     streaming,
+    ready,
   );
   return (
     <article
@@ -838,13 +932,18 @@ export function LavieRunAnswer({
           thinking={streaming && run.reasoning.state === "thinking"}
         />
       )}
+      <LavieToolExecutions live={streaming} tools={liveToolViews(run.tools)} />
       {parts.length > 0 && (
         <LavieAnswerBody
           citations={citations}
           interrupted={!streaming}
+          messageID={assistantID}
           parts={parts}
           streaming={streaming}
         />
+      )}
+      {streaming && image?.status === "generating" && (
+        <LavieImageShimmer ratio={image.aspectRatio} />
       )}
       {streaming && <span aria-hidden="true" className="lavie-caret" />}
       {!streaming &&
@@ -854,7 +953,7 @@ export function LavieRunAnswer({
             error={run.error}
             onRetry={
               assistantID
-                ? () => onRegenerate(assistantID, run.mode)
+                ? () => onRegenerate(assistantID, run.mode, run.imageRatio)
                 : undefined
             }
             status={run.phase}

@@ -3,6 +3,7 @@ import {
   APIRequestError,
   type LavieAttachment,
   type LavieClass,
+  type LavieImageAspectRatio,
   type LavieMessage,
   type LavieMessageQuote,
   type LavieMode,
@@ -70,7 +71,7 @@ import {
 } from "./lavieClassModel";
 import { LavieClassPicker } from "./LavieClassPicker";
 import { useLavieClassDocuments } from "./lavieClassQueries";
-import { LavieComposer } from "./LavieComposer";
+import { LavieComposer, type LavieComposerImage } from "./LavieComposer";
 import {
   useCountdown,
   useLavieAutoScroll,
@@ -84,7 +85,14 @@ import {
   LavieUserMessage,
   type LavieEditRestore,
   type LavieEditSources,
+  type LavieRegenerate,
 } from "./LavieMessageItem";
+import {
+  LAVIE_IMAGE_DEFAULT_RATIO,
+  lavieImageAllowance,
+  LavieImageActionsContext,
+  type LavieImageActions,
+} from "./lavieImageModel";
 import {
   buildLavieTurns,
   deepAllowance,
@@ -124,8 +132,23 @@ import { useLavieVoice, type LavieVoiceBridge } from "./useLavieVoice";
 // LAVIE-04B: the cited PDF opens in its own chunk (viewer, pdfjs).
 const LavieClassPdfDialog = lazy(() => import("./LavieClassPdfDialog"));
 
+/**
+ * LAVIE-06B: an ordinary turn lets Lavie run Python in this browser; a 🎨
+ * turn asks for one picture instead (never both).
+ */
+interface RunExtras {
+  client_tools?: "run_python"[];
+  image_generation?: { aspect_ratio: LavieImageAspectRatio };
+}
+
+function runExtras(imageRatio: LavieImageAspectRatio | null): RunExtras {
+  return imageRatio
+    ? { image_generation: { aspect_ratio: imageRatio } }
+    : { client_tools: ["run_python"] };
+}
+
 /** LAVIE-02B: a question may carry files and a quoted message. */
-interface RunSources {
+interface RunSources extends RunExtras {
   text?: string;
   attachment_ids?: string[];
   quote?: LavieQuoteReference;
@@ -149,12 +172,12 @@ type RunPayload =
       thread_id: string;
       parent_message_id: string;
     })
-  | {
+  | (RunExtras & {
       action: "regenerate";
       mode: LavieMode;
       thread_id: string;
       parent_message_id: string;
-    };
+    });
 
 /** What the optimistic question shows besides its text. */
 interface PendingDisplay {
@@ -172,6 +195,8 @@ interface SubmissionRestore {
   quote?: LavieQuoteDraft | null;
   /** Edit form to reopen (an edited question). */
   edit?: LavieEditRestore;
+  /** LAVIE-06B: 🎨 goes back on, at this ratio. */
+  image?: LavieImageAspectRatio;
 }
 
 interface PendingSubmission {
@@ -277,7 +302,7 @@ export function LavieChat({
   threadID,
   userID,
 }: LavieChatProps) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -310,6 +335,11 @@ export function LavieChat({
   );
   const [quoteLocation, setQuoteLocation] = useState(location.key);
   const [editRestore, setEditRestore] = useState<LavieEditRestore | null>(null);
+  // LAVIE-06B: 🎨 for the next question, and the ratio last chosen.
+  const [imageMode, setImageMode] = useState<{
+    active: boolean;
+    ratio: LavieImageAspectRatio;
+  }>({ active: false, ratio: LAVIE_IMAGE_DEFAULT_RATIO });
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const currentKey = useRef(threadKey);
@@ -358,6 +388,9 @@ export function LavieChat({
       setQuote(null);
       setEditRestore(null);
       setPdf(null);
+      setImageMode((current) =>
+        current.active ? { ...current, active: false } : current,
+      );
       if (threadKey === "new") setNewChatClientID(null);
     }
   }
@@ -540,6 +573,57 @@ export function LavieChat({
           ? t("lavie.classDocsProblem")
           : null;
 
+  // LAVIE-06B: 🎨 shows only while both `lavie_ai` and
+  // `lavie_image_generation` are on (fail closed); the server still decides.
+  const imageEnabled =
+    features?.lavie_ai?.enabled === true &&
+    features?.lavie_image_generation?.enabled === true;
+  const imageActive = imageEnabled && imageMode.active;
+  const imageAllowance = lavieImageAllowance(usage.data);
+  const imageExhausted =
+    imageAllowance !== null && imageAllowance.remaining === 0;
+  const imageResetSeconds = useCountdown(
+    imageExhausted ? imageAllowance.resetAt : null,
+  );
+  const imageResetDue =
+    imageExhausted &&
+    imageAllowance.resetAt !== null &&
+    imageResetSeconds === 0;
+  useEffect(() => {
+    if (!imageResetDue) return;
+    void queryClient.invalidateQueries({
+      exact: true,
+      queryKey: lavieQueryKeys.usage(tenantID),
+    });
+  }, [imageResetDue, queryClient, tenantID]);
+  const imageResetTime =
+    imageAllowance?.resetAt !== null && imageAllowance?.resetAt !== undefined
+      ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(imageAllowance.resetAt)
+      : null;
+  const imageLockedReason = !imageEnabled
+    ? null
+    : examLocked
+      ? t("lavie.imageLockedExam")
+      : !online
+        ? t("lavie.offline")
+        : busyAnywhere
+          ? t("lavie.imageLockedBusy")
+          : !imageAllowance
+            ? usage.isError
+              ? null
+              : t("lavie.imageUsageLoading")
+            : imageExhausted
+              ? imageResetTime && imageResetSeconds > 0
+                ? t("lavie.imageQuotaExhausted", {
+                    limit: imageAllowance.limit,
+                    time: imageResetTime,
+                  })
+                : t("lavie.imageQuotaExhaustedToday")
+              : null;
+
   // The composer can move (welcome screen → docked under the turns), so a
   // requested focus is applied after the next commit as well.
   const wantFocus = useRef(false);
@@ -615,6 +699,8 @@ export function LavieChat({
     const draft = restore.quote;
     if (draft) setQuote((current) => current ?? draft);
     if (restore.edit) setEditRestore(restore.edit);
+    const ratio = restore.image;
+    if (ratio) setImageMode({ active: true, ratio });
   };
 
   const submit = async (
@@ -647,6 +733,9 @@ export function LavieChat({
       removeLavieComposerDraft({ actorID: userID, tenantID, threadKey });
     }
     if (restore.quote) setQuote(null);
+    // LAVIE-06B: 🎨 is used up by this question; a failed start gives it back.
+    if (restore.image)
+      setImageMode((current) => ({ ...current, active: false }));
     scrollToBottom();
     focusComposer();
     const request = { ...payload, idempotency_key: key } as LavieRunRequest;
@@ -656,6 +745,7 @@ export function LavieChat({
       pendingQuote: display.quote,
       request,
       tenantID,
+      toolFrameTitle: t("lavie.toolFrameTitle"),
       userID,
     });
     if (result.ok) {
@@ -688,6 +778,15 @@ export function LavieChat({
         queryKey: lavieQueryKeys.usage(tenantID),
       });
       announce(t("lavie.examLockedFailure"));
+    } else if (reason.kind === "quota" && restore.image) {
+      // LAVIE-06B: the day's 🎨 pictures are used up. Questions still go,
+      // so no run-wide countdown: the refreshed usage locks 🎨 alone and
+      // its chip tells when new pictures come back.
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: lavieQueryKeys.usage(tenantID),
+      });
+      announce(t("lavie.imageQuotaExhaustedToday"));
     } else {
       if (reason.kind === "solve_disabled") {
         // The class changed its policy: answer as a tutor from now on.
@@ -728,6 +827,9 @@ export function LavieChat({
       examLocked
     )
       return;
+    // LAVIE-06B: a picture needs a description, and 🎨 must be usable.
+    if (imageActive && (!text || imageLockedReason)) return;
+    const imageRatio = imageActive ? imageMode.ratio : null;
     if (traySummary.busy || docs.busy) return;
     // Class PDFs go with a question of their class only.
     const classDocuments =
@@ -741,6 +843,7 @@ export function LavieChat({
         : {}),
       ...(quote ? { quote: quoteReference(quote) } : {}),
       ...(classDocuments.length > 0 ? { class_documents: classDocuments } : {}),
+      ...runExtras(imageRatio),
     };
     let payload: RunPayload;
     if (threadID) {
@@ -779,7 +882,12 @@ export function LavieChat({
             }
           : null,
       },
-      { quote, text: value, tray: tray.detach() },
+      {
+        quote,
+        text: value,
+        tray: tray.detach(),
+        ...(imageRatio ? { image: imageRatio } : {}),
+      },
     );
     void sent.then((ok) => {
       // The chosen PDFs were used; a failed question keeps them.
@@ -829,6 +937,7 @@ export function LavieChat({
               },
             }
           : {}),
+        ...runExtras(null),
       },
       pathBefore(path, message.id),
       { attachments: sources.attachments, quote: sources.quote },
@@ -836,26 +945,94 @@ export function LavieChat({
     );
   };
 
-  const regenerateNow = (assistantID: string, original: LavieMode) => {
+  /**
+   * LAVIE-06B: an answer with a picture is made again as a picture (at its
+   * ratio, or the one given); any other answer may use Python.
+   */
+  const regenerateNow: LavieRegenerate = (assistantID, original, ratio) => {
     if (!threadID) return;
+    const imageRatio = imageEnabled
+      ? (ratio ??
+        path.find((message) => message.id === assistantID)
+          ?.generated_images?.[0]?.aspect_ratio ??
+        null)
+      : null;
     void submit(
       {
         action: "regenerate",
         mode: clampMode(original),
         parent_message_id: assistantID,
         thread_id: threadID,
+        ...runExtras(imageRatio),
       },
       pathBefore(path, assistantID),
       noDisplay,
     );
   };
 
+  /** The question an answer replied to (saved, or of the run in view). */
+  const questionOf = (assistantID: string) => {
+    const answer = path.find((message) => message.id === assistantID);
+    if (answer) {
+      const question = path.find(
+        (message) => message.id === answer.parent_message_id,
+      );
+      return question?.role === "user" ? question.content : "";
+    }
+    if (runInView?.assistantMessageID === assistantID)
+      return runInView.userMessage?.content ?? runInView.userText;
+    return "";
+  };
+
+  /** LAVIE-06B: the question back in the composer, with 🎨 on. */
+  const prepareImage = (assistantID: string, ratio: LavieImageAspectRatio) => {
+    const question = questionOf(assistantID).trim();
+    if (question) changeValue(question);
+    setImageMode({ active: true, ratio });
+    setEditRestore(null);
+    focusComposer();
+    announce(t("lavie.imageEditReady", { ratio }));
+  };
+
+  const imageNow = {
+    confirmSuggestion: (assistantID: string) =>
+      prepareImage(assistantID, imageMode.ratio),
+    edit: prepareImage,
+    regenerate: (assistantID: string, ratio: LavieImageAspectRatio) => {
+      const answer = path.find((message) => message.id === assistantID);
+      regenerateNow(assistantID, answer?.mode ?? mode, ratio);
+    },
+  };
+
   // Stable callbacks for the memoised turns; they run the latest render's
   // logic, so typing in the composer never re-renders past answers.
-  const latest = useRef({ edit: editNow, regenerate: regenerateNow });
-  useEffect(() => {
-    latest.current = { edit: editNow, regenerate: regenerateNow };
+  const latest = useRef({
+    edit: editNow,
+    image: imageNow,
+    regenerate: regenerateNow,
   });
+  useEffect(() => {
+    latest.current = {
+      edit: editNow,
+      image: imageNow,
+      regenerate: regenerateNow,
+    };
+  });
+  const imageActions = useMemo<LavieImageActions | null>(
+    () =>
+      imageEnabled
+        ? {
+            confirmSuggestion: (assistantID) =>
+              latest.current.image.confirmSuggestion(assistantID),
+            edit: (assistantID, ratio) =>
+              latest.current.image.edit(assistantID, ratio),
+            lockedReason: imageLockedReason,
+            regenerate: (assistantID, ratio) =>
+              latest.current.image.regenerate(assistantID, ratio),
+          }
+        : null,
+    [imageEnabled, imageLockedReason],
+  );
   const edit = useCallback(
     (message: LavieMessage, text: string, sources: LavieEditSources) =>
       latest.current.edit(message, text, sources),
@@ -868,9 +1045,9 @@ export function LavieChat({
       ),
     [],
   );
-  const regenerate = useCallback(
-    (assistantID: string, original: LavieMode) =>
-      latest.current.regenerate(assistantID, original),
+  const regenerate = useCallback<LavieRegenerate>(
+    (assistantID, original, ratio) =>
+      latest.current.regenerate(assistantID, original, ratio),
     [],
   );
 
@@ -1016,6 +1193,28 @@ export function LavieChat({
       </LavieTrayList>
     ) : null;
 
+  const composerImage: LavieComposerImage | null = imageEnabled
+    ? {
+        active: imageActive,
+        lockedReason: imageLockedReason,
+        onRatioChange: (ratio) =>
+          setImageMode((current) => ({ ...current, ratio })),
+        onToggle: (active) => {
+          setImageMode((current) => ({ ...current, active }));
+          announce(
+            active
+              ? t("lavie.imageModeOn", { ratio: imageMode.ratio })
+              : t("lavie.imageModeOff"),
+          );
+          focusComposer();
+        },
+        ratio: imageMode.ratio,
+        remaining: imageAllowance
+          ? { count: imageAllowance.remaining, limit: imageAllowance.limit }
+          : null,
+      }
+    : null;
+
   const composer = (variant: "welcome" | "dock") => (
     <LavieComposer
       attach={attach}
@@ -1026,6 +1225,7 @@ export function LavieChat({
       deep={deep}
       filesBusy={traySummary.busy || docs.busy}
       hasSources={hasSources}
+      image={composerImage}
       mode={mode}
       notice={notice}
       noticeID={waitingIDs || noticeID}
@@ -1268,55 +1468,57 @@ export function LavieChat({
 
   return (
     <LavieTenantContext value={tenantID}>
-      <LavieDocumentOpenContext value={documentOpener}>
-        <LavieSpeechContext value={voice.speechControl}>
-          <section
-            aria-label={t("lavie.chatLabel")}
-            className="lavie-chat__body"
-            data-dragging={dragging || undefined}
-            onKeyDown={handleKeyDown}
-            ref={root}
-            {...dropHandlers}
-          >
-            {liveRegion}
-            {body}
-            {dragging && (
-              <div aria-hidden="true" className="lavie-drop">
-                <div className="lavie-drop__panel">
-                  <Upload className="lavie-drop__icon" />
-                  <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
-                  <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+      <LavieImageActionsContext value={imageActions}>
+        <LavieDocumentOpenContext value={documentOpener}>
+          <LavieSpeechContext value={voice.speechControl}>
+            <section
+              aria-label={t("lavie.chatLabel")}
+              className="lavie-chat__body"
+              data-dragging={dragging || undefined}
+              onKeyDown={handleKeyDown}
+              ref={root}
+              {...dropHandlers}
+            >
+              {liveRegion}
+              {body}
+              {dragging && (
+                <div aria-hidden="true" className="lavie-drop">
+                  <div className="lavie-drop__panel">
+                    <Upload className="lavie-drop__icon" />
+                    <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
+                    <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
-        </LavieSpeechContext>
-        {voice.dialog}
-        {pdf && classID && (
-          <Suspense
-            fallback={
-              <span className="visually-hidden" role="status">
-                {t("lavie.pdfLoading")}
-              </span>
-            }
-          >
-            <LavieClassPdfDialog
-              classID={classID}
-              key={`${pdf.target.fileID}#${pdf.target.page}`}
-              classTitle={classTitle}
-              onClose={() => setPdf(null)}
-              pageCount={
-                documentItems?.find(
-                  (item) => item.file_id === pdf.target.fileID,
-                )?.page_count ?? null
+              )}
+            </section>
+          </LavieSpeechContext>
+          {voice.dialog}
+          {pdf && classID && (
+            <Suspense
+              fallback={
+                <span className="visually-hidden" role="status">
+                  {t("lavie.pdfLoading")}
+                </span>
               }
-              returnFocus={pdf.opener}
-              target={pdf.target}
-              tenantID={tenantID}
-            />
-          </Suspense>
-        )}
-      </LavieDocumentOpenContext>
+            >
+              <LavieClassPdfDialog
+                classID={classID}
+                key={`${pdf.target.fileID}#${pdf.target.page}`}
+                classTitle={classTitle}
+                onClose={() => setPdf(null)}
+                pageCount={
+                  documentItems?.find(
+                    (item) => item.file_id === pdf.target.fileID,
+                  )?.page_count ?? null
+                }
+                returnFocus={pdf.opener}
+                target={pdf.target}
+                tenantID={tenantID}
+              />
+            </Suspense>
+          )}
+        </LavieDocumentOpenContext>
+      </LavieImageActionsContext>
     </LavieTenantContext>
   );
 }

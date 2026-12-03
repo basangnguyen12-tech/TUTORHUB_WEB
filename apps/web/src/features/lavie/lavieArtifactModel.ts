@@ -1,6 +1,7 @@
 import type {
   LavieArtifactType,
   LavieArtifactVersionSummary,
+  LavieImageAspectRatio,
 } from "@tutorhub/api-client";
 import type { CodeOutputChunk } from "../classroom-tools/sandbox/outputBuffer";
 
@@ -60,8 +61,27 @@ export interface LavieArtifactRef {
   status: "streaming" | "complete";
 }
 
+/**
+ * LAVIE-06B: the exact line the server writes into an answer for its
+ * AI-generated picture (`message_offset` is the UTF-8 offset of its `\n`).
+ */
+export function lavieImageReference(imageID: string) {
+  return `\n[[image:${imageID}]]\n`;
+}
+
+/** What an inline picture card needs (saved or being generated). */
+export interface LavieImageRef {
+  imageID: string;
+  aspectRatio: LavieImageAspectRatio;
+  width: number;
+  height: number;
+  sizeBytes: number;
+}
+
 export type LavieContentPart =
-  { kind: "text"; text: string } | { kind: "artifact"; ref: LavieArtifactRef };
+  | { kind: "text"; text: string }
+  | { kind: "artifact"; ref: LavieArtifactRef }
+  | { kind: "image"; image: LavieImageRef };
 
 interface Anchor {
   index: number;

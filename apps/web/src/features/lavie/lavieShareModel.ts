@@ -48,12 +48,23 @@ export function lavieShareTargets(
 /**
  * A shared answer is shown without its artifacts (they are shared one by
  * one): the server's `[[artifact:<key>@<v>]]` line becomes a short note.
+ * LAVIE-06B: an AI picture is not shared either, so its own line
+ * (`[[image:<id>]]`) becomes a note too instead of showing the raw token.
  */
-export function lavieSharedAnswerText(answer: string, omitted: string) {
-  return answer.replace(
-    /(^|\n)\[\[artifact:[A-Za-z0-9._-]{1,80}@[0-9]{1,6}\]\](?=\n|$)/g,
-    (_match, before: string) => `${before}*${omitted}*`,
-  );
+export function lavieSharedAnswerText(
+  answer: string,
+  omitted: string,
+  imageOmitted: string,
+) {
+  return answer
+    .replace(
+      /(^|\n)\[\[artifact:[A-Za-z0-9._-]{1,80}@[0-9]{1,6}\]\](?=\n|$)/g,
+      (_match, before: string) => `${before}*${omitted}*`,
+    )
+    .replace(
+      /(^|\n)\[\[image:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\]\](?=\n|$)/g,
+      (_match, before: string) => `${before}*${imageOmitted}*`,
+    );
 }
 
 /** Lower-case hex SHA-256 of the UTF-8 text (fails closed without Web Crypto). */

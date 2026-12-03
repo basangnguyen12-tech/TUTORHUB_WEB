@@ -70,12 +70,34 @@ describe("Lavie share model (LAVIE-04B)", () => {
       "Và một ví dụ [[artifact:demo@1]] ở giữa câu.",
       "[[artifact:quiz@10]]",
     ].join("\n");
-    expect(lavieSharedAnswerText(answer, "Artifact được chia sẻ riêng")).toBe(
+    expect(
+      lavieSharedAnswerText(answer, "Artifact được chia sẻ riêng", "Ảnh"),
+    ).toBe(
       [
         "Đây là mô phỏng:",
         "*Artifact được chia sẻ riêng*",
         "Và một ví dụ [[artifact:demo@1]] ở giữa câu.",
         "*Artifact được chia sẻ riêng*",
+      ].join("\n"),
+    );
+  });
+
+  it("LAVIE-06B: replaces an AI picture line, never a look-alike", () => {
+    const id = "9b2f6c1e-3d4a-4b5c-8d6e-7f8091a2b3c4";
+    const answer = [
+      "Sơ đồ quang hợp 🌿:",
+      `[[image:${id}]]`,
+      `Token giữa câu [[image:${id}]] giữ nguyên.`,
+      "[[image:not-an-id]]",
+    ].join("\n");
+    expect(
+      lavieSharedAnswerText(answer, "Artifact", "Ảnh AI không đi kèm"),
+    ).toBe(
+      [
+        "Sơ đồ quang hợp 🌿:",
+        "*Ảnh AI không đi kèm*",
+        `Token giữa câu [[image:${id}]] giữ nguyên.`,
+        "[[image:not-an-id]]",
       ].join("\n"),
     );
   });

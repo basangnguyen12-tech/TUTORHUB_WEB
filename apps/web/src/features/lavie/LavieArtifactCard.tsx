@@ -9,6 +9,7 @@ import {
 import type { LavieArtifactRef, LavieContentPart } from "./lavieArtifactModel";
 import type { LavieCitationRef } from "./lavieCitationModel";
 import { LavieCitationListContext } from "./lavieClassContext";
+import { LavieGeneratedImageCard } from "./LavieGeneratedImageCard";
 import { LavieMarkdown } from "./LavieMarkdown";
 
 /**
@@ -112,17 +113,21 @@ export function LavieArtifactCard({
 const noCitations: readonly LavieCitationRef[] = [];
 
 /**
- * Markdown with the answer's artifact cards in place of their tokens and
- * (LAVIE-04B) its class-document citations as inline chips.
+ * Markdown with the answer's artifact cards in place of their tokens,
+ * (LAVIE-04B) its class-document citations as inline chips and (LAVIE-06B)
+ * its AI-generated pictures.
  */
 export function LavieAnswerBody({
   citations = noCitations,
   interrupted = false,
+  messageID = null,
   parts,
   streaming = false,
 }: {
   citations?: readonly LavieCitationRef[];
   interrupted?: boolean;
+  /** LAVIE-06B: the answer, for the picture actions. */
+  messageID?: string | null;
   parts: readonly LavieContentPart[];
   streaming?: boolean;
 }) {
@@ -135,6 +140,12 @@ export function LavieAnswerBody({
             key={`text-${index}`}
             streaming={streaming && index === last}
             text={part.text}
+          />
+        ) : part.kind === "image" ? (
+          <LavieGeneratedImageCard
+            image={part.image}
+            key={`image-${part.image.imageID}`}
+            messageID={messageID}
           />
         ) : (
           <Fragment key={`${part.ref.artifactID}@${part.ref.version}`}>

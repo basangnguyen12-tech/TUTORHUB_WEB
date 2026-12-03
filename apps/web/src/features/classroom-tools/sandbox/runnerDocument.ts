@@ -23,6 +23,51 @@ import { SANDBOX_PROTOCOL, SANDBOX_PROTOCOL_VERSION } from "./protocol";
 export const SANDBOX_RUNNER_CSP =
   "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'none'; img-src data: blob:; media-src 'none'; font-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none';";
 
+/**
+ * LAVIE-06B: `/data` handling inside the Python worker, on Pyodide's
+ * Emscripten `FS`. Files are written read-only (0o444) into a read-only
+ * directory (0o555); clearing removes the whole tree, whatever the user
+ * code did to it (new files, subdirectories, modes, a link in its place),
+ * and leaves the working directory if it was inside `/data`. Kept as its
+ * own constant so tests can run it against an in-memory stand-in.
+ */
+export const SANDBOX_DATA_FS_SOURCE = String.raw`
+  var DATA_DIR = "/data";
+
+  function removeDataTree(FS, path) {
+    var stat = FS.lstat(path);
+    if (FS.isDir(stat.mode)) {
+      FS.chmod(path, 511);
+      var names = FS.readdir(path);
+      for (var index = 0; index < names.length; index += 1) {
+        if (names[index] === "." || names[index] === "..") continue;
+        removeDataTree(FS, path + "/" + names[index]);
+      }
+      FS.rmdir(path);
+    } else {
+      FS.unlink(path);
+    }
+  }
+
+  function clearDataFiles(FS, home) {
+    var cwd = FS.cwd();
+    if (cwd === DATA_DIR || cwd.indexOf(DATA_DIR + "/") === 0) FS.chdir(home || "/");
+    if (!FS.analyzePath(DATA_DIR, true).exists) return;
+    removeDataTree(FS, DATA_DIR);
+  }
+
+  function mountDataFiles(FS, files, home) {
+    clearDataFiles(FS, home);
+    FS.mkdir(DATA_DIR);
+    for (var index = 0; index < files.length; index += 1) {
+      var path = DATA_DIR + "/" + files[index].name;
+      FS.writeFile(path, new Uint8Array(files[index].bytes));
+      FS.chmod(path, 292);
+    }
+    FS.chmod(DATA_DIR, 365);
+  }
+`;
+
 /** Runs inside the sandbox worker (classic `blob:` worker, opaque origin). */
 const WORKER_SOURCE = String.raw`(function () {
   "use strict";
@@ -32,6 +77,7 @@ const WORKER_SOURCE = String.raw`(function () {
   var engineKind = null;
   var enginePromise = null;
   try { self.importScripts = undefined; } catch (error) { /* ignore */ }
+/*__DATA_FS__*/
 
   function out(stream, text) {
     if (text) post({ kind: "out", stream: stream, text: String(text) });
@@ -240,11 +286,27 @@ const WORKER_SOURCE = String.raw`(function () {
       pyodide.setStdout({ write: function (buffer) { out("stdout", decoders.stdout.decode(buffer, { stream: true })); return buffer.length; } });
       pyodide.setStderr({ write: function (buffer) { out("stderr", decoders.stderr.decode(buffer, { stream: true })); return buffer.length; } });
       pyodide.runPython(PYTHON_HARNESS);
-      return { pyodide: pyodide, run: pyodide.globals.get("__tutorhub_run"), decoders: decoders };
+      return { pyodide: pyodide, run: pyodide.globals.get("__tutorhub_run"), decoders: decoders, home: pyodide.FS.cwd(), dataMounted: false };
     });
   }
 
   function runPython(state, message) {
+    var files = Array.isArray(message.files) ? message.files : [];
+    if (files.length > 0 || state.dataMounted) {
+      try {
+        if (files.length > 0) {
+          state.dataMounted = true;
+          mountDataFiles(state.pyodide.FS, files, state.home);
+        } else {
+          clearDataFiles(state.pyodide.FS, state.home);
+          state.dataMounted = false;
+        }
+      } catch (error) {
+        out("stderr", "The data files could not be prepared.\n");
+        post({ kind: "done", ok: false, discard: true });
+        return;
+      }
+    }
     var given = false;
     state.pyodide.setStdin({
       stdin: function () {
@@ -263,7 +325,18 @@ const WORKER_SOURCE = String.raw`(function () {
     }
     out("stdout", state.decoders.stdout.decode());
     out("stderr", state.decoders.stderr.decode());
-    post({ kind: "done", ok: ok });
+    var discard = false;
+    if (state.dataMounted) {
+      // Nothing of these files outlives the run; a worker that cannot be
+      // cleaned is thrown away instead.
+      try {
+        clearDataFiles(state.pyodide.FS, state.home);
+        state.dataMounted = false;
+      } catch (error) {
+        discard = true;
+      }
+    }
+    post({ kind: "done", ok: ok, discard: discard });
   }
 
   function initSql(runtime) {
@@ -358,6 +431,28 @@ const RUNNER_SOURCE = String.raw`(function () {
   }
   function isText(value, max) { return typeof value === "string" && value.length <= max; }
   function isBuffer(value) { return value instanceof ArrayBuffer; }
+  var DATA_NAME = /^data-(?:[1-9]|1[0-2])\.(?:csv|xlsx|json|txt)$/;
+  var MAX_DATA_FILES = 12;
+  var MAX_DATA_FILE_BYTES = 10485760;
+  var MAX_DATA_TOTAL_BYTES = 41943040;
+
+  function dataFiles(value, language) {
+    if (value === undefined) return [];
+    if (language !== "python" || !Array.isArray(value) || value.length > MAX_DATA_FILES) return null;
+    var files = [];
+    var seen = {};
+    var total = 0;
+    for (var index = 0; index < value.length; index += 1) {
+      var file = value[index];
+      if (!file || typeof file !== "object" || !isText(file.name, 32) || !DATA_NAME.test(file.name) ||
+          seen[file.name] === true || !isBuffer(file.bytes) || file.bytes.byteLength > MAX_DATA_FILE_BYTES) return null;
+      total += file.bytes.byteLength;
+      if (total > MAX_DATA_TOTAL_BYTES) return null;
+      seen[file.name] = true;
+      files.push({ name: file.name, bytes: file.bytes });
+    }
+    return files;
+  }
 
   window.addEventListener("message", function (event) {
     if (port !== null || event.source !== window.parent) return;
@@ -393,6 +488,12 @@ const RUNNER_SOURCE = String.raw`(function () {
     var language = message.language;
     if (language !== "javascript" && language !== "python" && language !== "sql") return;
     active = { id: message.id, worker: null, language: language, bytes: 0, lines: 0, chunks: [], timer: 0, truncated: false, tables: 0 };
+    var files = dataFiles(message.files, language);
+    if (files === null) {
+      emit("stderr", "The data files are not allowed.\n");
+      finish("error", false);
+      return;
+    }
     var worker;
     try {
       if (language === "javascript") {
@@ -426,7 +527,7 @@ const RUNNER_SOURCE = String.raw`(function () {
         finish("error", true);
       }
     };
-    worker.postMessage({ kind: "run", engine: language, code: message.code, stdin: message.stdin });
+    worker.postMessage({ kind: "run", engine: language, code: message.code, stdin: message.stdin, files: files });
   }
 
   function forwardTable(table) {
@@ -530,8 +631,12 @@ function scriptLiteral(value: string): string {
 
 /** The complete `srcdoc` of the runner frame (constant for a given build). */
 export function buildRunnerDocument(): string {
+  const worker = WORKER_SOURCE.replace(
+    "/*__DATA_FS__*/",
+    () => SANDBOX_DATA_FS_SOURCE,
+  );
   const script = RUNNER_SOURCE.replace("__WORKER_SOURCE__", () =>
-    scriptLiteral(WORKER_SOURCE),
+    scriptLiteral(worker),
   )
     .replace("__PROTOCOL__", () => JSON.stringify(SANDBOX_PROTOCOL))
     .replace("__VERSION__", () => String(SANDBOX_PROTOCOL_VERSION));
