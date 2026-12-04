@@ -1,9 +1,11 @@
 import type {
+  LavieActionProposal,
   LavieArtifactVersionSummary,
   LavieGeneratedImage,
   LavieMessageCitation,
 } from "@tutorhub/api-client";
 import {
+  lavieActionReference,
   lavieArtifactReference,
   lavieImageReference,
   summaryRef,
@@ -103,9 +105,12 @@ interface Span {
   length: number;
 }
 
-/** An artifact card or (LAVIE-06B) an AI-generated picture. */
+/**
+ * An artifact card, (LAVIE-06B) an AI-generated picture or (LAVIE-07B) a
+ * class action proposal.
+ */
 interface BlockSpan extends Span {
-  part: Extract<LavieContentPart, { kind: "artifact" | "image" }>;
+  part: Extract<LavieContentPart, { kind: "artifact" | "image" | "action" }>;
 }
 
 interface CitationSpan extends Span {
@@ -186,6 +191,38 @@ function imageSpans(
 }
 
 /**
+ * LAVIE-07B: class action proposals at the offsets the server recorded.
+ * Only the exact `\n[[action:<id>]]\n` line of a proposal of this answer
+ * becomes a confirmation card; any other `[[action:…]]` text (one the model
+ * wrote itself, an example) stays plain Markdown and can never act.
+ */
+function actionSpans(
+  text: string,
+  actions: readonly LavieActionProposal[] | undefined,
+): BlockSpan[] {
+  const spans: BlockSpan[] = [];
+  const seen = new Set<string>();
+  for (const proposal of actions ?? []) {
+    if (seen.has(proposal.id)) continue;
+    const index = utf8OffsetToIndex(text, proposal.message_offset);
+    const reference = lavieActionReference(proposal.id);
+    if (index < 0 || !text.startsWith(reference, index)) continue;
+    seen.add(proposal.id);
+    spans.push({
+      index,
+      length: reference.length,
+      part: { kind: "action", proposal },
+    });
+  }
+  return spans;
+}
+
+/** A whole action line, or (while streaming) one still arriving at the end. */
+const actionLine = /\n\[\[action:[0-9a-fA-F-]{36}\]\](?:\n|$)/g;
+const trailingPartialAction =
+  /\n\[(?:\[(?:a(?:c(?:t(?:i(?:o(?:n(?::[0-9a-fA-F-]{0,36}(?:\](?:\])?)?)?)?)?)?)?)?)?)?$/;
+
+/**
  * A saved answer: artifact references and citations at the offsets the
  * server recorded. A citation is kept only when the token at its offset
  * names exactly its file and page.
@@ -195,9 +232,13 @@ export function splitSavedAnswer(
   artifacts: readonly LavieArtifactVersionSummary[] | undefined,
   citations: readonly LavieMessageCitation[] | undefined,
   images?: readonly LavieGeneratedImage[],
+  actions?: readonly LavieActionProposal[],
 ): LavieAnswerParts {
   const text = neutralizeCiteMarkers(content);
-  const artifactSpans: BlockSpan[] = imageSpans(text, images);
+  const artifactSpans: BlockSpan[] = [
+    ...imageSpans(text, images),
+    ...actionSpans(text, actions),
+  ];
   for (const summary of artifacts ?? []) {
     if (summary.message_offset === undefined) continue;
     const index = utf8OffsetToIndex(text, summary.message_offset);
@@ -278,6 +319,13 @@ export function splitStreamingAnswer(
 ): LavieAnswerParts {
   let text = neutralizeCiteMarkers(rawText);
   if (streaming) text = text.replace(trailingPartialCitation, "");
+  // LAVIE-07B: proposals arrive with `run.completed`; until then their line
+  // is blanked instead of showing a raw id (a card replaces it once saved).
+  // Same length, so the artifact and picture anchors do not move.
+  if (streaming)
+    text = text
+      .replace(actionLine, (line) => line.replace(/[^\n]/g, " "))
+      .replace(trailingPartialAction, "");
   const blocks: BlockSpan[] = [];
   const pending: BlockSpan["part"][] = [];
   for (const artifact of artifacts) {

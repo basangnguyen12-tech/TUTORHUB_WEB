@@ -7,6 +7,7 @@
  *   link reads its label, never its URL.
  * - `[[artifact:…]]` and `[[cite:<id>#pN]]` become a short phrase ("xem nội
  *   dung đính kèm", "theo tài liệu lớp trang N"); raw UUIDs are never read.
+ *   LAVIE-07B: `[[action:<id>]]` reads "Đề xuất hành động cần xác nhận".
  * - A fenced code block becomes "Đoạn mã Python." instead of being spelled.
  * - Common LaTeX (`\frac`, powers, `\sqrt`, `\pm`, `\leq`, Greek letters…)
  *   is read in words.
@@ -20,6 +21,8 @@ interface Words {
   attachment: string;
   /** LAVIE-06B: what an AI-generated picture in the answer reads as. */
   generatedImage: string;
+  /** LAVIE-07B: what a class action proposal card reads as (never its id). */
+  actionProposal: string;
   citePage: (page: string) => string;
   code: string;
   codeIn: (language: string) => string;
@@ -66,6 +69,7 @@ const greek = (vi: boolean): Record<string, string> => ({
 const vietnamese: Words = {
   attachment: "xem nội dung đính kèm",
   generatedImage: "Hình minh họa do AI tạo",
+  actionProposal: "Đề xuất hành động cần xác nhận",
   citePage: (page) => `theo tài liệu lớp trang ${page}`,
   code: "Đoạn mã.",
   codeIn: (language) => `Đoạn mã ${language}.`,
@@ -144,6 +148,7 @@ const vietnamese: Words = {
 const english: Words = {
   attachment: "see the attached content",
   generatedImage: "An AI-generated illustration",
+  actionProposal: "Action proposal awaiting confirmation",
   citePage: (page) => `according to the class document, page ${page}`,
   code: "Code snippet.",
   codeIn: (language) => `Code snippet in ${language}.`,
@@ -531,7 +536,8 @@ const citeToken = new RegExp(
 );
 const artifactToken = /\[\[artifact:[^\]\s]{1,80}@\d{1,6}\]\]/g;
 const imageToken = new RegExp(`\\[\\[image:${uuidPattern}\\]\\]`, "g");
-const anyToken = /\[\[(?:cite|artifact|image):[^\]]{0,120}\]\]/g;
+const actionToken = new RegExp(`\\[\\[action:${uuidPattern}\\]\\]`, "g");
+const anyToken = /\[\[(?:cite|artifact|image|action):[^\]]{0,120}\]\]/g;
 const bareUUID = new RegExp(`\\b${uuidPattern}\\b`, "g");
 const privateUse = /[-]/g;
 const unicodeOperators = /[±×÷≤≥≠≈∞π√²³→⇒°]/;
@@ -634,6 +640,7 @@ export function normalizeForSpeech(
   );
   text = text.replace(artifactToken, `\n${words.attachment}.\n`);
   text = text.replace(imageToken, `\n${words.generatedImage}.\n`);
+  text = text.replace(actionToken, `\n${words.actionProposal}.\n`);
   text = text.replace(anyToken, " ");
   text = text.replace(bareUUID, " ");
 

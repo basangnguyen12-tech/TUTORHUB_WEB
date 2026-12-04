@@ -1,4 +1,5 @@
 import type {
+  LavieActionProposal,
   LavieArtifactType,
   LavieArtifactVersionSummary,
   LavieImageAspectRatio,
@@ -78,10 +79,19 @@ export interface LavieImageRef {
   sizeBytes: number;
 }
 
+/**
+ * LAVIE-07B: the exact line the server writes into an answer for one class
+ * action proposal (`message_offset` is the UTF-8 offset of its `\n`).
+ */
+export function lavieActionReference(proposalID: string) {
+  return `\n[[action:${proposalID}]]\n`;
+}
+
 export type LavieContentPart =
   | { kind: "text"; text: string }
   | { kind: "artifact"; ref: LavieArtifactRef }
-  | { kind: "image"; image: LavieImageRef };
+  | { kind: "image"; image: LavieImageRef }
+  | { kind: "action"; proposal: LavieActionProposal };
 
 interface Anchor {
   index: number;

@@ -71,7 +71,12 @@ describe("Lavie share model (LAVIE-04B)", () => {
       "[[artifact:quiz@10]]",
     ].join("\n");
     expect(
-      lavieSharedAnswerText(answer, "Artifact được chia sẻ riêng", "Ảnh"),
+      lavieSharedAnswerText(
+        answer,
+        "Artifact được chia sẻ riêng",
+        "Ảnh",
+        "Đề xuất",
+      ),
     ).toBe(
       [
         "Đây là mô phỏng:",
@@ -91,13 +96,39 @@ describe("Lavie share model (LAVIE-04B)", () => {
       "[[image:not-an-id]]",
     ].join("\n");
     expect(
-      lavieSharedAnswerText(answer, "Artifact", "Ảnh AI không đi kèm"),
+      lavieSharedAnswerText(
+        answer,
+        "Artifact",
+        "Ảnh AI không đi kèm",
+        "Đề xuất",
+      ),
     ).toBe(
       [
         "Sơ đồ quang hợp 🌿:",
         "*Ảnh AI không đi kèm*",
         `Token giữa câu [[image:${id}]] giữ nguyên.`,
         "[[image:not-an-id]]",
+      ].join("\n"),
+    );
+  });
+
+  it("LAVIE-07B: replaces a class action line, never a look-alike", () => {
+    const id = "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    const note = "(Đề xuất hành động trong lớp không đi kèm bản chia sẻ này)";
+    const answer = [
+      "Mình đã soạn thông báo cho lớp:",
+      `[[action:${id}]]`,
+      `Token giữa câu [[action:${id}]] giữ nguyên.`,
+      "[[action:not-an-id]]",
+      `[[image:${id}]]`,
+    ].join("\n");
+    expect(lavieSharedAnswerText(answer, "Artifact", "Ảnh AI", note)).toBe(
+      [
+        "Mình đã soạn thông báo cho lớp:",
+        `*${note}*`,
+        `Token giữa câu [[action:${id}]] giữ nguyên.`,
+        "[[action:not-an-id]]",
+        "*Ảnh AI*",
       ].join("\n"),
     );
   });

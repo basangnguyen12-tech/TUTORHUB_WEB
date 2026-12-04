@@ -112,12 +112,80 @@ function RenameField({
   );
 }
 
+/** LAVIE-07B: the learning memory and the mistake notebook buttons. */
+export interface LavieSidebarLearning {
+  /** The memory switch, `null` while it is not known. */
+  memoryEnabled: boolean | null;
+  /** Notebook entries due today, `null` while not known. */
+  dueCount: number | null;
+  onOpenMemory: (opener: HTMLElement) => void;
+  onOpenNotebook: (opener: HTMLElement) => void;
+}
+
+export function LavieLearningButtons({
+  learning,
+}: {
+  learning: LavieSidebarLearning;
+}) {
+  const { t } = useI18n();
+  const due = learning.dueCount ?? 0;
+  return (
+    <div className="lavie-history__tools">
+      <button
+        aria-haspopup="dialog"
+        className="lavie-history__tool"
+        data-state={
+          learning.memoryEnabled === null
+            ? undefined
+            : learning.memoryEnabled
+              ? "on"
+              : "off"
+        }
+        onClick={(event) => learning.onOpenMemory(event.currentTarget)}
+        type="button"
+      >
+        <span aria-hidden="true">🧠</span>
+        <span className="lavie-history__tool-label">
+          {t("lavie.memoryButton")}
+        </span>
+        {learning.memoryEnabled !== null && (
+          <span className="lavie-history__tool-state">
+            {learning.memoryEnabled
+              ? t("lavie.memoryOn")
+              : t("lavie.memoryOff")}
+          </span>
+        )}
+      </button>
+      <button
+        aria-haspopup="dialog"
+        className="lavie-history__tool"
+        onClick={(event) => learning.onOpenNotebook(event.currentTarget)}
+        type="button"
+      >
+        <span aria-hidden="true">📓</span>
+        <span className="lavie-history__tool-label">
+          {t("lavie.notebookButton")}
+        </span>
+        {due > 0 && (
+          <span className="lavie-history__tool-badge">
+            <span aria-hidden="true">{due > 99 ? "99+" : due}</span>
+            <span className="visually-hidden">
+              {t("lavie.notebookDueBadge", { count: due })}
+            </span>
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
+
 export interface LavieThreadSidebarProps {
   activeThreadID: string | undefined;
   announce: LavieAnnounce;
   onNavigate: () => void;
   onNewChat: () => void;
   tenantID: string;
+  learning?: LavieSidebarLearning;
 }
 
 export function LavieThreadSidebar({
@@ -126,6 +194,7 @@ export function LavieThreadSidebar({
   onNavigate,
   onNewChat,
   tenantID,
+  learning,
 }: LavieThreadSidebarProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -371,6 +440,7 @@ export function LavieThreadSidebar({
             </button>
           )}
         </div>
+        {learning && <LavieLearningButtons learning={learning} />}
       </div>
       <div
         className="lavie-history__scroll scroll-autohide"

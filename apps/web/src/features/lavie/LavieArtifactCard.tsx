@@ -1,6 +1,7 @@
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { Fragment } from "react";
 import { useI18n } from "../../app/i18n";
+import { LavieActionProposalCard } from "./LavieActionProposalCard";
 import { sameSelection, useLavieArtifactPanel } from "./lavieArtifactContext";
 import {
   lavieArtifactIcons,
@@ -115,7 +116,7 @@ const noCitations: readonly LavieCitationRef[] = [];
 /**
  * Markdown with the answer's artifact cards in place of their tokens,
  * (LAVIE-04B) its class-document citations as inline chips and (LAVIE-06B)
- * its AI-generated pictures.
+ * its AI-generated pictures and (LAVIE-07B) its class action proposals.
  */
 export function LavieAnswerBody({
   citations = noCitations,
@@ -146,6 +147,12 @@ export function LavieAnswerBody({
             image={part.image}
             key={`image-${part.image.imageID}`}
             messageID={messageID}
+          />
+        ) : part.kind === "action" ? (
+          <LavieActionProposalCard
+            key={`action-${part.proposal.id}`}
+            messageID={messageID}
+            proposal={part.proposal}
           />
         ) : (
           <Fragment key={`${part.ref.artifactID}@${part.ref.version}`}>

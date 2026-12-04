@@ -5,6 +5,7 @@ import {
   type LavieClass,
   type LavieImageAspectRatio,
   type LavieMessage,
+  type LavieMistake,
   type LavieMessageQuote,
   type LavieMode,
   type LavieQuoteReference,
@@ -70,6 +71,11 @@ import {
   type LavieSolveLock,
 } from "./lavieClassModel";
 import { LavieClassPicker } from "./LavieClassPicker";
+import {
+  LavieLearningContext,
+  type LavieLearningControl,
+} from "./lavieLearningContext";
+import { invalidateLavieMistakes } from "./lavieLearningQueries";
 import { useLavieClassDocuments } from "./lavieClassQueries";
 import { LavieComposer, type LavieComposerImage } from "./LavieComposer";
 import {
@@ -131,6 +137,25 @@ import { useLavieVoice, type LavieVoiceBridge } from "./useLavieVoice";
 
 // LAVIE-04B: the cited PDF opens in its own chunk (viewer, pdfjs).
 const LavieClassPdfDialog = lazy(() => import("./LavieClassPdfDialog"));
+// LAVIE-07B: the quick "save to notebook" form is its own chunk too.
+const LavieMistakeCaptureDialog = lazy(
+  () => import("./LavieMistakeCaptureDialog"),
+);
+
+/** LAVIE-07B: a question sent without the composer (chip, practice). */
+interface SendOverride {
+  text: string;
+  mode?: LavieMode;
+}
+
+/**
+ * LAVIE-07B: "🎓 Luyện lại cùng Gia sư" from the notebook — a new tutor
+ * chat that asks for one similar exercise (`key` makes each press new).
+ */
+export interface LaviePracticeRequest {
+  key: number;
+  text: string;
+}
 
 /**
  * LAVIE-06B: an ordinary turn lets Lavie run Python in this browser; a 🎨
@@ -197,6 +222,8 @@ interface SubmissionRestore {
   edit?: LavieEditRestore;
   /** LAVIE-06B: 🎨 goes back on, at this ratio. */
   image?: LavieImageAspectRatio;
+  /** LAVIE-07B: a chip or practice question, put in an empty composer. */
+  fill?: string;
 }
 
 interface PendingSubmission {
@@ -207,6 +234,8 @@ interface PendingSubmission {
   basePathIDs: readonly string[];
   display: PendingDisplay;
   edit?: LavieEditRestore;
+  /** LAVIE-07B: the text of a question sent without the composer. */
+  fill?: string;
 }
 
 const noDisplay: PendingDisplay = { attachments: [], quote: null };
@@ -284,7 +313,17 @@ export interface LavieChatProps {
   tenantID: string;
   threadID: string | undefined;
   userID: string;
+  /** LAVIE-07B: opens the mistake notebook (owned by the workspace). */
+  onOpenNotebook?: (
+    mistakeID: string | null,
+    opener: HTMLElement | null,
+  ) => void;
+  /** LAVIE-07B: a practice question to send once a new chat is open. */
+  practice?: LaviePracticeRequest | null;
+  onPracticeHandled?: (key: number) => void;
 }
+
+const noNotebook = () => undefined;
 
 export function LavieChat({
   announce,
@@ -301,6 +340,9 @@ export function LavieChat({
   tenantID,
   threadID,
   userID,
+  onOpenNotebook = noNotebook,
+  practice = null,
+  onPracticeHandled,
 }: LavieChatProps) {
   const { language, t } = useI18n();
   const queryClient = useQueryClient();
@@ -358,6 +400,18 @@ export function LavieChat({
     opener: HTMLElement | null;
   } | null>(null);
   const lockID = useId();
+  // LAVIE-07B: notebook entries saved by hand, and the quick form.
+  const [savedMistakes, setSavedMistakes] = useState<
+    ReadonlyMap<string, LavieMistake>
+  >(() => new Map());
+  const [capture, setCapture] = useState<{
+    messageID: string;
+    opener: HTMLElement | null;
+  } | null>(null);
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
 
   const scope = `${tenantID}:${userID}`;
   const runInView =
@@ -701,6 +755,16 @@ export function LavieChat({
     if (restore.edit) setEditRestore(restore.edit);
     const ratio = restore.image;
     if (ratio) setImageMode({ active: true, ratio });
+    // A chip or practice question is never lost: it waits in the composer
+    // unless the user already typed something else there.
+    const fill = restore.fill;
+    if (fill !== undefined && !valueRef.current.trim()) {
+      setValue(fill);
+      writeLavieComposerDraft(
+        { actorID: userID, tenantID, threadKey: submittedKey },
+        fill,
+      );
+    }
   };
 
   const submit = async (
@@ -721,6 +785,7 @@ export function LavieChat({
       basePathIDs,
       display,
       edit: restore.edit,
+      fill: restore.fill,
       key,
       payload,
       signature,
@@ -751,6 +816,9 @@ export function LavieChat({
     if (result.ok) {
       if (restore.tray) tray.discard(restore.tray);
       if (restore.quote) forgetLavieQuote();
+      // LAVIE-07B: a tutor answer may have added notebook entries.
+      if (payload.mode === "tutor")
+        void invalidateLavieMistakes(queryClient, tenantID);
       setPending((current) => (current?.key === key ? null : current));
       announce(t(phaseAnnouncements[result.phase]));
       return true;
@@ -817,10 +885,19 @@ export function LavieChat({
 
   const hasSources = traySummary.attachmentIDs.length > 0 || quote !== null;
 
-  const send = () => {
-    const text = value.trim();
+  /** Whether a question can start now (else chips fill the composer). */
+  const canSendNow =
+    online && !busyAnywhere && !blockedReason && !quotaWaiting && !examLocked;
+
+  /**
+   * The composer's question, or (LAVIE-07B) a chip or practice question
+   * sent on its own: the composer, its files, quote and 🎨 stay untouched.
+   */
+  const sendQuestion = (override: SendOverride | null) => {
+    const text = (override ? override.text : value).trim();
+    const fromComposer = override === null;
     if (
-      (!text && !hasSources) ||
+      (!text && !(fromComposer && hasSources)) ||
       busyAnywhere ||
       blockedReason ||
       quotaWaiting ||
@@ -828,29 +905,30 @@ export function LavieChat({
     )
       return;
     // LAVIE-06B: a picture needs a description, and 🎨 must be usable.
-    if (imageActive && (!text || imageLockedReason)) return;
-    const imageRatio = imageActive ? imageMode.ratio : null;
-    if (traySummary.busy || docs.busy) return;
+    if (fromComposer && imageActive && (!text || imageLockedReason)) return;
+    const imageRatio = fromComposer && imageActive ? imageMode.ratio : null;
+    if (fromComposer && (traySummary.busy || docs.busy)) return;
     // Class PDFs go with a question of their class only.
     const classDocuments =
-      classroom && docs.items.length > 0
+      fromComposer && classroom && docs.items.length > 0
         ? runClassDocuments(docs.selected(), text)
         : [];
     const sources: RunSources = {
       ...(text ? { text } : {}),
-      ...(traySummary.attachmentIDs.length > 0
+      ...(fromComposer && traySummary.attachmentIDs.length > 0
         ? { attachment_ids: traySummary.attachmentIDs }
         : {}),
-      ...(quote ? { quote: quoteReference(quote) } : {}),
+      ...(fromComposer && quote ? { quote: quoteReference(quote) } : {}),
       ...(classDocuments.length > 0 ? { class_documents: classDocuments } : {}),
       ...runExtras(imageRatio),
     };
+    const sendMode = override?.mode ?? mode;
     let payload: RunPayload;
     if (threadID) {
       const parent = lastAssistantID(path);
       payload = {
         action: "send",
-        mode,
+        mode: sendMode,
         thread_id: threadID,
         ...sources,
         ...(parent ? { parent_message_id: parent } : {}),
@@ -862,47 +940,78 @@ export function LavieChat({
       payload = {
         action: "send",
         client_thread_id: clientThreadID,
-        mode,
+        mode: sendMode,
         ...(newChatClassID ? { class_id: newChatClassID } : {}),
         ...sources,
       };
       setSentClassID(newChatClassID);
     }
-    const sent = submit(
-      payload,
-      path.map((message) => message.id),
-      {
-        attachments: traySummary.attachments,
-        quote: quote
-          ? {
-              conversation_id: quote.conversationID,
-              excerpt: quote.excerpt,
-              kind: quote.kind,
-              message_id: quote.messageID,
-            }
-          : null,
-      },
-      {
-        quote,
-        text: value,
-        tray: tray.detach(),
-        ...(imageRatio ? { image: imageRatio } : {}),
-      },
-    );
+    const sent = fromComposer
+      ? submit(
+          payload,
+          path.map((message) => message.id),
+          {
+            attachments: traySummary.attachments,
+            quote: quote
+              ? {
+                  conversation_id: quote.conversationID,
+                  excerpt: quote.excerpt,
+                  kind: quote.kind,
+                  message_id: quote.messageID,
+                }
+              : null,
+          },
+          {
+            quote,
+            text: value,
+            tray: tray.detach(),
+            ...(imageRatio ? { image: imageRatio } : {}),
+          },
+        )
+      : submit(
+          payload,
+          path.map((message) => message.id),
+          noDisplay,
+          { fill: text },
+        );
     void sent.then((ok) => {
       // The chosen PDFs were used; a failed question keeps them.
       if (ok && classDocuments.length > 0) docs.clear();
     });
+  };
+  const send = () => sendQuestion(null);
+
+  /** LAVIE-07B: a follow-up chip goes at once, or waits in the composer. */
+  const followUpNow = (text: string) => {
+    if (canSendNow) {
+      sendQuestion({ text });
+      return;
+    }
+    const current = valueRef.current;
+    changeValue(current.trim() ? `${current.trimEnd()}\n${text}` : text);
+    focusComposer();
+    announce(t("lavie.followUpFilled"));
+  };
+
+  /** "🎓 Luyện lại cùng Gia sư": a tutor question now, or in the composer. */
+  const practiceNow = (text: string) => {
+    if (canSendNow) {
+      sendQuestion({ mode: "tutor", text });
+      return;
+    }
+    changeValue(text);
+    focusComposer();
   };
 
   const retryPending = () => {
     if (!pending) return;
     // A new question was given back to the composer: send it from there,
     // with the same idempotency key while nothing changed.
-    if (pending.payload.action === "send") send();
+    if (pending.payload.action === "send" && pending.fill === undefined) send();
     else
       void submit(pending.payload, pending.basePathIDs, pending.display, {
         edit: pending.edit,
+        ...(pending.fill !== undefined ? { fill: pending.fill } : {}),
       });
   };
 
@@ -1008,14 +1117,20 @@ export function LavieChat({
   // logic, so typing in the composer never re-renders past answers.
   const latest = useRef({
     edit: editNow,
+    followUp: followUpNow,
     image: imageNow,
+    practice: practiceNow,
     regenerate: regenerateNow,
+    sendQuestion,
   });
   useEffect(() => {
     latest.current = {
       edit: editNow,
+      followUp: followUpNow,
       image: imageNow,
+      practice: practiceNow,
       regenerate: regenerateNow,
+      sendQuestion,
     };
   });
   const imageActions = useMemo<LavieImageActions | null>(
@@ -1050,6 +1165,63 @@ export function LavieChat({
       latest.current.regenerate(assistantID, original, ratio),
     [],
   );
+
+  // LAVIE-07B: "🎓 Luyện lại cùng Gia sư" lands on a new chat; the tutor
+  // question goes once that chat (and its class, if any) is ready, or waits
+  // in the composer while a question cannot start.
+  const practiceKey = practice?.key ?? null;
+  const practiceReady = Boolean(practice) && !threadID && !classPending;
+  const [practiceSeen, setPracticeSeen] = useState<number | null>(null);
+  if (practiceReady && practiceKey !== null && practiceSeen !== practiceKey) {
+    setPracticeSeen(practiceKey);
+    setSelectedMode("tutor");
+  }
+  useEffect(() => {
+    if (!practiceReady || practiceKey === null || !practice) return;
+    onPracticeHandled?.(practiceKey);
+    latest.current.practice(practice.text);
+    // Runs once per request key; the request text is fixed with its key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [practiceKey, practiceReady]);
+
+  const followUpMessageID = (() => {
+    const last = turns[turns.length - 1];
+    return last?.type === "message" &&
+      last.message.role === "assistant" &&
+      last.message.status === "complete"
+      ? last.message.id
+      : null;
+  })();
+  // A primitive copy: the context only changes when the lock does.
+  const learningLockTitle =
+    lockedClassTitle === null ? null : `${lockedClassTitle}`;
+  const learning = useMemo<LavieLearningControl>(
+    () => ({
+      announce,
+      captureMistake: (messageID, opener) => setCapture({ messageID, opener }),
+      followUp: (text) => latest.current.followUp(text),
+      followUpMessageID,
+      lockedReason:
+        learningLockTitle === null
+          ? null
+          : learningLockTitle
+            ? t("lavie.actionLockedExam", { class: learningLockTitle })
+            : t("lavie.actionLockedExamGeneric"),
+      openNotebook: onOpenNotebook,
+      saved: savedMistakes,
+    }),
+    [
+      announce,
+      followUpMessageID,
+      learningLockTitle,
+      onOpenNotebook,
+      savedMistakes,
+      t,
+    ],
+  );
+  const captureMessage = capture
+    ? path.find((message) => message.id === capture.messageID)
+    : undefined;
 
   const stop = () => {
     void stopLavieRun(queryClient, tenantID);
@@ -1468,57 +1640,88 @@ export function LavieChat({
 
   return (
     <LavieTenantContext value={tenantID}>
-      <LavieImageActionsContext value={imageActions}>
-        <LavieDocumentOpenContext value={documentOpener}>
-          <LavieSpeechContext value={voice.speechControl}>
-            <section
-              aria-label={t("lavie.chatLabel")}
-              className="lavie-chat__body"
-              data-dragging={dragging || undefined}
-              onKeyDown={handleKeyDown}
-              ref={root}
-              {...dropHandlers}
-            >
-              {liveRegion}
-              {body}
-              {dragging && (
-                <div aria-hidden="true" className="lavie-drop">
-                  <div className="lavie-drop__panel">
-                    <Upload className="lavie-drop__icon" />
-                    <p className="lavie-drop__title">{t("lavie.dropTitle")}</p>
-                    <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+      <LavieLearningContext value={learning}>
+        <LavieImageActionsContext value={imageActions}>
+          <LavieDocumentOpenContext value={documentOpener}>
+            <LavieSpeechContext value={voice.speechControl}>
+              <section
+                aria-label={t("lavie.chatLabel")}
+                className="lavie-chat__body"
+                data-dragging={dragging || undefined}
+                onKeyDown={handleKeyDown}
+                ref={root}
+                {...dropHandlers}
+              >
+                {liveRegion}
+                {body}
+                {dragging && (
+                  <div aria-hidden="true" className="lavie-drop">
+                    <div className="lavie-drop__panel">
+                      <Upload className="lavie-drop__icon" />
+                      <p className="lavie-drop__title">
+                        {t("lavie.dropTitle")}
+                      </p>
+                      <p className="lavie-drop__hint">{t("lavie.dropHint")}</p>
+                    </div>
                   </div>
-                </div>
-              )}
-            </section>
-          </LavieSpeechContext>
-          {voice.dialog}
-          {pdf && classID && (
-            <Suspense
-              fallback={
-                <span className="visually-hidden" role="status">
-                  {t("lavie.pdfLoading")}
-                </span>
-              }
-            >
-              <LavieClassPdfDialog
-                classID={classID}
-                key={`${pdf.target.fileID}#${pdf.target.page}`}
-                classTitle={classTitle}
-                onClose={() => setPdf(null)}
-                pageCount={
-                  documentItems?.find(
-                    (item) => item.file_id === pdf.target.fileID,
-                  )?.page_count ?? null
+                )}
+              </section>
+            </LavieSpeechContext>
+            {voice.dialog}
+            {pdf && classID && (
+              <Suspense
+                fallback={
+                  <span className="visually-hidden" role="status">
+                    {t("lavie.pdfLoading")}
+                  </span>
                 }
-                returnFocus={pdf.opener}
-                target={pdf.target}
-                tenantID={tenantID}
-              />
-            </Suspense>
-          )}
-        </LavieDocumentOpenContext>
-      </LavieImageActionsContext>
+              >
+                <LavieClassPdfDialog
+                  classID={classID}
+                  key={`${pdf.target.fileID}#${pdf.target.page}`}
+                  classTitle={classTitle}
+                  onClose={() => setPdf(null)}
+                  pageCount={
+                    documentItems?.find(
+                      (item) => item.file_id === pdf.target.fileID,
+                    )?.page_count ?? null
+                  }
+                  returnFocus={pdf.opener}
+                  target={pdf.target}
+                  tenantID={tenantID}
+                />
+              </Suspense>
+            )}
+            {capture && captureMessage && threadID && (
+              <Suspense
+                fallback={
+                  <span className="visually-hidden" role="status">
+                    {t("lavie.mistakeCaptureLoading")}
+                  </span>
+                }
+              >
+                <LavieMistakeCaptureDialog
+                  answer={captureMessage.content}
+                  messageID={captureMessage.id}
+                  onClose={() => setCapture(null)}
+                  onSaved={(mistake) => {
+                    setSavedMistakes((current) =>
+                      new Map(current).set(captureMessage.id, mistake),
+                    );
+                    announce(
+                      t("lavie.mistakeSavedStrip", { topic: mistake.topic }),
+                    );
+                  }}
+                  question={questionOf(captureMessage.id)}
+                  returnFocus={capture.opener}
+                  tenantID={tenantID}
+                  threadID={threadID}
+                />
+              </Suspense>
+            )}
+          </LavieDocumentOpenContext>
+        </LavieImageActionsContext>
+      </LavieLearningContext>
     </LavieTenantContext>
   );
 }

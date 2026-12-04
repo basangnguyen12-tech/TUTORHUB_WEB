@@ -50,11 +50,14 @@ export function lavieShareTargets(
  * one): the server's `[[artifact:<key>@<v>]]` line becomes a short note.
  * LAVIE-06B: an AI picture is not shared either, so its own line
  * (`[[image:<id>]]`) becomes a note too instead of showing the raw token.
+ * LAVIE-07B: a class action proposal (`[[action:<id>]]`) is never shared
+ * (nor confirmable from a share): its line becomes a note as well.
  */
 export function lavieSharedAnswerText(
   answer: string,
   omitted: string,
   imageOmitted: string,
+  actionOmitted: string,
 ) {
   return answer
     .replace(
@@ -64,6 +67,10 @@ export function lavieSharedAnswerText(
     .replace(
       /(^|\n)\[\[image:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\]\](?=\n|$)/g,
       (_match, before: string) => `${before}*${imageOmitted}*`,
+    )
+    .replace(
+      /(^|\n)\[\[action:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\]\](?=\n|$)/g,
+      (_match, before: string) => `${before}*${actionOmitted}*`,
     );
 }
 

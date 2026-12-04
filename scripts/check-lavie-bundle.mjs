@@ -44,6 +44,10 @@ import { pathToFileURL } from "node:url";
  *   workspace. The code sandbox runner (CodeSandboxController, its runner
  *   document and the Pyodide loader) is never in the entry, Messages or
  *   workspace static closures; the Python round reaches it statically.
+ * - LAVIE-07B: the learning memory dialog, the mistake notebook and the
+ *   "save to notebook" form are lazy chunks of their own, outside the
+ *   entry, Messages and workspace static closures, and referenced by the
+ *   workspace (the form by the chat inside it).
  *
  * Chunks are recognised by content signatures, not by hashed file names.
  */
@@ -75,7 +79,7 @@ export const CODE_RUNNER_SIGNATURE = "TutorHub code sandbox";
 /** A class name only the classroom DocumentViewer renders (its zoom bar). */
 export const DOCUMENT_VIEWER_SIGNATURE = "classroom-files-topbar__zoom";
 /**
- * LAVIE-04B/05B dialogs that load only when opened: chunk name prefix,
+ * LAVIE-04B..07B dialogs that load only when opened: chunk name prefix,
  * label, and the static closure that must reference the lazy chunk.
  */
 export const LAVIE_LAZY_DIALOGS = Object.freeze([
@@ -86,6 +90,9 @@ export const LAVIE_LAZY_DIALOGS = Object.freeze([
   ["LavieVoiceModeDialog-", "the live voice dialog", "workspace"],
   ["laviePythonTool-", "the Python tool round", "workspace"],
   ["LavieImageLightbox-", "the AI picture lightbox", "workspace"],
+  ["LavieMemoryDialog-", "the learning memory dialog", "workspace"],
+  ["LavieMistakeNotebookDialog-", "the mistake notebook", "workspace"],
+  ["LavieMistakeCaptureDialog-", "the save-to-notebook form", "workspace"],
 ]);
 /** The sandbox policy, first in the head of `lavie-sandbox.html`. */
 export const LAVIE_SANDBOX_CSP_PREFIX =

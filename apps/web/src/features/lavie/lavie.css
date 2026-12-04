@@ -3615,3 +3615,359 @@ button.lavie-cite:focus-visible {
     width: min(100%, 240px);
   }
 }
+
+/* ---------- LAVIE-07B: skills, action cards, notebook strip, chips ---------- */
+.lavie-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Inline flow, not flex: a flex item would trim the space before "·". */
+.lavie-skills__item {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lavie-skills__item[data-status="denied"],
+.lavie-skills__item[data-status="failed"] {
+  background: var(--msg-surface);
+  color: var(--msg-muted);
+}
+
+.lavie-skills__count {
+  font-weight: 500;
+}
+
+.lavie-action-card {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--neutral-line-strong);
+  border-left: 4px solid var(--lavie-accent);
+  border-radius: 12px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+}
+
+.lavie-action-card[data-status="dismissed"] {
+  border-left-color: var(--neutral-line-strong);
+}
+
+.lavie-action-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.lavie-action-card__kind {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lavie-action-card__status,
+.lavie-action-card__target,
+.lavie-action-card__meta,
+.lavie-action-card__locked,
+.lavie-action-card__hint {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.lavie-action-card[data-status="confirmed"] .lavie-action-card__status {
+  color: var(--lavie-accent);
+  font-weight: 700;
+}
+
+.lavie-action-card__body,
+.lavie-action-card__form {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.lavie-action-card__headline {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lavie-action-card__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lavie-action-card__options {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.lavie-action-card__field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.lavie-action-card__label {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.lavie-action-card__input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--neutral-line-strong);
+  border-radius: 10px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+textarea.lavie-action-card__input {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.lavie-action-card__input:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 1px;
+}
+
+.lavie-action-card__input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.lavie-action-card__problem,
+.lavie-action-card__hint [data-over="true"],
+.lavie-action-card__error {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.lavie-action-card__error {
+  margin: 0;
+  font-size: 13px;
+}
+
+.lavie-action-card__fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lavie-action-card__option-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-action-card__option {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.lavie-action-card__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.lavie-action-card__times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.lavie-action-card__zone {
+  color: var(--msg-muted);
+}
+
+.lavie-action-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lavie-action-card__done {
+  margin: 0;
+}
+
+.lavie-action-card__link {
+  color: var(--lavie-accent);
+  font-weight: 650;
+}
+
+.lavie-learning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lavie-learning__saved {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px dashed var(--lavie-accent);
+  border-radius: 10px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.lavie-learning__saved:hover {
+  border-style: solid;
+}
+
+.lavie-learning__chips {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-learning__chip.lavie-pill {
+  max-width: 100%;
+  min-height: 32px;
+  height: auto;
+  padding: 4px 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.lavie-learning__saved:focus-visible,
+.lavie-pill:focus-visible,
+.lavie-history__tool:focus-visible,
+.lavie-chat__notebook:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+/* One per row: side by side, the narrow history column cut the labels. */
+.lavie-history__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.lavie-history__tool {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lavie-history__tool:hover {
+  background: var(--neutral-hover);
+}
+
+.lavie-history__tool-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lavie-history__tool-state {
+  margin-left: auto;
+  color: var(--msg-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lavie-history__tool-state[data-state="on"] {
+  color: var(--lavie-accent);
+}
+
+.lavie-history__tool-badge,
+.lavie-chat__notebook-count {
+  display: inline-flex;
+  min-width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--lavie-accent);
+  color: var(--msg-surface);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.lavie-chat__notebook-count {
+  margin-left: 0;
+}
+
+@media (forced-colors: active) {
+  .lavie-action-card,
+  .lavie-skills__item,
+  .lavie-learning__saved {
+    border-color: CanvasText;
+  }
+
+  .lavie-history__tool-badge,
+  .lavie-chat__notebook-count {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

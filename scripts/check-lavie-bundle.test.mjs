@@ -21,7 +21,7 @@ import {
 
 const katex = `const e="${KATEX_SIGNATURE}";export default e;`;
 const marked = `const m="${MARKED_SIGNATURE}";export{m as marked};`;
-const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");const l=()=>import("./LavieVoiceModeDialog-1.js");const y=()=>import("./laviePythonTool-1.js");const g=()=>import("./LavieImageLightbox-1.js");export{c,g,k,l,o,p,q,s,t,y};`;
+const workspace = `import{marked}from"./marked-1.js";import"./react-1.js";const k=()=>import("./katex-1.js");const o=()=>import("./lavieOoxml-1.js");const p=()=>import("./laviePdfExtract-1.js");const t="${LAVIE_SIGNATURE}";const c=()=>import("./LavieClassPdfDialog-1.js");const q=()=>import("./LavieClassPolicyDialog-1.js");const s=()=>import("./LavieShareDialog-1.js");const l=()=>import("./LavieVoiceModeDialog-1.js");const y=()=>import("./laviePythonTool-1.js");const g=()=>import("./LavieImageLightbox-1.js");const m=()=>import("./LavieMemoryDialog-1.js");const n=()=>import("./LavieMistakeNotebookDialog-1.js");const w=()=>import("./LavieMistakeCaptureDialog-1.js");export{c,g,k,l,m,n,o,p,q,s,t,w,y};`;
 const pdfjs = `const w="${PDFJS_SIGNATURE}.";export{w};`;
 const ooxml = `const r="${OOXML_SIGNATURE}";export{r};`;
 // LAVIE-03B: the Artifacts panel and its lazy writers.
@@ -89,6 +89,10 @@ async function fixture(files, rootFiles = {}) {
     "laviePythonTool-1.js": pythonTool,
     "sandboxRunner-1.js": codeRunner,
     "LavieImageLightbox-1.js": lazyDialog,
+    // LAVIE-07B: learning memory, mistake notebook and the capture form.
+    "LavieMemoryDialog-1.js": lazyDialog,
+    "LavieMistakeNotebookDialog-1.js": lazyDialog,
+    "LavieMistakeCaptureDialog-1.js": lazyDialog,
   };
   for (const [name, source] of Object.entries({ ...defaults, ...files })) {
     if (source !== null) await writeFile(join(assets, name), source, "utf8");
@@ -125,6 +129,9 @@ test("accepts a lazy Lavie workspace with its own KaTeX chunk", async () => {
       "LavieClassPdfDialog-1.js",
       "LavieClassPolicyDialog-1.js",
       "LavieImageLightbox-1.js",
+      "LavieMemoryDialog-1.js",
+      "LavieMistakeCaptureDialog-1.js",
+      "LavieMistakeNotebookDialog-1.js",
       "LavieShareDialog-1.js",
       "LavieShareViewerDialog-1.js",
       "LavieVoiceModeDialog-1.js",
@@ -236,6 +243,37 @@ test("LAVIE-06B: the AI picture lightbox stays a lazy chunk of its own", async (
       /exactly one lazy LavieImageLightbox chunk is required/,
     );
   });
+});
+
+test("LAVIE-07B: the memory, notebook and capture dialogs stay lazy", async () => {
+  for (const [binding, name, label] of [
+    ["m", "LavieMemoryDialog", "the learning memory dialog"],
+    ["n", "LavieMistakeNotebookDialog", "the mistake notebook"],
+    ["w", "LavieMistakeCaptureDialog", "the save-to-notebook form"],
+  ]) {
+    await withFixture(
+      {
+        "LavieWorkspace-1.js": workspace.replace(
+          `const ${binding}=()=>import("./${name}-1.js");`,
+          `import"./${name}-1.js";`,
+        ),
+      },
+      (result) => {
+        assert.match(
+          result.issues.join("\n"),
+          new RegExp(
+            `Lavie workspace statically imports ${label} \\(${name}-1\\.js\\)`,
+          ),
+        );
+      },
+    );
+    await withFixture({ [`${name}-1.js`]: null }, (result) => {
+      assert.match(
+        result.issues.join("\n"),
+        new RegExp(`exactly one lazy ${name} chunk is required`),
+      );
+    });
+  }
 });
 
 test("LAVIE-05B: the live voice dialog stays a lazy chunk of its own", async () => {

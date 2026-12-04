@@ -177,6 +177,7 @@ function TurnView({ detail }: { detail: LavieTurnShareDetail }) {
       detail.answer_text,
       t("lavie.shareArtifactOmitted"),
       t("lavie.shareImageOmitted"),
+      t("lavie.shareActionOmitted"),
     ),
   );
   return (

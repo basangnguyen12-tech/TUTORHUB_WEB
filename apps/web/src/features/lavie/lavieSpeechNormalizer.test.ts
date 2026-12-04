@@ -92,6 +92,21 @@ describe("normalizeForSpeech · Markdown", () => {
     expect(normalizeForSpeech("A [[image:not-an-id]] B", "vi")).toBe("A B.");
   });
 
+  it("LAVIE-07B: reads a class action line as a proposal, never its id", () => {
+    const vi = normalizeForSpeech(
+      `Mình soạn thông báo cho lớp:\n[[action:${fileID}]]\nBạn xem rồi xác nhận nhé.`,
+      "vi",
+    );
+    expect(vi).toContain("Đề xuất hành động cần xác nhận.");
+    expect(vi).toContain("Bạn xem rồi xác nhận nhé.");
+    expect(vi).not.toContain("[[");
+    expect(vi).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    expect(
+      normalizeForSpeech(`Draft below:\n[[action:${fileID}]]\n`, "en"),
+    ).toContain("Action proposal awaiting confirmation.");
+    expect(normalizeForSpeech("A [[action:not-an-id]] B", "vi")).toBe("A B.");
+  });
+
   it("drops raw HTML tags and stray markers", () => {
     expect(normalizeForSpeech("Dòng<br>mới | `code` #tag", "vi")).toBe(
       "Dòng mới code tag.",

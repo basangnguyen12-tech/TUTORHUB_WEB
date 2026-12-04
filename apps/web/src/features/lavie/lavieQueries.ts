@@ -72,6 +72,16 @@ export const lavieQueryKeys = {
   /** LAVIE-04B: a Lavie share card's content (turn or artifact). */
   share: (tenantID: string, messageID: string) =>
     ["tenants", tenantID, "lavie", "share", messageID] as const,
+  /** LAVIE-07B: the opt-in learning memory (switch, version, notes). */
+  memories: (tenantID: string) =>
+    ["tenants", tenantID, "lavie", "memories"] as const,
+  /** LAVIE-07B: every mistake notebook query (lists and the due count). */
+  mistakes: (tenantID: string) =>
+    ["tenants", tenantID, "lavie", "mistakes"] as const,
+  mistakeList: (tenantID: string, filter: string) =>
+    ["tenants", tenantID, "lavie", "mistakes", "list", filter] as const,
+  mistakeDue: (tenantID: string) =>
+    ["tenants", tenantID, "lavie", "mistakes", "due"] as const,
   /** One immutable artifact version with its content. */
   artifactVersion: (
     tenantID: string,

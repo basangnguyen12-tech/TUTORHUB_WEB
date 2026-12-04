@@ -1,4 +1,4 @@
-import type { LavieClass } from "@tutorhub/api-client";
+import type { LavieClass, LavieMistake } from "@tutorhub/api-client";
 import {
   Drawer,
   DrawerContent,
@@ -36,7 +36,11 @@ import {
   mergeLavieArtifacts,
   syncSelectionToPath,
 } from "./lavieArtifactModel";
-import { LavieChat, type LavieClassesState } from "./LavieChat";
+import {
+  LavieChat,
+  type LavieClassesState,
+  type LaviePracticeRequest,
+} from "./LavieChat";
 import {
   LavieShareContext,
   type LavieShareControl,
@@ -51,7 +55,12 @@ import {
   useLavieRunShape,
   useMediaQuery,
 } from "./lavieHooks";
-import { useLavieThread, useLavieThreadArtifacts } from "./lavieQueries";
+import { useLavieMemories, useLavieMistakeDue } from "./lavieLearningQueries";
+import {
+  useLavieThread,
+  useLavieThreadArtifacts,
+  useLavieUsage,
+} from "./lavieQueries";
 import { lavieRunStore, resetLavieRunsOutside } from "./lavieRunController";
 import { LavieThreadSidebar } from "./LavieThreadSidebar";
 import "./lavie.css";
@@ -61,6 +70,11 @@ const LavieArtifactPanel = lazy(() => import("./LavieArtifactPanel"));
 // LAVIE-04B: class policy (staff) and sharing open in their own chunks.
 const LavieClassPolicyDialog = lazy(() => import("./LavieClassPolicyDialog"));
 const LavieShareDialog = lazy(() => import("./LavieShareDialog"));
+// LAVIE-07B: the learning memory and the mistake notebook, on demand.
+const LavieMemoryDialog = lazy(() => import("./LavieMemoryDialog"));
+const LavieMistakeNotebookDialog = lazy(
+  () => import("./LavieMistakeNotebookDialog"),
+);
 
 /** UI-only flag (no user data): the history column was collapsed. */
 export const LAVIE_HISTORY_STORAGE_KEY = "tutorhub.lavie.history";
@@ -209,6 +223,25 @@ export function LavieWorkspace() {
     [setShare],
   );
   const [shared, setShared] = useState<LavieShared | null>(null);
+
+  // LAVIE-07B: 🧠 memory, 📓 notebook and "🎓 practise with the tutor".
+  const memories = useLavieMemories(tenantID);
+  const due = useLavieMistakeDue(tenantID);
+  const usage = useLavieUsage(tenantID);
+  const [memoryOpener, setMemoryOpener] = useState<{
+    opener: HTMLElement | null;
+  } | null>(null);
+  const [notebook, setNotebook] = useState<{
+    opener: HTMLElement | null;
+    focusID: string | null;
+  } | null>(null);
+  const [practice, setPractice] = useState<LaviePracticeRequest | null>(null);
+  const practiceCount = useRef(0);
+  const examLockUsage = usage.data?.active_exam_lock;
+  const practiceLocked =
+    examLockUsage?.mode === "locked" && examLockUsage.remaining_seconds > 0
+      ? t("lavie.practiceLockedExam", { class: examLockUsage.class_title })
+      : null;
   useEffect(() => {
     if (!shared) return undefined;
     const timer = window.setTimeout(() => setShared(null), 10_000);
@@ -391,15 +424,59 @@ export function LavieWorkspace() {
     ? detail.data?.thread.title.trim() || runTitle || t("lavie.untitled")
     : t("lavie.newChat");
 
+  /** From the drawer, the dialog returns focus to the header toggle. */
+  const fromHistory = (opener: HTMLElement) => {
+    if (!narrow) return opener;
+    drawerNavigated.current = true;
+    setDrawerOpen(false);
+    return drawerToggle.current;
+  };
+  const openNotebook = (focusID: string | null, opener: HTMLElement | null) =>
+    setNotebook({ focusID, opener });
+  const practiceMistake = (mistake: LavieMistake) => {
+    setNotebook(null);
+    const classID =
+      mistake.class_id &&
+      classItems?.some((item) => item.class_id === mistake.class_id)
+        ? mistake.class_id
+        : null;
+    practiceCount.current += 1;
+    setPractice({
+      key: practiceCount.current,
+      text: t("lavie.practicePrompt", {
+        mistake: mistake.mistake_summary,
+        topic: mistake.topic,
+      }),
+    });
+    navigate(
+      classID
+        ? `${LAVIE_PATH}?class=${encodeURIComponent(classID)}`
+        : LAVIE_PATH,
+    );
+  };
+  const handledPractice = useCallback(
+    (key: number) =>
+      setPractice((current) => (current?.key === key ? null : current)),
+    [],
+  );
+
   const sidebar = (
     <LavieThreadSidebar
       activeThreadID={threadId}
       announce={announce}
+      learning={{
+        dueCount: due.data ?? null,
+        memoryEnabled: memories.data?.enabled ?? null,
+        onOpenMemory: (opener) =>
+          setMemoryOpener({ opener: fromHistory(opener) }),
+        onOpenNotebook: (opener) => openNotebook(null, fromHistory(opener)),
+      }}
       onNavigate={openedThread}
       onNewChat={newChat}
       tenantID={tenantID}
     />
   );
+  const dueCount = due.data ?? 0;
 
   const panelFallback = (
     <div className="lavie-artifact-panel__state">
@@ -541,6 +618,30 @@ export function LavieWorkspace() {
                 </button>
               )}
               {!historyOpen && (
+                <button
+                  aria-haspopup="dialog"
+                  aria-label={
+                    dueCount > 0
+                      ? `${t("lavie.notebookButton")} · ${t("lavie.notebookDueBadge", { count: dueCount })}`
+                      : t("lavie.notebookButton")
+                  }
+                  className="lavie-pill lavie-chat__notebook"
+                  onClick={(event) => openNotebook(null, event.currentTarget)}
+                  title={t("lavie.notebookButton")}
+                  type="button"
+                >
+                  <span aria-hidden="true">📓</span>
+                  {dueCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="lavie-chat__notebook-count"
+                    >
+                      {dueCount > 99 ? "99+" : dueCount}
+                    </span>
+                  )}
+                </button>
+              )}
+              {!historyOpen && (
                 <IconButton
                   className="lavie-chat__icon"
                   label={t("lavie.newChat")}
@@ -562,6 +663,9 @@ export function LavieWorkspace() {
               newChatClassID={newChatClassID}
               onNewChat={newChat}
               onNewChatClassChange={changeNewChatClass}
+              onOpenNotebook={openNotebook}
+              onPracticeHandled={handledPractice}
+              practice={practice}
               role={role}
               tenantID={tenantID}
               threadID={threadId}
@@ -660,6 +764,39 @@ export function LavieWorkspace() {
                 }}
                 returnFocus={share.opener}
                 source={share.source}
+                tenantID={tenantID}
+              />
+            </Suspense>
+          )}
+          {memoryOpener && (
+            <Suspense
+              fallback={
+                <span className="visually-hidden" role="status">
+                  {t("lavie.memoryLoading")}
+                </span>
+              }
+            >
+              <LavieMemoryDialog
+                onClose={() => setMemoryOpener(null)}
+                returnFocus={memoryOpener.opener}
+                tenantID={tenantID}
+              />
+            </Suspense>
+          )}
+          {notebook && (
+            <Suspense
+              fallback={
+                <span className="visually-hidden" role="status">
+                  {t("lavie.notebookLoading")}
+                </span>
+              }
+            >
+              <LavieMistakeNotebookDialog
+                focusMistakeID={notebook.focusID}
+                onClose={() => setNotebook(null)}
+                onPractice={practiceMistake}
+                practiceLockedReason={practiceLocked}
+                returnFocus={notebook.opener}
                 tenantID={tenantID}
               />
             </Suspense>

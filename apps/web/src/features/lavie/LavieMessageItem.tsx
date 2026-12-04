@@ -53,6 +53,7 @@ import type { LavieStreamingArtifact } from "./lavieArtifactModel";
 import { splitSavedAnswer, splitStreamingAnswer } from "./lavieCitationModel";
 import { useLavieDocumentOpener, useLavieShare } from "./lavieClassContext";
 import { useLavieRunSnapshot } from "./lavieHooks";
+import { LavieLearningFooter, LavieSkillBadges } from "./LavieLearningInline";
 import { LavieMessageSources } from "./LavieMessageAttachments";
 import { LavieSpeakButton } from "./LavieSpeakButton";
 import { useLavieTenant } from "./laviePreviewCache";
@@ -702,8 +703,8 @@ export const LavieAnswer = memo(function LavieAnswer({
     (message.status === "complete" || message.status === "interrupted");
   const imageRatio = message.generated_images?.[0]?.aspect_ratio ?? null;
   const regenerate = () => onRegenerate(message.id, message.mode, imageRatio);
-  // LAVIE-03B / 04B / 06B: only tokens at offsets the server recorded become
-  // artifact cards, citation buttons or pictures.
+  // LAVIE-03B / 04B / 06B / 07B: only tokens at offsets the server recorded
+  // become artifact cards, citation buttons, pictures or action cards.
   const { citations, parts } = useMemo(
     () =>
       splitSavedAnswer(
@@ -711,8 +712,10 @@ export const LavieAnswer = memo(function LavieAnswer({
         message.artifacts,
         message.citations,
         message.generated_images,
+        message.action_proposals,
       ),
     [
+      message.action_proposals,
       message.artifacts,
       message.citations,
       message.content,
@@ -752,6 +755,7 @@ export const LavieAnswer = memo(function LavieAnswer({
       {message.status === "blocked" && (
         <AnswerStatus busy={busy} status="blocked" />
       )}
+      <LavieSkillBadges executions={message.skill_executions} />
       <LavieToolExecutions tools={tools} />
       {parts.length > 0 && (
         <LavieAnswerBody
@@ -771,6 +775,7 @@ export const LavieAnswer = memo(function LavieAnswer({
           status={message.status}
         />
       )}
+      <LavieLearningFooter busy={busy} message={message} />
       <div className="lavie-turn__actions">
         <CopyButton announce={announce} text={message.content} />
         <button

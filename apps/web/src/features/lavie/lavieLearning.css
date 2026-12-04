@@ -1,0 +1,387 @@
+/*
+ * LAVIE-07B: learning memory, mistake notebook and the "save to notebook"
+ * form (lazy chunks). Uses the Messages and Lavie tokens from lavie.css, so
+ * light and dark themes and their contrast pairs carry over.
+ */
+.th-dialog-content.conversations-dialog.lavie-learning-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(88vh, 860px);
+  overflow-y: auto;
+}
+
+.lavie-learning-dialog__body {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.lavie-learning-dialog__content {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.lavie-learning-dialog__section {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+}
+
+.lavie-learning-dialog__heading {
+  margin: 0;
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lavie-learning-dialog__row,
+.lavie-learning-dialog__list-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lavie-learning-dialog__list-head {
+  justify-content: space-between;
+}
+
+.lavie-learning-dialog__field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.lavie-learning-dialog__select,
+.lavie-learning-dialog__input,
+.lavie-learning-dialog__textarea {
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--neutral-line-strong);
+  border-radius: 10px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.lavie-learning-dialog__input,
+.lavie-learning-dialog__textarea {
+  width: 100%;
+}
+
+.lavie-learning-dialog__textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.lavie-learning-dialog__select:focus-visible,
+.lavie-learning-dialog__input:focus-visible,
+.lavie-learning-dialog__textarea:focus-visible,
+.lavie-learning-dialog__link:focus-visible,
+.lavie-notebook__panel:focus-visible,
+.lavie-notebook__card:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: 2px;
+}
+
+.lavie-learning-dialog__input[aria-invalid="true"],
+.lavie-learning-dialog__textarea[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.lavie-learning-dialog [data-over="true"] {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.lavie-learning-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lavie-learning-dialog__empty {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 13px;
+}
+
+.lavie-learning-dialog__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-learning-dialog__item {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 10px;
+  background: var(--msg-surface);
+}
+
+.lavie-learning-dialog__item[data-enabled="false"]
+  .lavie-learning-dialog__text {
+  color: var(--msg-muted);
+}
+
+.lavie-learning-dialog__item-main {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 220px;
+  gap: 4px;
+}
+
+.lavie-learning-dialog__item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lavie-learning-dialog__edit {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+.lavie-learning-dialog__subject {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--lavie-accent-soft);
+  color: var(--msg-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.lavie-learning-dialog__text {
+  margin: 0;
+  color: var(--msg-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lavie-learning-dialog__danger {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.lavie-learning-dialog__confirm {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-danger);
+  border-radius: 10px;
+}
+
+.lavie-learning-dialog__confirm p {
+  margin: 0;
+  color: var(--msg-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lavie-learning-dialog__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+/* ---------- Mistake notebook ---------- */
+.lavie-notebook__bar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lavie-notebook__tabs.th-tabs-list {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.lavie-notebook__panel.th-tabs-content {
+  display: grid;
+  min-width: 0;
+  margin-top: 0;
+  gap: 10px;
+  border-radius: 10px;
+}
+
+.lavie-notebook__panel[hidden] {
+  display: none;
+}
+
+.lavie-notebook__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lavie-notebook__card {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 12px;
+  background: var(--msg-surface);
+  color: var(--msg-ink);
+}
+
+.lavie-notebook__card[data-focused="true"] {
+  border-color: var(--lavie-accent);
+  box-shadow: 0 0 0 1px var(--lavie-accent);
+}
+
+.lavie-notebook__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lavie-notebook__mastery {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--msg-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.lavie-notebook__dot {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--lavie-accent);
+  border-radius: 999px;
+}
+
+.lavie-notebook__dot[data-on="true"] {
+  background: var(--lavie-accent);
+}
+
+.lavie-notebook__topic {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lavie-notebook__next {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12.5px;
+}
+
+.lavie-notebook__facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.lavie-notebook__facts dt,
+.lavie-notebook__hint-title {
+  margin: 0;
+  color: var(--msg-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lavie-notebook__facts dd,
+.lavie-notebook__hint p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lavie-notebook__hint {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--lavie-accent-soft);
+}
+
+.lavie-notebook__hint .lavie-pill {
+  justify-self: start;
+}
+
+.lavie-notebook__review,
+.lavie-notebook__actions,
+.lavie-notebook__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lavie-notebook__confirm > span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lavie-pill.lavie-pill--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+@media (max-width: 480px) {
+  .lavie-notebook__bar {
+    align-items: stretch;
+  }
+
+  .lavie-notebook__tabs.th-tabs-list,
+  .lavie-notebook__bar .lavie-learning-dialog__row {
+    width: 100%;
+  }
+
+  .lavie-notebook__tabs .th-tabs-trigger {
+    flex: 1 1 auto;
+    padding: 0 8px;
+  }
+
+  .lavie-learning-dialog__item-actions {
+    margin-left: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .lavie-notebook__dot[data-on="true"] {
+    background: CanvasText;
+  }
+
+  .lavie-notebook__card[data-focused="true"] {
+    outline: 2px solid Highlight;
+  }
+}
