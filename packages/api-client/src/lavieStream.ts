@@ -288,8 +288,217 @@ function imageMetadata(
   );
 }
 
-export function validLavieToolAndImageProjections(value: unknown): boolean {
-  if (!record(value)) return false;
+function shortText(value: unknown, max: number): value is string {
+  return (
+    utf8Text(value, max * 4, 1) &&
+    value.trim() !== "" &&
+    [...value].length <= max
+  );
+}
+
+function resourceID(value: unknown): value is string {
+  return typeof value === "string" && uuid.test(value);
+}
+
+function timestamp(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(
+      value,
+    ) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
+function skillExecution(v: unknown): boolean {
+  if (!record(v) || !onlyKeys(v, ["skill", "status", "item_count"]))
+    return false;
+  const maximum =
+    v.skill === "list_my_classes"
+      ? 30
+      : v.skill === "list_upcoming_schedule" ||
+          v.skill === "list_class_pins_and_polls"
+        ? 20
+        : 0;
+  return (
+    maximum > 0 &&
+    (v.status === "completed"
+      ? integerBetween(v.item_count, 0, maximum)
+      : (v.status === "denied" || v.status === "failed") && v.item_count === 0)
+  );
+}
+
+function actionPayload(kind: unknown, p: unknown): boolean {
+  if (
+    !record(p) ||
+    (p.pin_on_create !== undefined && typeof p.pin_on_create !== "boolean")
+  )
+    return false;
+  switch (kind) {
+    case "class_announcement":
+      return (
+        onlyKeys(p, ["title", "content", "pin_on_create"]) &&
+        (p.title === undefined || shortText(p.title, 120)) &&
+        shortText(p.content, 3000)
+      );
+    case "class_poll":
+      return (
+        onlyKeys(p, ["question", "options", "pin_on_create"]) &&
+        shortText(p.question, 200) &&
+        Array.isArray(p.options) &&
+        p.options.length >= 2 &&
+        p.options.length <= 10 &&
+        p.options.every((v: unknown) => shortText(v, 120))
+      );
+    case "class_session":
+      return (
+        onlyKeys(p, ["title", "starts_at", "ends_at", "timezone"]) &&
+        shortText(p.title, 120) &&
+        timestamp(p.starts_at) &&
+        timestamp(p.ends_at) &&
+        Date.parse(p.starts_at) < Date.parse(p.ends_at) &&
+        shortText(p.timezone, 100)
+      );
+    default:
+      return false;
+  }
+}
+
+export function validLavieAction(
+  v: unknown,
+): v is Schemas["LavieActionProposal"] {
+  if (
+    !record(v) ||
+    !onlyKeys(v, [
+      "id",
+      "kind",
+      "payload",
+      "target_class_id",
+      "message_offset",
+      "status",
+      "version",
+      "result_resource_id",
+      "decided_at",
+    ]) ||
+    !resourceID(v.id) ||
+    !resourceID(v.target_class_id) ||
+    !count(v.version) ||
+    !v.version ||
+    !count(v.message_offset) ||
+    !actionPayload(v.kind, v.payload)
+  )
+    return false;
+  if (v.status === "pending")
+    return v.decided_at === undefined && v.result_resource_id === undefined;
+  return (
+    timestamp(v.decided_at) &&
+    (v.status === "confirmed"
+      ? resourceID(v.result_resource_id)
+      : v.status === "dismissed" && v.result_resource_id === undefined)
+  );
+}
+
+const subjects: ReadonlySet<string> = new Set([
+  "math",
+  "physics",
+  "chemistry",
+  "biology",
+  "literature",
+  "english",
+  "history",
+  "geography",
+  "informatics",
+  "general",
+] satisfies Schemas["LavieSubject"][]);
+
+function capturedMistake(v: unknown, messageID: unknown): boolean {
+  return (
+    record(v) &&
+    onlyKeys(v, [
+      "id",
+      "subject",
+      "topic",
+      "prompt_summary",
+      "mistake_summary",
+      "correction_hint",
+      "source_thread_id",
+      "source_message_id",
+      "class_id",
+      "mastery_level",
+      "review_count",
+      "last_reviewed_at",
+      "next_review_at",
+      "archived",
+      "version",
+      "created_at",
+      "updated_at",
+    ]) &&
+    resourceID(v.id) &&
+    resourceID(v.source_thread_id) &&
+    resourceID(v.source_message_id) &&
+    v.source_message_id === messageID &&
+    (v.class_id === undefined || resourceID(v.class_id)) &&
+    typeof v.subject === "string" &&
+    subjects.has(v.subject) &&
+    shortText(v.topic, 160) &&
+    shortText(v.prompt_summary, 600) &&
+    shortText(v.mistake_summary, 600) &&
+    shortText(v.correction_hint, 600) &&
+    integerBetween(v.mastery_level, 0, 3) &&
+    count(v.review_count) &&
+    (v.last_reviewed_at === undefined || timestamp(v.last_reviewed_at)) &&
+    timestamp(v.next_review_at) &&
+    typeof v.archived === "boolean" &&
+    count(v.version) &&
+    v.version > 0 &&
+    timestamp(v.created_at) &&
+    timestamp(v.updated_at)
+  );
+}
+
+function learningProjections(m: Record<string, unknown>): boolean {
+  const complete = m.role === "assistant" && m.status === "complete";
+  const list = (
+    items: unknown,
+    max: number,
+    allowed: boolean,
+    valid: (entry: unknown) => boolean,
+  ) =>
+    items === undefined ||
+    (Array.isArray(items) &&
+      items.length <= max &&
+      (!items.length || allowed) &&
+      items.every(valid));
+  if (
+    !list(
+      m.skill_executions,
+      4,
+      m.role === "assistant" && m.status !== "blocked",
+      skillExecution,
+    ) ||
+    !list(m.follow_up_suggestions, 3, complete, (v) => shortText(v, 120)) ||
+    !list(m.captured_mistakes, 2, complete && m.mode === "tutor", (v) =>
+      capturedMistake(v, m.id),
+    )
+  )
+    return false;
+  const seen = new Set<string>();
+  return list(m.action_proposals, 3, complete, (v) => {
+    if (!validLavieAction(v) || seen.has(v.id) || typeof m.content !== "string")
+      return false;
+    seen.add(v.id);
+    const marker = "\n[[action:" + v.id + "]]\n";
+    const bytes = encoder.encode(m.content);
+    return (
+      new TextDecoder().decode(
+        bytes.subarray(v.message_offset, v.message_offset + marker.length),
+      ) === marker
+    );
+  });
+}
+
+export function validLavieMessageProjections(value: unknown): boolean {
+  if (!record(value) || !learningProjections(value)) return false;
   if (value.tool_executions !== undefined) {
     const entries: unknown = value.tool_executions;
     if (
@@ -468,7 +677,7 @@ function message(value: unknown): value is Schemas["LavieMessage"] {
         value.attachments.every(attachment))) &&
     (value.quote === undefined || quote(value.quote)) &&
     messageCitations(value, value.content) &&
-    validLavieToolAndImageProjections(value) &&
+    validLavieMessageProjections(value) &&
     (value.artifacts === undefined ||
       (Array.isArray(value.artifacts) &&
         value.artifacts.length <= 4 &&

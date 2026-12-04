@@ -66,12 +66,14 @@ type ChatRequest struct {
 	classGuidance                               string
 	framedDocuments                             []documentSource
 	prepared                                    bool
+	skills, currentClass                        bool
+	memory                                      string
 }
 type ChatEvent struct {
 	privatePayload
 	Kind, Text, FinishReason string
 	Usage                    TokenUsage
-	toolCall                 *pythonCall
+	toolCall                 *functionCall
 	outputItems              []json.RawMessage
 }
 type TokenUsage struct {
@@ -128,7 +130,7 @@ func NewProviders(environment string, cfg config.LavieConfig) (ChatProvider, Mod
 }
 
 const contextBudget = 24_000
-const PolicyVersion = "v5"
+const PolicyVersion = "v6"
 const imageTokens = 1500
 const maxChatImages = 8
 
@@ -204,8 +206,8 @@ func PrepareChat(req ChatRequest) (ChatRequest, error) {
 
 func requestOverhead(req ChatRequest) int64 {
 	n := int64(64 + len(instructions(req)))
-	if req.RunPython && !req.Title {
-		n += int64(len(pythonToolSchema))
+	for _, schema := range req.functionTools() {
+		n += int64(len(schema) + 16)
 	}
 	for _, item := range req.toolHistory {
 		n += int64(len(item)) + 16

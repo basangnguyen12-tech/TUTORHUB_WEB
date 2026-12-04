@@ -49,7 +49,7 @@ type fakeStream struct {
 	delay            time.Duration
 	done             bool
 	reasoningEmitted bool
-	toolCall         *pythonCall
+	toolCall         *functionCall
 }
 
 func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, error) {
@@ -60,7 +60,8 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	user := strings.TrimSpace(req.Input[len(req.Input)-1].Content)
+	user, _, _ := strings.Cut(req.Input[len(req.Input)-1].Content, `<untrusted_content source="learning_memory">`)
+	user = strings.TrimSpace(user)
 	cmd := ""
 	if fields := strings.Fields(user); len(fields) > 0 {
 		cmd = fields[0]
@@ -91,6 +92,10 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 		}
 	}
 	switch cmd {
+	case "#schedule", "#classes", "#propose-announcement", "#propose-poll", "#propose-session", "#mistake":
+		if !req.Title {
+			reply, s.toolCall = fakeLearning(req, cmd)
+		}
 	case "#analyze", "#python-tool":
 		if req.Title {
 			break
@@ -102,7 +107,7 @@ func (fakeProvider) Stream(ctx context.Context, req ChatRequest) (ChatStream, er
 			if len(req.dataFiles) > 0 && strings.HasSuffix(req.dataFiles[0], ".csv") {
 				code = fmt.Sprintf("import csv\nwith open('/data/%s', newline='') as f:\n    rows = csv.reader(f)\n    print(sum(1 for row in rows) - 1)", req.dataFiles[0])
 			}
-			s.toolCall = &pythonCall{CallID: "call_analysis_1", Input: PythonInput{Code: code, Purpose: "Tính thống kê mô tả"}}
+			s.toolCall = &functionCall{CallID: "call_analysis_1", Input: PythonInput{Code: code, Purpose: "Tính thống kê mô tả"}}
 			reply = ""
 		}
 	case "#image":
@@ -269,7 +274,12 @@ func (s *fakeStream) Next() (ChatEvent, error) {
 		e := ChatEvent{Kind: "completed", Usage: s.usage, FinishReason: "stop", toolCall: s.toolCall}
 		if s.toolCall != nil {
 			args, _ := json.Marshal(s.toolCall.Input)
-			item, _ := json.Marshal(map[string]string{"type": "function_call", "id": "fc_analysis", "call_id": s.toolCall.CallID, "name": "run_python", "arguments": string(args)})
+			name := "run_python"
+			if s.toolCall.skill != "" {
+				name = s.toolCall.skill
+				args = []byte(s.toolCall.arguments)
+			}
+			item, _ := json.Marshal(map[string]string{"type": "function_call", "id": "fc_" + s.toolCall.CallID, "call_id": s.toolCall.CallID, "name": name, "arguments": string(args)})
 			e.outputItems = []json.RawMessage{item}
 		}
 		return e, nil

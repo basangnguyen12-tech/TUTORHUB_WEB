@@ -58,7 +58,7 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 	}
 	defer func() {
 		for _, tid := range []uuid.UUID{actor.Tenant, foreign.Tenant} {
-			for _, table := range []string{"lavie_threads", "lavie_usage_daily", "tenant_quota_overrides", "tenant_feature_overrides", "memberships"} {
+			for _, table := range []string{"lavie_mistakes", "lavie_memories", "lavie_memory_preferences", "lavie_threads", "lavie_usage_daily", "tenant_quota_overrides", "tenant_feature_overrides", "memberships"} {
 				exec("DELETE FROM tutorhub."+table+" WHERE tenant_id=$1", tid)
 			}
 			exec("DELETE FROM tutorhub.tenants WHERE id=$1", tid)
@@ -273,6 +273,7 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 	t.Run("Client Python rounds, cancellation and replay", func(t *testing.T) {
 		setQuota("lavie_runs_per_member_per_day", 100)
 		pythonToolFixture(t, db, svc, actor, other)
+		t.Run("mixed skills and Python replay", func(t *testing.T) { mixedToolFixture(t, svc, actor) })
 	})
 	t.Run("Voice reservations, recovery and replay", func(t *testing.T) {
 		setFeature(actor.Tenant, "lavie_voice", true)
@@ -335,5 +336,12 @@ func TestLavieRunLifecyclePostgres(t *testing.T) {
 		setQuota("lavie_runs_per_member_per_day", 100)
 		setQuota("lavie_tokens_per_tenant_per_month", 5_000_000)
 		generatedImageFixture(t, db, svc, actor, other, foreign)
+	})
+	t.Run("Learning memory and mistake notebook", func(t *testing.T) {
+		setQuota("lavie_runs_per_member_per_day", 100)
+		setQuota("lavie_tokens_per_tenant_per_month", 5_000_000)
+		setQuota("lavie_deep_runs_per_member_per_day", 10)
+		testLearning(t, svc, actor, other, foreign)
+		metadataSettlementFixture(t, svc, other)
 	})
 }

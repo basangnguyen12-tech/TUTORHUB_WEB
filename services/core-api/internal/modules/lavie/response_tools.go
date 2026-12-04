@@ -15,9 +15,10 @@ type PythonInput struct {
 	Purpose string `json:"purpose,omitempty"`
 }
 
-type pythonCall struct {
-	CallID string
-	Input  PythonInput
+type functionCall struct {
+	skill, arguments string
+	CallID           string
+	Input            PythonInput
 }
 
 func boundedToolText(value string, maxBytes int) bool {
@@ -82,7 +83,7 @@ func (r *responseItems) observe(payload []byte, enabled bool, event *ChatEvent) 
 				if event.toolCall != nil {
 					return ErrProviderUnavailable
 				}
-				call, err := saved.item.python()
+				call, err := saved.item.functionCall()
 				if err != nil {
 					return err
 				}
@@ -114,7 +115,7 @@ func (r *responseItems) observe(payload []byte, enabled bool, event *ChatEvent) 
 			return ErrProviderUnavailable
 		}
 		if item.Type == "function_call" {
-			if r.hasFunction || item.Name != "run_python" || len(item.Arguments) > 200<<10 || !boundedToolText(item.CallID, 128) || item.CallID == "" {
+			if r.hasFunction || (item.Name != "run_python" && !isReadSkill(item.Name)) || len(item.Arguments) > 200<<10 || !boundedToolText(item.CallID, 128) || item.CallID == "" {
 				return ErrProviderUnavailable
 			}
 			r.hasFunction = true
@@ -152,11 +153,11 @@ func (r *responseItems) observe(payload []byte, enabled bool, event *ChatEvent) 
 	return nil
 }
 
-func (item responseItem) python() (*pythonCall, error) {
+func (item responseItem) python() (*functionCall, error) {
 	if item.Name != "run_python" || strings.TrimSpace(item.CallID) == "" || !boundedToolText(item.CallID, 128) {
 		return nil, ErrProviderUnavailable
 	}
-	call := pythonCall{CallID: item.CallID}
+	call := functionCall{CallID: item.CallID}
 	decoder := json.NewDecoder(bytes.NewBufferString(item.Arguments))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&call.Input) != nil || decoder.Decode(new(any)) != io.EOF ||

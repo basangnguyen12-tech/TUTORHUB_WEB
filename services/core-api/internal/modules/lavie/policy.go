@@ -13,8 +13,11 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/policy"
 )
 
-//go:embed prompts/v5/system.md
-var basePolicy string
+//go:embed prompts/v6/system.md
+var policyV6 string
+
+// Voice and title generation never emit structured chat metadata.
+var basePolicy, learningPolicy, _ = strings.Cut(policyV6, "\n<!-- structured-chat -->\n")
 
 type untrustedPart struct{ source, kind, text string }
 
@@ -45,6 +48,9 @@ func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool, int) {
 	headers := make([]string, len(m.sources))
 	for i, src := range m.sources {
 		headers[i] = "\n<untrusted_content source=\"" + src.source + "\" kind=\"" + src.kind + "\">"
+		if src.source == "learning_memory" {
+			headers[i] = "\n" + `<untrusted_content source="learning_memory">`
+		}
 		limit -= len(headers[i]) + len(end)
 	}
 	if limit < 0 {
@@ -68,6 +74,9 @@ func turnContent(m ChatTurn, scrub scrubber, limit int) (string, bool, int) {
 	for i, src := range m.sources {
 		b.WriteString(headers[i])
 		text = neutralizeTags(scrub.clean(src.text))
+		if src.source == "learning_memory" {
+			text = utf8Prefix(text, 2000)
+		}
 		part = utf8Prefix(text, limit)
 		b.WriteString(part)
 		b.WriteString(end)
@@ -120,6 +129,9 @@ func instructions(req ChatRequest) string {
 	if req.ClassHintsOnly && !req.Title {
 		mode = "Socratic hints only. Never reveal a final answer or worked solution, including inside an artifact."
 	}
+	if req.currentClass && !req.Title {
+		mode += "\nThe current class alias is current."
+	}
 	if req.classGuidance != "" && !req.Title {
 		guidance := html.EscapeString(newScrubber(req.PrivateValues).clean(req.classGuidance))
 		mode += "\n" + `<class_guidance priority="below_system_safety">` + guidance + "</class_guidance>"
@@ -130,7 +142,11 @@ func instructions(req ChatRequest) string {
 	if req.ImageGenerationEnabled && !req.Title {
 		mode += "\nIf the learner asks to generate or draw a raster image, suggest a short image description and ask them to select 🎨 Tạo ảnh to confirm."
 	}
-	return strings.Join([]string{basePolicy, locale, role, mode}, "\n")
+	policyText := basePolicy
+	if !req.Title && (req.skills || len(req.toolHistory) > 0) {
+		policyText += "\n" + learningPolicy
+	}
+	return strings.Join([]string{policyText, locale, role, mode}, "\n")
 }
 
 var sensitiveTokens = regexp.MustCompile(`(?i)[\pL\pN._%+'-]+@[\pL\pN.-]+\.[\pL]{2,}|\b[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}\b|(?:\+\d{1,3}[ ().-]*|\b0)(?:\d[ ().-]*){8,13}\d\b|\b(?:\d{1,3}\.){3}\d{1,3}\b`)

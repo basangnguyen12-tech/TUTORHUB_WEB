@@ -7,7 +7,7 @@ thay đổi schema, migration hoặc repository phải đọc tài liệu này t
 
 - System of record: Neon PostgreSQL.
 - Schema ứng dụng: `tutorhub`.
-- Migration mới nhất trong source là `000068_lavie_artifacts`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
+- Migration mới nhất trong source là `000072_lavie_memory_skills_mistakes`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
   local schema/static/integration-tag compile PASS; Neon disposable/shared chưa forward. Shared
   staging vẫn ở `36 false`, media force-off và whiteboard production force-off. P4-01 đến P4-12 và
   Phase 4 đã `DONE`; P4-12 không thêm migration hoặc rollback.
@@ -2122,7 +2122,15 @@ Rollback `000069 → 000068` khóa bốn bảng mới cùng `lavie_threads` và 
 
 Rollback `000070 → 000069` khóa hai bảng override, `lavie_messages`, `lavie_usage_daily` và `lavie_voice_sessions`. Override Voice, số giây đã dùng hoặc đang giữ, hay bất kỳ hàng phiên nào đều chặn rollback với SQLSTATE `23001`.
 
-Sau khi áp dụng `000071_lavie_tools_and_images.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
+### LAVIE-07A — Bộ nhớ, sổ lỗi sai và xác nhận hành động
+
+`lavie_memory_preferences` mặc định tắt theo từng thành viên. Một hàng tùy chọn cũng làm khóa khi kiểm tra trần 50 mục `lavie_memories` và 200 mục `lavie_mistakes` chưa ẩn, kể cả mục đã lưu trữ. Bộ nhớ chỉ nạp mục đang bật khi người dùng đã bật tùy chọn chung. Sổ lỗi sai phân biệt mục tự gom trong lượt Gia sư với mục người dùng tự lưu. Ngày cần ôn tính đến hết hôm nay theo giờ Việt Nam, gồm cả mục quá hạn. Cả hai loại dữ liệu có hạn lưu 365 ngày. Ẩn rút thời hạn còn tối đa 30 ngày. Hàm bảo trì dùng chung ngân sách lô và bỏ qua hàng đang khóa. Khi dọn thread, khóa nguồn được đặt NULL để giữ mục học tập đến hạn riêng.
+
+`lavie_action_proposals` lưu đề xuất, vị trí byte UTF-8 và kết quả xác nhận. Xác nhận khóa đề xuất rồi ghi tài nguyên miền và quyết định trong cùng giao dịch. Khi dọn thread, đề xuất bị xóa theo, tài nguyên đã tạo vẫn theo vòng đời của miền. `lavie_messages` lưu tóm tắt lượt đọc skill và tối đa ba gợi ý.
+
+Rollback `000072 → 000071` khóa bốn bảng mới cùng `lavie_messages`. Chỉ cần một hàng trong bốn bảng, hoặc một trong hai cột `skill_executions`, `follow_up_suggestions` khác NULL (kể cả mảng rỗng), PostgreSQL trả SQLSTATE `23001`. Khi đủ điều kiện, migration khôi phục hàm purge của 000071.
+
+Sau khi áp dụng `000072_lavie_memory_skills_mistakes.up.sql`, migration owner chạy khối dưới bằng psql, với `-v runtime_role=<role API>` và `-v lavie_maintenance_role=<login bảo trì Lavie>`. Login bảo trì tách riêng khỏi owner, Core API và login bảo trì auth. Cấp quyền theo transaction và chạy lại được sau khi xoay vòng role. Trong schema `tutorhub`, chỉ migration owner được tạo đối tượng.
 
 <!-- lavie-acl-begin -->
 
@@ -2158,7 +2166,7 @@ BEGIN
     END LOOP;
     FOR rel, updates IN VALUES
         ('lavie_threads', 'title, title_source, default_mode, pinned_at, current_leaf_message_id, last_message_at, hidden_at, retention_until, version, updated_at'),
-        ('lavie_messages', 'status, content, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, images_out, reserved_images_out, tool_calls_count, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
+        ('lavie_messages', 'status, content, skill_executions, follow_up_suggestions, reasoning_summary, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, images_out, reserved_images_out, tool_calls_count, ttft_ms, finish_reason, error_code, feedback_rating, feedback_reason, feedback_at, updated_at, completed_at'),
         ('lavie_usage_daily', 'runs, deep_runs, reserved_tokens, reserved_cost_micros_usd, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, cost_micros_usd, images_in, images_out, reserved_images_out, audio_seconds, reserved_audio_seconds, updated_at'),
         ('lavie_attachments', 'thread_id, message_id, parent_attachment_id, width_px, height_px, page_count, extracted_text, storage_version_id, inline_bytes, status, rejection_reason, version, updated_at'),
         ('lavie_artifacts', 'artifact_type, title, language, latest_version, updated_at'),
@@ -2171,6 +2179,10 @@ BEGIN
         ('lavie_voice_sessions', 'status, thread_id, upstream_session_id, close_pending, reserved_seconds, reserved_cost_micros_usd, actual_seconds, cost_micros_usd, user_message_id, assistant_message_id, message_ids, completed_at, updated_at'),
         ('lavie_generated_images', 'status, storage_version_id, message_offset, updated_at'),
         ('lavie_tool_executions', ''),
+        ('lavie_memory_preferences', 'enabled, version, updated_at'),
+        ('lavie_memories', 'enabled, subject, content, hidden_at, retention_until, version, updated_at'),
+        ('lavie_action_proposals', 'payload, status, result_resource_id, decided_at, version, updated_at'),
+        ('lavie_mistakes', 'mastery_level, review_count, last_reviewed_at, next_review_at, archived_at, hidden_at, retention_until, version, updated_at'),
         ('message_embeds', '')
     LOOP
         SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO STRICT cols
@@ -2201,7 +2213,7 @@ COMMIT;
 
 <!-- lavie-acl-end -->
 
-Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, `lavie_message_citations`, `lavie_message_shares`, `lavie_tool_executions` và `message_embeds`, runtime chỉ có `SELECT, INSERT`. Chín bảng còn lại cho cập nhật đúng các cột liệt kê. Quyền cập nhật thread loại trừ `class_id`. Cả 15 bảng trong khối ACL có 0 quyền `DELETE`/`TRUNCATE` cho runtime.
+Runtime chỉ chèn sự kiện an toàn. Trên `lavie_artifact_versions`, `lavie_message_citations`, `lavie_message_shares`, `lavie_tool_executions` và `message_embeds`, runtime chỉ có `SELECT, INSERT`. Mười ba bảng còn lại cho cập nhật đúng các cột liệt kê. Quyền cập nhật thread loại trừ `class_id`. Cả 19 bảng trong khối ACL có 0 quyền `DELETE`/`TRUNCATE` cho runtime.
 
 Login bảo trì nhận `EXECUTE` trên `tutorhub.purge_lavie_expired(integer)`. Lệnh `auth-maintenance lavie --batch-size 500 --max-batches 10` dùng `DATABASE_LAVIE_MAINTENANCE_URL` trỏ tới kết nối trực tiếp của login này. Mỗi lô xử lý tối đa 5.000 mục, ngoài các hàng con được xóa theo FK.
 

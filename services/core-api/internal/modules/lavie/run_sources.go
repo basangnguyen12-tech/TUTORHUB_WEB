@@ -146,7 +146,7 @@ func bindSources(ctx context.Context, tx pgx.Tx, a Actor, thread, user uuid.UUID
 }
 
 func messageTurn(ctx context.Context, tx pgx.Tx, a Actor, thread uuid.UUID, m Message) (turn ChatTurn, names []string, err error) {
-	turn = ChatTurn{Role: m.Role, Content: m.Content}
+	turn = ChatTurn{Role: m.Role, Content: actionReference.ReplaceAllString(m.Content, "[class proposal]")}
 	turn.setArtifactReferences(m)
 	if m.Quote != nil {
 		turn.sources = append(turn.sources, untrustedPart{"quoted_message", m.Quote.Kind, m.Quote.Excerpt})
@@ -220,6 +220,9 @@ func (s *Store) buildRunContext(ctx context.Context, tx pgx.Tx, a Actor, thread 
 			// beyond the provider's context window.
 			var b strings.Builder
 			b.WriteString(turn.Content)
+			if req.memory != "" {
+				turn.sources = append(turn.sources, untrustedPart{source: "learning_memory", text: req.memory})
+			}
 			turn.documents = documents
 			for _, d := range documents {
 				b.WriteString("\n")

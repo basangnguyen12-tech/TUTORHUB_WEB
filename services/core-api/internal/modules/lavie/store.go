@@ -47,25 +47,29 @@ type Thread struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 type Message struct {
-	GeneratedImages []GeneratedImage         `json:"generated_images,omitempty"`
-	ToolExecutions  []ToolExecution          `json:"tool_executions,omitempty"`
-	AudioSeconds    int                      `json:"audio_seconds,omitempty"`
-	Citations       []Citation               `json:"citations,omitempty"`
-	ID              uuid.UUID                `json:"id"`
-	Parent          *uuid.UUID               `json:"parent_message_id"`
-	Role            string                   `json:"role"`
-	Status          string                   `json:"status"`
-	Mode            string                   `json:"mode"`
-	Content         string                   `json:"content"`
-	Alias           string                   `json:"model_alias"`
-	Reasoning       *string                  `json:"reasoning_summary,omitempty"`
-	Rating          *int16                   `json:"feedback_rating,omitempty"`
-	Reason          *string                  `json:"feedback_reason,omitempty"`
-	CreatedAt       time.Time                `json:"created_at"`
-	Siblings        []string                 `json:"sibling_ids"`
-	Attachments     []Attachment             `json:"attachments,omitempty"`
-	Artifacts       []ArtifactVersionSummary `json:"artifacts,omitempty"`
-	Quote           *MessageQuote            `json:"quote,omitempty"`
+	SkillExecutions     []SkillExecution         `json:"skill_executions,omitempty"`
+	ActionProposals     []ActionProposal         `json:"action_proposals,omitempty"`
+	CapturedMistakes    []Mistake                `json:"captured_mistakes,omitempty"`
+	FollowUpSuggestions []string                 `json:"follow_up_suggestions,omitempty"`
+	GeneratedImages     []GeneratedImage         `json:"generated_images,omitempty"`
+	ToolExecutions      []ToolExecution          `json:"tool_executions,omitempty"`
+	AudioSeconds        int                      `json:"audio_seconds,omitempty"`
+	Citations           []Citation               `json:"citations,omitempty"`
+	ID                  uuid.UUID                `json:"id"`
+	Parent              *uuid.UUID               `json:"parent_message_id"`
+	Role                string                   `json:"role"`
+	Status              string                   `json:"status"`
+	Mode                string                   `json:"mode"`
+	Content             string                   `json:"content"`
+	Alias               string                   `json:"model_alias"`
+	Reasoning           *string                  `json:"reasoning_summary,omitempty"`
+	Rating              *int16                   `json:"feedback_rating,omitempty"`
+	Reason              *string                  `json:"feedback_reason,omitempty"`
+	CreatedAt           time.Time                `json:"created_at"`
+	Siblings            []string                 `json:"sibling_ids"`
+	Attachments         []Attachment             `json:"attachments,omitempty"`
+	Artifacts           []ArtifactVersionSummary `json:"artifacts,omitempty"`
+	Quote               *MessageQuote            `json:"quote,omitempty"`
 }
 type Detail struct {
 	Thread   Thread    `json:"thread"`
@@ -122,6 +126,8 @@ func (s *Store) transaction(ctx context.Context, fn func(context.Context, pgx.Tx
 }
 
 type target struct {
+	proposal            *uuid.UUID
+	decide              bool
 	thread, message     *uuid.UUID
 	class, clientThread *uuid.UUID
 	runClass            bool
@@ -129,10 +135,27 @@ type target struct {
 	attachments         []uuid.UUID
 	artifact            *uuid.UUID
 	image               *uuid.UUID
+	memory, mistake     *uuid.UUID
 }
 
 func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(context.Context, pgx.Tx, string) error) error {
 	return s.transaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		if resource.proposal != nil {
+			var visible bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1"+visibleAction+")", a.Tenant, a.User, resource.proposal).Scan(&visible); err != nil {
+				return err
+			}
+			if !visible {
+				return ErrMissing
+			}
+		}
+		// Domain writes take the exclusive tenant feature lock before any
+		// row locks. Never upgrade a shared lock during confirmation.
+		if resource.decide {
+			if err := s.features.RequireFeature(ctx, tx, a.Tenant, featurecontrol.FeatureLavieAI); err != nil {
+				return err
+			}
+		}
 		var role string
 		err := tx.QueryRow(ctx, `SELECT m.role FROM tutorhub.memberships m JOIN tutorhub.tenants t ON t.id=m.tenant_id
  WHERE m.tenant_id=$1 AND m.user_id=$2 AND m.status='active' AND t.status='active'
@@ -146,7 +169,9 @@ func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(co
    WHERE att.tenant_id=$1 AND att.owner_user_id=$2 AND att.id=ANY($6::uuid[])))
  AND ($7::uuid IS NULL OR EXISTS (
    SELECT FROM tutorhub.lavie_artifacts ar WHERE ar.tenant_id=$1 AND ar.owner_user_id=$2 AND ar.thread_id=$3 AND ar.id=$7))
- FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden, resource.attachments, resource.artifact).Scan(&role)
+ AND ($8::uuid IS NULL OR EXISTS (SELECT FROM tutorhub.lavie_memories WHERE `+liveLearning+` AND id=$8))
+ AND ($9::uuid IS NULL OR EXISTS (SELECT FROM tutorhub.lavie_mistakes WHERE `+liveLearning+` AND id=$9))
+ FOR SHARE OF m`, a.Tenant, a.User, resource.thread, resource.message, resource.includingHidden, resource.attachments, resource.artifact, resource.memory, resource.mistake).Scan(&role)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrMissing
 		}
@@ -170,8 +195,10 @@ func (s *Store) scoped(ctx context.Context, a Actor, resource target, fn func(co
 				return ErrMissing
 			}
 		}
-		if err = s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieAI); err != nil {
-			return err
+		if !resource.decide {
+			if err = s.features.RequireFeatureForRead(ctx, tx, a.Tenant, featurecontrol.FeatureLavieAI); err != nil {
+				return err
+			}
 		}
 		return fn(ctx, tx, role)
 	})
@@ -215,10 +242,10 @@ const messageCols = `m.id,m.parent_message_id,m.role,m.status,m.mode,m.content,m
   AND m.status IN ('complete','interrupted') AND g.status='ready' AND g.message_offset IS NOT NULL AND g.retention_until>now()),
  (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('round',e.round,'call_id',e.call_id,'tool_name',e.tool_name,'code',e.code,'purpose',e.purpose,
   'status',e.status,'stdout_excerpt',e.stdout_excerpt,'stderr_excerpt',e.stderr_excerpt,'duration_ms',e.duration_ms)) ORDER BY e.round)
-  FROM tutorhub.lavie_tool_executions e WHERE e.tenant_id=m.tenant_id AND e.owner_user_id=m.owner_user_id AND e.thread_id=m.thread_id AND e.message_id=m.id AND m.status<>'blocked')`
+  FROM tutorhub.lavie_tool_executions e WHERE e.tenant_id=m.tenant_id AND e.owner_user_id=m.owner_user_id AND e.thread_id=m.thread_id AND e.message_id=m.id AND m.status<>'blocked'),m.skill_executions,m.follow_up_suggestions,` + actionProposalsSQL + `,` + capturedMistakesSQL
 
 func scanMessage(row pgx.Row) (m Message, err error) {
-	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.AudioSeconds, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations, &m.GeneratedImages, &m.ToolExecutions)
+	err = row.Scan(&m.ID, &m.Parent, &m.Role, &m.Status, &m.Mode, &m.Content, &m.Alias, &m.Reasoning, &m.Rating, &m.Reason, &m.CreatedAt, &m.AudioSeconds, &m.Siblings, &m.Quote, &m.Attachments, &m.Artifacts, &m.Citations, &m.GeneratedImages, &m.ToolExecutions, &m.SkillExecutions, &m.FollowUpSuggestions, &m.ActionProposals, &m.CapturedMistakes)
 	return
 }
 func messageAt(ctx context.Context, tx pgx.Tx, a Actor, thread, id uuid.UUID) (Message, error) {

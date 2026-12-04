@@ -52,6 +52,19 @@ func (h lavieHandlers) register(mux *http.ServeMux) {
 		{"GET", "classes/{class_id}/documents", h.classDocuments},
 		{"POST", "classes/{class_id}/documents/{file_id}/view-capability", h.classView},
 		{"PUT", "classes/{class_id}/documents/{file_id}/pages", h.putClassPages},
+		{"GET", "memories", h.listMemories},
+		{"POST", "memories", h.createMemory},
+		{"PUT", "memories/preferences", h.updateMemoryPreferences},
+		{"PATCH", "memories/{memory_id}", h.updateMemory},
+		{"DELETE", "memories/{memory_id}", h.hideMemory},
+		{"POST", "memories/clear", h.clearMemories},
+		{"GET", "mistakes", h.listMistakes},
+		{"POST", "mistakes", h.createMistake},
+		{"POST", "mistakes/{mistake_id}/review", h.reviewMistake},
+		{"PATCH", "mistakes/{mistake_id}", h.updateMistake},
+		{"DELETE", "mistakes/{mistake_id}", h.hideMistake},
+		{"POST", "actions/{proposal_id}/confirm", h.confirmAction},
+		{"POST", "actions/{proposal_id}/dismiss", h.dismissAction},
 		{"POST", "shares", h.createShare}, {"GET", "shares/{message_id}", h.share},
 	} {
 		mux.Handle(route.method+" "+prefix+route.path, featureControlResponseHeaders(h.guard(route.endpoint)))
@@ -117,6 +130,14 @@ func lavieProblem(w http.ResponseWriter, r *http.Request, err error) {
 		}
 	case errors.Is(err, lavie.ErrClassSolveDisabled):
 		status, code = http.StatusForbidden, "solve_disabled_by_class_policy"
+	case errors.Is(err, lavie.ErrProposalAlreadyDecided):
+		status, code = 409, "proposal_already_decided"
+	case errors.Is(err, lavie.ErrLearningVersion):
+		status, code = 412, "version_conflict"
+	case errors.Is(err, lavie.ErrLearningLimit):
+		status, code = 409, "learning_limit"
+	case errors.Is(err, lavie.ErrLearningBlocked):
+		status, code = 422, "content_blocked"
 	case errors.Is(err, lavie.ErrPolicyVersion):
 		status, code = http.StatusPreconditionFailed, "version_conflict"
 	case errors.Is(err, lavie.ErrStorageUnavailable):

@@ -3,7 +3,8 @@ import type { components, paths } from "./generated/schema";
 import {
   isLavieAspectRatio,
   isLavieToolResult,
-  validLavieToolAndImageProjections,
+  validLavieAction,
+  validLavieMessageProjections,
   readLavieStream,
   type LavieStreamEvent,
 } from "./lavieStream";
@@ -2665,6 +2666,349 @@ export async function getLavieImageContent(
   return blob;
 }
 
+export type LavieSubject = components["schemas"]["LavieSubject"];
+export type LavieMemoryInput = components["schemas"]["LavieMemoryInput"];
+export type LavieMemory = components["schemas"]["LavieMemory"];
+export type LavieMemoryList = components["schemas"]["LavieMemoryList"];
+export type LavieMemoryPreferencesUpdate =
+  components["schemas"]["LavieMemoryPreferencesUpdate"];
+export type LavieMemoryPatch = components["schemas"]["LavieMemoryPatch"];
+export type LavieMemoryClearResult =
+  components["schemas"]["LavieMemoryClearResult"];
+export type LavieMistakeInput = components["schemas"]["LavieMistakeInput"];
+export type LavieMistake = components["schemas"]["LavieMistake"];
+export type LavieMistakePage = components["schemas"]["LavieMistakePage"];
+export type LavieMistakeReview = components["schemas"]["LavieMistakeReview"];
+export type LavieMistakePatch = components["schemas"]["LavieMistakePatch"];
+export type LavieSkillExecution = components["schemas"]["LavieSkillExecution"];
+export type LavieAnnouncementPayload =
+  components["schemas"]["LavieAnnouncementPayload"];
+export type LaviePollPayload = components["schemas"]["LaviePollPayload"];
+export type LavieSessionPayload = components["schemas"]["LavieSessionPayload"];
+export type LavieActionConfirm = components["schemas"]["LavieActionConfirm"];
+export type LavieActionPayload = components["schemas"]["LavieActionPayload"];
+export type LavieActionProposal = components["schemas"]["LavieActionProposal"];
+export type LavieMistakeFilter = NonNullable<
+  paths["/api/v1/tenants/{tenant_id}/lavie/mistakes"]["get"]["parameters"]["query"]
+>;
+
+function lavieVersionScope(
+  tenantID: string,
+  csrfToken: string,
+  version: number,
+) {
+  if (!Number.isSafeInteger(version) || version < 1)
+    throw new TypeError("Invalid Lavie version.");
+  return {
+    ...lavieWriteScope(tenantID, csrfToken),
+    "If-Match": `"${version}"`,
+  };
+}
+
+export async function listLavieMemories(
+  tenantID: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMemoryList> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/memories",
+    {
+      params: { path: { tenant_id: tenantID }, header: lavieScope(tenantID) },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieMemoryList | undefined, error, response);
+}
+
+export async function createLavieMemory(
+  tenantID: string,
+  input: LavieMemoryInput,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMemory> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/memories",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function updateLavieMemoryPreferences(
+  tenantID: string,
+  input: LavieMemoryPreferencesUpdate,
+  version: number,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMemoryList> {
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/tenants/{tenant_id}/lavie/memories/preferences",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieVersionScope(tenantID, csrfToken, version),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieMemoryList | undefined, error, response);
+}
+
+export async function updateLavieMemory(
+  tenantID: string,
+  memoryID: string,
+  input: LavieMemoryPatch,
+  version: number,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMemory> {
+  const { data, error, response } = await createTutorHubClient(options).PATCH(
+    "/api/v1/tenants/{tenant_id}/lavie/memories/{memory_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, memory_id: memoryID },
+        header: lavieVersionScope(tenantID, csrfToken, version),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function hideLavieMemory(
+  tenantID: string,
+  memoryID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  const { error, response } = await createTutorHubClient(options).DELETE(
+    "/api/v1/tenants/{tenant_id}/lavie/memories/{memory_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, memory_id: memoryID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
+}
+
+export async function clearLavieMemories(
+  tenantID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMemoryClearResult> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/memories/clear",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function listLavieMistakes(
+  tenantID: string,
+  query: LavieMistakeFilter = {},
+  options: APIRequestOptions = {},
+): Promise<LavieMistakePage> {
+  const { data, error, response } = await createTutorHubClient(options).GET(
+    "/api/v1/tenants/{tenant_id}/lavie/mistakes",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieScope(tenantID),
+        query,
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data as LavieMistakePage | undefined, error, response);
+}
+
+export async function createLavieMistake(
+  tenantID: string,
+  input: LavieMistakeInput,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMistake> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/mistakes",
+    {
+      params: {
+        path: { tenant_id: tenantID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function reviewLavieMistake(
+  tenantID: string,
+  mistakeID: string,
+  input: LavieMistakeReview,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMistake> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/mistakes/{mistake_id}/review",
+    {
+      params: {
+        path: { tenant_id: tenantID, mistake_id: mistakeID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function updateLavieMistake(
+  tenantID: string,
+  mistakeID: string,
+  input: LavieMistakePatch,
+  version: number,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieMistake> {
+  const { data, error, response } = await createTutorHubClient(options).PATCH(
+    "/api/v1/tenants/{tenant_id}/lavie/mistakes/{mistake_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, mistake_id: mistakeID },
+        header: lavieVersionScope(tenantID, csrfToken, version),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  return requireData(data, error, response);
+}
+
+export async function hideLavieMistake(
+  tenantID: string,
+  mistakeID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<void> {
+  const { error, response } = await createTutorHubClient(options).DELETE(
+    "/api/v1/tenants/{tenant_id}/lavie/mistakes/{mistake_id}",
+    {
+      params: {
+        path: { tenant_id: tenantID, mistake_id: mistakeID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new APIRequestError(
+      response.status,
+      isProblem(error) ? error : undefined,
+      retryAfterSeconds(response),
+    );
+}
+
+export async function confirmLavieAction(
+  tenantID: string,
+  proposalID: string,
+  input: LavieActionConfirm,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieActionProposal> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/actions/{proposal_id}/confirm",
+    {
+      params: {
+        path: { tenant_id: tenantID, proposal_id: proposalID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  const proposal = requireData(data, error, response);
+  if (
+    !validLavieAction(proposal) ||
+    proposal.id.toLowerCase() !== proposalID.toLowerCase() ||
+    proposal.status !== "confirmed"
+  )
+    throw new TypeError("Invalid Lavie action response.");
+  return proposal;
+}
+
+export async function dismissLavieAction(
+  tenantID: string,
+  proposalID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<LavieActionProposal> {
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/tenants/{tenant_id}/lavie/actions/{proposal_id}/dismiss",
+    {
+      params: {
+        path: { tenant_id: tenantID, proposal_id: proposalID },
+        header: lavieWriteScope(tenantID, csrfToken),
+      },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+      cache: "no-store",
+    },
+  );
+  const proposal = requireData(data, error, response);
+  if (
+    !validLavieAction(proposal) ||
+    proposal.id.toLowerCase() !== proposalID.toLowerCase() ||
+    proposal.status !== "dismissed"
+  )
+    throw new TypeError("Invalid Lavie action response.");
+  return proposal;
+}
 export async function listLavieThreads(
   tenantID: string,
   query: { cursor?: string; limit?: number; q?: string } = {},
@@ -2710,7 +3054,7 @@ export async function getLavieThread(
   );
   if (
     Array.isArray(detail.messages) &&
-    !detail.messages.every(validLavieToolAndImageProjections)
+    !detail.messages.every(validLavieMessageProjections)
   )
     throw new TypeError("Invalid Lavie message projection.");
   return detail;
@@ -2845,7 +3189,7 @@ export async function selectLavieBranch(
   );
   if (
     Array.isArray(detail.messages) &&
-    !detail.messages.every(validLavieToolAndImageProjections)
+    !detail.messages.every(validLavieMessageProjections)
   )
     throw new TypeError("Invalid Lavie message projection.");
   return detail;

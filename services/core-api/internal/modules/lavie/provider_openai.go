@@ -99,10 +99,11 @@ func (p *openAIProvider) Stream(ctx context.Context, req ChatRequest) (ChatStrea
 		input["service_tier"] = "default"
 		input["safety_identifier"] = safetyID(p.cfg.SafetyIDKey, req.TenantID, req.UserID)
 	}
-	if req.RunPython && !req.Title {
-		input["tools"] = []json.RawMessage{json.RawMessage(pythonToolSchema)}
+	tools := req.functionTools()
+	if len(tools) > 0 {
+		input["tools"] = tools
 	}
-	if (req.RunPython || len(req.toolHistory) > 0) && !req.Title {
+	if (len(tools) > 0 || len(req.toolHistory) > 0) && !req.Title {
 		input["parallel_tool_calls"] = false
 		input["include"] = []string{"reasoning.encrypted_content"}
 		input["store"] = false
@@ -118,7 +119,7 @@ func (p *openAIProvider) Stream(ctx context.Context, req ChatRequest) (ChatStrea
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 4096), 1<<20)
-	return &responsesStream{scanner: scanner, body: resp.Body, ctx: ctx, tools: req.RunPython && !req.Title}, nil
+	return &responsesStream{scanner: scanner, body: resp.Body, ctx: ctx, tools: len(tools) > 0}, nil
 }
 
 type responsesStream struct {

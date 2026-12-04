@@ -3238,6 +3238,375 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/tenants/{tenant_id}/lavie/memories:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    get:
+      operationId: listLavieMemories
+      summary: Read this member’s memory preference and visible items.
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMemoryList" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+    post:
+      operationId: createLavieMemory
+      summary: Save one screened memory. At most 50 visible items are allowed.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieMemoryInput" }
+      responses:
+        "201":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMemory" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "409": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/memories/preferences:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    put:
+      operationId: updateLavieMemoryPreferences
+      summary: Opt in or out of using learning memory. The default is off.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - {
+            name: If-Match,
+            in: header,
+            required: true,
+            description: Quoted current version,
+            schema: { type: string, example: '"1"' },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { $ref: "#/components/schemas/LavieMemoryPreferencesUpdate" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMemoryList" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "412": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/memories/{memory_id}:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - {
+          name: memory_id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      operationId: updateLavieMemory
+      summary: Edit one visible memory.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - {
+            name: If-Match,
+            in: header,
+            required: true,
+            description: Quoted current version,
+            schema: { type: string, example: '"1"' },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieMemoryPatch" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMemory" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "412": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+    delete:
+      operationId: hideLavieMemory
+      summary: Hide a memory and shorten its retention.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "204":
+          description: Item hidden
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/memories/clear:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    post:
+      operationId: clearLavieMemories
+      summary: Hide all visible memories belonging to this member.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMemoryClearResult" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/mistakes:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+    get:
+      operationId: listLavieMistakes
+      summary: List private review items. Archived items are excluded by default.
+      description: Results are ordered by next review time and ID. Use the returned cursor with the same filters. Setting archived to true selects only archived items. Due items exclude archived entries.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { name: due_only, in: query, schema: { type: boolean } }
+        - {
+            name: subject,
+            in: query,
+            schema: { $ref: "#/components/schemas/LavieSubject" },
+          }
+        - { name: archived, in: query, schema: { type: boolean } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMistakePage" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+    post:
+      operationId: createLavieMistake
+      summary: Save a screened review item, optionally linked to a tutor reply.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieMistakeInput" }
+      responses:
+        "201":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMistake" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "409": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/mistakes/{mistake_id}/review:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - {
+          name: mistake_id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: reviewLavieMistake
+      summary: Record a review. Again schedules one day, good schedules one, three or seven days by level, and mastered schedules 21 days.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieMistakeReview" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMistake" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/mistakes/{mistake_id}:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - {
+          name: mistake_id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      operationId: updateLavieMistake
+      summary: Archive or restore an item.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+        - {
+            name: If-Match,
+            in: header,
+            required: true,
+            description: Quoted current version,
+            schema: { type: string, example: '"1"' },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieMistakePatch" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieMistake" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "412": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+    delete:
+      operationId: hideLavieMistake
+      summary: Hide a review item and shorten its retention.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "204":
+          description: Item hidden
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/actions/{proposal_id}/confirm:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - {
+          name: proposal_id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: confirmLavieAction
+      summary: Recheck permissions and execute once. An optional replacement payload must match the stored kind. A repeated confirmation returns the recorded result.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LavieActionConfirm" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieActionProposal" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "409": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
+  /api/v1/tenants/{tenant_id}/lavie/actions/{proposal_id}/dismiss:
+    parameters:
+      - { $ref: "#/components/parameters/LavieTenantID" }
+      - { $ref: "#/components/parameters/LavieActiveTenantID" }
+      - {
+          name: proposal_id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      operationId: dismissLavieAction
+      summary: Dismiss a proposal without executing it.
+      security:
+        - SessionCookie: []
+      parameters:
+        - { $ref: "#/components/parameters/CSRFToken" }
+      responses:
+        "200":
+          description: Successful private response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LavieActionProposal" }
+        "401": { $ref: "#/components/responses/UnauthorizedResponse" }
+        "403": { $ref: "#/components/responses/ForbiddenResponse" }
+        "404": { $ref: "#/components/responses/NotFoundResponse" }
+        "409": { $ref: "#/components/responses/ProblemResponse" }
+        "422": { $ref: "#/components/responses/ProblemResponse" }
+        default: { $ref: "#/components/responses/ProblemResponse" }
   /api/v1/tenants/{tenant_id}/lavie/shares:
     parameters:
       - { $ref: "#/components/parameters/LavieTenantID" }
@@ -14316,6 +14685,287 @@ components:
             maximum: 65535,
             description: UTF-8 byte offset of the leading newline of the server-authored image reference.,
           }
+    LavieSubject:
+      type: string
+      enum:
+        [
+          math,
+          physics,
+          chemistry,
+          biology,
+          literature,
+          english,
+          history,
+          geography,
+          informatics,
+          general,
+        ]
+    LavieMemoryInput:
+      type: object
+      additionalProperties: false
+      required: [subject, content]
+      properties:
+        subject: { $ref: "#/components/schemas/LavieSubject" }
+        content: { type: string, minLength: 1, maxLength: 280 }
+        source_thread_id: { type: string, format: uuid }
+    LavieMemory:
+      type: object
+      additionalProperties: false
+      required: [id, version, created_at, updated_at, subject, content, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        subject: { $ref: "#/components/schemas/LavieSubject" }
+        content: { type: string, minLength: 1, maxLength: 280 }
+        source_thread_id: { type: string, format: uuid }
+        enabled: { type: boolean }
+    LavieMemoryList:
+      type: object
+      additionalProperties: false
+      required: [enabled, version, items]
+      properties:
+        enabled: { type: boolean }
+        version: { type: integer, minimum: 1 }
+        items:
+          {
+            type: array,
+            maxItems: 50,
+            items: { $ref: "#/components/schemas/LavieMemory" },
+          }
+    LavieMemoryPreferencesUpdate:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    LavieMemoryPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        subject: { $ref: "#/components/schemas/LavieSubject" }
+        content: { type: string, minLength: 1, maxLength: 280 }
+        enabled: { type: boolean }
+    LavieMemoryClearResult:
+      type: object
+      additionalProperties: false
+      required: [cleared_count]
+      properties:
+        cleared_count: { type: integer, minimum: 0 }
+    LavieMistakeInput:
+      description: Supply the screened text fields for a standalone item or include a completed tutor reply ID to link the item. A supplied thread ID must match that reply.
+      type: object
+      additionalProperties: false
+      dependentRequired: { source_thread_id: [source_message_id] }
+      required:
+        [subject, topic, prompt_summary, mistake_summary, correction_hint]
+      properties:
+        subject: { $ref: "#/components/schemas/LavieSubject" }
+        topic: { type: string, minLength: 1, maxLength: 160 }
+        prompt_summary: { type: string, minLength: 1, maxLength: 600 }
+        mistake_summary: { type: string, minLength: 1, maxLength: 600 }
+        correction_hint: { type: string, minLength: 1, maxLength: 600 }
+        source_thread_id: { type: string, format: uuid }
+        source_message_id: { type: string, format: uuid }
+    LavieMistake:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          version,
+          created_at,
+          updated_at,
+          subject,
+          topic,
+          prompt_summary,
+          mistake_summary,
+          correction_hint,
+          mastery_level,
+          review_count,
+          next_review_at,
+          archived,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        subject: { $ref: "#/components/schemas/LavieSubject" }
+        topic: { type: string, minLength: 1, maxLength: 160 }
+        prompt_summary: { type: string, minLength: 1, maxLength: 600 }
+        mistake_summary: { type: string, minLength: 1, maxLength: 600 }
+        correction_hint: { type: string, minLength: 1, maxLength: 600 }
+        source_thread_id: { type: string, format: uuid }
+        source_message_id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        mastery_level: { type: integer, minimum: 0, maximum: 3 }
+        review_count: { type: integer, minimum: 0 }
+        last_reviewed_at: { type: string, format: date-time }
+        next_review_at: { type: string, format: date-time }
+        archived: { type: boolean }
+    LavieMistakePage:
+      type: object
+      additionalProperties: false
+      required: [items, due_count]
+      properties:
+        items:
+          {
+            type: array,
+            maxItems: 100,
+            items: { $ref: "#/components/schemas/LavieMistake" },
+          }
+        due_count:
+          type: integer
+          minimum: 0
+          description: Unarchived entries due before the next midnight in Asia/Ho_Chi_Minh, including overdue entries. The subject filter applies independently of pagination.
+        next_cursor: { type: string }
+    LavieMistakeReview:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [again, good, mastered] }
+    LavieMistakePatch:
+      type: object
+      additionalProperties: false
+      required: [archived]
+      properties:
+        archived: { type: boolean }
+    LavieSkillExecution:
+      type: object
+      additionalProperties: false
+      required: [skill, status, item_count]
+      properties:
+        skill:
+          {
+            type: string,
+            enum:
+              [
+                list_upcoming_schedule,
+                list_my_classes,
+                list_class_pins_and_polls,
+              ],
+          }
+        status: { type: string, enum: [completed, denied, failed] }
+        item_count: { type: integer, minimum: 0, maximum: 30 }
+    LavieAnnouncementPayload:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        content: { type: string, minLength: 1, maxLength: 3000 }
+        pin_on_create: { type: boolean }
+    LaviePollPayload:
+      type: object
+      additionalProperties: false
+      required: [question, options]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 200 }
+        options:
+          {
+            type: array,
+            maxItems: 10,
+            items: { type: string, minLength: 1, maxLength: 120 },
+            minItems: 2,
+          }
+        pin_on_create: { type: boolean }
+    LavieSessionPayload:
+      type: object
+      additionalProperties: false
+      required: [title, starts_at, ends_at, timezone]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: IANA time zone matching the offsets in both timestamps.
+    LavieActionConfirm:
+      description: Omit the body or send an empty object to use the original payload. An edit replaces the whole payload. The server retains the original class and action kind.
+      type: object
+      additionalProperties: false
+      properties:
+        payload: { $ref: "#/components/schemas/LavieActionPayload" }
+    LavieActionPayload:
+      oneOf:
+        - { $ref: "#/components/schemas/LavieAnnouncementPayload" }
+        - { $ref: "#/components/schemas/LaviePollPayload" }
+        - { $ref: "#/components/schemas/LavieSessionPayload" }
+    LavieActionProposal:
+      description: Only server-projected proposals may be confirmed. The byte offset points to the leading newline of the action marker in UTF-8 message content.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            [
+              id,
+              kind,
+              target_class_id,
+              payload,
+              message_offset,
+              status,
+              version,
+            ]
+          properties:
+            id: { type: string, format: uuid }
+            kind: { type: string, enum: [class_announcement] }
+            target_class_id: { type: string, format: uuid }
+            payload: { $ref: "#/components/schemas/LavieAnnouncementPayload" }
+            message_offset: { type: integer, minimum: 0 }
+            status: { type: string, enum: [pending, confirmed, dismissed] }
+            version: { type: integer, minimum: 1 }
+            result_resource_id: { type: string, format: uuid }
+            decided_at: { type: string, format: date-time }
+        - type: object
+          additionalProperties: false
+          required:
+            [
+              id,
+              kind,
+              target_class_id,
+              payload,
+              message_offset,
+              status,
+              version,
+            ]
+          properties:
+            id: { type: string, format: uuid }
+            kind: { type: string, enum: [class_poll] }
+            target_class_id: { type: string, format: uuid }
+            payload: { $ref: "#/components/schemas/LaviePollPayload" }
+            message_offset: { type: integer, minimum: 0 }
+            status: { type: string, enum: [pending, confirmed, dismissed] }
+            version: { type: integer, minimum: 1 }
+            result_resource_id: { type: string, format: uuid }
+            decided_at: { type: string, format: date-time }
+        - type: object
+          additionalProperties: false
+          required:
+            [
+              id,
+              kind,
+              target_class_id,
+              payload,
+              message_offset,
+              status,
+              version,
+            ]
+          properties:
+            id: { type: string, format: uuid }
+            kind: { type: string, enum: [class_session] }
+            target_class_id: { type: string, format: uuid }
+            payload: { $ref: "#/components/schemas/LavieSessionPayload" }
+            message_offset: { type: integer, minimum: 0 }
+            status: { type: string, enum: [pending, confirmed, dismissed] }
+            version: { type: integer, minimum: 1 }
+            result_resource_id: { type: string, format: uuid }
+            decided_at: { type: string, format: date-time }
     LavieMessage:
       type: object
       additionalProperties: false
@@ -14359,6 +15009,30 @@ components:
           type: array
           maxItems: 4
           items: { $ref: "#/components/schemas/LavieArtifactVersionSummary" }
+        skill_executions:
+          {
+            type: array,
+            maxItems: 4,
+            items: { $ref: "#/components/schemas/LavieSkillExecution" },
+          }
+        action_proposals:
+          {
+            type: array,
+            maxItems: 3,
+            items: { $ref: "#/components/schemas/LavieActionProposal" },
+          }
+        captured_mistakes:
+          {
+            type: array,
+            maxItems: 2,
+            items: { $ref: "#/components/schemas/LavieMistake" },
+          }
+        follow_up_suggestions:
+          {
+            type: array,
+            maxItems: 3,
+            items: { type: string, minLength: 1, maxLength: 120 },
+          }
         tool_executions:
           type: array
           maxItems: 3

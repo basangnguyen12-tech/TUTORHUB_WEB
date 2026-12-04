@@ -72,7 +72,7 @@ func (s *Service) SubmitToolResult(ctx context.Context, a Actor, id uuid.UUID, i
 	})
 }
 
-func (s *Service) saveTool(ctx context.Context, a Actor, r pendingRun, round int, call pythonCall, result ToolResult) error {
+func (s *Service) saveTool(ctx context.Context, a Actor, r pendingRun, round int, call functionCall, result ToolResult) error {
 	return s.transaction(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO tutorhub.lavie_tool_executions(tenant_id,owner_user_id,thread_id,message_id,round,call_id,tool_name,code,purpose,status,stdout_excerpt,stderr_excerpt,duration_ms)
 			SELECT tenant_id,owner_user_id,thread_id,id,$5,$6,'run_python',$7,NULLIF($8,''),$9,$10,$11,$12 FROM tutorhub.lavie_messages
@@ -85,7 +85,7 @@ func (s *Service) saveTool(ctx context.Context, a Actor, r pendingRun, round int
 	})
 }
 
-func (s *Service) runPython(ctx context.Context, a Actor, r pendingRun, round int, call pythonCall, o *outcome, emit Emit) (*ToolResult, error) {
+func (s *Service) runPython(ctx context.Context, a Actor, r pendingRun, round int, call functionCall, o *outcome, emit Emit) (*ToolResult, error) {
 	if !r.Request.RunPython || round < 1 || round > maxPythonRounds || strings.TrimSpace(call.Input.Code) == "" ||
 		!boundedToolText(call.Input.Code, 32768) || !boundedToolText(call.Input.Purpose, 512) || strings.TrimSpace(call.CallID) == "" || !boundedToolText(call.CallID, 128) {
 		return nil, ErrProviderUnavailable
@@ -240,13 +240,36 @@ func (s *Service) continueTool(ctx context.Context, a Actor, r *pendingRun, roun
 			return false, ErrProviderUnavailable
 		}
 	}
-	out, err := s.runPython(ctx, a, *r, round, *e.toolCall, o, emit)
-	if err != nil || out == nil {
-		return false, err
+	if round > 4 {
+		return false, ErrProviderUnavailable
 	}
-	r.Request.RunPython = round < maxPythonRounds
-	if err = fitToolHistory(&r.Request, e.outputItems, *out); err != nil {
-		return false, err
+	var err error
+	if call := e.toolCall; call.skill != "" {
+		if !r.Request.skills || !isReadSkill(call.skill) {
+			return false, ErrProviderUnavailable
+		}
+		summary, frame, skillErr := s.executeSkill(ctx, a, call.skill, call.arguments, o.aliases)
+		if skillErr != nil {
+			return false, skillErr
+		}
+		o.skills = append(o.skills, summary)
+		if err = fitSkillHistory(&r.Request, e.outputItems, call.CallID, frame); err != nil {
+			return false, err
+		}
+	} else {
+		pythonRound := round - len(o.skills)
+		out, err := s.runPython(ctx, a, *r, pythonRound, *e.toolCall, o, emit)
+		if err != nil || out == nil {
+			return false, err
+		}
+		r.Request.RunPython = pythonRound < maxPythonRounds
+		if err = fitToolHistory(&r.Request, e.outputItems, *out); err != nil {
+			return false, err
+		}
+	}
+	if round == 4 {
+		r.Request.skills = false
+		r.Request.RunPython = false
 	}
 	if err = s.reserveToolContinuation(ctx, a, r, r.Request, s.cfg); err != nil {
 		if _, ok := RetryAfter(err); ok {

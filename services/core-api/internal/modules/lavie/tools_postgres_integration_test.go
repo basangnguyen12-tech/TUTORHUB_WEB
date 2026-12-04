@@ -34,7 +34,7 @@ func pythonToolFixture(t *testing.T, db *pgxpool.Pool, base *Service, actor, oth
 						if kind == "unsafe code" {
 							code = "#blocked code"
 						}
-						final.toolCall = &pythonCall{CallID: fmt.Sprintf("call_%d", legs), Input: PythonInput{Code: code}}
+						final.toolCall = &functionCall{CallID: fmt.Sprintf("call_%d", legs), Input: PythonInput{Code: code}}
 					} else {
 						text = "Three calculations complete."
 					}

@@ -19,6 +19,7 @@ type Observer interface {
 	LavieProviderError(provider, code string)
 }
 type Service struct {
+	domains LearningDomains
 	*Store
 	*AttachmentService
 	quotes        QuoteReader
@@ -381,7 +382,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r *pendingRun, o *outco
 	if err := writes("run.started", startPayload(*r)); err != nil {
 		return err
 	}
-	output := moderatedOutput{svc: s, actor: a, out: o, emit: writes, start: start, citations: newCitationStream(r.Documents)}
+	o.aliases = make(map[string]uuid.UUID)
+	if r.ClassID != nil {
+		o.aliases["current"] = *r.ClassID
+	}
+	output := moderatedOutput{mode: r.Request.Mode, svc: s, actor: a, out: o, emit: writes, start: start, citations: newCitationStream(r.Documents)}
 	artifacts := artifactOutput{ctx: ctx, run: *r, output: &output}
 	output.parser = &artifactParser{sink: &artifacts}
 	defer func() {
@@ -484,20 +489,22 @@ func (s *Service) generate(ctx context.Context, a Actor, r *pendingRun, o *outco
 }
 
 type moderatedOutput struct {
-	svc          *Service
-	actor        Actor
-	out          *outcome
-	emit         Emit
-	start        time.Time
-	kind         string
-	pending      strings.Builder
-	parser       *artifactParser
-	previousText string
-	checkedBatch string // raw batch with overlap, valid only during parser callbacks
-	partialRune  string
-	seq          int
-	thinking     bool
-	citations    citationStream
+	mode                             string
+	proseMetadata, reasoningMetadata metadataStream
+	svc                              *Service
+	actor                            Actor
+	out                              *outcome
+	emit                             Emit
+	start                            time.Time
+	kind                             string
+	pending                          strings.Builder
+	parser                           *artifactParser
+	previousText                     string
+	checkedBatch                     string // raw batch with overlap, valid only during parser callbacks
+	partialRune                      string
+	seq                              int
+	thinking                         bool
+	citations                        citationStream
 }
 
 func (m *moderatedOutput) reasoning(state, summary string) error {
@@ -558,6 +565,16 @@ func (m *moderatedOutput) finishParsing(ctx context.Context, artifacts *artifact
 	if err := m.flush(ctx); err != nil || m.out.Status == "blocked" {
 		return err
 	}
+	kind := m.kind
+	for _, k := range []string{"reasoning", "text"} {
+		m.kind = k
+		if err := m.filter(ctx, "", true); err != nil || m.out.Status == "blocked" {
+			return err
+		}
+	}
+	m.kind = kind
+	m.proseMetadata = metadataStream{}
+	m.reasoningMetadata = metadataStream{}
 	if tail := m.citations.tail; tail != "" {
 		m.citations.tail = ""
 		if err := m.parser.Feed(tail); err != nil {
@@ -579,6 +596,10 @@ func (m *moderatedOutput) flush(ctx context.Context) error {
 	}
 	text := m.pending.String()
 	m.pending.Reset()
+	return m.filter(ctx, text, false)
+}
+
+func (m *moderatedOutput) moderate(ctx context.Context, text string) error {
 	previous := m.previousText
 	if m.kind == "reasoning" {
 		previous = m.out.Summary
@@ -654,6 +675,9 @@ func (s *Service) title(ctx context.Context, a Actor, r pendingRun, o *outcome) 
 				}
 				title.WriteString(v.event.Text)
 			case "completed":
+				if strings.Contains(strings.ToLower(title.String()), "lavie-") {
+					return
+				}
 				text := strings.Join(strings.Fields(title.String()), " ")
 				text = newScrubber(a.PrivateValues).clean(text)
 				runes := []rune(text)

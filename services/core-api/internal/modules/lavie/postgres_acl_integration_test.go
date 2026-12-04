@@ -85,6 +85,7 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	exec("GRANT UPDATE (usage_date, unit_cost_per_minute) ON tutorhub.lavie_voice_sessions TO " + runtime)
 	exec("GRANT ALL ON tutorhub.lavie_tool_executions TO " + runtime)
 	exec("GRANT UPDATE (inline_bytes) ON tutorhub.lavie_generated_images TO " + runtime)
+	exec("GRANT ALL ON tutorhub.lavie_memory_preferences,tutorhub.lavie_memories,tutorhub.lavie_action_proposals,tutorhub.lavie_mistakes TO " + runtime)
 	block := lavieProvisioningBlock(t, runtime, maintenance)
 	exec(block)
 	exec(block)
@@ -96,7 +97,7 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 	}
 	wantUpdates := map[string][]string{
 		"lavie_threads":              strings.Fields("title title_source default_mode pinned_at current_leaf_message_id last_message_at hidden_at retention_until version updated_at"),
-		"lavie_messages":             strings.Fields("status content reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in images_out reserved_images_out tool_calls_count ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
+		"lavie_messages":             strings.Fields("status content skill_executions follow_up_suggestions reasoning_summary reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in images_out reserved_images_out tool_calls_count ttft_ms finish_reason error_code feedback_rating feedback_reason feedback_at updated_at completed_at"),
 		"lavie_usage_daily":          strings.Fields("runs deep_runs reserved_tokens reserved_cost_micros_usd input_tokens cached_input_tokens output_tokens reasoning_tokens cost_micros_usd images_in images_out reserved_images_out audio_seconds reserved_audio_seconds updated_at"),
 		"lavie_attachments":          strings.Fields("thread_id message_id parent_attachment_id width_px height_px page_count extracted_text storage_version_id inline_bytes status rejection_reason version updated_at"),
 		"lavie_artifacts":            strings.Fields("artifact_type title language latest_version updated_at"),
@@ -108,6 +109,10 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 		"lavie_message_shares":       nil,
 		"lavie_voice_sessions":       strings.Fields("status thread_id upstream_session_id close_pending reserved_seconds reserved_cost_micros_usd actual_seconds cost_micros_usd user_message_id assistant_message_id message_ids completed_at updated_at"),
 		"lavie_generated_images":     strings.Fields("status storage_version_id message_offset updated_at"),
+		"lavie_memory_preferences":   strings.Fields("enabled version updated_at"),
+		"lavie_memories":             strings.Fields("enabled subject content hidden_at retention_until version updated_at"),
+		"lavie_action_proposals":     strings.Fields("payload status result_resource_id decided_at version updated_at"),
+		"lavie_mistakes":             strings.Fields("mastery_level review_count last_reviewed_at next_review_at archived_at hidden_at retention_until version updated_at"),
 		"lavie_tool_executions":      nil,
 		"message_embeds":             nil,
 	}
@@ -158,6 +163,7 @@ func TestLaviePostgresRuntimeACLAndRetention(t *testing.T) {
 		VALUES($1,$2,$3,$4,'sample','html','A')`, artifact, tenant, user, expired)
 	exec("RESET ROLE")
 	testClassroomRollback(t, ctx, tx, tenant, user, expired, msg)
+	testLearningMigration(t, ctx, tx, tenant, user, expired, msg, runtime, maintenance)
 	testVoiceRollback(t, ctx, tx, tenant, user, msg)
 	testToolsAndImagesMigration(t, ctx, tx, tenant, user, expired, msg, runtime, maintenance)
 	testVoiceMaintenance(t, ctx, tx, tenant, user, runtime, maintenance)

@@ -408,6 +408,9 @@ func run() int {
 			logger.Error("initialize calendar service", "error", err)
 			return 1
 		}
+		if lavieService != nil {
+			lavieService.WithLearningDomains(httpapi.NewLavieDomains(calendarService, classroomService, conversationService, authorizer, featureControlEnforcer, cfg.Database.QueryTimeout))
+		}
 		calendarSchedulingRepository, err := calendar.NewPostgresSchedulingRepository(
 			pool,
 			cfg.Database.QueryTimeout,

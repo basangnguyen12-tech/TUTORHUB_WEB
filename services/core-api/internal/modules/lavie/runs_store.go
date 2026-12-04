@@ -408,6 +408,14 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 		}
 		req := ChatRequest{TenantID: a.Tenant.String(), UserID: a.User.String(), Role: role, Locale: a.Locale, Mode: in.Mode, Alias: alias, PrivateValues: a.PrivateValues, SuppressFullSolutions: suppressSolutions, ClassHintsOnly: classHints}
 		req.ImageGenerationEnabled = imageFeatureErr == nil && in.ImageGeneration == nil
+		if in.ImageGeneration == nil {
+			req.skills = true
+			req.currentClass = r.ClassID != nil
+			req.memory, e = loadLearningMemory(ctx, tx, a)
+			if e != nil {
+				return e
+			}
+		}
 		req.RunPython = len(in.ClientTools) == 1 && in.ImageGeneration == nil
 		if class.Policy.CustomInstructions != nil {
 			req.classGuidance = *class.Policy.CustomInstructions
@@ -504,6 +512,11 @@ func (s *Store) beginRun(ctx context.Context, a Actor, in RunInput, cfg config.L
 }
 
 type outcome struct {
+	skills                                               []SkillExecution
+	suggestions                                          []string
+	actions                                              []ActionProposal
+	mistakes                                             []MistakeInput
+	aliases                                              map[string]uuid.UUID
 	Status, Text, Summary, Reason, Code, Title, Category string
 	Tokens                                               TokenUsage
 	Cost, TTFT                                           int64
@@ -528,14 +541,31 @@ func (s *Store) finish(ctx context.Context, a Actor, r pendingRun, o outcome) (m
 		if e := budgetLock(ctx, tx); e != nil {
 			return e
 		}
-		tag, e := tx.Exec(ctx, `UPDATE tutorhub.lavie_messages SET status=$4,content=$5,reasoning_summary=NULLIF($6,''),finish_reason=$7,error_code=NULLIF($8,''),
+		var skills, suggestions any
+		if o.Status != "blocked" && len(o.skills) > 0 {
+			skills = o.skills
+		}
+		if o.Status == "complete" && len(o.suggestions) > 0 {
+			suggestions = o.suggestions
+		}
+		tag, e := tx.Exec(ctx, `UPDATE tutorhub.lavie_messages SET skill_executions=$19,follow_up_suggestions=$20,status=$4,content=$5,reasoning_summary=NULLIF($6,''),finish_reason=$7,error_code=NULLIF($8,''),
  input_tokens=$9,cached_input_tokens=$10,output_tokens=$11,reasoning_tokens=$12,cost_micros_usd=$13,ttft_ms=$14,reserved_tokens=$15,reserved_cost_micros_usd=$16,images_in=$17,images_out=$18,
  reserved_images_out=0,tool_calls_count=(SELECT count(*) FROM tutorhub.lavie_tool_executions WHERE tenant_id=$1 AND owner_user_id=$2 AND message_id=$3),completed_at=now(),updated_at=now()
- WHERE `+owner+" AND id=$3 AND status='streaming'", a.Tenant, a.User, r.Assistant.ID, o.Status, o.Text, o.Summary, o.Reason, o.Code, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.TTFT, o.UnknownTokens, o.UnknownCost, o.ImagesIn, o.ImagesOut)
+ WHERE `+owner+" AND id=$3 AND status='streaming'", a.Tenant, a.User, r.Assistant.ID, o.Status, o.Text, o.Summary, o.Reason, o.Code, o.Tokens.Input, o.Tokens.CachedInput, o.Tokens.Output, o.Tokens.Reasoning, o.Cost, o.TTFT, o.UnknownTokens, o.UnknownCost, o.ImagesIn, o.ImagesOut, skills, suggestions)
 		if e != nil {
 			return e
 		}
 		if tag.RowsAffected() == 1 {
+			if o.Status == "complete" {
+				if e = insertActions(ctx, tx, a, r.ThreadID, r.Assistant.ID, o.actions); e != nil {
+					return e
+				}
+				if len(o.mistakes) > 0 && r.Request.Mode == "tutor" {
+					if _, e = captureMistakes(ctx, tx, a, r.ThreadID, r.Assistant.ID, r.ClassID, o.mistakes); e != nil {
+						return e
+					}
+				}
+			}
 			if e = storeCitations(ctx, tx, a, r, o); e != nil {
 				return e
 			}
