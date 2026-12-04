@@ -94,3 +94,22 @@ func TestLavieImageConfiguration(t *testing.T) {
 		t.Fatal("missing image rate")
 	}
 }
+
+func TestLavieCustomMediaDemoFakeGuardrails(t *testing.T) {
+	vars := map[string]string{
+		"LAVIE_GLOBAL_MONTHLY_BUDGET_USD": "10",
+		"LAVIE_CUSTOM_MEDIA_DEMO_FAKE":    "true",
+	}
+	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
+	if !lavieConfig(lookup, "staging").Invalid {
+		t.Fatal("custom media demo fake accepted without owner test flag")
+	}
+	vars["LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY"] = "true"
+	if !lavieConfig(lookup, "production").Invalid {
+		t.Fatal("custom media demo fake accepted in production")
+	}
+	cfg := lavieConfig(lookup, "staging")
+	if cfg.Invalid || !cfg.CustomOwnerTest || !cfg.CustomMediaFakeDemo {
+		t.Fatal("valid staging custom media demo fake rejected")
+	}
+}

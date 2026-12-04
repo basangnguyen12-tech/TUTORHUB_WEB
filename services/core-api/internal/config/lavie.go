@@ -20,6 +20,7 @@ type LavieConfig struct {
 	ImageMicros                                                        int64
 	TranscribeMicrosPerMinute, VoiceMicrosPerMinute, TTSMicrosPerMChar int64
 	CustomOwnerTest                                                    bool
+	CustomMediaFakeDemo                                                bool
 	BudgetMicros                                                       int64
 	Invalid                                                            bool
 	Prices                                                             map[string]LavieRates
@@ -108,9 +109,11 @@ func lavieConfig(lookup lookupEnv, environment string) LavieConfig {
 		ModelImage:         get("LAVIE_MODEL_IMAGE", "gpt-image-2"),
 		TTSProvider:        get("LAVIE_TTS_PROVIDER", tts),
 	}
-	var err error
+	var err, mediaFakeErr error
 	cfg.CustomOwnerTest, err = strconv.ParseBool(get("LAVIE_OPENAI_CUSTOM_BASE_URL_OWNER_TEST_ONLY", "false"))
-	cfg.Invalid = err != nil
+	cfg.CustomMediaFakeDemo, mediaFakeErr = strconv.ParseBool(get("LAVIE_CUSTOM_MEDIA_DEMO_FAKE", "false"))
+	cfg.Invalid = err != nil || mediaFakeErr != nil ||
+		(cfg.CustomMediaFakeDemo && (environment == "production" || !cfg.CustomOwnerTest))
 	cfg.Invalid = cfg.Invalid || (cfg.TTSProvider != "fake" && cfg.TTSProvider != "disabled") ||
 		(environment == "production" && cfg.TTSProvider == "fake")
 	for _, price := range []struct {

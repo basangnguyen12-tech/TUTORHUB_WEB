@@ -50,6 +50,14 @@ func TestImageProviderOfficialContract(t *testing.T) {
 	if calls != 3 {
 		t.Fatal("unexpected network request")
 	}
+	p.official = false
+	p.base = "https://owner.example/v1"
+	p.cfg.CustomOwnerTest = true
+	p.cfg.CustomMediaFakeDemo = true
+	demoOut, err := p.GenerateImage(t.Context(), ImageGenerateRequest{TenantID: "tenant", UserID: "learner", Prompt: "Demo diagram", AspectRatio: "16:9"})
+	if err != nil || len(demoOut.PNG) == 0 || calls != 3 {
+		t.Fatal("custom media demo fake should stay local without network request", err)
+	}
 }
 
 func TestGeneratedPNGMetadataAndIntegrity(t *testing.T) {

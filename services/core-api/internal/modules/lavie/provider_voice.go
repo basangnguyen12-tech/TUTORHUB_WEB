@@ -115,6 +115,9 @@ func NewVoiceProviders(environment string, cfg config.LavieConfig) (TranscribePr
 		(official && len(cfg.SafetyIDKey) < 32) {
 		return nil, nil, nil, ErrProviderUnavailable
 	}
+	if !official && cfg.CustomOwnerTest && cfg.CustomMediaFakeDemo && environment != "production" {
+		return fakeVoiceProvider{}, speech, &fakeLiveManager{}, nil
+	}
 	p := &openAIProvider{base: base, official: official, cfg: cfg, client: publicClient()}
 	return p, speech, p, nil
 }

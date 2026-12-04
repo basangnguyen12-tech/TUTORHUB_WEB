@@ -45,6 +45,18 @@ func TestVoiceProviderBoundaries(t *testing.T) {
 	if err = live.CloseVoiceSession(t.Context(), "live_123"); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatal("custom closer")
 	}
+	c.CustomMediaFakeDemo = true
+	if _, _, _, err = NewVoiceProviders("production", c); err == nil {
+		t.Fatal("production custom media demo fake")
+	}
+	tr, _, live, err = NewVoiceProviders("staging", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened, err := live.CreateVoiceSession(t.Context(), VoiceSessionIssueRequest{OfferSDP: testVoiceSDP(), Voice: "sage"}); err != nil || opened.Transport != "fake" {
+		t.Fatal("staging custom media demo fake live", err)
+	}
+	c.CustomMediaFakeDemo = false
 	c.Provider = "fake"
 	c.TTSProvider = "fake"
 	if _, _, _, err = NewVoiceProviders("production", c); err == nil {

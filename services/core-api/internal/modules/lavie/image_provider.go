@@ -44,6 +44,9 @@ func (s *Service) WithImageProvider(provider ImageProvider) *Service {
 }
 
 func (p *openAIProvider) GenerateImage(ctx context.Context, req ImageGenerateRequest) (GeneratedImageData, error) {
+	if !p.official && p.cfg.CustomOwnerTest && p.cfg.CustomMediaFakeDemo && p.base != config.LavieOfficialURL {
+		return (fakeProvider{}).GenerateImage(ctx, req)
+	}
 	if !p.official || p.base != config.LavieOfficialURL || p.cfg.CustomOwnerTest || len(p.cfg.SafetyIDKey) < 32 ||
 		req.TenantID == "" || req.UserID == "" || p.cfg.ModelImage == "" {
 		return GeneratedImageData{}, ErrProviderUnavailable
