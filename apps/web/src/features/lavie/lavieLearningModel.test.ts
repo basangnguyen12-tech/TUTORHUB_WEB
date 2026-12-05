@@ -392,12 +392,17 @@ describe("LAVIE-07B skills, memory and notebook helpers", () => {
     ).toEqual([
       {
         count: 3,
-        icon: "📅",
+        icon: "schedule",
         label: "lavie.skillSchedule",
         status: "completed",
       },
-      { count: 0, icon: "🏫", label: "lavie.skillClasses", status: "denied" },
-      { count: 0, icon: "📌", label: "lavie.skillBoard", status: "failed" },
+      {
+        count: 0,
+        icon: "classes",
+        label: "lavie.skillClasses",
+        status: "denied",
+      },
+      { count: 0, icon: "board", label: "lavie.skillBoard", status: "failed" },
     ]);
     expect(skillViews(undefined)).toEqual([]);
   });

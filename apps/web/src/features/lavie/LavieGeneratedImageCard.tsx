@@ -1,5 +1,5 @@
 import type { LavieImageAspectRatio } from "@tutorhub/api-client";
-import { Download, ImageOff, Pencil, RotateCcw } from "lucide-react";
+import { Download, ImageOff, Pencil, RotateCcw, Sparkles } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../app/i18n";
 import type { LavieImageRef } from "./lavieArtifactModel";
@@ -13,7 +13,7 @@ import { useLavieTenant } from "./laviePreviewCache";
 
 /**
  * LAVIE-06B: an AI-generated picture inside an answer. It is always marked
- * "✨ AI-generated"; it opens in a lightbox (Escape closes it and focus
+ * "AI-generated" (sparkle icon); it opens in a lightbox (Escape closes it and focus
  * returns here), downloads as PNG, and can be made again or re-described.
  */
 
@@ -147,7 +147,10 @@ export function LavieGeneratedImageCard({
             role="img"
           />
         )}
-        <span className="lavie-gen-image__badge">{t("lavie.imageBadge")}</span>
+        <span className="lavie-gen-image__badge">
+          <Sparkles aria-hidden="true" />
+          {t("lavie.imageBadge")}
+        </span>
       </div>
       <figcaption className="lavie-gen-image__caption">
         <span className="lavie-gen-image__meta">

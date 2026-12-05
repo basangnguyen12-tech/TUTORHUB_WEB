@@ -8,7 +8,14 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { ArrowLeft, Layers, ShieldCheck, SquarePen, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Layers,
+  School,
+  ShieldCheck,
+  SquarePen,
+  X,
+} from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -142,6 +149,11 @@ export function LavieWorkspace() {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeadingNext = useRef(false);
   const drawerToggle = useRef<HTMLButtonElement>(null);
+  // LAVIE-UI-REDESIGN-01: the column collapses from its own top button and
+  // reopens from the header; focus follows to whichever button remains.
+  const collapseButton = useRef<HTMLButtonElement>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const focusToggleNext = useRef<"collapse" | "expand" | null>(null);
   const artifactsToggle = useRef<HTMLButtonElement>(null);
   const panelOpener = useRef<HTMLElement | null>(null);
   const restorePanelFocus = useRef(false);
@@ -391,7 +403,16 @@ export function LavieWorkspace() {
     !narrow && compact && panelOpen && !collapsed && !historyForced;
   const historyOpen = !narrow && !collapsed && !autoCollapsed;
 
+  useEffect(() => {
+    const next = focusToggleNext.current;
+    if (!next) return;
+    focusToggleNext.current = null;
+    if (next === "collapse" && historyOpen) collapseButton.current?.focus();
+    if (next === "expand" && !historyOpen) expandButton.current?.focus();
+  }, [historyOpen]);
+
   const toggleHistory = () => {
+    focusToggleNext.current = historyOpen ? "expand" : "collapse";
     if (autoCollapsed) {
       setHistoryForced(true);
       return;
@@ -417,6 +438,12 @@ export function LavieWorkspace() {
       artifactsToggle.current,
     );
   };
+
+  const selectedClassSpace = useCallback(() => {
+    drawerNavigated.current = true;
+    setDrawerOpen(false);
+    setFocusRequest((count) => count + 1);
+  }, []);
 
   const runTitle =
     shape && threadId && shape.threadID === threadId ? shape.title : null;
@@ -460,10 +487,25 @@ export function LavieWorkspace() {
     [],
   );
 
-  const sidebar = (
+  const renderSidebar = (variant: "column" | "drawer") => (
     <LavieThreadSidebar
       activeThreadID={threadId}
       announce={announce}
+      classes={{
+        failed: classesState.failed,
+        items: classesState.items,
+        loading: classesState.loading,
+        onSelect: selectedClassSpace,
+        retry: classesState.retry,
+        selectedID: threadId ? null : newChatClassID,
+        threadClassID,
+      }}
+      collapse={
+        variant === "column"
+          ? { controlsID: historyID, onCollapse: toggleHistory }
+          : undefined
+      }
+      collapseRef={variant === "column" ? collapseButton : undefined}
       learning={{
         dueCount: due.data ?? null,
         memoryEnabled: memories.data?.enabled ?? null,
@@ -476,7 +518,6 @@ export function LavieWorkspace() {
       tenantID={tenantID}
     />
   );
-  const dueCount = due.data ?? 0;
 
   const panelFallback = (
     <div className="lavie-artifact-panel__state">
@@ -515,11 +556,18 @@ export function LavieWorkspace() {
         >
           {historyOpen && (
             <aside className="lavie-workspace__history" id={historyID}>
-              {sidebar}
+              {renderSidebar("column")}
             </aside>
           )}
           <div className="lavie-chat">
-            <header className="lavie-chat__header">
+            {/* LAVIE-UI-REDESIGN-01: a borderless header. A new chat shows no
+                visible title (the heading stays for screen readers); a
+                conversation shows its title and class. The column's toggle
+                lives in the column; here only while it is closed. */}
+            <header
+              className="lavie-chat__header"
+              data-thread={threadId ? "true" : undefined}
+            >
               <Link
                 className="conversation-detail-panel__back lavie-chat__back"
                 to="/app/messages"
@@ -543,34 +591,48 @@ export function LavieWorkspace() {
                   <SidebarToggleIcon side="right" />
                 </IconButton>
               ) : (
+                !historyOpen && (
+                  <IconButton
+                    aria-controls={historyID}
+                    aria-expanded={false}
+                    className="lavie-chat__icon"
+                    label={t("lavie.historyExpand")}
+                    onClick={toggleHistory}
+                    ref={expandButton}
+                    size="sm"
+                  >
+                    <SidebarToggleIcon side="right" />
+                  </IconButton>
+                )
+              )}
+              {!historyOpen && (
                 <IconButton
-                  aria-controls={historyOpen ? historyID : undefined}
-                  aria-expanded={historyOpen}
                   className="lavie-chat__icon"
-                  label={
-                    historyOpen
-                      ? t("lavie.historyCollapse")
-                      : t("lavie.historyExpand")
-                  }
-                  onClick={toggleHistory}
+                  label={t("lavie.newChat")}
+                  onClick={newChat}
                   size="sm"
                 >
-                  <SidebarToggleIcon side={historyOpen ? "left" : "right"} />
+                  <SquarePen />
                 </IconButton>
               )}
               <div className="lavie-chat__identity">
-                <h2 className="lavie-chat__title" ref={heading} tabIndex={-1}>
+                <h2
+                  className={
+                    threadId
+                      ? "lavie-chat__title"
+                      : "lavie-chat__title visually-hidden"
+                  }
+                  ref={heading}
+                  tabIndex={-1}
+                >
                   {title}
                 </h2>
-                <span className="lavie-chat__badge">
-                  {t("lavie.entryTitle")}
-                </span>
                 {threadClassTitle && (
                   <span
                     className="lavie-chat__class"
                     title={t("lavie.threadClass", { class: threadClassTitle })}
                   >
-                    <span aria-hidden="true">🏫 </span>
+                    <School aria-hidden="true" />
                     <span className="visually-hidden">
                       {t("lavie.threadClass", { class: threadClassTitle })}
                     </span>
@@ -616,40 +678,6 @@ export function LavieWorkspace() {
                     {artifacts.length}
                   </span>
                 </button>
-              )}
-              {!historyOpen && (
-                <button
-                  aria-haspopup="dialog"
-                  aria-label={
-                    dueCount > 0
-                      ? `${t("lavie.notebookButton")} · ${t("lavie.notebookDueBadge", { count: dueCount })}`
-                      : t("lavie.notebookButton")
-                  }
-                  className="lavie-pill lavie-chat__notebook"
-                  onClick={(event) => openNotebook(null, event.currentTarget)}
-                  title={t("lavie.notebookButton")}
-                  type="button"
-                >
-                  <span aria-hidden="true">📓</span>
-                  {dueCount > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="lavie-chat__notebook-count"
-                    >
-                      {dueCount > 99 ? "99+" : dueCount}
-                    </span>
-                  )}
-                </button>
-              )}
-              {!historyOpen && (
-                <IconButton
-                  className="lavie-chat__icon"
-                  label={t("lavie.newChat")}
-                  onClick={newChat}
-                  size="sm"
-                >
-                  <SquarePen />
-                </IconButton>
               )}
             </header>
             <LavieChat
@@ -700,7 +728,7 @@ export function LavieWorkspace() {
                 <DrawerDescription className="visually-hidden">
                   {t("lavie.historyDescription")}
                 </DrawerDescription>
-                {sidebar}
+                {renderSidebar("drawer")}
               </DrawerContent>
             </Drawer>
           )}

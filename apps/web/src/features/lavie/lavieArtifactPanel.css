@@ -632,8 +632,8 @@
 
 /* ---------- Full screen ---------- */
 .th-dialog-content.lavie-artifact-fullscreen {
-  --lavie-accent: #6d28d9;
-  --lavie-accent-soft: #f3efff;
+  --lavie-accent: #3f46a8;
+  --lavie-accent-soft: #eef0fb;
   --lavie-warning-bg: #fff7ed;
   --lavie-warning-line: #fdba74;
   --lavie-warning-ink: #7c2d12;
@@ -648,8 +648,8 @@
 }
 
 [data-theme="dark"] .th-dialog-content.lavie-artifact-fullscreen {
-  --lavie-accent: #c4b5fd;
-  --lavie-accent-soft: #2a2440;
+  --lavie-accent: #a5b4fc;
+  --lavie-accent-soft: #252a40;
   --lavie-warning-bg: #2b1d12;
   --lavie-warning-line: #9a3412;
   --lavie-warning-ink: #fed7aa;

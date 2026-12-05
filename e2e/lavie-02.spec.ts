@@ -1555,6 +1555,12 @@ test.describe("LAVIE-02B files and quotes in Lavie AI", () => {
     await expect(quoteChip).toHaveCount(0);
 
     // A message recalled meanwhile: 409, the text and the quote stay.
+    // LAVIE-UI-REDESIGN-01: the studio hides the Messages list; its sidebar
+    // leads back to Messages.
+    await page
+      .getByRole("navigation", { name: "Lịch sử trò chuyện" })
+      .getByRole("link", { name: "Về Tin nhắn" })
+      .click();
     await page.getByRole("link", { name: /^Lớp Toán 9A/ }).click();
     await askLavieAbout(page, recalled.id);
     await expect(quoteChip).toContainText("Bài 4: Chứng minh tam giác ABC");

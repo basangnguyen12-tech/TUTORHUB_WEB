@@ -6,7 +6,19 @@ import {
   type LavieActionProposal,
   type LavieThreadDetail,
 } from "@tutorhub/api-client";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  CalendarPlus,
+  Check,
+  Megaphone,
+  Pencil,
+  Pin,
+  Plus,
+  School,
+  Trash2,
+  Vote,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useI18n, type TranslationKey } from "../../app/i18n";
@@ -46,6 +58,23 @@ const kindLabels: Record<LavieActionProposal["kind"], TranslationKey> = {
   class_poll: "lavie.actionKindPoll",
   class_session: "lavie.actionKindSession",
 };
+
+// LAVIE-UI-REDESIGN-01: monochrome icons instead of 📣 / 🗳️ / 📅.
+const kindIcons: Record<LavieActionProposal["kind"], LucideIcon> = {
+  class_announcement: Megaphone,
+  class_poll: Vote,
+  class_session: CalendarPlus,
+};
+
+function PinnedNote() {
+  const { t } = useI18n();
+  return (
+    <p className="lavie-action-card__meta lavie-action-card__pinned">
+      <Pin aria-hidden="true" />
+      {t("lavie.actionPinned")}
+    </p>
+  );
+}
 
 const statusLabels: Record<LavieActionProposal["status"], TranslationKey> = {
   pending: "lavie.actionPending",
@@ -134,9 +163,7 @@ function ProposalView({ proposal }: { proposal: LavieActionProposal }) {
             </p>
           )}
           <p className="lavie-action-card__text">{proposal.payload.content}</p>
-          {proposal.payload.pin_on_create && (
-            <p className="lavie-action-card__meta">{t("lavie.actionPinned")}</p>
-          )}
+          {proposal.payload.pin_on_create && <PinnedNote />}
         </div>
       );
     case "class_poll":
@@ -151,9 +178,7 @@ function ProposalView({ proposal }: { proposal: LavieActionProposal }) {
             ))}
           </ul>
           <p className="lavie-action-card__meta">{t("lavie.actionPollNote")}</p>
-          {proposal.payload.pin_on_create && (
-            <p className="lavie-action-card__meta">{t("lavie.actionPinned")}</p>
-          )}
+          {proposal.payload.pin_on_create && <PinnedNote />}
         </div>
       );
     case "class_session":
@@ -468,6 +493,7 @@ export function LavieActionProposalCard({
   const shown =
     proposal.status !== "pending" ? proposal : (decided ?? proposal);
   const pending = shown.status === "pending";
+  const KindIcon = kindIcons[shown.kind];
   const original = actionDraftOf(proposal);
   const edited = draft !== null && !sameDraft(draft, original);
   const problems = draft ? actionDraftProblems(draft) : [];
@@ -555,6 +581,7 @@ export function LavieActionProposalCard({
     >
       <div className="lavie-action-card__top">
         <p className="lavie-action-card__kind" id={headingID}>
+          <KindIcon aria-hidden="true" className="lavie-action-card__icon" />
           {t(kindLabels[shown.kind])}
         </p>
         <p className="lavie-action-card__status" role="status">
@@ -562,7 +589,7 @@ export function LavieActionProposalCard({
         </p>
       </div>
       <p className="lavie-action-card__target">
-        <span aria-hidden="true">🏫 </span>
+        <School aria-hidden="true" />
         {classTitle
           ? t("lavie.actionTarget", { class: classTitle })
           : t("lavie.actionTargetUnknown")}

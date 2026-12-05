@@ -2098,17 +2098,25 @@ describe("ConversationsPage — LAVIE-01B pinned Lavie AI", () => {
     ).toBeNull();
   });
 
-  it("marks the pinned row current on a Lavie URL", async () => {
+  // LAVIE-UI-REDESIGN-01: the Lavie studio takes the whole page; the
+  // Messages list (and its pinned row) is not rendered on Lavie URLs.
+  it("hides the Messages list on a Lavie URL", async () => {
     renderPage(
       "/app/messages/lavie/0b0c3a9e-6f55-4d4e-9d5e-6b7f6d0c1a2b",
       vi.fn().mockResolvedValue(listResponse()),
       withLavie(true),
     );
 
-    const entry = await screen.findByRole("link", { name: /Lavie AI/ });
-    expect(entry).toHaveAttribute("aria-current", "page");
     expect(
-      document.querySelector(".conversations-page")?.getAttribute("data-view"),
-    ).toBe("detail");
+      await screen.findByRole("navigation", { name: "Lịch sử trò chuyện" }),
+    ).toBeInTheDocument();
+    const page = document.querySelector(".conversations-page");
+    expect(page?.getAttribute("data-lavie")).toBe("true");
+    expect(page?.getAttribute("data-view")).toBe("detail");
+    expect(document.querySelector(".conversation-list-panel")).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /Lavie AI/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("TutorHub Student")).not.toBeInTheDocument();
   });
 });

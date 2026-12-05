@@ -126,6 +126,25 @@ export const navigationItems: readonly NavigationItem[] = [
 ];
 
 /**
+ * LAVIE-UI-REDESIGN-01: the Lavie AI studio entry (Teams-style dual entry:
+ * this sidebar item plus the row pinned above the conversation list). It is
+ * not in `navigationItems` because the tenant's `lavie_ai` capability, not a
+ * permission, decides whether it shows; `AppSidebar` places it after
+ * Messages. The path is repeated here so the entry chunk never imports
+ * `features/lavie`.
+ */
+export const LAVIE_NAVIGATION_ITEM: NavigationItem = {
+  to: "/app/messages/lavie",
+  labelKey: "nav.lavie",
+};
+
+/** `/app/messages/lavie` and its threads (`/app/messages/lavie/:threadId`). */
+export function isLaviePath(pathname: string) {
+  const base = LAVIE_NAVIGATION_ITEM.to;
+  return pathname === base || pathname.startsWith(`${base}/`);
+}
+
+/**
  * AUTH-09B: paths that work without an active workspace, so a session that
  * has none (no membership yet, or an AAL1 `org_admin` whose workspace the
  * server hides under `AUTH_REQUIRE_ADMIN_MFA`) can still reach account

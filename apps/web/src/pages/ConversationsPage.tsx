@@ -184,7 +184,8 @@ function cachedNewestMessage(
 
 export function ConversationsPage() {
   const { conversationId } = useParams();
-  // LAVIE-01B: /app/messages/lavie[/:threadId] opens Lavie in the detail pane.
+  // LAVIE-01B: /app/messages/lavie[/:threadId] opens Lavie in the detail pane;
+  // LAVIE-UI-REDESIGN-01: the studio then fills the page (no people list).
   const lavieActive = useMatch("/app/messages/lavie/*") !== null;
   const { language, t } = useI18n();
   const navigate = useNavigate();
@@ -938,223 +939,86 @@ export function ConversationsPage() {
   return (
     <div
       className="page-content conversations-page"
+      data-lavie={lavieActive ? "true" : undefined}
       data-view={conversationId || lavieActive ? "detail" : "list"}
     >
-      <section
-        aria-labelledby="conversations-page-title"
-        className="conversation-list-panel"
-      >
-        <header className="conversations-page__header">
-          <h1 id="conversations-page-title">{t("conversations.title")}</h1>
-          <p className="visually-hidden">
-            {t("conversations.headerDescription")}
-          </p>
-          <div className="conversations-page__header-actions">
-            <IconButton
-              className="conversations-page__icon-action"
-              label={t("conversations.refresh")}
-              loading={
-                conversations.isRefetching && !conversations.isFetchingNextPage
-              }
-              onClick={() => void conversations.refetch()}
-              size="sm"
-              variant="quiet"
-            >
-              <RefreshCw />
-            </IconButton>
-            <IconButton
-              className="conversations-page__icon-action"
-              disabled={!createAvailability.available}
-              label={t("conversations.createAction")}
-              onClick={openCreate}
-              ref={headerCreateButton}
-              size="sm"
-              variant="quiet"
-            >
-              <MessageSquarePlus />
-            </IconButton>
-          </div>
-        </header>
-
-        {createdTitle && (
-          <p className="conversations-page__feedback" role="status">
-            {t("conversations.created", { title: createdTitle })}
-          </p>
-        )}
-
-        {/* MSG-TEAMS-CODE-ZALO-MENU-01: row menu results for screen readers. */}
-        <p className="visually-hidden" role="status">
-          {rowFeedback}
-        </p>
-        {rowError && (
-          <div className="conversations-page__inline-error" role="alert">
-            <span>{rowError.text}</span>
-            <Button
-              onClick={() => {
-                const failed = rowError.item;
-                setRowError(null);
-                markRowRead(failed);
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          </div>
-        )}
-
-        <TenantOperationNotice
-          availability={createAvailability}
-          label={t("capabilities.operationCreateConversation")}
-          onRetry={() => void capabilities.refetch()}
-        />
-
-        {refreshingError && (
-          <div className="conversations-page__inline-error" role="alert">
-            <span>{t("conversations.refreshError")}</span>
-            <Button
-              onClick={() => void conversations.refetch()}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          </div>
-        )}
-
-        <div
-          className="conversation-search-area"
-          data-open={panelOpen ? "true" : undefined}
-          onBlur={handleSearchAreaBlur}
-          onKeyDown={handleSearchAreaKeyDown}
+      {/* LAVIE-UI-REDESIGN-01: the Lavie AI studio takes the whole pane
+          (its own sidebar, chat and Artifacts), so the people list steps
+          away on every screen size; the studio links back to Messages. */}
+      {!lavieActive && (
+        <section
+          aria-labelledby="conversations-page-title"
+          className="conversation-list-panel"
         >
-          <div
-            aria-label={t("conversations.searchLabel")}
-            className="conversation-search"
-            data-active={shortcutsOpen || searching ? "true" : undefined}
-            role="search"
-          >
-            <Search aria-hidden="true" className="conversation-search__icon" />
-            <label className="visually-hidden" htmlFor="conversation-search">
-              {t("conversations.searchLabel")}
-            </label>
-            <input
-              autoComplete="off"
-              id="conversation-search"
-              onChange={(event) => {
-                setQuery(event.target.value);
-                // Only a focused input opens search mode; a value reset from
-                // elsewhere must not leave the panel stuck open.
-                if (event.target === document.activeElement) {
-                  setShortcutsOpen(true);
+          <header className="conversations-page__header">
+            <h1 id="conversations-page-title">{t("conversations.title")}</h1>
+            <p className="visually-hidden">
+              {t("conversations.headerDescription")}
+            </p>
+            <div className="conversations-page__header-actions">
+              <IconButton
+                className="conversations-page__icon-action"
+                label={t("conversations.refresh")}
+                loading={
+                  conversations.isRefetching &&
+                  !conversations.isFetchingNextPage
                 }
-              }}
-              onFocus={() => {
-                if (!suppressShortcutsOnFocus.current) {
-                  setShortcutsOpen(true);
-                }
-              }}
-              placeholder={t("conversations.searchPlaceholder")}
-              ref={searchInput}
-              type="search"
-              value={query}
-            />
-            {(searching || shortcutsOpen) && (
-              <button
-                aria-label={t("conversations.searchClear")}
-                className="conversation-search__clear"
-                onClick={closeSearch}
-                type="button"
+                onClick={() => void conversations.refetch()}
+                size="sm"
+                variant="quiet"
               >
-                <X aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          {panelOpen && renderShortcuts("panel")}
-        </div>
-
-        {/* Kept mounted while the panel is open so the list keeps its scroll
-            position; `hidden` removes both from layout and the a11y tree. */}
-        {!listConcealed && items.length > 0 && (
-          <div
-            aria-label={t("conversations.filtersLabel")}
-            className="conversation-filters"
-            hidden={panelOpen}
-            role="group"
-          >
-            {/* Zalo-style row: two text tabs, the conversation kinds behind a
-                "Phân loại" menu on the right, so it never wraps. */}
-            {tabFilters.map((value) => (
-              <button
-                aria-pressed={filter === value}
-                className="conversation-filter"
-                key={value}
-                onClick={() => setFilter(value)}
-                type="button"
+                <RefreshCw />
+              </IconButton>
+              <IconButton
+                className="conversations-page__icon-action"
+                disabled={!createAvailability.available}
+                label={t("conversations.createAction")}
+                onClick={openCreate}
+                ref={headerCreateButton}
+                size="sm"
+                variant="quiet"
               >
-                {t(filterLabels[value])}
-                {value === "unread" && unreadConversations > 0 && (
-                  <span className="conversation-filter__count">
-                    {unreadConversations}
-                  </span>
-                )}
-              </button>
-            ))}
-            {/* Non-modal: a light filter menu must not aria-hide the page. */}
-            <Menu modal={false}>
-              <MenuTrigger asChild>
-                <button
-                  aria-label={
-                    activeCategory
-                      ? t("conversations.filterCategoryActive", {
-                          category: t(filterLabels[activeCategory]),
-                        })
-                      : undefined
-                  }
-                  className="conversation-filter conversation-filter--category"
-                  data-active={activeCategory ? "true" : undefined}
-                  type="button"
-                >
-                  <span className="conversation-filter__label">
-                    {activeCategory
-                      ? t(filterLabels[activeCategory])
-                      : t("conversations.filterCategory")}
-                  </span>
-                  <ChevronDown aria-hidden="true" />
-                </button>
-              </MenuTrigger>
-              <MenuContent align="end" className="conversation-filter-menu">
-                <MenuRadioGroup
-                  onValueChange={(value) => {
-                    const next = categoryFilters.find(
-                      (category) => category === value,
-                    );
-                    if (next) {
-                      setFilter(next);
-                    }
-                  }}
-                  value={activeCategory ?? ""}
-                >
-                  {categoryFilters.map((value) => (
-                    <MenuRadioItem key={value} value={value}>
-                      {t(filterLabels[value])}
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              </MenuContent>
-            </Menu>
-          </div>
-        )}
+                <MessageSquarePlus />
+              </IconButton>
+            </div>
+          </header>
 
-        {lavieEnabled(capabilities) && <LaviePinnedEntry hidden={panelOpen} />}
+          {createdTitle && (
+            <p className="conversations-page__feedback" role="status">
+              {t("conversations.created", { title: createdTitle })}
+            </p>
+          )}
 
-        <div
-          className="conversation-list-panel__scroll scroll-autohide"
-          hidden={panelOpen}
-        >
-          {initialListError && (
+          {/* MSG-TEAMS-CODE-ZALO-MENU-01: row menu results for screen readers. */}
+          <p className="visually-hidden" role="status">
+            {rowFeedback}
+          </p>
+          {rowError && (
             <div className="conversations-page__inline-error" role="alert">
-              <span>{t("conversations.errorDescription")}</span>
+              <span>{rowError.text}</span>
+              <Button
+                onClick={() => {
+                  const failed = rowError.item;
+                  setRowError(null);
+                  markRowRead(failed);
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            </div>
+          )}
+
+          <TenantOperationNotice
+            availability={createAvailability}
+            label={t("capabilities.operationCreateConversation")}
+            onRetry={() => void capabilities.refetch()}
+          />
+
+          {refreshingError && (
+            <div className="conversations-page__inline-error" role="alert">
+              <span>{t("conversations.refreshError")}</span>
               <Button
                 onClick={() => void conversations.refetch()}
                 size="sm"
@@ -1165,98 +1029,247 @@ export function ConversationsPage() {
             </div>
           )}
 
-          {conversations.isPending && (
-            <SkeletonGroup label={t("conversations.loading")}>
-              <Skeleton height={56} />
-              <Skeleton height={56} />
-              <Skeleton height={56} />
-            </SkeletonGroup>
-          )}
-
-          {!listConcealed && conversations.data && listEmpty && (
-            <EmptyState
-              actions={
-                createAvailability.available ? (
-                  <Button
-                    leadingIcon={<Mail />}
-                    onClick={openCreateFromShortcut}
-                    variant="secondary"
-                  >
-                    {t("conversations.shortcutDirect")}
-                  </Button>
-                ) : undefined
-              }
-              description={t("conversations.emptyDescription")}
-              title={t("conversations.emptyTitle")}
-            />
-          )}
-
-          {!listConcealed && !listEmpty && items.length > 0 && (
-            <>
-              <p className="visually-hidden" role="status">
-                {listStatus}
-              </p>
-              {filtered.length === 0 ? (
-                <div className="conversation-list__no-match">
-                  <strong>{t("conversations.noMatchTitle")}</strong>
-                  <span>{t("conversations.noMatchDescription")}</span>
-                </div>
-              ) : grouped ? (
-                <>
-                  {renderSection(
-                    "favorites",
-                    t("conversations.favoritesSection"),
-                    pinnedItems,
-                  )}
-                  {otherItems.length > 0 &&
-                    renderSection(
-                      "chats",
-                      t("conversations.chatsSection"),
-                      otherItems,
-                    )}
-                </>
-              ) : (
-                <ul className="conversation-list">
-                  {[...pinnedItems, ...otherItems].map(renderRow)}
-                </ul>
+          <div
+            className="conversation-search-area"
+            data-open={panelOpen ? "true" : undefined}
+            onBlur={handleSearchAreaBlur}
+            onKeyDown={handleSearchAreaKeyDown}
+          >
+            <div
+              aria-label={t("conversations.searchLabel")}
+              className="conversation-search"
+              data-active={shortcutsOpen || searching ? "true" : undefined}
+              role="search"
+            >
+              <Search
+                aria-hidden="true"
+                className="conversation-search__icon"
+              />
+              <label className="visually-hidden" htmlFor="conversation-search">
+                {t("conversations.searchLabel")}
+              </label>
+              <input
+                autoComplete="off"
+                id="conversation-search"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  // Only a focused input opens search mode; a value reset from
+                  // elsewhere must not leave the panel stuck open.
+                  if (event.target === document.activeElement) {
+                    setShortcutsOpen(true);
+                  }
+                }}
+                onFocus={() => {
+                  if (!suppressShortcutsOnFocus.current) {
+                    setShortcutsOpen(true);
+                  }
+                }}
+                placeholder={t("conversations.searchPlaceholder")}
+                ref={searchInput}
+                type="search"
+                value={query}
+              />
+              {(searching || shortcutsOpen) && (
+                <button
+                  aria-label={t("conversations.searchClear")}
+                  className="conversation-search__clear"
+                  onClick={closeSearch}
+                  type="button"
+                >
+                  <X aria-hidden="true" />
+                </button>
               )}
-            </>
-          )}
+            </div>
+            {panelOpen && renderShortcuts("panel")}
+          </div>
 
-          {conversations.isFetchNextPageError && (
-            <div className="conversations-page__inline-error" role="alert">
-              <span>{t("conversations.loadMoreError")}</span>
-              <Button
-                onClick={() => void conversations.fetchNextPage()}
-                size="sm"
-                variant="secondary"
-              >
-                {t("state.retry")}
-              </Button>
+          {/* Kept mounted while the panel is open so the list keeps its scroll
+            position; `hidden` removes both from layout and the a11y tree. */}
+          {!listConcealed && items.length > 0 && (
+            <div
+              aria-label={t("conversations.filtersLabel")}
+              className="conversation-filters"
+              hidden={panelOpen}
+              role="group"
+            >
+              {/* Zalo-style row: two text tabs, the conversation kinds behind a
+                "Phân loại" menu on the right, so it never wraps. */}
+              {tabFilters.map((value) => (
+                <button
+                  aria-pressed={filter === value}
+                  className="conversation-filter"
+                  key={value}
+                  onClick={() => setFilter(value)}
+                  type="button"
+                >
+                  {t(filterLabels[value])}
+                  {value === "unread" && unreadConversations > 0 && (
+                    <span className="conversation-filter__count">
+                      {unreadConversations}
+                    </span>
+                  )}
+                </button>
+              ))}
+              {/* Non-modal: a light filter menu must not aria-hide the page. */}
+              <Menu modal={false}>
+                <MenuTrigger asChild>
+                  <button
+                    aria-label={
+                      activeCategory
+                        ? t("conversations.filterCategoryActive", {
+                            category: t(filterLabels[activeCategory]),
+                          })
+                        : undefined
+                    }
+                    className="conversation-filter conversation-filter--category"
+                    data-active={activeCategory ? "true" : undefined}
+                    type="button"
+                  >
+                    <span className="conversation-filter__label">
+                      {activeCategory
+                        ? t(filterLabels[activeCategory])
+                        : t("conversations.filterCategory")}
+                    </span>
+                    <ChevronDown aria-hidden="true" />
+                  </button>
+                </MenuTrigger>
+                <MenuContent align="end" className="conversation-filter-menu">
+                  <MenuRadioGroup
+                    onValueChange={(value) => {
+                      const next = categoryFilters.find(
+                        (category) => category === value,
+                      );
+                      if (next) {
+                        setFilter(next);
+                      }
+                    }}
+                    value={activeCategory ?? ""}
+                  >
+                    {categoryFilters.map((value) => (
+                      <MenuRadioItem key={value} value={value}>
+                        {t(filterLabels[value])}
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                </MenuContent>
+              </Menu>
             </div>
           )}
 
-          {conversations.hasNextPage && (
-            <div className="conversation-list-panel__pagination">
-              <Button
-                leadingIcon={<ChevronDown />}
-                loading={conversations.isFetchingNextPage}
-                loadingLabel={t("conversations.loadingMore")}
-                onClick={() => void conversations.fetchNextPage()}
-                size="sm"
-                variant="secondary"
-              >
-                {t("conversations.loadMore")}
-              </Button>
-            </div>
+          {lavieEnabled(capabilities) && (
+            <LaviePinnedEntry hidden={panelOpen} />
           )}
 
-          {searching &&
-            !listConcealed &&
-            items.length > 0 &&
-            renderShortcuts("results")}
-        </div>
-      </section>
+          <div
+            className="conversation-list-panel__scroll scroll-autohide"
+            hidden={panelOpen}
+          >
+            {initialListError && (
+              <div className="conversations-page__inline-error" role="alert">
+                <span>{t("conversations.errorDescription")}</span>
+                <Button
+                  onClick={() => void conversations.refetch()}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {t("state.retry")}
+                </Button>
+              </div>
+            )}
+
+            {conversations.isPending && (
+              <SkeletonGroup label={t("conversations.loading")}>
+                <Skeleton height={56} />
+                <Skeleton height={56} />
+                <Skeleton height={56} />
+              </SkeletonGroup>
+            )}
+
+            {!listConcealed && conversations.data && listEmpty && (
+              <EmptyState
+                actions={
+                  createAvailability.available ? (
+                    <Button
+                      leadingIcon={<Mail />}
+                      onClick={openCreateFromShortcut}
+                      variant="secondary"
+                    >
+                      {t("conversations.shortcutDirect")}
+                    </Button>
+                  ) : undefined
+                }
+                description={t("conversations.emptyDescription")}
+                title={t("conversations.emptyTitle")}
+              />
+            )}
+
+            {!listConcealed && !listEmpty && items.length > 0 && (
+              <>
+                <p className="visually-hidden" role="status">
+                  {listStatus}
+                </p>
+                {filtered.length === 0 ? (
+                  <div className="conversation-list__no-match">
+                    <strong>{t("conversations.noMatchTitle")}</strong>
+                    <span>{t("conversations.noMatchDescription")}</span>
+                  </div>
+                ) : grouped ? (
+                  <>
+                    {renderSection(
+                      "favorites",
+                      t("conversations.favoritesSection"),
+                      pinnedItems,
+                    )}
+                    {otherItems.length > 0 &&
+                      renderSection(
+                        "chats",
+                        t("conversations.chatsSection"),
+                        otherItems,
+                      )}
+                  </>
+                ) : (
+                  <ul className="conversation-list">
+                    {[...pinnedItems, ...otherItems].map(renderRow)}
+                  </ul>
+                )}
+              </>
+            )}
+
+            {conversations.isFetchNextPageError && (
+              <div className="conversations-page__inline-error" role="alert">
+                <span>{t("conversations.loadMoreError")}</span>
+                <Button
+                  onClick={() => void conversations.fetchNextPage()}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {t("state.retry")}
+                </Button>
+              </div>
+            )}
+
+            {conversations.hasNextPage && (
+              <div className="conversation-list-panel__pagination">
+                <Button
+                  leadingIcon={<ChevronDown />}
+                  loading={conversations.isFetchingNextPage}
+                  loadingLabel={t("conversations.loadingMore")}
+                  onClick={() => void conversations.fetchNextPage()}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {t("conversations.loadMore")}
+                </Button>
+              </div>
+            )}
+
+            {searching &&
+              !listConcealed &&
+              items.length > 0 &&
+              renderShortcuts("results")}
+          </div>
+        </section>
+      )}
 
       {lavieActive ? (
         <LavieRoute capabilities={capabilities} />

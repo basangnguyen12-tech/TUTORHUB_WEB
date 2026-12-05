@@ -11,6 +11,7 @@ import {
   CircleStop,
   ChevronRight,
   Copy,
+  Palette,
   Pencil,
   RotateCcw,
   Send,
@@ -586,6 +587,7 @@ function ImageSuggestion({ messageID }: { messageID: string }) {
         }}
         type="button"
       >
+        <Palette aria-hidden="true" />
         {t("lavie.imageSuggestionConfirm")}
       </button>
       {locked && (

@@ -879,7 +879,15 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
 
     await entry.click();
     await expect(page).toHaveURL(/\/app\/messages\/lavie$/);
-    await expect(entry).toHaveAttribute("aria-current", "page");
+    // LAVIE-UI-REDESIGN-01: the studio takes the page. The Messages list (and
+    // its pinned row) gives way to the studio sidebar, which leads back.
+    await expect(page.locator(".conversation-list-panel")).toHaveCount(0);
+    await expect(entry).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Lịch sử trò chuyện" })
+        .getByRole("link", { name: "Về Tin nhắn" }),
+    ).toBeVisible();
     await expect(
       page.getByText(/Chào buổi (sáng|chiều|tối), Minh Anh/),
     ).toBeVisible();
@@ -1181,6 +1189,11 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
     await page.keyboard.press("Enter");
     await expect(liveStatus(page)).toHaveText("Lavie đã trả lời xong");
     await expect(composer(page)).toBeFocused();
+    // LAVIE-UI-REDESIGN-01: the toolbar reads "+" first, then the mode.
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Đính kèm tệp" }),
+    ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: /^Chế độ:/ })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -1242,6 +1255,7 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
   test("a long answer streams without long tasks over 50ms", async () => {
     const fixture = new LavieFixture();
     const page = await openMessages(context, fixture, "/app/messages/lavie");
+    await composer(page).fill("#slow Một câu trả lời dài");
     await page.evaluate(() => {
       const store = window as unknown as { __longTasks: number[] };
       store.__longTasks = [];
@@ -1250,7 +1264,6 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
           store.__longTasks.push(entry.duration);
       }).observe({ type: "longtask", buffered: false });
     });
-    await composer(page).fill("#slow Một câu trả lời dài");
     await composer(page).press("Enter");
     await expect(page.locator(".lavie-turn--assistant").last()).toContainText(
       "Bước 12",

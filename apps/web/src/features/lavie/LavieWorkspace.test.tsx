@@ -288,9 +288,10 @@ describe("LavieWorkspace", () => {
     renderWorkspace("/app/messages/lavie", api.fetchMock);
 
     expect(await screen.findByText(/Minh Anh/)).toBeInTheDocument();
+    // LAVIE-UI-REDESIGN-01: one greeting line, no second subtitle.
     expect(
-      screen.getByText("Hôm nay mình cùng chuẩn bị bài gì nhé?"),
-    ).toBeInTheDocument();
+      screen.queryByText("Hôm nay mình cùng chuẩn bị bài gì nhé?"),
+    ).not.toBeInTheDocument();
     const starters = within(
       screen.getByRole("list", { name: "Gợi ý để bắt đầu" }),
     );

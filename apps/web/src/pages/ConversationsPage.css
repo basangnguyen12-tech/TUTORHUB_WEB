@@ -140,6 +140,11 @@
   grid-template-columns: minmax(19.5rem, 21.5rem) minmax(0, 1fr);
 }
 
+/* LAVIE-UI-REDESIGN-01: the Lavie AI studio owns the whole pane. */
+.page-content.conversations-page[data-lavie="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .page-content.conversations-page--state {
   display: block;
   height: auto;
@@ -2735,27 +2740,33 @@
 }
 
 /* ---------- LAVIE-01B: pinned Lavie AI row and route gate ----------
- * Teams Copilot-style entry above the list: no unread badge. The sparkle
- * badge is decorative; title #1c222b / description #5f6875 on #ffffff keep
- * the list contrast pairs (dark: #f4f6f8 / #b5bdc8 on the dark surface).
+ * Teams Copilot-style entry above the list: no unread badge.
+ * LAVIE-UI-REDESIGN-01: a calm hairline row with a soft indigo tile instead
+ * of the loud gradient. Icon #3f46a8 on #eef0fb 7.0:1 (dark #a5b4fc on
+ * #252a40 7.1:1); title #1c222b / description #5f6875 on #ffffff keep the
+ * list contrast pairs (dark: #f4f6f8 / #b5bdc8 on the dark surface).
  */
 .conversation-list-panel > .lavie-pinned {
-  margin-right: 8px;
-  margin-left: 8px;
+  margin: 2px 8px 4px;
 }
 
 .lavie-pinned__link {
   display: flex;
-  min-height: 56px;
+  min-height: 48px;
   align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--msg-line);
   border-radius: 12px;
   color: var(--msg-ink);
   text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .lavie-pinned__link:hover {
+  border-color: var(--neutral-line);
   background: var(--msg-hover);
 }
 
@@ -2766,30 +2777,35 @@
 
 .lavie-pinned__icon {
   display: inline-flex;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #7c3aed, #db2777 55%, #f59e0b);
-  color: #ffffff;
+  border-radius: 10px;
+  background: #eef0fb;
+  color: #3f46a8;
+}
+
+[data-theme="dark"] .lavie-pinned__icon {
+  background: #252a40;
+  color: #a5b4fc;
 }
 
 .lavie-pinned__icon svg {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
 }
 
 .lavie-pinned__text {
   display: grid;
   min-width: 0;
-  gap: 1px;
+  gap: 0;
 }
 
 .lavie-pinned__title {
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 620;
 }
 
 .lavie-pinned__link[aria-current="page"] .lavie-pinned__title {
@@ -2799,7 +2815,7 @@
 .lavie-pinned__description {
   overflow: hidden;
   color: var(--msg-muted);
-  font-size: 12.5px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

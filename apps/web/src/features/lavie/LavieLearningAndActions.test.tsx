@@ -347,8 +347,8 @@ describe("LAVIE-07B skills and follow-up chips", () => {
     });
     const items = within(skills).getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual([
-      "📅 Lịch sắp tới · 3 mục",
-      "🏫 Lớp của bạn · không có quyền",
+      "Lịch sắp tới · 3 mục",
+      "Lớp của bạn · không có quyền",
     ]);
 
     const chips = screen.getByRole("list", { name: "Gợi ý hỏi tiếp" });
@@ -431,7 +431,7 @@ describe("LAVIE-07B class action proposal card", () => {
     renderWorkspace(threadPath, api);
 
     const card = await screen.findByRole("group", {
-      name: "📣 Đề xuất thông báo lớp",
+      name: "Đề xuất thông báo lớp",
     });
     expect(within(card).getByText("Chờ bạn xác nhận")).toBeInTheDocument();
     expect(within(card).getByText("Lớp: Toán 10A")).toBeInTheDocument();
@@ -458,7 +458,7 @@ describe("LAVIE-07B class action proposal card", () => {
     expect(sent).toEqual({ payload: { content: "Mai kiểm tra 20 phút." } });
     expect(JSON.stringify(sent)).not.toContain("null");
     const done = await screen.findByRole("group", {
-      name: "📣 Đề xuất thông báo lớp",
+      name: "Đề xuất thông báo lớp",
     });
     expect(await within(done).findByText("✓ Đã xác nhận")).toBeInTheDocument();
     expect(within(done).getByRole("link", { name: "Mở lớp" })).toHaveAttribute(
@@ -488,7 +488,7 @@ describe("LAVIE-07B class action proposal card", () => {
     });
     renderWorkspace(threadPath, api);
     const card = await screen.findByRole("group", {
-      name: "📣 Đề xuất thông báo lớp",
+      name: "Đề xuất thông báo lớp",
     });
     fireEvent.click(within(card).getByRole("button", { name: "Bỏ qua" }));
     expect(await within(card).findByText("Đã bỏ qua")).toBeInTheDocument();
@@ -526,7 +526,7 @@ describe("LAVIE-07B class action proposal card", () => {
     });
     renderWorkspace(threadPath, api);
     const card = await screen.findByRole("group", {
-      name: "📅 Đề xuất buổi học",
+      name: "Đề xuất buổi học",
     });
     expect(within(card).getByText("(Asia/Ho_Chi_Minh)")).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Chỉnh sửa" }));
@@ -597,11 +597,11 @@ describe("LAVIE-07B learning memory dialog", () => {
     renderWorkspace("/app/messages/lavie", api);
 
     const open = await screen.findByRole("button", {
-      name: /Bộ nhớ.*Đang tắt/,
+      name: /Bộ nhớ học tập.*Tắt/,
     });
     fireEvent.click(open);
     const dialog = await screen.findByRole("dialog", {
-      name: "🧠 Bộ nhớ học tập",
+      name: "Bộ nhớ học tập",
     });
     expect(
       within(dialog).getByText(
@@ -674,7 +674,7 @@ describe("LAVIE-07B learning memory dialog", () => {
     });
     renderWorkspace("/app/messages/lavie", api);
     fireEvent.click(
-      await screen.findByRole("button", { name: /Bộ nhớ.*Đang bật/ }),
+      await screen.findByRole("button", { name: /Bộ nhớ học tập.*Bật/ }),
     );
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(
@@ -752,7 +752,7 @@ describe("LAVIE-07B mistake notebook", () => {
       name: /Sổ lỗi sai.*1 mục cần ôn hôm nay/,
     });
     fireEvent.click(open);
-    const dialog = await screen.findByRole("dialog", { name: "📓 Sổ lỗi sai" });
+    const dialog = await screen.findByRole("dialog", { name: "Sổ lỗi sai" });
     expect(
       await within(dialog).findByRole("tab", { name: "Cần ôn hôm nay (1)" }),
     ).toHaveAttribute("aria-selected", "true");
@@ -780,7 +780,7 @@ describe("LAVIE-07B mistake notebook", () => {
     expect(api.find("POST", `mistakes/${mistakeID}/review`)[0]!.body).toEqual({
       outcome: "good",
     });
-    // The list and the 📓 badge reload after the review.
+    // The list and the notebook badge reload after the review.
     await waitFor(() =>
       expect(
         api
@@ -848,7 +848,7 @@ describe("LAVIE-07B mistake notebook", () => {
       screen.queryByRole("button", { name: /Ghi vào Sổ lỗi sai/ }),
     ).not.toBeInTheDocument();
     fireEvent.click(strip);
-    const dialog = await screen.findByRole("dialog", { name: "📓 Sổ lỗi sai" });
+    const dialog = await screen.findByRole("dialog", { name: "Sổ lỗi sai" });
     expect(within(dialog).getByRole("tab", { name: "Tất cả" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -888,7 +888,7 @@ describe("LAVIE-07B mistake notebook", () => {
       await screen.findByRole("button", { name: "Ghi vào Sổ lỗi sai" }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "📓 Ghi vào Sổ lỗi sai",
+      name: "Ghi vào Sổ lỗi sai",
     });
     expect(within(dialog).getByLabelText("Chủ đề")).toHaveValue(
       "Tính 1/2 + 1/3?",

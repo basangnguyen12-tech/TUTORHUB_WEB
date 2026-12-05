@@ -7,10 +7,13 @@ import {
   waitFor,
 } from "@testing-library/react";
 import type { CurrentUser } from "@tutorhub/api-client";
+import { TooltipProvider } from "@tutorhub/ui";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../app/i18n";
+import { getVisibleNavigationItems } from "../app/routes";
 import { SessionProvider } from "../app/session";
+import { AppSidebar } from "../components/AppSidebar";
 import { DashboardPage } from "./AppPages";
 
 const tenantID = "4b18543a-74de-419f-9fe8-d0c3dfc991eb";
@@ -195,5 +198,87 @@ describe("P3-12 Home dashboard", () => {
         );
       }
     });
+  });
+});
+
+describe("LAVIE-UI-REDESIGN-01 Lavie AI in the app sidebar", () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+  });
+
+  function renderSidebar(path: string, lavieEnabled: boolean) {
+    return render(
+      <I18nProvider>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <AppSidebar
+              displayName="TutorHub Teacher"
+              isCompact={false}
+              isOpen={false}
+              items={getVisibleNavigationItems(["tenant.view"])}
+              lavieEnabled={lavieEnabled}
+              onClose={vi.fn()}
+              roleLabel="Giáo viên"
+              workspaceSwitcher={<div />}
+            />
+          </MemoryRouter>
+        </TooltipProvider>
+      </I18nProvider>,
+    );
+  }
+
+  it("lists Lavie AI right after Messages only while lavie_ai is on", () => {
+    renderSidebar("/app/home", false);
+    expect(screen.queryByRole("link", { name: "Lavie AI" })).toBeNull();
+    cleanup();
+
+    renderSidebar("/app/home", true);
+    const lavie = screen.getByRole("link", { name: "Lavie AI" });
+    const messages = screen.getByRole("link", { name: "Tin nhắn" });
+    expect(lavie).toHaveAttribute("href", "/app/messages/lavie");
+    expect(lavie).not.toHaveAttribute("aria-current");
+    expect(lavie.closest("li")?.previousElementSibling).toBe(
+      messages.closest("li"),
+    );
+  });
+
+  it("marks only Lavie AI current on a Lavie URL", () => {
+    renderSidebar(
+      "/app/messages/lavie/0b0c3a9e-6f55-4d4e-9d5e-6b7f6d0c1a2b?class=x",
+      true,
+    );
+    expect(screen.getByRole("link", { name: "Lavie AI" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Tin nhắn" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("keeps Messages current on a conversation, not Lavie AI", () => {
+    renderSidebar("/app/messages/1f8c4d1e-9b0e-4c55-8f1e-0c6f4c2b7a10", true);
+    expect(screen.getByRole("link", { name: "Tin nhắn" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Lavie AI" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    // A path that only starts with the Lavie prefix is not Lavie.
+    cleanup();
+    renderSidebar("/app/messages/lavie-notes", true);
+    expect(screen.getByRole("link", { name: "Lavie AI" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  it("keeps NavLink behaviour for Messages when Lavie is off", () => {
+    renderSidebar("/app/messages/lavie", false);
+    expect(screen.getByRole("link", { name: "Tin nhắn" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });

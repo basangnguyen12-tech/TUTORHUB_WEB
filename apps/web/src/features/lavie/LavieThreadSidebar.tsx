@@ -1,4 +1,4 @@
-import type { LavieThread } from "@tutorhub/api-client";
+import type { LavieClass, LavieThread } from "@tutorhub/api-client";
 import {
   Button,
   Dialog,
@@ -16,11 +16,17 @@ import {
   SkeletonGroup,
 } from "@tutorhub/ui";
 import {
+  ArrowLeft,
+  BookMarked,
+  Brain,
   ChevronDown,
+  Lock,
   MoreHorizontal,
   Pin,
   RefreshCw,
+  School,
   Search,
+  Sparkles,
   SquarePen,
   X,
 } from "lucide-react";
@@ -31,12 +37,15 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type Ref,
   type UIEvent,
 } from "react";
 import { Link, useNavigate } from "react-router";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import { SidebarToggleIcon } from "../../components/SidebarToggleIcon";
 import { useMenuAfterClose } from "../chat-actions/useMenuAfterClose";
 import { LAVIE_PATH } from "./lavieAccess";
+import { classLockActive } from "./lavieClassModel";
 import {
   groupLavieThreads,
   LAVIE_TITLE_LIMIT,
@@ -129,40 +138,21 @@ export function LavieLearningButtons({
 }) {
   const { t } = useI18n();
   const due = learning.dueCount ?? 0;
+  const memoryState =
+    learning.memoryEnabled === null
+      ? undefined
+      : learning.memoryEnabled
+        ? "on"
+        : "off";
   return (
     <div className="lavie-history__tools">
-      <button
-        aria-haspopup="dialog"
-        className="lavie-history__tool"
-        data-state={
-          learning.memoryEnabled === null
-            ? undefined
-            : learning.memoryEnabled
-              ? "on"
-              : "off"
-        }
-        onClick={(event) => learning.onOpenMemory(event.currentTarget)}
-        type="button"
-      >
-        <span aria-hidden="true">🧠</span>
-        <span className="lavie-history__tool-label">
-          {t("lavie.memoryButton")}
-        </span>
-        {learning.memoryEnabled !== null && (
-          <span className="lavie-history__tool-state">
-            {learning.memoryEnabled
-              ? t("lavie.memoryOn")
-              : t("lavie.memoryOff")}
-          </span>
-        )}
-      </button>
       <button
         aria-haspopup="dialog"
         className="lavie-history__tool"
         onClick={(event) => learning.onOpenNotebook(event.currentTarget)}
         type="button"
       >
-        <span aria-hidden="true">📓</span>
+        <BookMarked aria-hidden="true" className="lavie-history__tool-icon" />
         <span className="lavie-history__tool-label">
           {t("lavie.notebookButton")}
         </span>
@@ -170,12 +160,159 @@ export function LavieLearningButtons({
           <span className="lavie-history__tool-badge">
             <span aria-hidden="true">{due > 99 ? "99+" : due}</span>
             <span className="visually-hidden">
-              {t("lavie.notebookDueBadge", { count: due })}
+              {` ${t("lavie.notebookDueBadge", { count: due })}`}
             </span>
           </span>
         )}
       </button>
+      <button
+        aria-haspopup="dialog"
+        className="lavie-history__tool"
+        data-state={memoryState}
+        onClick={(event) => learning.onOpenMemory(event.currentTarget)}
+        type="button"
+      >
+        <Brain aria-hidden="true" className="lavie-history__tool-icon" />
+        <span className="lavie-history__tool-label">
+          {t("lavie.memoryButton")}
+        </span>
+        {learning.memoryEnabled !== null && (
+          <span className="lavie-history__tool-state" data-state={memoryState}>
+            <span className="visually-hidden"> </span>
+            {learning.memoryEnabled
+              ? t("lavie.memoryOn")
+              : t("lavie.memoryOff")}
+          </span>
+        )}
+      </button>
     </div>
+  );
+}
+
+/** How many class spaces show before "Show more classes". */
+const CLASS_SPACES_SHOWN = 5;
+
+/**
+ * LAVIE-UI-REDESIGN-01: the user's classes, like Projects in Claude and
+ * ChatGPT. One click opens a new conversation in that class
+ * (`?class=<id>`, the same link the class page uses).
+ */
+export interface LavieSidebarClasses {
+  items: readonly LavieClass[] | undefined;
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+  /** The class of the new chat on screen (`?class=`), if any. */
+  selectedID: string | null;
+  /** The class of the open conversation, if any. */
+  threadClassID: string | null;
+  onSelect: () => void;
+}
+
+function LavieClassSpaces({ classes }: { classes: LavieSidebarClasses }) {
+  const { t } = useI18n();
+  const headingID = useId();
+  const listID = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [now] = useState(() => Date.now());
+  const items = classes.items ?? [];
+  const failed = classes.failed && !classes.items;
+  // Only a workspace member with classes sees the section.
+  if (!classes.loading && !failed && items.length === 0) return null;
+  const selectedIndex = items.findIndex(
+    (item) =>
+      item.class_id === classes.selectedID ||
+      item.class_id === classes.threadClassID,
+  );
+  // The selected class stays visible even when it is past the first few.
+  const shown = expanded
+    ? items
+    : items.filter(
+        (_, index) => index < CLASS_SPACES_SHOWN || index === selectedIndex,
+      );
+  return (
+    <section
+      aria-labelledby={headingID}
+      className="lavie-history__group lavie-history__spaces"
+    >
+      <h3 className="lavie-history__heading" id={headingID}>
+        {t("lavie.classSpacesHeading")}
+      </h3>
+      {classes.loading && (
+        <SkeletonGroup label={t("lavie.classesLoading")}>
+          <Skeleton height={28} />
+          <Skeleton height={28} width="80%" />
+        </SkeletonGroup>
+      )}
+      {failed && (
+        <div className="lavie-history__state">
+          <p>{t("lavie.classesError")}</p>
+          <Button
+            leadingIcon={<RefreshCw />}
+            onClick={classes.retry}
+            size="sm"
+            variant="secondary"
+          >
+            {t("state.retry")}
+          </Button>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <ul className="lavie-history__list" id={listID}>
+          {shown.map((classroom) => {
+            const selected = classroom.class_id === classes.selectedID;
+            const inThread = classroom.class_id === classes.threadClassID;
+            const locked = classLockActive(classroom, now);
+            return (
+              <li
+                className="lavie-space"
+                data-active={
+                  selected ? "true" : inThread ? "thread" : undefined
+                }
+                key={classroom.class_id}
+              >
+                <Link
+                  aria-current={selected ? "page" : undefined}
+                  className="lavie-space__link"
+                  onClick={classes.onSelect}
+                  title={t("lavie.classSpaceHint", {
+                    class: classroom.class_title,
+                  })}
+                  to={`${LAVIE_PATH}?class=${encodeURIComponent(classroom.class_id)}`}
+                >
+                  <School aria-hidden="true" className="lavie-space__icon" />
+                  <span className="lavie-space__title">
+                    {classroom.class_title}
+                  </span>
+                  {locked && (
+                    <span className="lavie-space__lock">
+                      <Lock aria-hidden="true" />
+                      <span className="visually-hidden">
+                        {classroom.policy.exam_lock_mode === "locked"
+                          ? t("lavie.classLockLocked")
+                          : t("lavie.classLockHints")}
+                      </span>
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {items.length > CLASS_SPACES_SHOWN && (
+        <button
+          aria-controls={listID}
+          aria-expanded={expanded}
+          className="lavie-history__toggle"
+          onClick={() => setExpanded((open) => !open)}
+          type="button"
+        >
+          <ChevronDown aria-hidden="true" />
+          {expanded ? t("lavie.classSpacesLess") : t("lavie.classSpacesMore")}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -186,11 +323,26 @@ export interface LavieThreadSidebarProps {
   onNewChat: () => void;
   tenantID: string;
   learning?: LavieSidebarLearning;
+  /** LAVIE-UI-REDESIGN-01: the class spaces (absent: not shown). */
+  classes?: LavieSidebarClasses;
+  /**
+   * The column's own collapse button (Claude/ChatGPT: at the top of the
+   * sidebar). Absent in the phone drawer, which has its own close button.
+   */
+  collapse?: {
+    controlsID: string;
+    onCollapse: () => void;
+  };
+  /** The collapse button, so the workspace can move focus onto it. */
+  collapseRef?: Ref<HTMLButtonElement>;
 }
 
 export function LavieThreadSidebar({
   activeThreadID,
   announce,
+  classes,
+  collapse,
+  collapseRef,
   onNavigate,
   onNewChat,
   tenantID,
@@ -410,6 +562,26 @@ export function LavieThreadSidebar({
       ref={root}
     >
       <div className="lavie-history__top">
+        <div className="lavie-history__brand">
+          <span aria-hidden="true" className="lavie-history__mark">
+            <Sparkles />
+          </span>
+          <span className="lavie-history__name">{t("lavie.studioName")}</span>
+          {collapse && (
+            <button
+              aria-controls={collapse.controlsID}
+              aria-expanded="true"
+              aria-label={t("lavie.historyCollapse")}
+              className="lavie-history__collapse"
+              title={t("lavie.historyCollapse")}
+              onClick={collapse.onCollapse}
+              ref={collapseRef}
+              type="button"
+            >
+              <SidebarToggleIcon side="left" />
+            </button>
+          )}
+        </div>
         <button
           className="lavie-history__new"
           onClick={onNewChat}
@@ -446,6 +618,7 @@ export function LavieThreadSidebar({
         className="lavie-history__scroll scroll-autohide"
         onScroll={handleScroll}
       >
+        {classes && <LavieClassSpaces classes={classes} />}
         {threads.isPending && (
           <SkeletonGroup label={t("lavie.historyLoading")}>
             <Skeleton height={30} />
@@ -509,6 +682,12 @@ export function LavieThreadSidebar({
             </Button>
           </div>
         )}
+      </div>
+      <div className="lavie-history__footer">
+        <Link className="lavie-history__back" to="/app/messages">
+          <ArrowLeft aria-hidden="true" />
+          <span>{t("lavie.backToMessages")}</span>
+        </Link>
       </div>
 
       <Dialog

@@ -9,15 +9,15 @@ import {
 } from "@tutorhub/ui";
 import {
   ArrowUp,
+  AudioLines,
   Brain,
   ChevronDown,
   GraduationCap,
-  Headphones,
+  ListChecks,
   Mic,
   Palette,
   Square,
   X,
-  Zap,
 } from "lucide-react";
 import {
   useId,
@@ -44,9 +44,10 @@ import {
   type LavieDeepAllowance,
 } from "./lavieModel";
 
+// LAVIE-UI-REDESIGN-01: one monochrome icon set (no amber bolt).
 const modeIcons: Record<LavieMode, ReactNode> = {
   tutor: <GraduationCap aria-hidden="true" />,
-  solve: <Zap aria-hidden="true" />,
+  solve: <ListChecks aria-hidden="true" />,
   deep: <Brain aria-hidden="true" />,
 };
 
@@ -121,6 +122,7 @@ function ImageModeChip({
       data-locked={image.lockedReason ? "true" : undefined}
     >
       <span className="lavie-image-mode__chip">
+        <Palette aria-hidden="true" className="lavie-image-mode__icon" />
         <span className="lavie-image-mode__label">
           {t("lavie.imageChip", { ratio: image.ratio })}
         </span>
@@ -230,6 +232,12 @@ export interface LavieComposerProps {
   voice?: LavieComposerVoice | null;
   /** LAVIE-06B: 🎨 picture generation, only while it is on. */
   image?: LavieComposerImage | null;
+  /**
+   * LAVIE-UI-REDESIGN-01: the context tray joined under the box (Claude's
+   * "Project or folder", ChatGPT's "Choose project · Files"): the class of a
+   * new chat and its documents.
+   */
+  context?: ReactNode;
 }
 
 export function LavieComposer({
@@ -238,6 +246,7 @@ export function LavieComposer({
   blockedReason,
   blockedByNotice = false,
   busy,
+  context = null,
   filesBusy = false,
   hasSources = false,
   deep,
@@ -292,6 +301,11 @@ export function LavieComposer({
   useLayoutEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
+    if (!value) {
+      element.style.height = "";
+      element.style.overflowY = "hidden";
+      return;
+    }
     element.style.height = "auto";
     const limit = window.innerHeight * 0.4;
     element.style.height = `${Math.min(element.scrollHeight, limit)}px`;
@@ -333,6 +347,7 @@ export function LavieComposer({
   return (
     <div
       className="lavie-composer"
+      data-context={context ? "true" : undefined}
       data-variant={variant}
       onKeyDown={(event) => {
         if (event.key === "Escape" && voice?.onEscape()) event.preventDefault();
@@ -396,76 +411,9 @@ export function LavieComposer({
           </div>
         ) : (
           <div className="lavie-composer__bar">
-            <Menu modal={false}>
-              <MenuTrigger asChild>
-                <button
-                  aria-label={t("lavie.modeLabel", {
-                    mode: t(modeLabels[mode]),
-                  })}
-                  className="lavie-composer__mode"
-                  data-mode={mode}
-                  type="button"
-                >
-                  {modeIcons[mode]}
-                  <span>{t(modeLabels[mode])}</span>
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="lavie-composer__chevron"
-                  />
-                </button>
-              </MenuTrigger>
-              <MenuContent
-                align="start"
-                className="conversation-row-menu lavie-menu lavie-mode-menu"
-                side="top"
-              >
-                <MenuLabel>{t("lavie.modeMenuTitle")}</MenuLabel>
-                <MenuRadioGroup
-                  onValueChange={(next) => {
-                    if (next === "tutor" || next === "solve" || next === "deep")
-                      onModeChange(next);
-                  }}
-                  value={mode}
-                >
-                  {(["tutor", "solve", "deep"] as const)
-                    .filter((option) => option !== "solve" || !solveLocked)
-                    .map((option) => (
-                      <MenuRadioItem
-                        disabled={option === "deep" && deepExhausted}
-                        key={option}
-                        value={option}
-                      >
-                        <span className="lavie-mode-option">
-                          <span className="lavie-mode-option__title">
-                            {modeIcons[option]}
-                            {t(modeLabels[option])}
-                          </span>
-                          <span className="lavie-mode-option__description">
-                            {option === "deep" && deepExhausted
-                              ? t("lavie.modeDeepExhausted")
-                              : t(modeDescriptions[option])}
-                          </span>
-                          {option === "deep" && deep && !deepExhausted && (
-                            <span className="lavie-mode-option__meta">
-                              {t("lavie.modeDeepRemaining", {
-                                count: deep.remaining,
-                                limit: deep.limit,
-                              })}
-                            </span>
-                          )}
-                        </span>
-                      </MenuRadioItem>
-                    ))}
-                </MenuRadioGroup>
-                {solveLocked && (
-                  <p className="lavie-mode-menu__note">
-                    {solveLockedReason ?? t("lavie.modeSolveLocked")}
-                  </p>
-                )}
-              </MenuContent>
-            </Menu>
-            {/* After the mode menu: Tab from the message keeps reaching the
-              mode first (LAVIE-01), and the visual order matches. */}
+            {/* LAVIE-UI-REDESIGN-01 (ChatGPT/Claude order): `+` and the
+              tools on the left, mode, voice and send on the right; the DOM
+              order is the visual (and Tab) order. */}
             {attach && (
               <LavieAttachButton
                 disabledReason={attach.disabledReason}
@@ -519,6 +467,74 @@ export function LavieComposer({
                 })}
               </span>
             )}
+            <Menu modal={false}>
+              <MenuTrigger asChild>
+                <button
+                  aria-label={t("lavie.modeLabel", {
+                    mode: t(modeLabels[mode]),
+                  })}
+                  className="lavie-composer__mode"
+                  data-mode={mode}
+                  type="button"
+                >
+                  {modeIcons[mode]}
+                  <span>{t(modeLabels[mode])}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="lavie-composer__chevron"
+                  />
+                </button>
+              </MenuTrigger>
+              <MenuContent
+                align="end"
+                className="conversation-row-menu lavie-menu lavie-mode-menu"
+                side="top"
+              >
+                <MenuLabel>{t("lavie.modeMenuTitle")}</MenuLabel>
+                <MenuRadioGroup
+                  onValueChange={(next) => {
+                    if (next === "tutor" || next === "solve" || next === "deep")
+                      onModeChange(next);
+                  }}
+                  value={mode}
+                >
+                  {(["tutor", "solve", "deep"] as const)
+                    .filter((option) => option !== "solve" || !solveLocked)
+                    .map((option) => (
+                      <MenuRadioItem
+                        disabled={option === "deep" && deepExhausted}
+                        key={option}
+                        value={option}
+                      >
+                        <span className="lavie-mode-option">
+                          <span className="lavie-mode-option__title">
+                            {modeIcons[option]}
+                            {t(modeLabels[option])}
+                          </span>
+                          <span className="lavie-mode-option__description">
+                            {option === "deep" && deepExhausted
+                              ? t("lavie.modeDeepExhausted")
+                              : t(modeDescriptions[option])}
+                          </span>
+                          {option === "deep" && deep && !deepExhausted && (
+                            <span className="lavie-mode-option__meta">
+                              {t("lavie.modeDeepRemaining", {
+                                count: deep.remaining,
+                                limit: deep.limit,
+                              })}
+                            </span>
+                          )}
+                        </span>
+                      </MenuRadioItem>
+                    ))}
+                </MenuRadioGroup>
+                {solveLocked && (
+                  <p className="lavie-mode-menu__note">
+                    {solveLockedReason ?? t("lavie.modeSolveLocked")}
+                  </p>
+                )}
+              </MenuContent>
+            </Menu>
             {voice && (
               <>
                 <button
@@ -562,7 +578,7 @@ export function LavieComposer({
                   }}
                   type="button"
                 >
-                  <Headphones aria-hidden="true" />
+                  <AudioLines aria-hidden="true" />
                 </button>
               </>
             )}
@@ -589,12 +605,16 @@ export function LavieComposer({
           </div>
         )}
       </div>
+      {context && <div className="lavie-composer__context">{context}</div>}
       {tooLong && (
         <p className="lavie-composer__error" id={`${hintID}-long`}>
           {t("lavie.tooLong", { limit: numbers.format(LAVIE_TEXT_LIMIT) })}
         </p>
       )}
-      <p className="lavie-composer__hint">{t("lavie.disclaimer")}</p>
+      {/* The welcome screen shows the disclosure at the pane's bottom edge. */}
+      {variant === "dock" && (
+        <p className="lavie-composer__hint">{t("lavie.disclaimer")}</p>
+      )}
       <span className="visually-hidden" id={hintID}>
         {t("lavie.composerHint")}
       </span>

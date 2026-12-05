@@ -981,8 +981,8 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     await expect(page.getByText(SCHEDULE_REPLY)).toBeVisible();
     const skills = page.getByRole("list", { name: "Kỹ năng Lavie đã dùng" });
     await expect(skills.getByRole("listitem")).toHaveText([
-      "📅 Lịch sắp tới · 2 mục",
-      "🏫 Lớp của bạn · 2 mục",
+      "Lịch sắp tới · 2 mục",
+      "Lớp của bạn · 2 mục",
     ]);
     const chips = page.getByRole("list", { name: "Gợi ý hỏi tiếp" });
     await expect(chips.getByRole("button")).toHaveText(SUGGESTIONS);
@@ -1019,7 +1019,7 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     );
     await expect(card).toBeVisible();
     await expect(page.locator(".lavie-action-card")).toHaveCount(1);
-    await expect(card.getByText("📣 Đề xuất thông báo lớp")).toBeVisible();
+    await expect(card.getByText("Đề xuất thông báo lớp")).toBeVisible();
     await expect(card.getByText("Chờ bạn xác nhận")).toBeVisible();
     await expect(card.getByText("Lớp: Toán 10A")).toBeVisible();
     // The model-written token is plain text and never a card.
@@ -1058,7 +1058,7 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     const sessionCard = page.locator(
       `.lavie-action-card[data-proposal-id="${sessionID}"]`,
     );
-    await expect(sessionCard.getByText("📅 Đề xuất buổi học")).toBeVisible();
+    await expect(sessionCard.getByText("Đề xuất buổi học")).toBeVisible();
     await expect(sessionCard.getByText("(Asia/Ho_Chi_Minh)")).toBeVisible();
     await sessionCard.getByRole("button", { name: "Xác nhận" }).click();
     await expect(sessionCard.getByRole("alert")).toHaveText(
@@ -1088,10 +1088,10 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     await openLavie(page);
 
     const memoryButton = page.getByRole("button", {
-      name: /Bộ nhớ\s*Đang tắt/,
+      name: /Bộ nhớ học tập\s*Tắt/,
     });
     await memoryButton.click();
-    const memory = page.getByRole("dialog", { name: "🧠 Bộ nhớ học tập" });
+    const memory = page.getByRole("dialog", { name: "Bộ nhớ học tập" });
     await expect(
       memory.getByText(
         "Mặc định tắt. Khi bật, Lavie chỉ ghi nhớ các ghi chú học tập bạn cho phép và bạn có thể tắt hoặc xóa bất cứ lúc nào.",
@@ -1129,14 +1129,14 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     await page.keyboard.press("Escape");
     await expect(memory).toBeHidden();
     await expect(
-      page.getByRole("button", { name: /Bộ nhớ\s*Đang bật/ }),
+      page.getByRole("button", { name: /Bộ nhớ học tập\s*Bật/ }),
     ).toBeFocused();
 
     const notebookButton = page.getByRole("button", {
       name: /Sổ lỗi sai\s*1 mục cần ôn hôm nay/,
     });
     await notebookButton.click();
-    const notebook = page.getByRole("dialog", { name: "📓 Sổ lỗi sai" });
+    const notebook = page.getByRole("dialog", { name: "Sổ lỗi sai" });
     const dueTab = notebook.getByRole("tab", { name: "Cần ôn hôm nay (1)" });
     await expect(dueTab).toHaveAttribute("aria-selected", "true");
     const card = notebook.getByRole("listitem", { name: "Rút gọn phân số" });
@@ -1180,7 +1180,7 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     await notebook.getByRole("tab", { name: "Tất cả" }).click();
     await page.keyboard.press("Escape");
     await expect(notebook).toBeHidden();
-    // Nothing is due any more: the 📓 button has lost its badge.
+    // Nothing is due any more: the notebook button has lost its badge.
     const plainNotebook = page.getByRole("button", {
       name: "Sổ lỗi sai",
       exact: true,
@@ -1241,11 +1241,15 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
       page.getByText(/Chào buổi (sáng|chiều|tối), Minh Anh/),
     ).toBeVisible();
 
-    const header = page.getByRole("button", {
-      name: "Sổ lỗi sai · 1 mục cần ôn hôm nay",
-    });
-    await header.click();
-    const notebook = page.getByRole("dialog", { name: "📓 Sổ lỗi sai" });
+    // LAVIE-UI-REDESIGN-01: the notebook lives in the studio sidebar (a
+    // drawer on a phone); closing it returns focus to the drawer toggle.
+    const toggle = page.getByRole("button", { name: "Mở lịch sử trò chuyện" });
+    await toggle.click();
+    await page
+      .getByRole("dialog", { name: "Lịch sử trò chuyện" })
+      .getByRole("button", { name: /Sổ lỗi sai\s*1 mục cần ôn hôm nay/ })
+      .click();
+    const notebook = page.getByRole("dialog", { name: "Sổ lỗi sai" });
     await expect(
       notebook.getByRole("listitem", { name: "Rút gọn phân số" }),
     ).toBeVisible();
@@ -1254,12 +1258,11 @@ test.describe("LAVIE-07 skills, class actions, memory and notebook", () => {
     await evidence(page, "08-mobile-notebook");
     await page.keyboard.press("Escape");
     await expect(notebook).toBeHidden();
-    await expect(header).toBeFocused();
+    await expect(toggle).toBeFocused();
 
-    const toggle = page.getByRole("button", { name: "Mở lịch sử trò chuyện" });
     await toggle.click();
-    await page.getByRole("button", { name: /Bộ nhớ\s*Đang tắt/ }).click();
-    const memory = page.getByRole("dialog", { name: "🧠 Bộ nhớ học tập" });
+    await page.getByRole("button", { name: /Bộ nhớ học tập\s*Tắt/ }).click();
+    const memory = page.getByRole("dialog", { name: "Bộ nhớ học tập" });
     await expect(
       memory.getByRole("switch", {
         name: "Cho phép Lavie dùng Bộ nhớ học tập",

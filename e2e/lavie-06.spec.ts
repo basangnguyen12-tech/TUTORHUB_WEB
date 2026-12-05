@@ -1305,7 +1305,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     await ask(page, "#analyze Hãy thống kê dữ liệu");
     const card = page.locator("details.lavie-tool").first();
     await expect(card.locator(".lavie-tool__title")).toHaveText(
-      "🐍 Đang phân tích dữ liệu bằng Python…",
+      "Đang phân tích dữ liệu bằng Python…",
     );
     await expect(card).toContainText("Lượt 1/3");
     await expect(card.locator(".lavie-tool__purpose-live")).toHaveText(
@@ -1322,7 +1322,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
 
     await answered(page);
     await expect(card.locator(".lavie-tool__title")).toHaveText(
-      "🐍 Đã phân tích dữ liệu bằng Python",
+      "Đã phân tích dữ liệu bằng Python",
       { timeout: 60_000 },
     );
     await expect(page.getByText("Bảng điểm có 3 học sinh.")).toBeVisible();
@@ -1389,7 +1389,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     await page.reload();
     const saved = page.locator("details.lavie-tool").first();
     await expect(saved.locator(".lavie-tool__title")).toHaveText(
-      "🐍 Đã phân tích dữ liệu bằng Python",
+      "Đã phân tích dữ liệu bằng Python",
     );
     await expect(page.getByText("Bảng điểm có 3 học sinh.")).toBeVisible();
     await saved.locator("summary").click();
@@ -1419,12 +1419,12 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     const confirm = page.getByRole("button", {
       name: "Tạo ảnh minh họa: đưa câu hỏi vào ô nhập và bật chế độ tạo ảnh",
     });
-    await expect(confirm).toHaveText("🎨 Tạo ảnh minh họa");
+    await expect(confirm).toHaveText("Tạo ảnh minh họa");
     await evidence(page, "04-image-suggestion");
     await confirm.click();
     await expect(composer(page)).toHaveValue("#image Vẽ sơ đồ quang hợp");
     await expect(composer(page)).toBeFocused();
-    await expect(chip(page)).toHaveText("🎨 Tạo ảnh · 1:1");
+    await expect(chip(page)).toHaveText("Tạo ảnh · 1:1");
     await expect(page.getByText("Còn 4/5 ảnh hôm nay")).toBeVisible();
     await expect(imageToggle(page)).toHaveAttribute("aria-pressed", "true");
 
@@ -1436,7 +1436,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
       "aria-checked",
       "true",
     );
-    await expect(chip(page)).toHaveText("🎨 Tạo ảnh · 16:9");
+    await expect(chip(page)).toHaveText("Tạo ảnh · 16:9");
     await expectNoSeriousAxeViolations(page, "🎨 mode on");
     await evidence(page, "05-image-mode-16x9");
 
@@ -1471,7 +1471,9 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     const first = lastPicture(fixture);
     const figure = picture(page, first);
     await expect(figure).toHaveAttribute("data-ratio", "16:9");
-    await expect(figure.getByText("✨ Ảnh do AI tạo")).toBeVisible();
+    await expect(
+      figure.getByText("Ảnh do AI tạo", { exact: true }),
+    ).toBeVisible();
     const bytes = fixture.pictures.get(first)!;
     await expect(figure).toContainText(
       `320×180 px · 16:9 · ${(bytes.length / 1024).toFixed(0)} KB`,
@@ -1502,7 +1504,9 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     await open.click();
     const dialog = page.getByRole("dialog", { name: "Ảnh do AI tạo · 16:9" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("✨ Ảnh do AI tạo")).toBeVisible();
+    await expect(
+      dialog.getByText("Ảnh do AI tạo", { exact: true }),
+    ).toBeVisible();
     await expectNoSeriousAxeViolations(page, "AI picture lightbox");
     await evidence(page, "08-image-lightbox");
     await page.keyboard.press("Escape");
@@ -1539,7 +1543,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     });
     expect(fixture.runs[2]).not.toHaveProperty("client_tools");
     await expect(
-      picture(page, second).getByText("✨ Ảnh do AI tạo"),
+      picture(page, second).getByText("Ảnh do AI tạo", { exact: true }),
     ).toBeVisible();
     expect(fixture.imagesUsed).toBe(3);
     await evidence(page, "09-image-regenerated");
@@ -1550,7 +1554,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
       .click();
     await expect(composer(page)).toHaveValue("#image Vẽ sơ đồ quang hợp");
     await expect(composer(page)).toBeFocused();
-    await expect(chip(page)).toHaveText("🎨 Tạo ảnh · 16:9");
+    await expect(chip(page)).toHaveText("Tạo ảnh · 16:9");
   });
 
   test("on a 390×844 phone the 🎨 controls, the picture and the lightbox fit", async () => {
@@ -1574,7 +1578,9 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
       `/app/messages/lavie/${thread.id}`,
     );
     const figure = picture(page, imageID);
-    await expect(figure.getByText("✨ Ảnh do AI tạo")).toBeVisible();
+    await expect(
+      figure.getByText("Ảnh do AI tạo", { exact: true }),
+    ).toBeVisible();
     await expect(
       figure.getByRole("img", { name: "Hình minh họa do AI tạo, tỉ lệ 9:16" }),
     ).toHaveAttribute("src", /^blob:/);
@@ -1591,7 +1597,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
 
     await imageToggle(page).click();
     await ratio(page, "9:16 · Dọc").click();
-    await expect(chip(page)).toHaveText("🎨 Tạo ảnh · 9:16");
+    await expect(chip(page)).toHaveText("Tạo ảnh · 9:16");
     await expect(page.getByText("Còn 4/5 ảnh hôm nay")).toBeVisible();
     for (const control of [
       imageToggle(page),
@@ -1612,7 +1618,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     await answered(page);
     const created = lastPicture(fixture);
     await expect(
-      picture(page, created).getByText("✨ Ảnh do AI tạo"),
+      picture(page, created).getByText("Ảnh do AI tạo", { exact: true }),
     ).toBeVisible();
     expect(fixture.runs[0]).toMatchObject({
       image_generation: { aspect_ratio: "9:16" },
@@ -1662,7 +1668,7 @@ test.describe("LAVIE-06 Python tool and AI pictures", () => {
     await composer(page).fill("Vẽ chu trình nước");
     await composer(page).press("Enter");
     await expect(composer(page)).toHaveValue("Vẽ chu trình nước");
-    await expect(chip(page)).toHaveText("🎨 Tạo ảnh · 16:9");
+    await expect(chip(page)).toHaveText("Tạo ảnh · 16:9");
     const reason = page.locator(".lavie-image-mode__locked");
     await expect(reason).toHaveText(
       /^Bạn đã dùng hết 5 lượt tạo ảnh hôm nay\. Lượt mới có lại lúc \d{2}:\d{2}\.$/,

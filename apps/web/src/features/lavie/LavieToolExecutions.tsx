@@ -1,4 +1,4 @@
-import { ChevronDown, LoaderCircle } from "lucide-react";
+import { ChevronDown, LoaderCircle, SquareTerminal } from "lucide-react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import type { LavieToolView, LavieToolViewState } from "./lavieToolViews";
 
@@ -28,8 +28,10 @@ function ToolCard({ tool }: { tool: LavieToolView }) {
   return (
     <details className="lavie-tool" data-state={tool.state}>
       <summary className="lavie-tool__summary">
-        {running && (
+        {running ? (
           <LoaderCircle aria-hidden="true" className="lavie-tool__spinner" />
+        ) : (
+          <SquareTerminal aria-hidden="true" className="lavie-tool__icon" />
         )}
         <span className="lavie-tool__heading">
           <span className="lavie-tool__title">{t(titles[tool.state])}</span>

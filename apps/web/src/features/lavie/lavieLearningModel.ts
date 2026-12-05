@@ -87,17 +87,20 @@ export function validLearningText(text: string, limit: number) {
 
 // ---------- Skills ----------
 
+/** LAVIE-UI-REDESIGN-01: which monochrome icon a skill badge shows. */
+export type LavieSkillIcon = "schedule" | "classes" | "board";
+
 export interface LavieSkillView {
-  icon: string;
+  icon: LavieSkillIcon;
   label: TranslationKey;
   status: LavieSkillExecution["status"];
   count: number;
 }
 
-const skillIcons: Record<LavieSkillExecution["skill"], string> = {
-  list_upcoming_schedule: "📅",
-  list_my_classes: "🏫",
-  list_class_pins_and_polls: "📌",
+const skillIcons: Record<LavieSkillExecution["skill"], LavieSkillIcon> = {
+  list_upcoming_schedule: "schedule",
+  list_my_classes: "classes",
+  list_class_pins_and_polls: "board",
 };
 
 const skillLabels: Record<LavieSkillExecution["skill"], TranslationKey> = {

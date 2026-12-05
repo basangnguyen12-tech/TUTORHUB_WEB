@@ -21,7 +21,8 @@ import { classLockActive } from "./lavieClassModel";
 /**
  * LAVIE-04B: which class a new conversation belongs to. "Free chat" is the
  * default; a class can only be picked before the first question, after
- * which the conversation stays with it.
+ * which the conversation stays with it. LAVIE-UI-REDESIGN-01: a quiet ghost
+ * trigger in the tray joined under the composer ("Project or folder ▾").
  */
 
 const FREE = "free";
@@ -100,7 +101,7 @@ export function LavieClassPicker({
           </button>
         </MenuTrigger>
         <MenuContent
-          align="center"
+          align="start"
           className="conversation-row-menu lavie-menu lavie-class-menu"
           side="bottom"
         >

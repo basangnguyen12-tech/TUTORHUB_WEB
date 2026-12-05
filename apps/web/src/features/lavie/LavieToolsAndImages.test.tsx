@@ -388,13 +388,13 @@ function type(text: string) {
 
 /** The visible chip of an active 🎨 request (a hidden copy names it too). */
 function chip(ratio: string) {
-  return screen.getByText(`🎨 Tạo ảnh · ${ratio}`, {
+  return screen.getByText(`Tạo ảnh · ${ratio}`, {
     selector: ".lavie-image-mode__label",
   });
 }
 
 function queryChip(ratio: string) {
-  return screen.queryByText(`🎨 Tạo ảnh · ${ratio}`, {
+  return screen.queryByText(`Tạo ảnh · ${ratio}`, {
     selector: ".lavie-image-mode__label",
   });
 }
@@ -478,7 +478,7 @@ describe("LAVIE-06B run_python tool loop", () => {
 
     // Live progress: purpose and round while the browser runs it.
     expect(
-      await screen.findByText("🐍 Đang phân tích dữ liệu bằng Python…", {
+      await screen.findByText("Đang phân tích dữ liệu bằng Python…", {
         selector: ".lavie-tool__title",
       }),
     ).toBeInTheDocument();
@@ -522,15 +522,13 @@ describe("LAVIE-06B run_python tool loop", () => {
     expect(JSON.stringify(posted.body)).not.toContain("diem-lop");
 
     expect(
-      await screen.findByText("🐍 Đã phân tích dữ liệu bằng Python"),
+      await screen.findByText("Đã phân tích dữ liệu bằng Python"),
     ).toBeInTheDocument();
     expect(await screen.findByText("Dữ liệu có 3 dòng.")).toBeInTheDocument();
     // Collapsed by default; opening shows purpose, code and output.
     const card = document.querySelector<HTMLDetailsElement>(".lavie-tool")!;
     expect(card.open).toBe(false);
-    fireEvent.click(
-      within(card).getByText("🐍 Đã phân tích dữ liệu bằng Python"),
-    );
+    fireEvent.click(within(card).getByText("Đã phân tích dữ liệu bằng Python"));
     expect(card.querySelector(".lavie-tool__code")).toHaveTextContent(
       "import csv",
     );
@@ -544,7 +542,7 @@ describe("LAVIE-06B run_python tool loop", () => {
     });
     renderWorkspace(threadPath(), api.fetchMock);
     expect(
-      await screen.findByText("🐍 Đã phân tích dữ liệu bằng Python"),
+      await screen.findByText("Đã phân tích dữ liệu bằng Python"),
     ).toBeInTheDocument();
     const card = document.querySelector<HTMLDetailsElement>(".lavie-tool")!;
     expect(within(card).getByText("Lượt 1/3 · 0,01 giây")).toBeInTheDocument();
@@ -578,7 +576,7 @@ describe("LAVIE-06B run_python tool loop", () => {
         ),
     });
     renderWorkspace(threadPath(), api.fetchMock);
-    await screen.findByText("🐍 Đã phân tích dữ liệu bằng Python");
+    await screen.findByText("Đã phân tích dữ liệu bằng Python");
     type("Tính lại giúp em");
     fireEvent.keyDown(composer(), { key: "Enter" });
     await waitFor(() => expect(python.round).toHaveBeenCalledTimes(1));
@@ -612,7 +610,7 @@ describe("LAVIE-06B 🎨 pictures", () => {
     expect(
       screen.queryByRole("button", { name: "Tạo ảnh minh họa bằng AI" }),
     ).toBeNull();
-    expect(screen.queryByText("🎨 Tạo ảnh minh họa")).toBeNull();
+    expect(screen.queryByText("Tạo ảnh minh họa")).toBeNull();
   });
 
   it("confirms a suggestion: the question goes back with 🎨 on", async () => {
@@ -745,7 +743,7 @@ describe("LAVIE-06B 🎨 pictures", () => {
     });
     expect(screen.queryByText("Đang tạo ảnh minh họa…")).toBeNull();
     const card = open.closest("figure")!;
-    expect(within(card).getByText("✨ Ảnh do AI tạo")).toBeInTheDocument();
+    expect(within(card).getByText("Ảnh do AI tạo")).toBeInTheDocument();
     expect(
       within(card).getByText("160×90 px · 16:9 · 2 KB"),
     ).toBeInTheDocument();
@@ -770,7 +768,7 @@ describe("LAVIE-06B 🎨 pictures", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Ảnh do AI tạo · 16:9",
     });
-    expect(within(dialog).getByText("✨ Ảnh do AI tạo")).toBeInTheDocument();
+    expect(within(dialog).getByText("Ảnh do AI tạo")).toBeInTheDocument();
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(open).toHaveFocus());

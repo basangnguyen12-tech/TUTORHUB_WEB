@@ -18,6 +18,7 @@ import {
   House,
   MessageSquare,
   Settings,
+  Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -30,9 +31,13 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { useI18n, type TranslationKey } from "../app/i18n";
-import type { NavigationItem } from "../app/routes";
+import {
+  isLaviePath,
+  LAVIE_NAVIGATION_ITEM,
+  type NavigationItem,
+} from "../app/routes";
 import { SidebarToggleIcon } from "./SidebarToggleIcon";
 import { UserAvatar } from "./UserAvatar";
 
@@ -113,6 +118,9 @@ const navigationIcons: Readonly<Record<string, LucideIcon>> = {
   "/app/home": House,
   "/app/classrooms": GraduationCap,
   "/app/messages": MessageSquare,
+  // Literal on purpose: routes.tsx imports this module through AppShell,
+  // so its exports are not initialised while this map is built.
+  "/app/messages/lavie": Sparkles,
   "/app/calendar": CalendarDays,
   "/app/workspace": Building2,
   "/app/settings": Settings,
@@ -127,10 +135,12 @@ interface NavigationGroup {
 /**
  * Groups already-filtered items, keeping their order. A group left empty by
  * the permission filter is dropped together with its label; an item no group
- * claims falls back to the first (unlabelled) group.
+ * claims falls back to the first (unlabelled) group. LAVIE-UI-REDESIGN-01:
+ * with `lavie` the Lavie AI studio follows Messages (never without it).
  */
 function groupNavigationItems(
   items: readonly NavigationItem[],
+  lavie: boolean,
 ): NavigationGroup[] {
   const claimed = new Set(
     navigationGroupDefinitions.flatMap((group) => group.paths),
@@ -139,11 +149,17 @@ function groupNavigationItems(
     .map((group, index) => ({
       id: group.id,
       labelKey: group.labelKey,
-      items: items.filter(
-        (item) =>
-          group.paths.includes(item.to) ||
-          (index === 0 && !claimed.has(item.to)),
-      ),
+      items: items
+        .filter(
+          (item) =>
+            group.paths.includes(item.to) ||
+            (index === 0 && !claimed.has(item.to)),
+        )
+        .flatMap((item) =>
+          lavie && item.to === "/app/messages"
+            ? [item, LAVIE_NAVIGATION_ITEM]
+            : [item],
+        ),
     }))
     .filter((group) => group.items.length > 0);
 }
@@ -350,30 +366,57 @@ interface SidebarLinkProps {
   item: NavigationItem;
   collapsed: boolean;
   onNavigate: () => void;
+  /**
+   * Set when NavLink's prefix match would be wrong: Messages is not current
+   * inside the Lavie AI studio (`/app/messages/lavie*`), which has its own
+   * item.
+   */
+  current?: boolean;
 }
 
-function SidebarLink({ item, collapsed, onNavigate }: SidebarLinkProps) {
+function SidebarLink({
+  item,
+  collapsed,
+  onNavigate,
+  current,
+}: SidebarLinkProps) {
   const { t } = useI18n();
   const Icon = navigationIcons[item.to] ?? Circle;
   const label = t(item.labelKey);
-  const link = (
-    // A string className on purpose: the collapsed-rail Tooltip trigger (Radix
-    // Slot) joins classNames as strings and would break a className function.
-    // The active state is styled from NavLink's `aria-current="page"`.
-    <NavLink
-      className="app-navigation__link"
-      onClick={onNavigate}
-      title={collapsed ? undefined : label}
-      to={item.to}
-    >
+  const content = (
+    <>
       <Icon
         aria-hidden="true"
         className="app-navigation__icon"
         strokeWidth={1.75}
       />
       <span className="app-navigation__text">{label}</span>
-    </NavLink>
+    </>
   );
+  const link =
+    current === undefined ? (
+      // A string className on purpose: the collapsed-rail Tooltip trigger
+      // (Radix Slot) joins classNames as strings and would break a className
+      // function. The active state is styled from `aria-current="page"`.
+      <NavLink
+        className="app-navigation__link"
+        onClick={onNavigate}
+        title={collapsed ? undefined : label}
+        to={item.to}
+      >
+        {content}
+      </NavLink>
+    ) : (
+      <Link
+        aria-current={current ? "page" : undefined}
+        className="app-navigation__link"
+        onClick={onNavigate}
+        title={collapsed ? undefined : label}
+        to={item.to}
+      >
+        {content}
+      </Link>
+    );
 
   return collapsed ? (
     <Tooltip content={label} side="right">
@@ -395,6 +438,11 @@ export interface AppSidebarProps {
   workspaceSwitcher: ReactElement;
   displayName: string;
   roleLabel: string;
+  /**
+   * LAVIE-UI-REDESIGN-01: the workspace has `lavie_ai` on (fail closed: the
+   * shell passes false while capabilities load or fail).
+   */
+  lavieEnabled?: boolean;
 }
 
 export function AppSidebar({
@@ -405,8 +453,10 @@ export function AppSidebar({
   workspaceSwitcher,
   displayName,
   roleLabel,
+  lavieEnabled = false,
 }: AppSidebarProps) {
   const { t } = useI18n();
+  const { pathname } = useLocation();
   const [isCollapsedPreference, setIsCollapsedPreference] =
     useState(readSidebarCollapsed);
   const collapsed = isCollapsedPreference && !isCompact;
@@ -414,7 +464,12 @@ export function AppSidebar({
   const sidebarID = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
-  const groups = groupNavigationItems(items);
+  const groups = groupNavigationItems(items, lavieEnabled);
+  // Inside the Lavie studio only its own item is current, not Messages.
+  const messagesCurrent = lavieEnabled
+    ? !isLaviePath(pathname) &&
+      (pathname === "/app/messages" || pathname.startsWith("/app/messages/"))
+    : undefined;
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -497,6 +552,11 @@ export function AppSidebar({
                     <li key={item.to}>
                       <SidebarLink
                         collapsed={collapsed}
+                        current={
+                          item.to === "/app/messages"
+                            ? messagesCurrent
+                            : undefined
+                        }
                         item={item}
                         onNavigate={() => onClose(false)}
                       />

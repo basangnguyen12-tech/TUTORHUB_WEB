@@ -1387,10 +1387,50 @@ export function LavieChat({
       }
     : null;
 
+  const classDocsButton =
+    classroom && classID ? (
+      <LavieClassDocsButton
+        classID={classID}
+        classTitle={classTitle}
+        selection={docs}
+        tenantID={tenantID}
+      />
+    ) : null;
+  // LAVIE-UI-REDESIGN-01: before the first question the class picker and the
+  // class documents sit in the tray joined under the composer; in a
+  // conversation the class is fixed and its documents stay in the toolbar.
+  const showClassPicker =
+    !threadID &&
+    Boolean(onNewChatClassChange) &&
+    (classes.loading ||
+      (classes.failed && !classes.items) ||
+      (classes.items?.length ?? 0) > 0 ||
+      classMissing);
+  const welcomeContext =
+    showClassPicker || classDocsButton ? (
+      <>
+        {showClassPicker && onNewChatClassChange && (
+          <LavieClassPicker
+            classes={classes.items}
+            failed={classes.failed}
+            loading={classes.loading}
+            onChange={(next) => {
+              onNewChatClassChange(next);
+              focusComposer();
+            }}
+            onRetry={classes.retry}
+            value={newChatClassID}
+          />
+        )}
+        {classDocsButton}
+      </>
+    ) : null;
+
   const composer = (variant: "welcome" | "dock") => (
     <LavieComposer
       attach={attach}
       attachments={attachments}
+      context={variant === "welcome" ? welcomeContext : null}
       blockedByNotice={quotaWaiting || examLocked}
       blockedReason={blockedReason}
       busy={busyHere}
@@ -1408,16 +1448,7 @@ export function LavieChat({
       solveLocked={solveLocked}
       solveLockedReason={solveBlock ? solveReason(solveBlock) : null}
       textareaRef={textarea}
-      tools={
-        classroom && classID ? (
-          <LavieClassDocsButton
-            classID={classID}
-            classTitle={classTitle}
-            selection={docs}
-            tenantID={tenantID}
-          />
-        ) : null
-      }
+      tools={variant === "dock" ? classDocsButton : null}
       value={value}
       variant={variant}
       voice={voice.composerVoice}
@@ -1488,35 +1519,15 @@ export function LavieChat({
     body = (
       <div className="lavie-chat__welcome">
         <LavieWelcome
-          classPicker={
-            !threadID &&
-            onNewChatClassChange &&
-            (classes.loading ||
-              (classes.failed && !classes.items) ||
-              (classes.items?.length ?? 0) > 0 ||
-              classMissing) ? (
-              <>
-                {classMissing && (
-                  <p className="lavie-class-picker__missing" role="status">
-                    {t("lavie.classMissing")}
-                  </p>
-                )}
-                <LavieClassPicker
-                  classes={classes.items}
-                  failed={classes.failed}
-                  loading={classes.loading}
-                  onChange={(next) => {
-                    onNewChatClassChange(next);
-                    focusComposer();
-                  }}
-                  onRetry={classes.retry}
-                  value={newChatClassID}
-                />
-              </>
-            ) : null
-          }
           composer={composer("welcome")}
           displayName={displayName}
+          notice={
+            !threadID && classMissing ? (
+              <p className="lavie-class-picker__missing" role="status">
+                {t("lavie.classMissing")}
+              </p>
+            ) : null
+          }
           onSuggestion={(prompt) => {
             changeValue(prompt);
             focusComposer();

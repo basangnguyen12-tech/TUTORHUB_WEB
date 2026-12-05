@@ -17,7 +17,12 @@ import {
   useNavigation,
 } from "react-router";
 import { useAutoHideScrollbars } from "../app/autoHideScrollbars";
-import { getVisibleNavigationItems, navigationItems } from "../app/routes";
+import {
+  getVisibleNavigationItems,
+  isLaviePath,
+  LAVIE_NAVIGATION_ITEM,
+  navigationItems,
+} from "../app/routes";
 import { useI18n } from "../app/i18n";
 import { usePageChunkPending } from "../app/lazyPage";
 import { useOnlineStatus } from "../app/onlineStatus";
@@ -88,6 +93,13 @@ export function AppShell() {
   );
   const notificationEnabled =
     tenantCapabilities.data?.features.in_app_notifications?.enabled === true;
+  // LAVIE-UI-REDESIGN-01: the Lavie AI sidebar item, fail closed (hidden
+  // while capabilities load, on error and whenever `lavie_ai` is off). The
+  // studio route keeps its own gate; nothing from `features/lavie` loads here.
+  const lavieEnabled =
+    Boolean(activeTenant) &&
+    !tenantCapabilities.isError &&
+    tenantCapabilities.data?.features.lavie_ai?.enabled === true;
   const notificationTenantID =
     notificationEnabled && activeTenant ? activeTenant.id : null;
   // Language, connection, notifications and sign-out live in Settings >
@@ -107,9 +119,10 @@ export function AppShell() {
       ? [activeTenant]
       : [];
 
-  const currentItem = navigationItems.find((item) =>
-    location.pathname.startsWith(item.to),
-  );
+  const currentItem =
+    lavieEnabled && isLaviePath(location.pathname)
+      ? LAVIE_NAVIGATION_ITEM
+      : navigationItems.find((item) => location.pathname.startsWith(item.to));
   const role = session.currentUser?.active_tenant?.role ?? "guest";
   const roleLabel =
     role === "org_admin"
@@ -157,6 +170,7 @@ export function AppShell() {
         isCompact={isCompact}
         isOpen={isNavigationOpen}
         items={visibleNavigationItems}
+        lavieEnabled={lavieEnabled}
         onClose={closeNavigation}
         roleLabel={roleLabel}
         workspaceSwitcher={

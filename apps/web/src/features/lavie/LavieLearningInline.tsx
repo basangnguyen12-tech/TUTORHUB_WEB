@@ -1,13 +1,28 @@
 import type { LavieMessage, LavieSkillExecution } from "@tutorhub/api-client";
+import {
+  BookMarked,
+  CalendarDays,
+  Pin,
+  School,
+  type LucideIcon,
+} from "lucide-react";
 import { useI18n } from "../../app/i18n";
 import { useLavieLearning } from "./lavieLearningContext";
-import { skillViews } from "./lavieLearningModel";
+import { skillViews, type LavieSkillIcon } from "./lavieLearningModel";
 
 /**
  * LAVIE-07B: what an answer shows inline for FR-LAVIE-10 — which read-only
- * skills Lavie used (📅 / 🏫 / 📌), the notebook entries taken from a
- * tutor turn, the "save to notebook" action and the follow-up chips.
+ * skills Lavie used, the notebook entries taken from a tutor turn, the
+ * "save to notebook" action and the follow-up chips. LAVIE-UI-REDESIGN-01:
+ * monochrome lucide icons replace the 📅 / 🏫 / 📌 / 📓 emoji; the text
+ * labels stay, so screen readers read the same names.
  */
+
+const skillIcons: Record<LavieSkillIcon, LucideIcon> = {
+  schedule: CalendarDays,
+  classes: School,
+  board: Pin,
+};
 
 export function LavieSkillBadges({
   executions,
@@ -19,24 +34,27 @@ export function LavieSkillBadges({
   if (views.length === 0) return null;
   return (
     <ul aria-label={t("lavie.skillsLabel")} className="lavie-skills">
-      {views.map((view, index) => (
-        <li
-          className="lavie-skills__item"
-          data-status={view.status}
-          key={`${view.label}-${index}`}
-        >
-          <span aria-hidden="true">{view.icon} </span>
-          {t(view.label)}
-          <span className="lavie-skills__count">
-            {" · "}
-            {view.status === "completed"
-              ? t("lavie.skillCount", { count: view.count })
-              : view.status === "denied"
-                ? t("lavie.skillDenied")
-                : t("lavie.skillFailed")}
-          </span>
-        </li>
-      ))}
+      {views.map((view, index) => {
+        const Icon = skillIcons[view.icon];
+        return (
+          <li
+            className="lavie-skills__item"
+            data-status={view.status}
+            key={`${view.label}-${index}`}
+          >
+            <Icon aria-hidden="true" className="lavie-skills__icon" />
+            {t(view.label)}
+            <span className="lavie-skills__count">
+              {" · "}
+              {view.status === "completed"
+                ? t("lavie.skillCount", { count: view.count })
+                : view.status === "denied"
+                  ? t("lavie.skillDenied")
+                  : t("lavie.skillFailed")}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -75,7 +93,7 @@ export function LavieLearningFooter({
           }
           type="button"
         >
-          <span aria-hidden="true">📓 </span>
+          <BookMarked aria-hidden="true" className="lavie-learning__icon" />
           {t("lavie.mistakeSavedStrip", { topic: entry.topic })}
         </button>
       ))}
@@ -88,7 +106,7 @@ export function LavieLearningFooter({
           }
           type="button"
         >
-          <span aria-hidden="true">📓</span>
+          <BookMarked aria-hidden="true" />
           {t("lavie.mistakeCapture")}
         </button>
       )}

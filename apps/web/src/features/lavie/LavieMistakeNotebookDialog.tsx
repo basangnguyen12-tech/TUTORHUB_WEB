@@ -26,7 +26,14 @@ import {
   TabsList,
   TabsTrigger,
 } from "@tutorhub/ui";
-import { Archive, ArchiveRestore, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  BookMarked,
+  GraduationCap,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import {
@@ -291,7 +298,7 @@ export default function LavieMistakeNotebookDialog({
     body = (
       <EmptyState
         description={t(subject ? "lavie.notebookEmptyFilter" : emptyText)}
-        icon={<span aria-hidden="true">📓</span>}
+        icon={<BookMarked aria-hidden="true" />}
         title={t(emptyTitle)}
       />
     );
@@ -585,7 +592,7 @@ function MistakeCard({
           onClick={onPractice}
           type="button"
         >
-          <span aria-hidden="true">🎓 </span>
+          <GraduationCap aria-hidden="true" />
           {t("lavie.mistakePractice")}
         </button>
         <button

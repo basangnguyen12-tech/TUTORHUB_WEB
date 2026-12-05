@@ -78,21 +78,23 @@ const anonymousGreetings = {
 } as const satisfies Record<string, TranslationKey>;
 
 /**
- * Claude.ai-style start screen: a greeting by time of day with the user's
- * display name (rendered in the browser only), the composer in the middle and
- * four role-based starters.
+ * Claude.ai / ChatGPT-style start screen (LAVIE-UI-REDESIGN-01): one
+ * greeting line by time of day with the user's display name (rendered in the
+ * browser only), the composer with its class tray, and four role-based
+ * starters. The AI disclosure (ADR-0049 §7) sits at the bottom edge of the
+ * pane, Teams Copilot-style, instead of between the composer and the chips.
  */
 export function LavieWelcome({
-  classPicker,
   composer,
   displayName,
+  notice,
   onSuggestion,
   role,
 }: {
-  /** LAVIE-04B: "Free chat" or one of the user's classes. */
-  classPicker?: ReactNode;
   composer: ReactNode;
   displayName: string;
+  /** LAVIE-04B: a status line above the composer (class not found). */
+  notice?: ReactNode;
   onSuggestion: (prompt: string) => void;
   role: LavieRole | undefined;
 }) {
@@ -102,39 +104,39 @@ export function LavieWelcome({
   const suggestions = student ? studentSuggestions : teacherSuggestions;
   const name = displayName.trim();
   return (
-    <div className="lavie-welcome">
-      <div className="lavie-welcome__intro">
-        <span aria-hidden="true" className="lavie-welcome__mark">
-          <Sparkles />
-        </span>
+    <>
+      <div className="lavie-welcome">
         <p className="lavie-welcome__greeting">
-          {name
-            ? t(greetings[dayPart(hour)], { name })
-            : t(anonymousGreetings[dayPart(hour)])}
+          <span aria-hidden="true" className="lavie-welcome__mark">
+            <Sparkles />
+          </span>
+          <span>
+            {name
+              ? t(greetings[dayPart(hour)], { name })
+              : t(anonymousGreetings[dayPart(hour)])}
+          </span>
         </p>
-        <p className="lavie-welcome__lead">
-          {t(student ? "lavie.greetingStudent" : "lavie.greetingTeacher")}
-        </p>
+        {notice}
+        {composer}
+        <ul
+          aria-label={t("lavie.suggestionsLabel")}
+          className="lavie-welcome__chips"
+        >
+          {suggestions.map((suggestion) => (
+            <li key={suggestion.label}>
+              <button
+                className="lavie-chip"
+                onClick={() => onSuggestion(t(suggestion.prompt))}
+                type="button"
+              >
+                {suggestion.icon}
+                <span>{t(suggestion.label)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
-      {classPicker}
-      {composer}
-      <ul
-        aria-label={t("lavie.suggestionsLabel")}
-        className="lavie-welcome__chips"
-      >
-        {suggestions.map((suggestion) => (
-          <li key={suggestion.label}>
-            <button
-              className="lavie-chip"
-              onClick={() => onSuggestion(t(suggestion.prompt))}
-              type="button"
-            >
-              {suggestion.icon}
-              <span>{t(suggestion.label)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+      <p className="lavie-welcome__footnote">{t("lavie.disclaimer")}</p>
+    </>
   );
 }
