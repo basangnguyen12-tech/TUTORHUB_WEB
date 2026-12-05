@@ -23,25 +23,20 @@ Core API và outbox worker dùng cùng OCI image nhưng là hai process và hai 
 credential riêng. Worker phải chạy trên host bền vững không spin-down; Render Free Web
 Service không đáp ứng điều kiện này.
 
-### Quyết định vận hành hiện tại — 2026-07-31
+### Quyết định vận hành hiện tại — cập nhật 2026-12-05 ([ADR-0050](adr/0050-dedicated-vps-runtime-and-postgres-hosting.md))
 
-Render Web Service tiếp tục là host Core API cho staging/private alpha. Chưa có quyết
-định chuyển Core API sang OCI/Cloud Run/Oracle hay provider khác trong phạm vi cập nhật
-này. Render Free không được dùng làm `tutorhub-worker`; không thay durable worker bằng
-external ping, cron, GitHub Actions schedule hoặc laptop. Các kiểm tra local/CI/
-disposable staging vẫn bắt buộc; gate cần worker host không spin-down, provider event
-ingress hoặc domain production được ghi `DEFERRED/VERIFY` và không bật side effect.
+Từ `2026-12-05`, môi trường staging/private alpha chuyển từ Render Free + Neon sang máy chủ **Linux VPS luôn bật (`Ubuntu 24.04 LTS x64`, `2 vCPUs / 4 GiB RAM`, Azure East Asia)** chạy Docker Compose sau Caddy HTTPS tự động (`https://api-origin.tutorhub.vn` cho `tutorhub-core-api`, `wss://collab.tutorhub.vn` cho `tutorhub-whiteboard-runtime`), vận hành đồng thời `tutorhub-worker` bền vững 24/7 và `PostgreSQL 18` (`postgres:18-alpine`) nội bộ có TLS + phân tách 7 role đặc quyền tối thiểu kèm sao lưu hàng ngày lên Backblaze B2 (`db-backups/`). Giao diện tĩnh và Pages Function ký `EDGE_CONTEXT_SECRET` tiếp tục đặt trên Cloudflare Pages (`https://tutorhub.vn`); Render và Neon giữ vai trò dự phòng rollback trong giai đoạn chuyển đổi.
 
 ## 2. Tách môi trường
 
-| Thành phần | Local | Staging | Production |
-|---|---|---|---|
-| Web/API | Local process | Cloudflare Pages + Render Web Service | Chưa quyết định; review trước pilot |
-| Outbox worker | Local process riêng | `DEFERRED`: durable non-spin-down host, provider chưa provision | Review capacity/SLA trước pilot |
-| PostgreSQL | Local container | Neon staging branch/project | Neon production project |
-| Object storage | Local emulator hoặc bucket dev | B2 staging bucket | B2 production bucket |
-| LiveKit | Dev project | Staging project | Production project |
-| Secrets | Local `.env` ignored | Render Environment + Cloudflare secrets | Managed secret store production |
+| Thành phần     | Local                          | Staging                                                                                                          | Production                          |
+| -------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Web/API        | Local process                  | Cloudflare Pages (`tutorhub.vn`) + Dedicated VPS Docker Compose (`api-origin.tutorhub.vn`, `collab.tutorhub.vn`) | Chưa quyết định; review trước pilot |
+| Outbox worker  | Local process riêng            | Dedicated VPS Docker container `tutorhub-worker` chạy 24/7 (`ADR-0050`)                                          | Review capacity/SLA trước pilot     |
+| PostgreSQL     | Local container                | Dedicated VPS `postgres:18-alpine` nội bộ có TLS + daily B2 backup (`db-backups/`)                               | Managed/HA PostgreSQL production    |
+| Object storage | Local emulator hoặc bucket dev | B2 staging bucket                                                                                                | B2 production bucket                |
+| LiveKit        | Dev project                    | Staging project                                                                                                  | Production project                  |
+| Secrets        | Local `.env` ignored           | VPS `0600` root-owned env files + Cloudflare secrets                                                             | Managed secret store production     |
 
 Không dùng chung database, bucket, LiveKit key hoặc OIDC client giữa staging và production.
 
