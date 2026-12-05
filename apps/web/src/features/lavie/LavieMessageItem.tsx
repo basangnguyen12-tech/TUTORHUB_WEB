@@ -11,13 +11,12 @@ import {
   CircleStop,
   ChevronRight,
   Copy,
+  createLucideIcon,
+  HeartMinus,
   Palette,
-  Pencil,
   RotateCcw,
   Send,
   ShieldAlert,
-  ThumbsDown,
-  ThumbsUp,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -66,6 +65,43 @@ import {
 } from "./lavieRunStore";
 
 const COPIED_MS = 2_000;
+
+/**
+ * LAVIE-EDIT-FEATHER-01: the "edit question" action draws a quill (the
+ * product owner's feather.svg, the current lucide "feather" outline) in place
+ * of the pencil. Built with createLucideIcon so it takes the same size,
+ * stroke and class props as the other turn actions.
+ */
+const LavieFeatherIcon = createLucideIcon("lavie-feather", [
+  [
+    "path",
+    {
+      d: "M14.086 18.412A2 2 0 0 1 12.67 19H5v-7.672a2 2 0 0 1 .586-1.414L11.75 3.75a6 6 0 1 1 8.49 8.49z",
+      key: "quill",
+    },
+  ],
+  ["path", { d: "M16 8 2 22", key: "shaft" }],
+  ["path", { d: "M17.488 15H9", key: "vane" }],
+]);
+
+/**
+ * LAVIE-FEEDBACK-HEARTS-03: the answer ratings are a heart pair. "Not good"
+ * is the product owner's heart-minus.svg as is (lucide HeartMinus); "good" is
+ * built on that same open outline and minus bar, with the vertical bar added
+ * to make a plus in the same bottom-right corner, so the two icons differ
+ * only by their sign.
+ */
+const LavieHeartPlusIcon = createLucideIcon("lavie-heart-plus", [
+  [
+    "path",
+    {
+      d: "m14.876 18.99-1.368 1.323a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5a5.2 5.2 0 0 1-.244 1.572",
+      key: "heart",
+    },
+  ],
+  ["path", { d: "M15 15h6", key: "horizontal" }],
+  ["path", { d: "M18 12v6", key: "vertical" }],
+]);
 
 export type LavieAnnounce = (text: string) => void;
 
@@ -514,7 +550,7 @@ export const LavieUserMessage = memo(function LavieUserMessage({
             ref={editButton}
             type="button"
           >
-            <Pencil aria-hidden="true" />
+            <LavieFeatherIcon aria-hidden="true" />
           </button>
           <LavieBranchSwitcher
             disabled={busy}
@@ -819,21 +855,23 @@ export const LavieAnswer = memo(function LavieAnswer({
               aria-label={t("lavie.feedbackGood")}
               aria-pressed={rating === 1}
               className="lavie-action"
+              data-rating="good"
               data-tooltip={t("lavie.feedbackGood")}
               onClick={() => rate(1)}
               type="button"
             >
-              <ThumbsUp aria-hidden="true" />
+              <LavieHeartPlusIcon aria-hidden="true" />
             </button>
             <button
               aria-label={t("lavie.feedbackBad")}
               aria-pressed={rating === -1}
               className="lavie-action"
+              data-rating="bad"
               data-tooltip={t("lavie.feedbackBad")}
               onClick={() => rate(-1)}
               type="button"
             >
-              <ThumbsDown aria-hidden="true" />
+              <HeartMinus aria-hidden="true" />
             </button>
           </>
         )}

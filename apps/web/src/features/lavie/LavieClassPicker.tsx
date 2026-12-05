@@ -8,6 +8,7 @@ import {
   MenuTrigger,
 } from "@tutorhub/ui";
 import {
+  Check,
   ChevronDown,
   Lock,
   MessagesSquare,
@@ -120,6 +121,7 @@ export function LavieClassPicker({
                   {t("lavie.classFreeDescription")}
                 </span>
               </span>
+              <Check aria-hidden="true" className="lavie-menu__check" />
             </MenuRadioItem>
             {(classes ?? []).map((classroom) => {
               const locked = classLockActive(classroom, now);
@@ -149,6 +151,7 @@ export function LavieClassPicker({
                       )}
                     </span>
                   </span>
+                  <Check aria-hidden="true" className="lavie-menu__check" />
                 </MenuRadioItem>
               );
             })}

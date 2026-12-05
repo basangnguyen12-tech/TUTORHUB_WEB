@@ -11,6 +11,7 @@ import {
   ArrowUp,
   AudioLines,
   Brain,
+  Check,
   ChevronDown,
   GraduationCap,
   ListChecks,
@@ -525,6 +526,10 @@ export function LavieComposer({
                             </span>
                           )}
                         </span>
+                        <Check
+                          aria-hidden="true"
+                          className="lavie-menu__check"
+                        />
                       </MenuRadioItem>
                     ))}
                 </MenuRadioGroup>

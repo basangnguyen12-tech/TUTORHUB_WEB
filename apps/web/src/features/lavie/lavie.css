@@ -39,6 +39,8 @@
   --lavie-warning-bg: #fff7ed;
   --lavie-warning-line: #fdba74;
   --lavie-warning-ink: #7c2d12;
+  --lavie-rating-good: #dc2626;
+  --lavie-rating-bad: #7c3aed;
   --lavie-composer-shadow: 0 4px 20px rgb(15 23 42 / 0.05);
   --lavie-lift-shadow: 0 2px 10px rgb(15 23 42 / 0.07);
 }
@@ -62,6 +64,8 @@
   --lavie-warning-bg: #2b1d12;
   --lavie-warning-line: #9a3412;
   --lavie-warning-ink: #fed7aa;
+  --lavie-rating-good: #f87171;
+  --lavie-rating-bad: #a78bfa;
   --lavie-composer-shadow: 0 4px 20px rgb(0 0 0 / 0.3);
   --lavie-lift-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
 }
@@ -568,6 +572,51 @@
   margin: 6px 10px 4px;
 }
 
+/*
+ * LAVIE-MENU-SELECTED-01: Lavie's radio menus (mode, class) mark the chosen
+ * row like the Copilot / ChatGPT pickers: a soft neutral fill and a check at
+ * the row's end, instead of the shared filled dot, which sat on top of the
+ * row icon because the row menu's 12px padding leaves it no room. The check
+ * is the non-colour cue (it stays in forced colours); Radix keeps
+ * role="menuitemradio" and aria-checked for assistive tech.
+ */
+.th-menu-content.lavie-menu .th-menu-item__indicator {
+  display: none;
+}
+
+.th-menu-content.lavie-menu .th-menu-item.th-menu-item--checkable {
+  gap: 12px;
+  border-radius: 10px;
+}
+
+.th-menu-content.lavie-menu
+  .th-menu-item--checkable
+  + .th-menu-item--checkable {
+  margin-top: 2px;
+}
+
+.th-menu-content.lavie-menu
+  .th-menu-item.th-menu-item--checkable[data-state="checked"] {
+  background: var(--neutral-selected);
+}
+
+.lavie-menu .lavie-mode-option {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lavie-menu__check {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: var(--msg-ink);
+  visibility: hidden;
+}
+
+.th-menu-item[data-state="checked"] > .lavie-menu__check {
+  visibility: visible;
+}
+
 /* ---------- Turns ---------- */
 .lavie-turn {
   display: flex;
@@ -629,6 +678,22 @@
 .lavie-action[aria-pressed="true"] {
   background: var(--neutral-selected);
   color: var(--msg-ink);
+}
+
+/*
+ * LAVIE-FEEDBACK-COLOR-01: a chosen rating colours its heart: red for
+ * "good" (heart +), purple for "not good" (heart -). After the hover rule so
+ * the colour stays while the pointer is on the button. Contrast (WCAG 2.1
+ * 1.4.11, 3:1 for icons) on the pressed fill: light #dc2626 4.1:1,
+ * #7c3aed 4.9:1 (on #ededed); dark #f87171 4.5:1, #a78bfa 4.6:1 (on #2f353c).
+ * Forced colours keep the Highlight outline below.
+ */
+.lavie-action[data-rating="good"][aria-pressed="true"] {
+  color: var(--lavie-rating-good, #dc2626);
+}
+
+.lavie-action[data-rating="bad"][aria-pressed="true"] {
+  color: var(--lavie-rating-bad, #7c3aed);
 }
 
 .lavie-action:disabled {
@@ -900,6 +965,74 @@
   font-size: 0.88em;
 }
 
+/*
+ * LAVIE-CODE-WHITE-01: Lavie's code cards (ChatCodeBlock) on one white
+ * surface, like Teams Copilot: the header, gutter and code share the card
+ * colour with no divider, the language label is plain ink, and syntax uses a
+ * VS-style light palette. Only the --chat-code-* tokens change, so Messages
+ * and classroom code cards keep their own look. Literal colours, not
+ * --lavie-*, because the fullscreen artifact dialog is portalled outside the
+ * workspace. Contrast (WCAG 2.1 AA) on #ffffff: ink #1f1f1f 16.5:1,
+ * muted #6b6b6b 5.3:1, keyword #0000ff 8.6:1, string #a31515 7.9:1,
+ * number/property #0451a5 7.7:1, function #795e26 6.1:1,
+ * definition/type #1d6f86 5.7:1, invalid #cd3131 5.2:1. Dark, on #1e232d:
+ * ink #e6edf3 13.3:1, muted #9198a1 5.4:1, and the chat-format dark syntax
+ * colours at 6.2:1 or more.
+ */
+:is(.lavie-workspace, .lavie-drawer, .lavie-dialog, .lavie-artifact-fullscreen)
+  .chat-code {
+  --chat-code-bg: #ffffff;
+  --chat-code-head: #ffffff;
+  --chat-code-line: #e3e6eb;
+  --chat-code-ink: #1f1f1f;
+  --chat-code-muted: #6b6b6b;
+  --chat-code-accent: #1f1f1f;
+  --chat-code-hover: rgb(0 0 0 / 0.05);
+  --chat-code-keyword: #0000ff;
+  --chat-code-string: #a31515;
+  --chat-code-number: #0451a5;
+  --chat-code-function: #795e26;
+  --chat-code-definition: #1d6f86;
+  --chat-code-tag: #1f1f1f;
+  --chat-code-invalid: #cd3131;
+}
+
+[data-theme="dark"]
+  :is(
+    .lavie-workspace,
+    .lavie-drawer,
+    .lavie-dialog,
+    .lavie-artifact-fullscreen
+  )
+  .chat-code,
+:is(
+    .lavie-workspace,
+    .lavie-drawer,
+    .lavie-dialog,
+    .lavie-artifact-fullscreen
+  )[data-theme="dark"]
+  .chat-code {
+  --chat-code-bg: #1e232d;
+  --chat-code-head: #1e232d;
+  --chat-code-line: #303746;
+  --chat-code-ink: #e6edf3;
+  --chat-code-muted: #9198a1;
+  --chat-code-accent: #e6edf3;
+  --chat-code-hover: rgb(230 237 243 / 0.1);
+  --chat-code-keyword: #ff7b72;
+  --chat-code-string: #a5d6ff;
+  --chat-code-number: #79c0ff;
+  --chat-code-function: #d2a8ff;
+  --chat-code-definition: #ffa657;
+  --chat-code-tag: #7ee787;
+  --chat-code-invalid: #ffa198;
+}
+
+:is(.lavie-workspace, .lavie-drawer, .lavie-dialog, .lavie-artifact-fullscreen)
+  .chat-code__header {
+  border-bottom-color: transparent;
+}
+
 .lavie-md__link {
   color: var(--msg-mention-ink);
   text-decoration: underline;
@@ -1004,13 +1137,16 @@
   padding: 8px 8px 6px;
 }
 
-/* The brand row. Without a toggle (phone drawer) the mark takes the axis. */
+/* The brand row. Without a toggle (phone drawer) the mark takes the axis:
+   8px inset + 6px + half of the 28px tile puts its centre at x 28.
+   LAVIE-BRAND-SIZE-01: a slightly larger tile (28px, mark 22px) and name
+   (18.5px) so the studio name reads as the column's title. */
 .lavie-history__brand {
   display: flex;
   min-height: 44px;
   align-items: center;
-  gap: 8px;
-  padding: 0 4px 2px 8px;
+  gap: 10px;
+  padding: 0 4px 2px 6px;
 }
 
 /* Claude: the sidebar toggle first, on the icon axis, where the rail keeps it. */
@@ -1020,25 +1156,25 @@
 
 .lavie-history__mark {
   display: inline-flex;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--lavie-accent-soft);
 }
 
 .lavie-history__mark .lavie-mark {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
 }
 
 .lavie-history__name {
   min-width: 0;
   flex: 1 1 auto;
   color: var(--msg-ink);
-  font-size: 15px;
+  font-size: 18.5px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -1426,22 +1562,64 @@
   }
 }
 
+/*
+ * LAVIE-RENAME-PILL-01: renaming a thread uses the same neutral pill as the
+ * Messages list search, the thread search and the Lavie search field: one
+ * hairline border (stronger on hover) that turns ink while focused, the
+ * --neutral-field fill, and no second blue outline. While it is open the row
+ * drops its hover fill and its "..." button, so the pill stands alone across
+ * the row. Ink #0d0d0d on #ffffff 19.3:1, dark #ececec on #181e26 14.2:1.
+ */
+.lavie-thread:has(.lavie-thread__rename),
+.lavie-thread:has(.lavie-thread__rename):is(:hover, :focus-within) {
+  background: transparent;
+}
+
+.lavie-thread:has(.lavie-thread__rename) .lavie-thread__more {
+  display: none;
+}
+
 .lavie-thread__rename {
   min-width: 0;
   flex: 1 1 auto;
-  padding: 2px 4px 2px 6px;
 }
 
 .lavie-thread__rename input {
+  display: block;
   width: 100%;
-  min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--lavie-card-focus);
-  border-radius: 8px;
-  background: var(--lavie-card);
-  color: var(--msg-ink);
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--neutral-field);
+  color: var(--neutral-ink);
   font: inherit;
   font-size: 14px;
+  appearance: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.lavie-thread__rename input:hover {
+  border-color: var(--neutral-line-strong);
+}
+
+.lavie-thread__rename input:focus {
+  border-color: var(--neutral-ink);
+  background: transparent;
+}
+
+/* Two classes deep to beat the Messages ring
+   (`.conversations-page :is(..., input, ...):focus-visible`, 0-3-0). */
+.lavie-thread .lavie-thread__rename input:focus-visible {
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  .lavie-thread .lavie-thread__rename input:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* ---------- Rail (LAVIE-SIDEBAR-02) ---------- */
