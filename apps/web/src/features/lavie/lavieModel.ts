@@ -146,37 +146,22 @@ export function branchPosition(message: LavieMessage) {
   return { index: index < 0 ? 1 : index + 1, total };
 }
 
-export type LavieThreadGroup = "pinned" | "today" | "week" | "older";
+export type LavieThreadGroup = "pinned" | "recent";
 
-function startOfDay(time: number) {
-  const date = new Date(time);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-}
-
+/**
+ * LAVIE-SIDEBAR-02 (Claude / ChatGPT "Pinned" + "Recents"): pinned chats
+ * first, then one list in the server's recency order, with no date buckets.
+ */
 export function groupLavieThreads(
   threads: readonly LavieThread[],
-  now: number,
 ): { group: LavieThreadGroup; threads: LavieThread[] }[] {
-  const today = startOfDay(now);
-  const weekAgo = today - 7 * 24 * 60 * 60 * 1000;
   const groups: Record<LavieThreadGroup, LavieThread[]> = {
     pinned: [],
-    today: [],
-    week: [],
-    older: [],
+    recent: [],
   };
-  for (const thread of threads) {
-    if (thread.pinned_at) {
-      groups.pinned.push(thread);
-      continue;
-    }
-    const last = Date.parse(thread.last_message_at);
-    if (Number.isFinite(last) && last >= today) groups.today.push(thread);
-    else if (Number.isFinite(last) && last >= weekAgo) groups.week.push(thread);
-    else groups.older.push(thread);
-  }
-  return (["pinned", "today", "week", "older"] as const)
+  for (const thread of threads)
+    groups[thread.pinned_at ? "pinned" : "recent"].push(thread);
+  return (["pinned", "recent"] as const)
     .filter((group) => groups[group].length > 0)
     .map((group) => ({ group, threads: groups[group] }));
 }

@@ -34,6 +34,8 @@
   --lavie-primary-hover: #374151;
   --lavie-primary-ink: #ffffff;
   --lavie-column: 740px;
+  /* LAVIE-SIDEBAR-02: the collapsed sidebar; its centre is the icon axis. */
+  --lavie-rail-width: 56px;
   --lavie-warning-bg: #fff7ed;
   --lavie-warning-line: #fdba74;
   --lavie-warning-ink: #7c2d12;
@@ -76,6 +78,10 @@
   grid-template-columns: 16.5rem minmax(0, 1fr);
 }
 
+.conversation-detail-panel.lavie-workspace[data-rail="true"] {
+  grid-template-columns: var(--lavie-rail-width) minmax(0, 1fr);
+}
+
 .lavie-workspace__history {
   display: flex;
   min-width: 0;
@@ -107,6 +113,14 @@
 
 .lavie-chat__icon.th-icon-button:hover {
   color: var(--msg-ink);
+}
+
+/* LAVIE-SIDEBAR-02: the phone header's sidebar toggle and new chat use the
+   sidebar's 18px icons (the small IconButton would draw them at 13px). */
+.lavie-chat__icon.th-icon-button .th-icon-button__icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
 }
 
 .lavie-chat__identity {
@@ -967,9 +981,13 @@
 }
 
 /* ---------- History ---------- */
-/* LAVIE-UI-REDESIGN-01: the studio sidebar (Claude / ChatGPT pattern):
-   brand + collapse on top, new chat, a flat search, tools, class spaces,
-   then the history grouped by date and a quiet way back to Messages. */
+/* LAVIE-SIDEBAR-02: the studio sidebar after Claude and ChatGPT.
+   One icon axis for the column and its rail: the 8px inset plus 11px of row
+   padding puts every 18px icon (1.75 stroke, as in the app sidebar) at
+   x 19–37, the centre of the 56px rail, and both share this vertical rhythm,
+   so collapsing hides the labels and nothing else moves. Rows are flat (no
+   card around "new chat"); the search is the Messages pill; the section
+   headings fold like Claude's "Pinned ⌄ / Recents ⌄". */
 /* Fills the column and the phone drawer, so the footer sits at the bottom. */
 .lavie-history {
   display: flex;
@@ -981,16 +999,22 @@
 
 .lavie-history__top {
   display: grid;
-  gap: 6px;
-  padding: 10px 10px 8px;
+  gap: 2px;
+  padding: 8px 8px 6px;
 }
 
+/* The brand row. Without a toggle (phone drawer) the mark takes the axis. */
 .lavie-history__brand {
   display: flex;
-  min-height: 36px;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
-  padding: 0 2px 4px 6px;
+  padding: 0 4px 2px 8px;
+}
+
+/* Claude: the sidebar toggle first, on the icon axis, where the rail keeps it. */
+.lavie-history__brand[data-toggle] {
+  padding-left: 2px;
 }
 
 .lavie-history__mark {
@@ -1020,136 +1044,168 @@
 
 .lavie-history__collapse {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--msg-muted);
+  color: var(--msg-ink);
   cursor: pointer;
 }
 
 .lavie-history__collapse:hover {
   background: var(--lavie-row-hover);
-  color: var(--msg-ink);
 }
 
 .lavie-history__collapse svg {
   width: 18px;
   height: 18px;
+  stroke-width: 1.75;
 }
 
-.lavie-history__new {
+/* Flat rows: new chat, the mistake notebook and the learning memory. */
+.lavie-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.lavie-nav__item {
+  position: relative;
   display: flex;
-  width: 100%;
+  min-width: 0;
   min-height: 36px;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--lavie-card-line);
+  gap: 10px;
+  padding: 0 10px 0 11px;
+  border: 0;
   border-radius: 10px;
-  background: var(--lavie-card);
+  background: transparent;
   color: var(--msg-ink);
   cursor: pointer;
   font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 14px;
   text-align: left;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease;
 }
 
-.lavie-history__new:hover {
-  border-color: var(--neutral-line-strong);
+.lavie-nav__item:hover {
   background: var(--lavie-row-hover);
 }
 
-.lavie-history__new svg {
-  width: 16px;
-  height: 16px;
+.lavie-nav__icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  stroke-width: 1.75;
 }
 
-.lavie-history__search {
-  position: relative;
-  display: flex;
-  align-items: center;
+.lavie-nav__label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.lavie-history__search > svg {
-  position: absolute;
-  left: 10px;
-  width: 15px;
-  height: 15px;
+.lavie-nav__state {
+  margin-left: auto;
   color: var(--msg-muted);
-  pointer-events: none;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-/* Flat field: tinted, no box until focused. */
-.lavie-history__search input {
-  width: 100%;
-  min-height: 34px;
-  padding: 0 32px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--lavie-field);
-  color: var(--msg-ink);
-  font: inherit;
-  font-size: 13.5px;
+.lavie-nav__state[data-state="on"] {
+  color: var(--lavie-accent);
 }
 
-.lavie-history__search input:focus-visible {
-  border-color: var(--lavie-card-focus);
-  background: var(--lavie-card);
-}
-
-.lavie-history__search input::-webkit-search-cancel-button {
-  appearance: none;
-}
-
-.lavie-history__search input::placeholder {
-  color: var(--neutral-muted);
-}
-
-.lavie-history__clear {
-  position: absolute;
-  right: 4px;
+.lavie-nav__badge {
   display: inline-flex;
-  width: 26px;
-  height: 26px;
+  min-width: 20px;
+  height: 20px;
   align-items: center;
   justify-content: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--msg-muted);
-  cursor: pointer;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--lavie-accent);
+  color: var(--msg-surface);
+  font-size: 11.5px;
+  font-weight: 700;
 }
 
-.lavie-history__clear svg {
-  width: 14px;
-  height: 14px;
+/* The search is the Messages list's pill (`.conversation-search*` in
+   ConversationsPage.css), unchanged; only its slot in the column is set
+   here, and the rail keeps the same slot for its search button. */
+.lavie-history__search,
+.lavie-rail__search {
+  min-height: 40px;
+  margin-block: 4px;
+}
+
+/* The phone drawer is portalled out of `.conversations-page`, where the
+   Messages pill drops the global focus outline for its ink border. */
+.lavie-drawer .conversation-search input:focus-visible {
+  outline: none;
+}
+
+.lavie-drawer .conversation-search__clear:focus-visible {
+  outline: 2px solid var(--neutral-ink);
+  outline-offset: 2px;
 }
 
 .lavie-history__scroll {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 0 6px 16px;
+  padding: 0 8px 12px;
 }
 
-.lavie-history__group + .lavie-history__group {
-  margin-top: 12px;
+.lavie-history__group {
+  margin-top: 10px;
 }
 
 .lavie-history__heading {
-  margin: 10px 10px 4px;
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  margin: 0;
+  padding-left: 11px;
   color: var(--msg-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* Claude: the label with a chevron after it; the label stays on the axis. */
+.lavie-history__fold {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.lavie-history__fold:hover {
+  color: var(--msg-ink);
+}
+
+.lavie-history__fold-icon {
+  width: 14px;
+  height: 14px;
+  transition: transform 140ms ease;
+}
+
+.lavie-history__fold[aria-expanded="false"] .lavie-history__fold-icon {
+  transform: rotate(-90deg);
 }
 
 .lavie-history__list {
@@ -1162,7 +1218,7 @@
   display: grid;
   justify-items: start;
   gap: 8px;
-  margin: 8px 10px;
+  margin: 8px 11px;
   color: var(--msg-muted);
   font-size: 13px;
 }
@@ -1181,7 +1237,8 @@
   display: inline-flex;
   min-height: 30px;
   align-items: center;
-  margin: 2px 4px 0;
+  gap: 6px;
+  margin: 2px 0 0 5px;
   padding: 0 6px;
   border: 0;
   border-radius: 8px;
@@ -1190,7 +1247,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .lavie-history__toggle:hover {
@@ -1198,22 +1255,30 @@
   color: var(--msg-ink);
 }
 
+.lavie-history__toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lavie-history__toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
 .lavie-history__footer {
   flex: 0 0 auto;
-  padding: 6px 10px 10px;
+  padding: 6px 8px 8px;
   border-top: 1px solid var(--msg-line);
 }
 
 .lavie-history__back {
   display: flex;
-  min-height: 34px;
+  min-height: 36px;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  border-radius: 8px;
+  gap: 10px;
+  padding: 0 10px 0 11px;
+  border-radius: 10px;
   color: var(--msg-muted);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: 14px;
   text-decoration: none;
 }
 
@@ -1222,18 +1287,23 @@
   color: var(--msg-ink);
 }
 
-.lavie-history__back svg {
-  width: 16px;
-  height: 16px;
+.lavie-history__collapse:focus-visible,
+.lavie-history__fold:focus-visible,
+.lavie-history__toggle:focus-visible,
+.lavie-history__back:focus-visible,
+.lavie-nav__item:focus-visible {
+  outline: 2px solid var(--msg-focus);
+  outline-offset: -2px;
 }
 
-/* Rows: one line, 13.5px, a soft grey for the open thread or class. */
+/* Rows: one line, 14px, a soft grey for the open thread or class. The text
+   starts on the icon axis, like the section headings. */
 .lavie-thread,
 .lavie-space {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .lavie-thread:hover,
@@ -1255,17 +1325,17 @@
   min-height: 34px;
   flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
-  padding: 0 4px 0 10px;
-  border-radius: 8px;
+  gap: 10px;
+  padding: 0 4px 0 11px;
+  border-radius: 10px;
   color: var(--msg-ink);
-  font-size: 13.5px;
+  font-size: 14px;
   text-decoration: none;
 }
 
 .lavie-thread[data-active="true"] .lavie-thread__link,
 .lavie-space[data-active="true"] .lavie-space__link {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .lavie-thread__title,
@@ -1277,10 +1347,10 @@
 }
 
 .lavie-space__icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
-  color: var(--msg-muted);
+  stroke-width: 1.75;
 }
 
 .lavie-space[data-active="true"] .lavie-space__icon,
@@ -1317,7 +1387,7 @@
   justify-content: center;
   margin-right: 3px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--msg-muted);
   cursor: pointer;
@@ -1361,7 +1431,53 @@
   background: var(--lavie-card);
   color: var(--msg-ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
+}
+
+/* ---------- Rail (LAVIE-SIDEBAR-02) ---------- */
+/* The collapsed column: the same slots, centred in 56px, labels hidden. */
+.lavie-rail .lavie-history__top,
+.lavie-rail .lavie-history__footer {
+  justify-items: center;
+}
+
+.lavie-rail .lavie-history__brand {
+  padding: 0 0 2px;
+}
+
+.lavie-rail .lavie-rail__search {
+  display: grid;
+  place-items: center;
+}
+
+.lavie-rail .lavie-nav__item,
+.lavie-rail .lavie-history__back {
+  width: 36px;
+  justify-content: center;
+  padding: 0;
+}
+
+.lavie-rail .lavie-history__footer {
+  display: grid;
+  margin-top: auto;
+}
+
+/* Due notebook entries: a count on the icon (the button names it). */
+.lavie-rail__badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--lavie-accent);
+  box-shadow: 0 0 0 2px var(--lavie-history);
+  color: var(--msg-surface);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
 }
 
 /* ---------- Attachments & quotes (LAVIE-02B) ---------- */
@@ -1838,6 +1954,12 @@ button.lavie-image--gone {
   grid-template-columns: 16.5rem minmax(0, 1fr) clamp(23.75rem, 46%, 64rem);
 }
 
+.conversation-detail-panel.lavie-workspace[data-rail="true"][data-artifacts="open"] {
+  grid-template-columns:
+    var(--lavie-rail-width) minmax(0, 1fr)
+    clamp(23.75rem, 46%, 64rem);
+}
+
 .lavie-workspace__artifacts {
   display: flex;
   min-width: 0;
@@ -2085,7 +2207,7 @@ button.lavie-artifact-card:focus-visible {
   .lavie-chip,
   .lavie-composer__box,
   .lavie-composer__send,
-  .lavie-history__new {
+  .lavie-history__fold-icon {
     transition: none;
   }
 
@@ -2114,8 +2236,6 @@ button.lavie-artifact-card:focus-visible {
   .lavie-pill,
   .lavie-composer__mode,
   .lavie-md__table,
-  .lavie-history__search input,
-  .lavie-history__new,
   .lavie-composer__context,
   .lavie-file,
   .lavie-image,
@@ -4228,82 +4348,9 @@ textarea.lavie-action-card__input {
 }
 
 .lavie-learning__saved:focus-visible,
-.lavie-pill:focus-visible,
-.lavie-history__tool:focus-visible {
+.lavie-pill:focus-visible {
   outline: 2px solid var(--msg-focus);
   outline-offset: 2px;
-}
-
-/* LAVIE-UI-REDESIGN-01: ghost tool rows with a 16px icon (one per row:
-   side by side, the narrow column cut the labels). */
-.lavie-history__tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1px;
-  margin-top: 4px;
-}
-
-.lavie-history__tool {
-  display: flex;
-  min-width: 0;
-  min-height: 34px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--msg-ink);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  text-align: left;
-}
-
-.lavie-history__tool:hover {
-  background: var(--lavie-row-hover);
-}
-
-.lavie-history__tool-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  color: var(--msg-muted);
-}
-
-.lavie-history__tool-label {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lavie-history__tool-state {
-  margin-left: auto;
-  color: var(--msg-muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.lavie-history__tool-state[data-state="on"] {
-  color: var(--lavie-accent);
-}
-
-.lavie-history__tool-badge {
-  display: inline-flex;
-  min-width: 20px;
-  height: 20px;
-  align-items: center;
-  justify-content: center;
-  margin-left: auto;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--lavie-accent);
-  color: var(--msg-surface);
-  font-size: 11.5px;
-  font-weight: 700;
 }
 
 @media (forced-colors: active) {
@@ -4313,7 +4360,8 @@ textarea.lavie-action-card__input {
     border-color: CanvasText;
   }
 
-  .lavie-history__tool-badge {
+  .lavie-nav__badge,
+  .lavie-rail__badge {
     border: 1px solid CanvasText;
     background: Canvas;
     color: CanvasText;

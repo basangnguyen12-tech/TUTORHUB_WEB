@@ -20,7 +20,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { ArrowDown, RefreshCw, SquarePen, Upload, X } from "lucide-react";
+import { ArrowDown, ClipboardPen, RefreshCw, Upload, X } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -1488,7 +1488,7 @@ export function LavieChat({
           <EmptyState
             actions={
               <Button
-                leadingIcon={<SquarePen />}
+                leadingIcon={<ClipboardPen />}
                 onClick={onNewChat}
                 variant="secondary"
               >

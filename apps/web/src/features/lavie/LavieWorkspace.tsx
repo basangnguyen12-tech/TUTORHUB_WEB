@@ -10,10 +10,10 @@ import {
 } from "@tutorhub/ui";
 import {
   ArrowLeft,
+  ClipboardPen,
   Layers,
   School,
   ShieldCheck,
-  SquarePen,
   X,
 } from "lucide-react";
 import {
@@ -69,7 +69,7 @@ import {
   useLavieUsage,
 } from "./lavieQueries";
 import { lavieRunStore, resetLavieRunsOutside } from "./lavieRunController";
-import { LavieThreadSidebar } from "./LavieThreadSidebar";
+import { LavieSidebarRail, LavieThreadSidebar } from "./LavieThreadSidebar";
 import "./lavie.css";
 
 // LAVIE-03B: the panel (toolbar, sandbox, exports) is its own chunk.
@@ -149,11 +149,13 @@ export function LavieWorkspace() {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeadingNext = useRef(false);
   const drawerToggle = useRef<HTMLButtonElement>(null);
-  // LAVIE-UI-REDESIGN-01: the column collapses from its own top button and
-  // reopens from the header; focus follows to whichever button remains.
+  // LAVIE-SIDEBAR-02: the column collapses into an icon rail from its own
+  // top button and reopens from the rail's; focus follows to whichever
+  // button remains (or to the search field, from the rail's search).
   const collapseButton = useRef<HTMLButtonElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
-  const focusToggleNext = useRef<"collapse" | "expand" | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusToggleNext = useRef<"collapse" | "expand" | "search" | null>(null);
   const artifactsToggle = useRef<HTMLButtonElement>(null);
   const panelOpener = useRef<HTMLElement | null>(null);
   const restorePanelFocus = useRef(false);
@@ -408,11 +410,14 @@ export function LavieWorkspace() {
     if (!next) return;
     focusToggleNext.current = null;
     if (next === "collapse" && historyOpen) collapseButton.current?.focus();
+    if (next === "search" && historyOpen) searchInput.current?.focus();
     if (next === "expand" && !historyOpen) expandButton.current?.focus();
   }, [historyOpen]);
 
-  const toggleHistory = () => {
-    focusToggleNext.current = historyOpen ? "expand" : "collapse";
+  const toggleHistory = (
+    focusAfterOpen: "collapse" | "search" = "collapse",
+  ) => {
+    focusToggleNext.current = historyOpen ? "expand" : focusAfterOpen;
     if (autoCollapsed) {
       setHistoryForced(true);
       return;
@@ -502,7 +507,7 @@ export function LavieWorkspace() {
       }}
       collapse={
         variant === "column"
-          ? { controlsID: historyID, onCollapse: toggleHistory }
+          ? { controlsID: historyID, onCollapse: () => toggleHistory() }
           : undefined
       }
       collapseRef={variant === "column" ? collapseButton : undefined}
@@ -515,6 +520,7 @@ export function LavieWorkspace() {
       }}
       onNavigate={openedThread}
       onNewChat={newChat}
+      searchRef={variant === "column" ? searchInput : undefined}
       tenantID={tenantID}
     />
   );
@@ -553,17 +559,48 @@ export function LavieWorkspace() {
           className="conversation-detail-panel lavie-workspace"
           data-artifacts={panelOpen && !narrow ? "open" : "closed"}
           data-history={historyOpen ? "open" : "closed"}
+          data-rail={!narrow && !historyOpen ? "true" : undefined}
         >
+          {/* LAVIE-SIDEBAR-02: above 768px the column is always there, as
+              the full sidebar or as its icon rail (same id: the toggles
+              control it either way). */}
           {historyOpen && (
-            <aside className="lavie-workspace__history" id={historyID}>
+            <aside
+              className="lavie-workspace__history"
+              data-state="open"
+              id={historyID}
+            >
               {renderSidebar("column")}
+            </aside>
+          )}
+          {!narrow && !historyOpen && (
+            <aside
+              className="lavie-workspace__history"
+              data-state="rail"
+              id={historyID}
+            >
+              <LavieSidebarRail
+                controlsID={historyID}
+                expandRef={expandButton}
+                // Never in the drawer: focus returns to the rail button.
+                learning={{
+                  dueCount: due.data ?? null,
+                  memoryEnabled: memories.data?.enabled ?? null,
+                  onOpenMemory: (opener) => setMemoryOpener({ opener }),
+                  onOpenNotebook: (opener) => openNotebook(null, opener),
+                }}
+                onExpand={() => toggleHistory()}
+                onNewChat={newChat}
+                onSearch={() => toggleHistory("search")}
+              />
             </aside>
           )}
           <div className="lavie-chat">
             {/* LAVIE-UI-REDESIGN-01: a borderless header. A new chat shows no
                 visible title (the heading stays for screen readers); a
-                conversation shows its title and class. The column's toggle
-                lives in the column; here only while it is closed. */}
+                conversation shows its title and class. The sidebar toggle
+                and new chat live in the column or its rail; here only on a
+                phone, at the rail's 18px size (LAVIE-SIDEBAR-02). */}
             <header
               className="lavie-chat__header"
               data-thread={threadId ? "true" : undefined}
@@ -575,45 +612,31 @@ export function LavieWorkspace() {
                 <ArrowLeft aria-hidden="true" />
                 <span>{t("conversations.backToList")}</span>
               </Link>
-              {narrow ? (
-                <IconButton
-                  aria-expanded={drawerOpen}
-                  aria-haspopup="dialog"
-                  className="lavie-chat__icon"
-                  label={t("lavie.historyOpenDrawer")}
-                  onClick={() => {
-                    drawerNavigated.current = false;
-                    setDrawerOpen(true);
-                  }}
-                  ref={drawerToggle}
-                  size="sm"
-                >
-                  <SidebarToggleIcon side="right" />
-                </IconButton>
-              ) : (
-                !historyOpen && (
+              {narrow && (
+                <>
                   <IconButton
-                    aria-controls={historyID}
-                    aria-expanded={false}
+                    aria-expanded={drawerOpen}
+                    aria-haspopup="dialog"
                     className="lavie-chat__icon"
-                    label={t("lavie.historyExpand")}
-                    onClick={toggleHistory}
-                    ref={expandButton}
+                    label={t("lavie.historyOpenDrawer")}
+                    onClick={() => {
+                      drawerNavigated.current = false;
+                      setDrawerOpen(true);
+                    }}
+                    ref={drawerToggle}
                     size="sm"
                   >
                     <SidebarToggleIcon side="right" />
                   </IconButton>
-                )
-              )}
-              {!historyOpen && (
-                <IconButton
-                  className="lavie-chat__icon"
-                  label={t("lavie.newChat")}
-                  onClick={newChat}
-                  size="sm"
-                >
-                  <SquarePen />
-                </IconButton>
+                  <IconButton
+                    className="lavie-chat__icon"
+                    label={t("lavie.newChat")}
+                    onClick={newChat}
+                    size="sm"
+                  >
+                    <ClipboardPen />
+                  </IconButton>
+                </>
               )}
               <div className="lavie-chat__identity">
                 <h2

@@ -179,23 +179,29 @@ describe("groupLavieThreads", () => {
     };
   }
 
-  it("groups pinned, today, the last 7 days and older", () => {
-    const now = new Date(2026, 11, 2, 15, 0, 0).getTime();
-    const groups = groupLavieThreads(
-      [
-        thread("pin", new Date(2026, 0, 1).toISOString(), true),
-        thread("today", new Date(2026, 11, 2, 9).toISOString()),
-        thread("week", new Date(2026, 10, 28).toISOString()),
-        thread("old", new Date(2026, 9, 1).toISOString()),
-      ],
-      now,
-    );
-    expect(groups.map((group) => [group.group, group.threads[0]?.id])).toEqual([
-      ["pinned", "pin"],
-      ["today", "today"],
-      ["week", "week"],
-      ["older", "old"],
+  it("puts pinned chats first, then one recents list in server order", () => {
+    const groups = groupLavieThreads([
+      thread("today", new Date(2026, 11, 2, 9).toISOString()),
+      thread("pin", new Date(2026, 0, 1).toISOString(), true),
+      thread("week", new Date(2026, 10, 28).toISOString()),
+      thread("old", new Date(2026, 9, 1).toISOString()),
     ]);
+    expect(
+      groups.map((group) => [
+        group.group,
+        group.threads.map((item) => item.id),
+      ]),
+    ).toEqual([
+      ["pinned", ["pin"]],
+      ["recent", ["today", "week", "old"]],
+    ]);
+  });
+
+  it("leaves out an empty pinned group", () => {
+    const groups = groupLavieThreads([
+      thread("a", new Date(2026, 11, 2).toISOString()),
+    ]);
+    expect(groups.map((group) => group.group)).toEqual(["recent"]);
   });
 });
 

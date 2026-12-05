@@ -693,3 +693,128 @@ describe("LavieWorkspace", () => {
     expect(jump).not.toBeInTheDocument();
   });
 });
+
+// LAVIE-SIDEBAR-02: the Claude / ChatGPT sidebar and its icon rail.
+describe("LavieWorkspace sidebar", () => {
+  afterEach(() => {
+    cleanup();
+    lavieRunStore.clear();
+    vi.unstubAllGlobals();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+  });
+
+  function workspace() {
+    return document.querySelector(".lavie-workspace");
+  }
+
+  it("collapses into an icon rail and reopens with the search focused", async () => {
+    // Focus opens the rail tooltip, whose arrow measures itself; jsdom has
+    // no ResizeObserver.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const api = createApi({
+      detail: { thread: thread(), messages: [userTurn, answerTurn] },
+    });
+    renderWorkspace(`/app/messages/lavie/${threadID}`, api.fetchMock);
+    const history = await screen.findByRole("navigation", {
+      name: "Lịch sử trò chuyện",
+    });
+    const recents = await within(history).findByRole("region", {
+      name: "Gần đây",
+    });
+    expect(
+      within(recents).getByRole("link", { name: "Phương trình bậc hai" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(history).getByRole("button", { name: "Thu gọn lịch sử" }),
+    );
+    expect(workspace()).toHaveAttribute("data-history", "closed");
+    expect(workspace()).toHaveAttribute("data-rail", "true");
+    const rail = screen.getByRole("navigation", { name: "Lịch sử trò chuyện" });
+    const expand = within(rail).getByRole("button", { name: "Mở lịch sử" });
+    await waitFor(() => expect(expand).toHaveFocus());
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(rail).getByRole("button", { name: "Cuộc trò chuyện mới" }),
+    ).toBeInTheDocument();
+    // The rail shows icons only: no thread list, no search field.
+    expect(
+      within(rail).queryByRole("link", { name: "Phương trình bậc hai" }),
+    ).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+
+    fireEvent.click(
+      within(rail).getByRole("button", { name: "Tìm cuộc trò chuyện" }),
+    );
+    expect(workspace()).toHaveAttribute("data-history", "open");
+    const search = screen.getByRole("searchbox", { name: "Tìm theo tiêu đề" });
+    await waitFor(() => expect(search).toHaveFocus());
+    // The Messages pill: focused, it turns ink and offers its clear button.
+    expect(screen.getByRole("search")).toHaveAttribute("data-active", "true");
+    expect(
+      screen.getByRole("button", { name: "Xóa tìm kiếm" }),
+    ).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "bậc" } });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Xóa tìm kiếm" })).toBeNull();
+  });
+
+  it("starts a new chat from the rail", async () => {
+    window.localStorage.setItem("tutorhub.lavie.history", "collapsed");
+    const api = createApi({
+      detail: { thread: thread(), messages: [userTurn, answerTurn] },
+    });
+    renderWorkspace(`/app/messages/lavie/${threadID}`, api.fetchMock);
+    const rail = await screen.findByRole("navigation", {
+      name: "Lịch sử trò chuyện",
+    });
+    expect(workspace()).toHaveAttribute("data-rail", "true");
+    fireEvent.click(
+      within(rail).getByRole("button", { name: "Cuộc trò chuyện mới" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        /^\/app\/messages\/lavie$/,
+      ),
+    );
+  });
+
+  it("folds the Recents section and remembers it", async () => {
+    const api = createApi({
+      detail: { thread: thread(), messages: [userTurn, answerTurn] },
+    });
+    renderWorkspace(`/app/messages/lavie/${threadID}`, api.fetchMock);
+    const history = await screen.findByRole("navigation", {
+      name: "Lịch sử trò chuyện",
+    });
+    const fold = await within(history).findByRole("button", {
+      name: "Gần đây",
+    });
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(history).queryByRole("link", { name: "Phương trình bậc hai" }),
+    ).toBeNull();
+    expect(window.localStorage.getItem("tutorhub.lavie.sections")).toBe(
+      "recent",
+    );
+
+    fireEvent.click(fold);
+    expect(
+      within(history).getByRole("link", { name: "Phương trình bậc hai" }),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem("tutorhub.lavie.sections")).toBeNull();
+  });
+});
