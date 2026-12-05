@@ -7,10 +7,10 @@ import {
   ListChecks,
   MessageSquareHeart,
   Presentation,
-  Sparkles,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import { LavieMark } from "../../components/LavieMark";
 import { dayPart, type LavieRole } from "./lavieModel";
 
 interface Suggestion {
@@ -108,7 +108,7 @@ export function LavieWelcome({
       <div className="lavie-welcome">
         <p className="lavie-welcome__greeting">
           <span aria-hidden="true" className="lavie-welcome__mark">
-            <Sparkles />
+            <LavieMark />
           </span>
           <span>
             {name

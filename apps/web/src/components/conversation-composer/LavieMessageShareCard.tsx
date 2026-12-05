@@ -1,8 +1,8 @@
 import type { LavieMessageShareSummary } from "@tutorhub/api-client";
 import { Button } from "@tutorhub/ui";
-import { Sparkles } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useI18n } from "../../app/i18n";
+import { LavieMark } from "../LavieMark";
 import { useLavieArtifactTypeLabel } from "../../features/lavie/lavieArtifactLabels";
 import "./LavieMessageShareCard.css";
 
@@ -55,7 +55,7 @@ export function LavieMessageShareCard({
       data-kind={share.share_kind}
     >
       <span className="conversation-card__eyebrow lavie-share-card__brand">
-        <Sparkles aria-hidden="true" />
+        <LavieMark />
         {t("conversations.lavieShareEyebrow")}
       </span>
       <p className="lavie-share-card__title">{share.title}</p>

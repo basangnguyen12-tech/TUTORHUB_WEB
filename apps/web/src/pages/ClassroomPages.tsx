@@ -41,7 +41,6 @@ import {
   Settings,
   Share2,
   ShieldCheck,
-  Sparkles,
   TvMinimalPlay,
   User,
   UserPlus,
@@ -102,6 +101,7 @@ import { ClassManagementPanel } from "../components/ClassManagementPanel";
 import { ClassroomQuickLaunchAction } from "../components/ClassroomQuickLaunchAction";
 import { ClassRosterPanel } from "../components/ClassRosterPanel";
 import { ClassSessionPanel } from "../components/ClassSessionPanel";
+import { LavieMark } from "../components/LavieMark";
 import { MediaSpaceLaunchAction } from "../components/MediaSpaceLaunchAction";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
 import "./ClassroomPages.css";
@@ -1078,7 +1078,7 @@ export function ClassroomDetailPage() {
                   to={lavieClassPath}
                 >
                   <span aria-hidden="true" className="th-button__icon">
-                    <Sparkles />
+                    <LavieMark />
                   </span>
                   <span>{t("lavie.classroomAsk")}</span>
                 </Link>

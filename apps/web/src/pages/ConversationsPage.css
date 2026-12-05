@@ -2797,6 +2797,12 @@
   height: 17px;
 }
 
+/* The full-colour Lavie mark reads better a little larger than a line icon. */
+.lavie-pinned__icon .lavie-mark {
+  width: 20px;
+  height: 20px;
+}
+
 .lavie-pinned__text {
   display: grid;
   min-width: 0;

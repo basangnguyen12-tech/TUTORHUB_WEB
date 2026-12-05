@@ -15,13 +15,13 @@ import {
   Pin,
   PinOff,
   RotateCcw,
-  Sparkles,
   Star,
   StarOff,
   Trash2,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../../app/i18n";
+import { LavieMark } from "../../components/LavieMark";
 import { useMenuAfterClose } from "./useMenuAfterClose";
 import "./chatActions.css";
 
@@ -115,7 +115,7 @@ export function ChatMessageMoreMenu({
         onCloseAutoFocus={after.onCloseAutoFocus}
       >
         {actions.onAskLavie &&
-          item(t("chatActions.askLavie"), <Sparkles />, () => {
+          item(t("chatActions.askLavie"), <LavieMark />, () => {
             // Lavie's composer takes focus on arrival; the menu leaves it be.
             actions.onAskLavie?.();
             return true;

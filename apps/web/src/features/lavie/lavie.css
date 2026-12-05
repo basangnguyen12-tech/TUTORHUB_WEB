@@ -239,13 +239,12 @@
 .lavie-welcome__mark {
   display: inline-flex;
   flex: 0 0 auto;
-  color: var(--lavie-accent);
 }
 
-.lavie-welcome__mark svg {
-  width: 26px;
-  height: 26px;
-  stroke-width: 1.75;
+/* The Lavie brand mark (components/LavieMark.tsx) is full colour: size only. */
+.lavie-welcome__mark .lavie-mark {
+  width: 30px;
+  height: 30px;
 }
 
 .lavie-welcome__chips {
@@ -1003,12 +1002,11 @@
   justify-content: center;
   border-radius: 8px;
   background: var(--lavie-accent-soft);
-  color: var(--lavie-accent);
 }
 
-.lavie-history__mark svg {
-  width: 15px;
-  height: 15px;
+.lavie-history__mark .lavie-mark {
+  width: 18px;
+  height: 18px;
 }
 
 .lavie-history__name {
@@ -2043,9 +2041,9 @@ button.lavie-artifact-card:focus-visible {
     padding-bottom: 2vh;
   }
 
-  .lavie-welcome__mark svg {
-    width: 22px;
-    height: 22px;
+  .lavie-welcome__mark .lavie-mark {
+    width: 24px;
+    height: 24px;
   }
 
   .lavie-composer__context {
@@ -3779,6 +3777,11 @@ button.lavie-cite:focus-visible {
 .lavie-gen-image__badge svg {
   width: 12px;
   height: 12px;
+}
+
+.lavie-gen-image__badge .lavie-mark {
+  width: 14px;
+  height: 14px;
 }
 
 .lavie-gen-image__shimmer {

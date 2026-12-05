@@ -20,9 +20,10 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { BookOpen, LockOpen, RefreshCw, Sparkles, X } from "lucide-react";
+import { BookOpen, LockOpen, RefreshCw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../app/i18n";
+import { LavieMark } from "../../components/LavieMark";
 import {
   batchIndexPages,
   classDocumentErrorKind,
@@ -725,7 +726,7 @@ function IndexSection({
                     { name: document.display_name },
                   )}
                   disabled={job !== null || document.page_count === null}
-                  leadingIcon={<Sparkles />}
+                  leadingIcon={<LavieMark />}
                   onClick={() => void index(document)}
                   size="sm"
                   variant="secondary"

@@ -238,6 +238,10 @@ describe("LAVIE-UI-REDESIGN-01 Lavie AI in the app sidebar", () => {
     const messages = screen.getByRole("link", { name: "Tin nhắn" });
     expect(lavie).toHaveAttribute("href", "/app/messages/lavie");
     expect(lavie).not.toHaveAttribute("aria-current");
+    // The Lavie brand mark, sized by the nav icon slot like the line icons.
+    expect(
+      lavie.querySelector("svg.lavie-mark.app-navigation__icon"),
+    ).not.toBeNull();
     expect(lavie.closest("li")?.previousElementSibling).toBe(
       messages.closest("li"),
     );

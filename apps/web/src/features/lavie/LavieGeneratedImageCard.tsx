@@ -1,7 +1,8 @@
 import type { LavieImageAspectRatio } from "@tutorhub/api-client";
-import { Download, ImageOff, Pencil, RotateCcw, Sparkles } from "lucide-react";
+import { Download, ImageOff, Pencil, RotateCcw } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../app/i18n";
+import { LavieMark } from "../../components/LavieMark";
 import type { LavieImageRef } from "./lavieArtifactModel";
 import { formatBytes } from "./lavieAttachmentRules";
 import {
@@ -148,7 +149,7 @@ export function LavieGeneratedImageCard({
           />
         )}
         <span className="lavie-gen-image__badge">
-          <Sparkles aria-hidden="true" />
+          <LavieMark />
           {t("lavie.imageBadge")}
         </span>
       </div>

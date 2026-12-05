@@ -26,7 +26,6 @@ import {
   RefreshCw,
   School,
   Search,
-  Sparkles,
   SquarePen,
   X,
 } from "lucide-react";
@@ -42,6 +41,7 @@ import {
 } from "react";
 import { Link, useNavigate } from "react-router";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import { LavieMark } from "../../components/LavieMark";
 import { SidebarToggleIcon } from "../../components/SidebarToggleIcon";
 import { useMenuAfterClose } from "../chat-actions/useMenuAfterClose";
 import { LAVIE_PATH } from "./lavieAccess";
@@ -564,7 +564,7 @@ export function LavieThreadSidebar({
       <div className="lavie-history__top">
         <div className="lavie-history__brand">
           <span aria-hidden="true" className="lavie-history__mark">
-            <Sparkles />
+            <LavieMark />
           </span>
           <span className="lavie-history__name">{t("lavie.studioName")}</span>
           {collapse && (

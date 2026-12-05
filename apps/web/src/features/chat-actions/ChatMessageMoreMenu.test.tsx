@@ -41,13 +41,13 @@ async function openMenu() {
 describe("ChatMessageMoreMenu — ✨ Hỏi Lavie AI (LAVIE-02B)", () => {
   afterEach(cleanup);
 
-  it("puts Hỏi Lavie AI first, with the Sparkles icon, when offered", async () => {
+  it("puts Hỏi Lavie AI first, with the Lavie mark, when offered", async () => {
     const onAskLavie = vi.fn();
     renderMenu({ onAskLavie });
     const menu = await openMenu();
     const [first] = within(menu).getAllByRole("menuitem");
     expect(first).toHaveTextContent("Hỏi Lavie AI");
-    expect(first?.querySelector("svg.lucide-sparkles")).not.toBeNull();
+    expect(first?.querySelector("svg.lavie-mark")).not.toBeNull();
 
     fireEvent.click(first as HTMLElement);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

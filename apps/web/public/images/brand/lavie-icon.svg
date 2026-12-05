@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="lavie-icon-title">
+  <title id="lavie-icon-title">Lavie</title>
+  <defs>
+    <linearGradient id="lavie-icon-tile" x1="12" y1="6" x2="116" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1f2266"/>
+      <stop offset="0.55" stop-color="#3b40a4"/>
+      <stop offset="1" stop-color="#7a3cb8"/>
+    </linearGradient>
+    <radialGradient id="lavie-icon-glow" cx="64" cy="64" r="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffa53d" stop-opacity="0.42"/>
+      <stop offset="0.45" stop-color="#ff7a59" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ff7a59" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lavie-icon-gloss" x1="64" y1="4" x2="64" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Orbit gradients run along each ellipse's own major axis, before rotation. -->
+    <linearGradient id="lavie-icon-orbit-a" x1="6" y1="64" x2="122" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd84a"/>
+      <stop offset="1" stop-color="#ff7a2f"/>
+    </linearGradient>
+    <linearGradient id="lavie-icon-orbit-b" x1="122" y1="64" x2="6" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffa63d"/>
+      <stop offset="1" stop-color="#ff4f8b"/>
+    </linearGradient>
+    <radialGradient id="lavie-icon-sun" cx="64" cy="64" r="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffbe8"/>
+      <stop offset="0.45" stop-color="#ffd23d"/>
+      <stop offset="1" stop-color="#ff8a1a"/>
+    </radialGradient>
+    <radialGradient id="lavie-icon-halo" cx="64" cy="64" r="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd25a" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#ffd25a" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Over/under weave: orbit A passes over B at top and bottom, B over A at left and right. -->
+    <clipPath id="lavie-icon-tb"><circle cx="64" cy="33.76" r="13"/><circle cx="64" cy="94.24" r="13"/></clipPath>
+    <clipPath id="lavie-icon-lr"><circle cx="33.76" cy="64" r="13"/><circle cx="94.24" cy="64" r="13"/></clipPath>
+    <mask id="lavie-icon-under-b" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <g clip-path="url(#lavie-icon-tb)"><ellipse cx="64" cy="64" rx="58" ry="23" transform="rotate(45 64 64)" fill="none" stroke="#000000" stroke-width="16"/></g>
+    </mask>
+    <mask id="lavie-icon-under-a" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <g clip-path="url(#lavie-icon-lr)"><ellipse cx="64" cy="64" rx="58" ry="23" transform="rotate(-45 64 64)" fill="none" stroke="#000000" stroke-width="16"/></g>
+    </mask>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#lavie-icon-tile)"/>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#lavie-icon-glow)"/>
+  <path d="M34 4h60a30 30 0 0 1 30 30v10C98 58 30 58 4 44V34A30 30 0 0 1 34 4Z" fill="url(#lavie-icon-gloss)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="29.25" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="1.5"/>
+  <circle cx="99" cy="25" r="1.6" fill="#ffffff" fill-opacity="0.7"/>
+  <circle cx="26" cy="100" r="1.4" fill="#ffffff" fill-opacity="0.5"/>
+
+  <!-- Mark, scaled into the tile -->
+  <g transform="translate(64 64) scale(0.8) translate(-64 -64)">
+    <circle cx="64" cy="64" r="26" fill="url(#lavie-icon-halo)"/>
+    <g mask="url(#lavie-icon-under-a)"><ellipse cx="64" cy="64" rx="58" ry="23" transform="rotate(45 64 64)" fill="none" stroke="url(#lavie-icon-orbit-a)" stroke-width="9"/></g>
+    <g mask="url(#lavie-icon-under-b)"><ellipse cx="64" cy="64" rx="58" ry="23" transform="rotate(-45 64 64)" fill="none" stroke="url(#lavie-icon-orbit-b)" stroke-width="9"/></g>
+    <g fill="url(#lavie-icon-sun)">
+      <path d="M64 45Q67 61 83 64Q67 67 64 83Q61 67 45 64Q61 61 64 45Z"/>
+      <path d="M64 51Q65.8 62.2 77 64Q65.8 65.8 64 77Q62.2 65.8 51 64Q62.2 62.2 64 51Z" transform="rotate(45 64 64)"/>
+      <circle cx="64" cy="64" r="7.5"/>
+    </g>
+  </g>
+</svg>

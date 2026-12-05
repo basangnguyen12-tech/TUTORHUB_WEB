@@ -5,11 +5,12 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { ArrowLeft, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { Link, NavLink } from "react-router";
 import { useI18n } from "../../app/i18n";
 import { lazyPage } from "../../app/lazyPage";
+import { LavieMark } from "../../components/LavieMark";
 import {
   LAVIE_PATH,
   lavieEnabled,
@@ -35,7 +36,7 @@ export function LaviePinnedEntry({ hidden }: { hidden?: boolean }) {
     <div className="lavie-pinned" hidden={hidden}>
       <NavLink className="lavie-pinned__link" to={LAVIE_PATH}>
         <span aria-hidden="true" className="lavie-pinned__icon">
-          <Sparkles />
+          <LavieMark />
         </span>
         <span className="lavie-pinned__text">
           <strong className="lavie-pinned__title">

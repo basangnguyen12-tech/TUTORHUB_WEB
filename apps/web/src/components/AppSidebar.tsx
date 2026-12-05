@@ -18,9 +18,7 @@ import {
   House,
   MessageSquare,
   Settings,
-  Sparkles,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -29,6 +27,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentType,
   type ReactElement,
 } from "react";
 import { Link, NavLink, useLocation } from "react-router";
@@ -38,6 +37,7 @@ import {
   LAVIE_NAVIGATION_ITEM,
   type NavigationItem,
 } from "../app/routes";
+import { LavieMark } from "./LavieMark";
 import { SidebarToggleIcon } from "./SidebarToggleIcon";
 import { UserAvatar } from "./UserAvatar";
 
@@ -114,13 +114,20 @@ const navigationGroupDefinitions: readonly NavigationGroupDefinition[] = [
   },
 ];
 
-const navigationIcons: Readonly<Record<string, LucideIcon>> = {
+/** A Lucide icon, or the Lavie brand mark, which takes the same props. */
+type NavigationIcon = ComponentType<{
+  "aria-hidden"?: "true";
+  className?: string;
+  strokeWidth?: number;
+}>;
+
+const navigationIcons: Readonly<Record<string, NavigationIcon>> = {
   "/app/home": House,
   "/app/classrooms": GraduationCap,
   "/app/messages": MessageSquare,
   // Literal on purpose: routes.tsx imports this module through AppShell,
   // so its exports are not initialised while this map is built.
-  "/app/messages/lavie": Sparkles,
+  "/app/messages/lavie": LavieMark,
   "/app/calendar": CalendarDays,
   "/app/workspace": Building2,
   "/app/settings": Settings,
