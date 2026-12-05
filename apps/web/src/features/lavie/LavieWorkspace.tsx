@@ -1,4 +1,8 @@
-import type { LavieClass, LavieMistake } from "@tutorhub/api-client";
+import type {
+  LavieClass,
+  LavieMistake,
+  LavieThread,
+} from "@tutorhub/api-client";
 import {
   Drawer,
   DrawerContent,
@@ -69,6 +73,7 @@ import {
   useLavieUsage,
 } from "./lavieQueries";
 import { lavieRunStore, resetLavieRunsOutside } from "./lavieRunController";
+import type { LavieSearchAction } from "./lavieSearchModel";
 import { LavieSidebarRail, LavieThreadSidebar } from "./LavieThreadSidebar";
 import "./lavie.css";
 
@@ -81,6 +86,12 @@ const LavieShareDialog = lazy(() => import("./LavieShareDialog"));
 const LavieMemoryDialog = lazy(() => import("./LavieMemoryDialog"));
 const LavieMistakeNotebookDialog = lazy(
   () => import("./LavieMistakeNotebookDialog"),
+);
+// LAVIE-SEARCH-01: the search palette loads on first open and resets per tenant.
+const LavieSearchDialog = lazy(() =>
+  import("./LavieSearchDialog").then((module) => ({
+    default: module.LavieSearchDialog,
+  })),
 );
 
 /** UI-only flag (no user data): the history column was collapsed. */
@@ -151,11 +162,19 @@ export function LavieWorkspace() {
   const drawerToggle = useRef<HTMLButtonElement>(null);
   // LAVIE-SIDEBAR-02: the column collapses into an icon rail from its own
   // top button and reopens from the rail's; focus follows to whichever
-  // button remains (or to the search field, from the rail's search).
+  // button remains.
   const collapseButton = useRef<HTMLButtonElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
-  const focusToggleNext = useRef<"collapse" | "expand" | "search" | null>(null);
+  const focusToggleNext = useRef<"collapse" | "expand" | null>(null);
+  // LAVIE-SEARCH-01: the search panel (sidebar row, rail icon or Ctrl/⌘ K)
+  // and the element focus returns to when it closes.
+  const [searchState, setSearchState] = useState<{
+    open: boolean;
+    tenantID: string;
+  }>({ open: false, tenantID: "" });
+  const [searchOpener, setSearchOpener] = useState<HTMLElement | null>(null);
+  const searchMounted = Boolean(tenantID) && searchState.tenantID === tenantID;
+  const searchOpen = searchMounted && searchState.open;
   const artifactsToggle = useRef<HTMLButtonElement>(null);
   const panelOpener = useRef<HTMLElement | null>(null);
   const restorePanelFocus = useRef(false);
@@ -410,14 +429,11 @@ export function LavieWorkspace() {
     if (!next) return;
     focusToggleNext.current = null;
     if (next === "collapse" && historyOpen) collapseButton.current?.focus();
-    if (next === "search" && historyOpen) searchInput.current?.focus();
     if (next === "expand" && !historyOpen) expandButton.current?.focus();
   }, [historyOpen]);
 
-  const toggleHistory = (
-    focusAfterOpen: "collapse" | "search" = "collapse",
-  ) => {
-    focusToggleNext.current = historyOpen ? "expand" : focusAfterOpen;
+  const toggleHistory = () => {
+    focusToggleNext.current = historyOpen ? "expand" : "collapse";
     if (autoCollapsed) {
       setHistoryForced(true);
       return;
@@ -465,6 +481,57 @@ export function LavieWorkspace() {
   };
   const openNotebook = (focusID: string | null, opener: HTMLElement | null) =>
     setNotebook({ focusID, opener });
+
+  const openSearch = (opener: HTMLElement | null) => {
+    setSearchOpener(opener);
+    setSearchState({ open: true, tenantID });
+  };
+
+  // Ctrl/⌘ K opens the search panel (Claude, ChatGPT), unless another
+  // dialog holds the keyboard.
+  useEffect(() => {
+    const handleKey = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.key.toLowerCase() !== "k"
+      )
+        return;
+      if (document.querySelector(".th-dialog-content")) return;
+      event.preventDefault();
+      const focused = document.activeElement;
+      setSearchOpener(
+        focused instanceof HTMLElement && focused !== document.body
+          ? focused
+          : null,
+      );
+      setSearchState({ open: true, tenantID });
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [tenantID]);
+
+  const openSearchThread = (thread: LavieThread) => {
+    if (thread.id === threadId) {
+      heading.current?.focus();
+      return;
+    }
+    focusHeadingNext.current = true;
+    navigate(`${LAVIE_PATH}/${thread.id}`);
+  };
+  const openSearchClass = (classroom: LavieClass) => {
+    navigate(`${LAVIE_PATH}?class=${encodeURIComponent(classroom.class_id)}`);
+    setFocusRequest((count) => count + 1);
+  };
+  const searchAction = (action: LavieSearchAction) => {
+    if (action === "new-chat") newChat();
+    else if (action === "notebook") openNotebook(null, searchOpener);
+    else setMemoryOpener({ opener: searchOpener });
+  };
   const practiceMistake = (mistake: LavieMistake) => {
     setNotebook(null);
     const classID =
@@ -520,7 +587,7 @@ export function LavieWorkspace() {
       }}
       onNavigate={openedThread}
       onNewChat={newChat}
-      searchRef={variant === "column" ? searchInput : undefined}
+      onSearch={(opener) => openSearch(fromHistory(opener))}
       tenantID={tenantID}
     />
   );
@@ -591,7 +658,7 @@ export function LavieWorkspace() {
                 }}
                 onExpand={() => toggleHistory()}
                 onNewChat={newChat}
-                onSearch={() => toggleHistory("search")}
+                onSearch={openSearch}
               />
             </aside>
           )}
@@ -830,6 +897,32 @@ export function LavieWorkspace() {
               <LavieMemoryDialog
                 onClose={() => setMemoryOpener(null)}
                 returnFocus={memoryOpener.opener}
+                tenantID={tenantID}
+              />
+            </Suspense>
+          )}
+          {searchMounted && (
+            <Suspense
+              fallback={
+                <span className="visually-hidden" role="status">
+                  {t("lavie.searchSearching")}
+                </span>
+              }
+            >
+              <LavieSearchDialog
+                activeThreadID={threadId}
+                classes={classItems}
+                dueCount={due.data ?? null}
+                key={tenantID}
+                memoryEnabled={memories.data?.enabled ?? null}
+                onAction={searchAction}
+                onOpenChange={(open) =>
+                  setSearchState((current) => ({ ...current, open }))
+                }
+                onOpenClass={openSearchClass}
+                onOpenThread={openSearchThread}
+                open={searchOpen}
+                returnFocus={searchOpener}
                 tenantID={tenantID}
               />
             </Suspense>

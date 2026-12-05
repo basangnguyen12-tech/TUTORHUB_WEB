@@ -29,8 +29,8 @@ import {
 import {
   Archive,
   ArchiveRestore,
-  BookMarked,
   GraduationCap,
+  NotebookPen,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -298,7 +298,7 @@ export default function LavieMistakeNotebookDialog({
     body = (
       <EmptyState
         description={t(subject ? "lavie.notebookEmptyFilter" : emptyText)}
-        icon={<BookMarked aria-hidden="true" />}
+        icon={<NotebookPen aria-hidden="true" />}
         title={t(emptyTitle)}
       />
     );

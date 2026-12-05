@@ -114,8 +114,21 @@ export function retryLavieRead(failureCount: number, error: Error) {
   );
 }
 
-export function useLavieThreads(tenantID: string, query: string) {
+/**
+ * The caller's threads, filtered by title when `query` is set. With
+ * `keepPrevious` (the search panel) the last results stay on screen while
+ * the next term loads, but only results of the same workspace.
+ */
+export function useLavieThreads(
+  tenantID: string,
+  query: string,
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   return useInfiniteQuery({
+    placeholderData: keepPrevious
+      ? (previous, previousQuery) =>
+          previousQuery?.queryKey[1] === tenantID ? previous : undefined
+      : undefined,
     queryKey: lavieQueryKeys.threads(tenantID, query),
     queryFn: ({ pageParam, signal }) =>
       listLavieThreads(

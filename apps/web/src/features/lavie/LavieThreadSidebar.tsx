@@ -19,29 +19,24 @@ import {
 } from "@tutorhub/ui";
 import {
   ArrowLeft,
-  BookMarked,
   Brain,
   ChevronDown,
   ClipboardPen,
   Lock,
   MoreHorizontal,
-  Pin,
+  NotebookPen,
   RefreshCw,
   School,
   Search,
-  X,
 } from "lucide-react";
 import {
-  useEffect,
   useId,
   useMemo,
   useRef,
   useState,
-  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
-  type RefObject,
   type UIEvent,
 } from "react";
 import { Link, useNavigate } from "react-router";
@@ -52,14 +47,13 @@ import { useMenuAfterClose } from "../chat-actions/useMenuAfterClose";
 import { LAVIE_PATH } from "./lavieAccess";
 import { classLockActive } from "./lavieClassModel";
 import { groupLavieThreads, LAVIE_TITLE_LIMIT } from "./lavieModel";
+import { lavieSearchShortcut } from "./lavieSearchModel";
 import {
   useHideLavieThread,
   useLavieThreads,
   useUpdateLavieThread,
 } from "./lavieQueries";
 import type { LavieAnnounce } from "./LavieMessageItem";
-
-const SEARCH_DEBOUNCE_MS = 300;
 
 /*
  * LAVIE-SIDEBAR-02: the studio sidebar after Claude and ChatGPT.
@@ -68,7 +62,8 @@ const SEARCH_DEBOUNCE_MS = 300;
  *   and the collapsed rail (`LavieSidebarRail`) draws the same icons at the
  *   same size and position, so collapsing only hides the labels.
  * - Flat rows: new chat, search, the mistake notebook and learning memory.
- * - The search pill is the Messages list's own (`.conversation-search`).
+ * - LAVIE-SEARCH-01: search is a row like Claude's "Search", not a field;
+ *   it opens the search panel (`LavieSearchDialog`, also on Ctrl/⌘ K).
  * - Sections: Pinned, class spaces (their "Projects"), Recents; each heading
  *   folds its section (Claude's "Pinned ⌄ / Recents ⌄"), remembered here.
  */
@@ -243,7 +238,7 @@ function LavieLearningButtons({
         onClick={(event) => learning.onOpenNotebook(event.currentTarget)}
         type="button"
       >
-        <BookMarked aria-hidden="true" className="lavie-nav__icon" />
+        <NotebookPen aria-hidden="true" className="lavie-nav__icon" />
         <span className="lavie-nav__label">{t("lavie.notebookButton")}</span>
         {due > 0 && (
           <span className="lavie-nav__badge">
@@ -414,8 +409,8 @@ export interface LavieSidebarRailProps {
   learning?: LavieSidebarLearning;
   onExpand: () => void;
   onNewChat: () => void;
-  /** Opens the column with its search field focused. */
-  onSearch: () => void;
+  /** Opens the search panel; focus returns to `opener` when it closes. */
+  onSearch: (opener: HTMLElement) => void;
 }
 
 /**
@@ -478,13 +473,16 @@ export function LavieSidebarRail({
                 <ClipboardPen aria-hidden="true" className="lavie-nav__icon" />
               </button>
             </Tooltip>
-          </div>
-          <div className="lavie-rail__search">
-            <Tooltip content={t("lavie.searchPlaceholder")} side="right">
+            <Tooltip
+              content={`${t("lavie.searchButton")} (${lavieSearchShortcut().join(" ")})`}
+              side="right"
+            >
               <button
-                aria-label={t("lavie.searchPlaceholder")}
+                aria-haspopup="dialog"
+                aria-keyshortcuts="Control+K Meta+K"
+                aria-label={t("lavie.searchButton")}
                 className="lavie-nav__item"
-                onClick={onSearch}
+                onClick={(event) => onSearch(event.currentTarget)}
                 type="button"
               >
                 <Search aria-hidden="true" className="lavie-nav__icon" />
@@ -503,7 +501,7 @@ export function LavieSidebarRail({
                   }
                   type="button"
                 >
-                  <BookMarked aria-hidden="true" className="lavie-nav__icon" />
+                  <NotebookPen aria-hidden="true" className="lavie-nav__icon" />
                   {due > 0 && (
                     <span aria-hidden="true" className="lavie-rail__badge">
                       {due > 9 ? "9+" : due}
@@ -563,8 +561,8 @@ export interface LavieThreadSidebarProps {
   };
   /** The collapse button, so the workspace can move focus onto it. */
   collapseRef?: Ref<HTMLButtonElement>;
-  /** The search field, so the rail's search button can focus it. */
-  searchRef?: RefObject<HTMLInputElement | null>;
+  /** Opens the search panel; focus returns to `opener` when it closes. */
+  onSearch: (opener: HTMLElement) => void;
 }
 
 export function LavieThreadSidebar({
@@ -575,39 +573,23 @@ export function LavieThreadSidebar({
   collapseRef,
   onNavigate,
   onNewChat,
-  searchRef,
+  onSearch,
   tenantID,
   learning,
 }: LavieThreadSidebarProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const searchID = useId();
-  const [query, setQuery] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
-  // Messages search behaviour: focused or typed in, the pill turns ink and
-  // shows its clear button.
-  const [searchActive, setSearchActive] = useState(false);
   const [folded, setFolded] = useState(readFoldedSections);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LavieThread | null>(null);
   const deleted = useRef<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const newChatButton = useRef<HTMLButtonElement>(null);
-  const ownSearchInput = useRef<HTMLInputElement>(null);
-  const searchInput = searchRef ?? ownSearchInput;
-  const quietSearchFocus = useRef(false);
   const rowMenu = useMenuAfterClose();
-  const threads = useLavieThreads(tenantID, searchTerm);
+  const shortcut = useMemo(() => lavieSearchShortcut(), []);
+  const threads = useLavieThreads(tenantID, "");
   const update = useUpdateLavieThread(tenantID);
   const hide = useHideLavieThread(tenantID);
-
-  useEffect(() => {
-    const timer = window.setTimeout(
-      () => setSearchTerm(query.trim()),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [query]);
 
   const items = useMemo(() => {
     const byID = new Map<string, LavieThread>();
@@ -692,37 +674,12 @@ export function LavieThreadSidebar({
     setDeleteTarget(null);
   };
 
-  /** Clears the search and keeps focus in the field without reopening it. */
-  const closeSearch = () => {
-    setQuery("");
-    setSearchActive(false);
-    const input = searchInput.current;
-    if (input && document.activeElement !== input) {
-      quietSearchFocus.current = true;
-      input.focus();
-    }
-  };
-
-  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Escape" || (!searchActive && !query)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeSearch();
-  };
-
-  const handleSearchBlur = (event: FocusEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget;
-    if (!(next instanceof Node) || !event.currentTarget.contains(next))
-      setSearchActive(false);
-  };
-
   const recentFolded = folded.has("recent");
-  const searching = searchTerm.length > 0;
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const element = event.currentTarget;
     if (
-      (searching || !recentFolded) &&
+      !recentFolded &&
       threads.hasNextPage &&
       !threads.isFetchingNextPage &&
       element.scrollHeight - element.scrollTop - element.clientHeight < 120
@@ -756,10 +713,6 @@ export function LavieThreadSidebar({
             onClick={onNavigate}
             to={`${LAVIE_PATH}/${thread.id}`}
           >
-            {/* The Pinned section says it; mixed results show the pin. */}
-            {searching && thread.pinned_at && (
-              <Pin aria-hidden="true" className="lavie-thread__pin" />
-            )}
             <span className="lavie-thread__title">{title}</span>
             {thread.class_id && (thread.class_code || thread.class_title) && (
               <span
@@ -826,7 +779,6 @@ export function LavieThreadSidebar({
     );
   };
 
-  const showClear = searchActive || query.length > 0;
   return (
     <nav
       aria-label={t("lavie.historyTitle")}
@@ -867,47 +819,21 @@ export function LavieThreadSidebar({
             <ClipboardPen aria-hidden="true" className="lavie-nav__icon" />
             <span className="lavie-nav__label">{t("lavie.newChat")}</span>
           </button>
-        </div>
-        {/* The Messages list's search pill, markup and classes included. */}
-        <div
-          aria-label={t("lavie.searchLabel")}
-          className="conversation-search lavie-history__search"
-          data-active={searchActive || query.trim() ? "true" : undefined}
-          onBlur={handleSearchBlur}
-          role="search"
-        >
-          <Search aria-hidden="true" className="conversation-search__icon" />
-          <label className="visually-hidden" htmlFor={searchID}>
-            {t("lavie.searchLabel")}
-          </label>
-          <input
-            autoComplete="off"
-            id={searchID}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              if (event.target === document.activeElement)
-                setSearchActive(true);
-            }}
-            onFocus={() => {
-              if (!quietSearchFocus.current) setSearchActive(true);
-              quietSearchFocus.current = false;
-            }}
-            onKeyDown={handleSearchKeyDown}
-            placeholder={t("lavie.searchPlaceholder")}
-            ref={searchInput}
-            type="search"
-            value={query}
-          />
-          {showClear && (
-            <button
-              aria-label={t("lavie.searchClear")}
-              className="conversation-search__clear"
-              onClick={closeSearch}
-              type="button"
-            >
-              <X aria-hidden="true" />
-            </button>
-          )}
+          <button
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Control+K Meta+K"
+            className="lavie-nav__item"
+            onClick={(event) => onSearch(event.currentTarget)}
+            type="button"
+          >
+            <Search aria-hidden="true" className="lavie-nav__icon" />
+            <span className="lavie-nav__label">{t("lavie.searchButton")}</span>
+            <span aria-hidden="true" className="lavie-nav__shortcut">
+              {shortcut.map((key) => (
+                <kbd key={key}>{key}</kbd>
+              ))}
+            </span>
+          </button>
         </div>
         {learning && <LavieLearningButtons learning={learning} />}
       </div>
@@ -915,7 +841,7 @@ export function LavieThreadSidebar({
         className="lavie-history__scroll scroll-autohide"
         onScroll={handleScroll}
       >
-        {!searching && pinned.length > 0 && (
+        {pinned.length > 0 && (
           <SidebarSection
             folded={folded.has("pinned")}
             label={t("lavie.groupPinned")}
@@ -924,7 +850,7 @@ export function LavieThreadSidebar({
             <ul className="lavie-history__list">{pinned.map(renderRow)}</ul>
           </SidebarSection>
         )}
-        {!searching && classes && (
+        {classes && (
           <LavieClassSpaces
             classes={classes}
             folded={folded.has("classes")}
@@ -952,28 +878,18 @@ export function LavieThreadSidebar({
           </div>
         )}
         {threads.data && items.length === 0 && (
-          <p className="lavie-history__state">
-            {searching ? t("lavie.historyNoMatch") : t("lavie.historyEmpty")}
-          </p>
+          <p className="lavie-history__state">{t("lavie.historyEmpty")}</p>
         )}
-        {searching
-          ? items.length > 0 && (
-              <SidebarSection label={t("lavie.groupResults")}>
-                <ul className="lavie-history__list">
-                  {[...pinned, ...recent].map(renderRow)}
-                </ul>
-              </SidebarSection>
-            )
-          : recent.length > 0 && (
-              <SidebarSection
-                folded={recentFolded}
-                label={t("lavie.groupRecent")}
-                onToggle={() => toggleSection("recent")}
-              >
-                <ul className="lavie-history__list">{recent.map(renderRow)}</ul>
-              </SidebarSection>
-            )}
-        {(searching || !recentFolded) && threads.isFetchNextPageError && (
+        {recent.length > 0 && (
+          <SidebarSection
+            folded={recentFolded}
+            label={t("lavie.groupRecent")}
+            onToggle={() => toggleSection("recent")}
+          >
+            <ul className="lavie-history__list">{recent.map(renderRow)}</ul>
+          </SidebarSection>
+        )}
+        {!recentFolded && threads.isFetchNextPageError && (
           <div className="lavie-history__state">
             <p>{t("lavie.historyError")}</p>
             <Button
@@ -985,7 +901,7 @@ export function LavieThreadSidebar({
             </Button>
           </div>
         )}
-        {(searching || !recentFolded) && threads.hasNextPage && (
+        {!recentFolded && threads.hasNextPage && (
           <div className="lavie-history__more">
             <Button
               leadingIcon={<ChevronDown />}

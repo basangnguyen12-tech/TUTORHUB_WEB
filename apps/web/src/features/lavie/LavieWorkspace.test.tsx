@@ -708,7 +708,7 @@ describe("LavieWorkspace sidebar", () => {
     return document.querySelector(".lavie-workspace");
   }
 
-  it("collapses into an icon rail and reopens with the search focused", async () => {
+  it("collapses into an icon rail whose search opens the search panel", async () => {
     // Focus opens the rail tooltip, whose arrow measures itself; jsdom has
     // no ResizeObserver.
     vi.stubGlobal(
@@ -732,6 +732,11 @@ describe("LavieWorkspace sidebar", () => {
     expect(
       within(recents).getByRole("link", { name: "Phương trình bậc hai" }),
     ).toBeInTheDocument();
+    // LAVIE-SEARCH-01: a Search row like Claude's, no search field.
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(
+      within(history).getByRole("button", { name: "Tìm kiếm" }),
+    ).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
 
     fireEvent.click(
       within(history).getByRole("button", { name: "Thu gọn lịch sử" }),
@@ -745,28 +750,58 @@ describe("LavieWorkspace sidebar", () => {
     expect(
       within(rail).getByRole("button", { name: "Cuộc trò chuyện mới" }),
     ).toBeInTheDocument();
-    // The rail shows icons only: no thread list, no search field.
+    // The rail shows icons only: no thread list.
     expect(
       within(rail).queryByRole("link", { name: "Phương trình bậc hai" }),
     ).toBeNull();
-    expect(screen.queryByRole("searchbox")).toBeNull();
 
-    fireEvent.click(
-      within(rail).getByRole("button", { name: "Tìm cuộc trò chuyện" }),
+    const railSearch = within(rail).getByRole("button", { name: "Tìm kiếm" });
+    expect(railSearch).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(railSearch);
+    // The panel opens over the rail; the column stays collapsed.
+    const panel = await screen.findByRole("dialog", {
+      name: "Tìm kiếm trong Lavie",
+    });
+    expect(workspace()).toHaveAttribute("data-rail", "true");
+    const field = within(panel).getByRole("combobox");
+    await waitFor(() => expect(field).toHaveFocus());
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(railSearch).toHaveFocus());
+  });
+
+  it("opens a chat from the search panel and opens it again with Ctrl K", async () => {
+    const api = createApi({
+      detail: { thread: thread(), messages: [userTurn, answerTurn] },
+    });
+    renderWorkspace("/app/messages/lavie", api.fetchMock);
+    const history = await screen.findByRole("navigation", {
+      name: "Lịch sử trò chuyện",
+    });
+    fireEvent.click(within(history).getByRole("button", { name: "Tìm kiếm" }));
+    const panel = await screen.findByRole("dialog", {
+      name: "Tìm kiếm trong Lavie",
+    });
+    const field = within(panel).getByRole("combobox");
+    await within(panel).findByRole("option", { name: /Phương trình bậc hai/ });
+    expect(field).toHaveAttribute(
+      "aria-activedescendant",
+      within(panel)
+        .getByRole("option", { name: /Phương trình bậc hai/ })
+        .getAttribute("id"),
     );
-    expect(workspace()).toHaveAttribute("data-history", "open");
-    const search = screen.getByRole("searchbox", { name: "Tìm theo tiêu đề" });
-    await waitFor(() => expect(search).toHaveFocus());
-    // The Messages pill: focused, it turns ink and offers its clear button.
-    expect(screen.getByRole("search")).toHaveAttribute("data-active", "true");
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        `/app/messages/lavie/${threadID}`,
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: "k" });
     expect(
-      screen.getByRole("button", { name: "Xóa tìm kiếm" }),
+      await screen.findByRole("dialog", { name: "Tìm kiếm trong Lavie" }),
     ).toBeInTheDocument();
-    fireEvent.change(search, { target: { value: "bậc" } });
-    fireEvent.keyDown(search, { key: "Escape" });
-    expect(search).toHaveValue("");
-    expect(search).toHaveFocus();
-    expect(screen.queryByRole("button", { name: "Xóa tìm kiếm" })).toBeNull();
   });
 
   it("starts a new chat from the rail", async () => {

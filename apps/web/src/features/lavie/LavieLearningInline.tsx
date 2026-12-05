@@ -1,7 +1,7 @@
 import type { LavieMessage, LavieSkillExecution } from "@tutorhub/api-client";
 import {
-  BookMarked,
   CalendarDays,
+  NotebookPen,
   Pin,
   School,
   type LucideIcon,
@@ -93,7 +93,7 @@ export function LavieLearningFooter({
           }
           type="button"
         >
-          <BookMarked aria-hidden="true" className="lavie-learning__icon" />
+          <NotebookPen aria-hidden="true" className="lavie-learning__icon" />
           {t("lavie.mistakeSavedStrip", { topic: entry.topic })}
         </button>
       ))}
@@ -106,7 +106,7 @@ export function LavieLearningFooter({
           }
           type="button"
         >
-          <BookMarked aria-hidden="true" />
+          <NotebookPen aria-hidden="true" />
           {t("lavie.mistakeCapture")}
         </button>
       )}
