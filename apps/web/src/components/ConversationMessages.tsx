@@ -53,6 +53,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -63,6 +64,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
@@ -283,6 +285,15 @@ function prefersReducedMotion() {
 /** How often the 24-hour recall rule re-evaluates while a thread is open. */
 const REMOVAL_CLOCK_MS = 60_000;
 
+/**
+ * MSG-INFO-PANEL-01: what the conversation info panel may ask the open
+ * thread to do ("Search", "Show in chat").
+ */
+export interface ConversationThreadControls {
+  openSearch: () => void;
+  showMessage: (messageID: string) => void;
+}
+
 export function ConversationMessages({
   actorID,
   canPostMessages,
@@ -292,6 +303,7 @@ export function ConversationMessages({
   hiddenThroughSequence = 0,
   readOnlyNotice,
   tenantID,
+  threadControls,
   toolbarTarget,
 }: {
   actorID: string;
@@ -308,6 +320,8 @@ export function ConversationMessages({
   /** Shown in place of the composer while the conversation is read-only. */
   readOnlyNotice?: string;
   tenantID: string;
+  /** MSG-INFO-PANEL-01: handle for the info panel's thread actions. */
+  threadControls?: Ref<ConversationThreadControls>;
   /** Header slot for the thread tools; rendered inline when absent. */
   toolbarTarget?: HTMLElement | null;
 }) {
@@ -2202,6 +2216,17 @@ export function ConversationMessages({
   const hasContent =
     normalizeDraft(draft).length > 0 || readyAttachmentIDs.length > 0;
   const searchID = `conversation-thread-search-${conversationID}`;
+
+  useImperativeHandle(threadControls, () => ({
+    openSearch: () => {
+      if (searchOpen) {
+        focusLater(document.getElementById(`${searchID}-input`));
+      } else {
+        setSearchOpen(true);
+      }
+    },
+    showMessage: jumpToMessage,
+  }));
 
   const tools = (
     <div className="conversation-thread-tools">

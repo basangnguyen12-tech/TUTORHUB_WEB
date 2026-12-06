@@ -242,6 +242,11 @@ export interface ConversationLiveOptions {
   enabled?: boolean;
   /** Poll interval in milliseconds; paused automatically while hidden. */
   refetchInterval?: number | false;
+  /**
+   * MSG-INFO-PANEL-01: a second reader of the same cache (the info panel)
+   * passes false so mounting it never refetches every loaded page.
+   */
+  refetchOnMount?: boolean;
 }
 
 export function useConversation(
@@ -292,6 +297,7 @@ export function useConversationMessages(
     initialPageParam: undefined as string | undefined,
     refetchInterval: options.refetchInterval ?? false,
     refetchIntervalInBackground: false,
+    refetchOnMount: options.refetchOnMount ?? true,
     retry: shouldRetryConversationQuery,
     staleTime: 10_000,
   });

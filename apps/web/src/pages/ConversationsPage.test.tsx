@@ -943,6 +943,78 @@ describe("ConversationsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the conversation info panel from the header and hands search to the thread (MSG-INFO-PANEL-01)", async () => {
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith(`/api/v1/conversations/${directID}/messages`)) {
+        return Promise.resolve(emptyMessagePageResponse());
+      }
+      if (path.endsWith(`/api/v1/conversations/${directID}`)) {
+        return Promise.resolve(jsonResponse(directConversation));
+      }
+      if (path.endsWith("/api/v1/conversations")) {
+        return Promise.resolve(listResponse([directConversation]));
+      }
+      if (/\/conversations\/[^/]+\/(pins|polls|viewer-marks)$/.test(path)) {
+        return Promise.resolve(jsonResponse({ items: [] }));
+      }
+      return Promise.reject(new Error(`Unexpected request: ${request.url}`));
+    });
+
+    renderPage(`/app/messages/${directID}`, fetchMock);
+    await screen.findByRole("heading", { level: 2, name: "TutorHub Student" });
+
+    const toggle = screen.getByRole("button", { name: "Thông tin hội thoại" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+
+    const panel = await screen.findByRole("complementary", {
+      name: "Thông tin hội thoại",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", panel.id);
+    await waitFor(() =>
+      expect(
+        within(panel).getByRole("heading", {
+          level: 2,
+          name: "Thông tin hội thoại",
+        }),
+      ).toHaveFocus(),
+    );
+    expect(await within(panel).findByText("Chưa có ảnh nào")).toBeVisible();
+
+    // The delete row reuses the page's confirmation.
+    fireEvent.click(
+      within(panel).getByRole("button", { name: /Xóa cuộc trò chuyện/ }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: "Xóa cuộc trò chuyện?",
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Narrow layouts: the overlay gives way to the thread's search field.
+    fireEvent.click(within(panel).getByRole("button", { name: "Tìm" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByRole("search", { name: "Tìm trong tin nhắn đã tải" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    const reopened = await screen.findByRole("complementary", {
+      name: "Thông tin hội thoại",
+    });
+    fireEvent.click(
+      within(reopened).getByRole("button", {
+        name: "Đóng thông tin hội thoại",
+      }),
+    );
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    await waitFor(() => expect(toggle).toHaveFocus());
+  });
+
   it("conceals a foreign or missing conversation without rendering cached detail", async () => {
     const fetchMock = vi.fn().mockImplementation((request: Request) => {
       const path = new URL(request.url).pathname;

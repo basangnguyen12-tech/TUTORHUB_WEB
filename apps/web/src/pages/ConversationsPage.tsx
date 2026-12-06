@@ -40,6 +40,7 @@ import {
   Mail,
   MessageSquarePlus,
   MoreHorizontal,
+  PanelRight,
   Pin,
   PinOff,
   RefreshCw,
@@ -77,6 +78,7 @@ import {
   type ConversationListSection,
   type ConversationMuteDuration,
 } from "../app/conversationPreferences";
+import { useConversationInfoPanelState } from "../app/conversationInfo";
 import {
   conversationCreationAvailability,
   conversationQueryKeys,
@@ -92,9 +94,11 @@ import {
   type TenantOperationAvailability,
 } from "../app/tenantCapabilities";
 import { shouldConcealTenantScopedData } from "../app/tenantDataAccess";
+import { ConversationInfoPanel } from "../components/ConversationInfoPanel";
 import {
   ConversationAvatar,
   ConversationMessages,
+  type ConversationThreadControls,
 } from "../components/ConversationMessages";
 import {
   contentKindExcerpt,
@@ -1289,9 +1293,16 @@ export function ConversationsPage() {
               ? conversationPreferences.deletionOf(conversationId)?.lastSequence
               : undefined
           }
+          isMuted={conversationPreferences.isMuted}
           isPinned={conversationPreferences.isPinned}
+          onDeleteHistory={(item) => {
+            deleteConfirmed.current = null;
+            setDeleteTarget(item);
+          }}
+          onMute={conversationPreferences.mute}
           onStartConversation={openCreate}
           onTogglePin={conversationPreferences.togglePin}
+          onUnmute={conversationPreferences.unmute}
           selected={Boolean(conversationId)}
           tenantID={tenantID ?? ""}
         />
@@ -1489,9 +1500,13 @@ function ConversationDetail({
   features,
   formatter,
   hiddenThroughSequence,
+  isMuted,
   isPinned,
+  onDeleteHistory,
+  onMute,
   onStartConversation,
   onTogglePin,
+  onUnmute,
   selected,
   tenantID,
 }: {
@@ -1504,14 +1519,24 @@ function ConversationDetail({
   formatter: Intl.DateTimeFormat;
   /** Messages up to this sequence were deleted on the viewer's side. */
   hiddenThroughSequence?: number;
+  isMuted: (conversationID: string) => boolean;
   isPinned: (conversationID: string) => boolean;
+  /** Opens the page's "Delete conversation" confirmation. */
+  onDeleteHistory: (conversation: Conversation) => void;
+  onMute: (conversationID: string, duration: ConversationMuteDuration) => void;
   onStartConversation: (event: MouseEvent<HTMLButtonElement>) => void;
   onTogglePin: (conversationID: string) => void;
+  onUnmute: (conversationID: string) => void;
   selected: boolean;
   tenantID: string;
 }) {
   const { t } = useI18n();
   const [toolsTarget, setToolsTarget] = useState<HTMLDivElement | null>(null);
+  // MSG-INFO-PANEL-01: Telegram-style info column beside the thread.
+  const infoPanel = useConversationInfoPanelState(conversation.data?.id ?? "");
+  const infoToggle = useRef<HTMLButtonElement>(null);
+  const infoHeading = useRef<HTMLHeadingElement>(null);
+  const threadControls = useRef<ConversationThreadControls>(null);
 
   if (!selected) {
     return (
@@ -1590,121 +1615,192 @@ function ConversationDetail({
     item.media_space_status === "open"
       ? `/app/media/spaces/${item.media_space_id}/prejoin`
       : null;
+  const infoOpen = infoPanel.open;
+
+  const openInfo = () => {
+    infoPanel.setOpen(true);
+    window.requestAnimationFrame(() => infoHeading.current?.focus());
+  };
+
+  const closeInfo = (returnFocus = true) => {
+    infoPanel.setOpen(false);
+    if (returnFocus) {
+      window.requestAnimationFrame(() => infoToggle.current?.focus());
+    }
+  };
+
+  /** Search and "Show in chat" need the thread, which the overlay covers. */
+  const revealThread = () => {
+    if (!infoPanel.docked) closeInfo(false);
+  };
 
   return (
-    <article
-      aria-labelledby="conversation-detail-title"
-      className="conversation-detail-panel"
+    <div
+      className="conversation-detail-shell"
+      data-info-panel={
+        infoOpen ? (infoPanel.docked ? "docked" : "overlay") : undefined
+      }
     >
-      <header className="conversation-detail-panel__header">
-        <DetailBackLink />
-        {/* Zalo-style presence: a green dot on the person's avatar plus a
+      <article
+        aria-labelledby="conversation-detail-title"
+        className="conversation-detail-panel"
+      >
+        <header className="conversation-detail-panel__header">
+          <DetailBackLink />
+          {/* Zalo-style presence: a green dot on the person's avatar plus a
             plain muted status line under the name (no pill, no kind label). */}
-        <span className="conversation-detail-panel__avatar">
-          <ConversationAvatar
-            conversation={item}
-            coverTheme={item.class_id ? coverFor(item.class_id) : undefined}
-            size="sm"
-          />
-          {item.kind === "direct" && !readOnly && (
-            <span aria-hidden="true" className="conversation-presence-dot" />
-          )}
-        </span>
-        <div className="conversation-detail-panel__identity">
-          <h2 id="conversation-detail-title" ref={detailHeading} tabIndex={-1}>
-            {item.title}
-          </h2>
-          <p
-            className="conversation-detail-panel__meta"
-            data-state={readOnly ? "read-only" : "active"}
-          >
-            {t(readOnly ? "conversations.readOnly" : "conversations.ready")}
-          </p>
-        </div>
-        <div className="conversation-detail-panel__actions">
-          {classPath && (
-            <Link className="conversation-cta" to={classPath}>
-              <span>{t("conversations.openClass")}</span>
-              <ArrowUpRight aria-hidden="true" />
-            </Link>
-          )}
-          {roomPath && (
-            <Link className="conversation-cta" to={roomPath}>
-              <span>{t("conversations.openRoom")}</span>
-              <ArrowUpRight aria-hidden="true" />
-            </Link>
-          )}
-          <div
-            className="conversation-detail-panel__tools"
-            ref={setToolsTarget}
-          />
-          <IconButton
-            className="conversation-thread-tools__button"
-            data-tooltip={t(
-              pinned
-                ? "conversations.unpinCurrent"
-                : "conversations.pinCurrent",
+          <span className="conversation-detail-panel__avatar">
+            <ConversationAvatar
+              conversation={item}
+              coverTheme={item.class_id ? coverFor(item.class_id) : undefined}
+              size="sm"
+            />
+            {item.kind === "direct" && !readOnly && (
+              <span aria-hidden="true" className="conversation-presence-dot" />
             )}
-            label={t(
-              pinned
-                ? "conversations.unpinCurrent"
-                : "conversations.pinCurrent",
-            )}
-            onClick={() => onTogglePin(item.id)}
-            size="sm"
-            variant="quiet"
-          >
-            {pinned ? <PinOff /> : <Pin />}
-          </IconButton>
-        </div>
-      </header>
-
-      <div className="conversation-subbar">
-        <nav
-          aria-label={t("conversations.detailNavLabel")}
-          className="conversation-subbar__nav"
-        >
-          <span aria-current="page" className="conversation-subbar__tab">
-            {t("conversations.chatTab")}
           </span>
-          {classPath && (
-            <>
-              <Link className="conversation-subbar__link" to={classPath}>
-                {t("conversations.openClass")}
+          <div className="conversation-detail-panel__identity">
+            <h2
+              id="conversation-detail-title"
+              ref={detailHeading}
+              tabIndex={-1}
+            >
+              {item.title}
+            </h2>
+            <p
+              className="conversation-detail-panel__meta"
+              data-state={readOnly ? "read-only" : "active"}
+            >
+              {t(readOnly ? "conversations.readOnly" : "conversations.ready")}
+            </p>
+          </div>
+          <div className="conversation-detail-panel__actions">
+            {classPath && (
+              <Link className="conversation-cta" to={classPath}>
+                <span>{t("conversations.openClass")}</span>
                 <ArrowUpRight aria-hidden="true" />
               </Link>
-              <Link
-                className="conversation-subbar__link"
-                to={`${classPath}?tab=materials`}
-              >
-                {t("conversations.openMaterials")}
+            )}
+            {roomPath && (
+              <Link className="conversation-cta" to={roomPath}>
+                <span>{t("conversations.openRoom")}</span>
                 <ArrowUpRight aria-hidden="true" />
               </Link>
-            </>
-          )}
-          {roomPath && (
-            <Link className="conversation-subbar__link" to={roomPath}>
-              {t("conversations.openRoom")}
-              <ArrowUpRight aria-hidden="true" />
-            </Link>
-          )}
-        </nav>
-      </div>
+            )}
+            <div
+              className="conversation-detail-panel__tools"
+              ref={setToolsTarget}
+            />
+            <IconButton
+              className="conversation-thread-tools__button"
+              data-tooltip={t(
+                pinned
+                  ? "conversations.unpinCurrent"
+                  : "conversations.pinCurrent",
+              )}
+              label={t(
+                pinned
+                  ? "conversations.unpinCurrent"
+                  : "conversations.pinCurrent",
+              )}
+              onClick={() => onTogglePin(item.id)}
+              size="sm"
+              variant="quiet"
+            >
+              {pinned ? <PinOff /> : <Pin />}
+            </IconButton>
+            <IconButton
+              aria-controls={infoOpen ? "conversation-info-panel" : undefined}
+              aria-expanded={infoOpen}
+              className="conversation-thread-tools__button conversation-info-toggle"
+              data-active={infoOpen || undefined}
+              data-tooltip={t("conversationInfo.toggle")}
+              label={t("conversationInfo.toggle")}
+              onClick={() => (infoOpen ? closeInfo() : openInfo())}
+              ref={infoToggle}
+              size="sm"
+              variant="quiet"
+            >
+              <PanelRight />
+            </IconButton>
+          </div>
+        </header>
 
-      <ConversationMessages
-        actorID={actorID}
-        canPostMessages={!readOnly}
-        conversation={item}
-        conversationID={item.id}
-        formatter={formatter}
-        hiddenThroughSequence={hiddenThroughSequence}
-        key={item.id}
-        readOnlyNotice={
-          readOnly ? t("conversations.readOnlyDescription") : undefined
-        }
-        tenantID={tenantID}
-        toolbarTarget={toolsTarget}
-      />
-    </article>
+        <div className="conversation-subbar">
+          <nav
+            aria-label={t("conversations.detailNavLabel")}
+            className="conversation-subbar__nav"
+          >
+            <span aria-current="page" className="conversation-subbar__tab">
+              {t("conversations.chatTab")}
+            </span>
+            {classPath && (
+              <>
+                <Link className="conversation-subbar__link" to={classPath}>
+                  {t("conversations.openClass")}
+                  <ArrowUpRight aria-hidden="true" />
+                </Link>
+                <Link
+                  className="conversation-subbar__link"
+                  to={`${classPath}?tab=materials`}
+                >
+                  {t("conversations.openMaterials")}
+                  <ArrowUpRight aria-hidden="true" />
+                </Link>
+              </>
+            )}
+            {roomPath && (
+              <Link className="conversation-subbar__link" to={roomPath}>
+                {t("conversations.openRoom")}
+                <ArrowUpRight aria-hidden="true" />
+              </Link>
+            )}
+          </nav>
+        </div>
+
+        <ConversationMessages
+          actorID={actorID}
+          canPostMessages={!readOnly}
+          conversation={item}
+          conversationID={item.id}
+          formatter={formatter}
+          hiddenThroughSequence={hiddenThroughSequence}
+          key={item.id}
+          readOnlyNotice={
+            readOnly ? t("conversations.readOnlyDescription") : undefined
+          }
+          tenantID={tenantID}
+          threadControls={threadControls}
+          toolbarTarget={toolsTarget}
+        />
+      </article>
+      {infoOpen && (
+        <ConversationInfoPanel
+          actorID={actorID}
+          conversation={item}
+          coverTheme={item.class_id ? coverFor(item.class_id) : undefined}
+          headingRef={infoHeading}
+          hiddenThroughSequence={hiddenThroughSequence}
+          id="conversation-info-panel"
+          key={item.id}
+          muted={isMuted(item.id)}
+          onClose={() => closeInfo()}
+          onDeleteHistory={() => onDeleteHistory(item)}
+          onMute={(duration) => onMute(item.id, duration)}
+          onSearch={() => {
+            revealThread();
+            threadControls.current?.openSearch();
+          }}
+          onShowMessage={(messageID) => {
+            revealThread();
+            threadControls.current?.showMessage(messageID);
+          }}
+          onTogglePin={() => onTogglePin(item.id)}
+          onUnmute={() => onUnmute(item.id)}
+          pinned={pinned}
+          tenantID={tenantID}
+        />
+      )}
+    </div>
   );
 }

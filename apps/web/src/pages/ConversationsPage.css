@@ -1106,6 +1106,26 @@
   background: var(--msg-surface);
 }
 
+/* MSG-INFO-PANEL-01: the thread and its Telegram-style info column share
+   the detail pane. Wide screens dock the column; narrower ones overlay it
+   (see the breakpoints below). */
+.conversation-detail-shell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.conversation-detail-shell > .conversation-detail-panel {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.conversations-page .conversation-info-toggle[data-active] {
+  background: var(--msg-active);
+  color: var(--msg-active-ink);
+}
+
 .conversation-detail-panel--prompt,
 .conversation-detail-panel--state {
   justify-content: center;
@@ -2847,6 +2867,28 @@
 }
 
 /* ---------- Responsive ---------- */
+/* MSG-INFO-PANEL-01: below the docked width the column slides over the
+   thread instead of squeezing it. */
+@media (max-width: 1279px) {
+  .conversation-detail-shell[data-info-panel="overlay"] > .conversation-info {
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(360px, 100%);
+    box-shadow: -16px 0 36px rgb(15 23 42 / 0.16);
+    animation: conversation-info-slide-in 180ms ease-out;
+  }
+}
+
+@keyframes conversation-info-slide-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(24px);
+  }
+}
+
 @media (max-width: 1100px) {
   .page-content.conversations-page {
     grid-template-columns: minmax(17.5rem, 19.5rem) minmax(0, 1fr);
@@ -2863,8 +2905,24 @@
   }
 
   .conversations-page[data-view="list"] .conversation-detail-panel,
+  .conversations-page[data-view="list"] .conversation-detail-shell,
   .conversations-page[data-view="detail"] .conversation-list-panel {
     display: none;
+  }
+
+  /* Phones: the info column fills the detail pane (its ✕ goes back); hide
+     the occluded thread from keyboard Tab order while preserving scrollTop. */
+  .conversation-detail-shell[data-info-panel] > .conversation-detail-panel {
+    visibility: hidden;
+  }
+
+  .conversation-detail-shell[data-info-panel] > .conversation-info {
+    position: absolute;
+    z-index: 6;
+    inset: 0;
+    width: 100%;
+    border-left: 0;
+    box-shadow: none;
   }
 
   .conversation-list-panel {
@@ -2984,6 +3042,10 @@
   .conversation-filter--category svg,
   .conversation-section__toggle svg {
     transition: none;
+  }
+
+  .conversation-detail-shell > .conversation-info {
+    animation: none;
   }
 }
 
