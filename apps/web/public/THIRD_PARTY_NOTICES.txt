@@ -153,3 +153,18 @@ Modified:  No. The unicode-range WOFF2 subsets are served unchanged as hashed
   DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
   FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
   OTHER DEALINGS IN THE FONT SOFTWARE.
+
+------------------------------------------------------------------------
+Solar Icon Set (navigation icon)
+------------------------------------------------------------------------
+
+Material:  "home-smile" linear icon from the Solar Icon Set.
+Creator:   480 Design — https://github.com/480-Design/Solar-Icon-Set
+License:   Creative Commons Attribution 4.0 International (CC BY 4.0) —
+           https://creativecommons.org/licenses/by/4.0/
+           (legal code: https://creativecommons.org/licenses/by/4.0/legalcode)
+Used in:   Overview navigation item in the main web sidebar
+           (apps/web/src/components/SidebarNavIcons.tsx).
+Changes:   Adapted into an inline React SVG component inheriting currentColor
+           and stroke-width 1.8 on a 24x24 viewBox (CC BY 4.0 Section 3(a)(1)(B)).
+           480 Design does not endorse TutorHub or its use of the material.

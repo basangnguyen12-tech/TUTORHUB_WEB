@@ -184,6 +184,13 @@ describe("web shell", () => {
       screen.queryByRole("button", { name: "Đăng xuất" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Có kết nối")).not.toBeInTheDocument();
+    // NAV-SIDEBAR-SAAS-03: only a presence dot on the avatar, not the
+    // connection status itself (that stays in Settings > System).
+    expect(footer.querySelector(".app-sidebar__status")).toHaveAttribute(
+      "data-online",
+      "true",
+    );
+    expect(footer).toHaveAccessibleName(/Đang hoạt động/);
   });
 
   it("moves language, connection and sign-out into Settings > System", async () => {

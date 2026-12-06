@@ -14,15 +14,10 @@ import {
   Check,
   ChevronsUpDown,
   Circle,
-  GraduationCap,
-  House,
-  MessageSquare,
   Settings,
   X,
 } from "lucide-react";
 import {
-  createContext,
-  useContext,
   useEffect,
   useId,
   useRef,
@@ -39,6 +34,7 @@ import {
 } from "../app/routes";
 import { LavieMark } from "./LavieMark";
 import { SidebarToggleIcon } from "./SidebarToggleIcon";
+import { ClassroomIcon, HomeSmileIcon, MessagesIcon } from "./SidebarNavIcons";
 import { UserAvatar } from "./UserAvatar";
 
 /**
@@ -46,7 +42,10 @@ import { UserAvatar } from "./UserAvatar";
  * icon + label items, desktop icon-rail collapse, mobile drawer). Which items
  * show is still decided by `getVisibleNavigationItems`; this file only groups
  * and renders them. NAV-SIDEBAR-SAAS-02: white SaaS workspace popover and the
- * Claude-style collapse glyph.
+ * Claude-style collapse glyph. NAV-SIDEBAR-SAAS-03: the collapse toggle sits
+ * beside the workspace card; on the icon rail the logo itself expands the
+ * sidebar (the toggle glyph shows through on hover/focus), the active item is
+ * a white card and the account row carries a connection dot.
  */
 
 /**
@@ -56,20 +55,29 @@ import { UserAvatar } from "./UserAvatar";
 export const SIDEBAR_COLLAPSED_KEY = "tutorhub.sidebar-collapsed";
 
 /**
- * TutorHub logo downscaled from `images/auth/logomoi.png` (sign-in page and
- * favicon, 512px / 455KB) to 64px / ~9KB: sharp at 28px on 2x screens.
+ * TutorHub logo (white bezel) downscaled from `images/auth/logomoi.png`
+ * (sign-in page and favicon, 512px / 455KB): the 64px copy for 1x screens,
+ * the 128px copy (also used by the loading screen) for 2x at 36px.
  */
 const BRAND_LOGO_SRC = "/images/brand/tutorhub-logo-64.png";
+const BRAND_LOGO_SRCSET =
+  "/images/brand/tutorhub-logo-64.png 1x, /images/brand/tutorhub-logo-128.png 2x";
 
-function BrandLogo() {
+function BrandLogo({
+  className = "app-switcher__logo",
+}: {
+  className?: string;
+}) {
   return (
     <img
       alt=""
-      className="app-switcher__logo"
+      className={className}
       decoding="async"
-      height={28}
+      draggable={false}
+      height={36}
       src={BRAND_LOGO_SRC}
-      width={28}
+      srcSet={BRAND_LOGO_SRCSET}
+      width={36}
     />
   );
 }
@@ -122,9 +130,9 @@ type NavigationIcon = ComponentType<{
 }>;
 
 const navigationIcons: Readonly<Record<string, NavigationIcon>> = {
-  "/app/home": House,
-  "/app/classrooms": GraduationCap,
-  "/app/messages": MessageSquare,
+  "/app/home": HomeSmileIcon,
+  "/app/classrooms": ClassroomIcon,
+  "/app/messages": MessagesIcon,
   // Literal on purpose: routes.tsx imports this module through AppShell,
   // so its exports are not initialised while this map is built.
   "/app/messages/lavie": LavieMark,
@@ -183,13 +191,6 @@ export interface WorkspaceSwitcherProps {
   onSelect: (tenantID: string) => void;
 }
 
-/**
- * True while the desktop sidebar is the icon rail. `AppShell` builds the
- * switcher element, so the rail state reaches it through context rather
- * than props.
- */
-const SidebarCollapsedContext = createContext(false);
-
 const MONOGRAM_CHARACTER = /[\p{L}\p{N}]/u;
 
 /** First letter or digit of a name (whole code point), for the row badge. */
@@ -203,8 +204,9 @@ function workspaceMonogram(name: string, locale: string) {
 /**
  * NAV-SIDEBAR-SAAS-02: "TutorHub" is the title and the active workspace the
  * subtitle. With two or more workspaces the face is a menu button that opens
- * a portalled white popover (never clipped by the sidebar's overflow), to
- * the right of the trigger on the collapsed icon rail.
+ * a portalled white popover (never clipped by the sidebar's overflow).
+ * NAV-SIDEBAR-SAAS-03: only the expanded sidebar and the mobile drawer show
+ * it; the icon rail puts the logo-shaped expand button in its place.
  */
 export function WorkspaceSwitcher({
   activeTenant,
@@ -213,7 +215,6 @@ export function WorkspaceSwitcher({
   onSelect,
 }: WorkspaceSwitcherProps) {
   const { language, t } = useI18n();
-  const collapsed = useContext(SidebarCollapsedContext);
   const [menuOpen, setMenuOpen] = useState(false);
   // Radix focuses a row on hover too, so `:focus-visible` cannot tell mouse
   // from keyboard: the last input decides whether rows get a focus ring.
@@ -221,29 +222,20 @@ export function WorkspaceSwitcher({
 
   if (!activeTenant) {
     const chooseLabel = t("shell.chooseWorkspace");
-    const chooseLink = (
-      <Link
-        aria-label={chooseLabel}
-        className="app-switcher__choose"
-        title={collapsed ? undefined : chooseLabel}
-        to="/app/home"
-      >
-        <BrandLogo />
-        <span className="app-switcher__text">
-          <strong>{t("brand.product")}</strong>
-          <small>{chooseLabel}</small>
-        </span>
-      </Link>
-    );
     return (
       <div className="workspace-select app-switcher app-switcher--empty">
-        {collapsed ? (
-          <Tooltip content={chooseLabel} side="right">
-            {chooseLink}
-          </Tooltip>
-        ) : (
-          chooseLink
-        )}
+        <Link
+          aria-label={chooseLabel}
+          className="app-switcher__choose"
+          title={chooseLabel}
+          to="/app/home"
+        >
+          <BrandLogo />
+          <span className="app-switcher__text">
+            <strong>{t("brand.product")}</strong>
+            <small>{chooseLabel}</small>
+          </span>
+        </Link>
       </div>
     );
   }
@@ -269,48 +261,35 @@ export function WorkspaceSwitcher({
 
   const triggerLabel = `${t("workspace.activeLabel")}: ${activeTenant.name}`;
   const isOpen = menuOpen && !isPending;
-  // `aria-expanded` (not `data-state`) styles the open face: on the rail the
-  // Tooltip trigger's Slot passes its own `data-state` down to the button.
-  const trigger = (
-    <MenuTrigger asChild>
-      <button
-        aria-busy={isPending || undefined}
-        aria-label={triggerLabel}
-        className="app-switcher__trigger"
-        disabled={isPending}
-        onKeyDown={() => setMenuInput("keyboard")}
-        onPointerDown={() => setMenuInput("pointer")}
-        type="button"
-      >
-        <BrandLogo />
-        <span className="app-switcher__text">
-          <strong>{t("brand.product")}</strong>
-          <small title={activeTenant.name}>{activeTenant.name}</small>
-        </span>
-        <ChevronsUpDown
-          aria-hidden="true"
-          className="app-switcher__chevron"
-          strokeWidth={1.75}
-        />
-      </button>
-    </MenuTrigger>
-  );
 
   return (
     <div
       className={`workspace-select app-switcher app-switcher--interactive${isOpen ? " app-switcher--open" : ""}${isPending ? " app-switcher--busy" : ""}`}
     >
       <Menu onOpenChange={setMenuOpen} open={isOpen}>
-        {/* The tooltip closes on pointerdown and when focus moves into the
-            menu, and the modal menu blocks hover, so it never covers the
-            open popover. */}
-        {collapsed ? (
-          <Tooltip content={triggerLabel} side="right">
-            {trigger}
-          </Tooltip>
-        ) : (
-          trigger
-        )}
+        {/* `aria-expanded` (not `data-state`) styles the open face. */}
+        <MenuTrigger asChild>
+          <button
+            aria-busy={isPending || undefined}
+            aria-label={triggerLabel}
+            className="app-switcher__trigger"
+            disabled={isPending}
+            onKeyDown={() => setMenuInput("keyboard")}
+            onPointerDown={() => setMenuInput("pointer")}
+            type="button"
+          >
+            <BrandLogo />
+            <span className="app-switcher__text">
+              <strong>{t("brand.product")}</strong>
+              <small title={activeTenant.name}>{activeTenant.name}</small>
+            </span>
+            <ChevronsUpDown
+              aria-hidden="true"
+              className="app-switcher__chevron"
+              strokeWidth={1.75}
+            />
+          </button>
+        </MenuTrigger>
         <MenuContent
           align="start"
           className="app-switcher-menu"
@@ -321,8 +300,8 @@ export function WorkspaceSwitcher({
           onPointerMove={(event) => {
             if (event.pointerType !== "touch") setMenuInput("pointer");
           }}
-          side={collapsed ? "right" : "bottom"}
-          sideOffset={collapsed ? 8 : 6}
+          side="bottom"
+          sideOffset={6}
         >
           <MenuLabel className="app-switcher-menu__label">
             {t("workspace.menuLabel")}
@@ -395,7 +374,7 @@ function SidebarLink({
       <Icon
         aria-hidden="true"
         className="app-navigation__icon"
-        strokeWidth={1.75}
+        strokeWidth={1.8}
       />
       <span className="app-navigation__text">{label}</span>
     </>
@@ -450,6 +429,11 @@ export interface AppSidebarProps {
    * shell passes false while capabilities load or fail).
    */
   lavieEnabled?: boolean;
+  /**
+   * NAV-SIDEBAR-SAAS-03: browser connectivity (`useOnlineStatus`), shown as
+   * the dot on the account avatar: green online, grey offline.
+   */
+  isOnline?: boolean;
 }
 
 export function AppSidebar({
@@ -461,6 +445,7 @@ export function AppSidebar({
   displayName,
   roleLabel,
   lavieEnabled = false,
+  isOnline = true,
 }: AppSidebarProps) {
   const { t } = useI18n();
   const { pathname } = useLocation();
@@ -470,6 +455,9 @@ export function AppSidebar({
   const drawerActive = isOpen && isCompact;
   const sidebarID = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  // The collapse and expand buttons swap on toggle; keyboard focus follows.
+  const toggleButtonRef = useRef<HTMLButtonElement>(null);
+  const refocusToggle = useRef(false);
   const onCloseRef = useRef(onClose);
   const groups = groupNavigationItems(items, lavieEnabled);
   // Inside the Lavie studio only its own item is current, not Messages.
@@ -495,8 +483,20 @@ export function AppSidebar({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [drawerActive]);
 
-  const toggleCollapsed = () => {
+  useEffect(() => {
+    if (!refocusToggle.current) return;
+    refocusToggle.current = false;
+    toggleButtonRef.current?.focus();
+  }, [collapsed]);
+
+  /**
+   * `fromKeyboard` (a click with `detail === 0`: Enter/Space) moves focus to
+   * the button that replaces the pressed one; a mouse click leaves it, so
+   * the new button's tooltip does not pop up away from the pointer.
+   */
+  const toggleCollapsed = (fromKeyboard: boolean) => {
     const next = !isCollapsedPreference;
+    refocusToggle.current = fromKeyboard;
     writeSidebarCollapsed(next);
     setIsCollapsedPreference(next);
   };
@@ -504,6 +504,34 @@ export function AppSidebar({
   const collapseLabel = collapsed
     ? t("shell.expandSidebar")
     : t("shell.collapseSidebar");
+  const statusLabel = isOnline
+    ? t("shell.presence.online")
+    : t("shell.presence.offline");
+
+  const accountLink = (
+    <Link
+      className="app-sidebar__footer"
+      onClick={() => onClose(false)}
+      title={collapsed ? undefined : t("shell.accountSettings")}
+      to="/app/settings"
+    >
+      <span className="app-sidebar__avatar-frame">
+        {/* MSG-AVATAR-SEARCH-CLASSIN-01: Zalo-style default avatar; the
+            name next to it carries the meaning. */}
+        <UserAvatar className="app-sidebar__avatar" size="sm" />
+        <span
+          aria-hidden="true"
+          className="app-sidebar__status"
+          data-online={isOnline ? "true" : "false"}
+        />
+      </span>
+      <span className="app-sidebar__identity">
+        <span className="app-sidebar__role">{roleLabel}</span>
+        <strong>{displayName}</strong>
+        <span className="visually-hidden">{statusLabel}</span>
+      </span>
+    </Link>
+  );
 
   // Own provider: the shell must not depend on an outer TooltipProvider.
   return (
@@ -522,18 +550,53 @@ export function AppSidebar({
         id={sidebarID}
       >
         <div className="app-sidebar__header">
-          <SidebarCollapsedContext.Provider value={collapsed}>
-            {workspaceSwitcher}
-          </SidebarCollapsedContext.Provider>
-          <button
-            aria-label={t("shell.closeNavigation")}
-            className="app-sidebar__close"
-            onClick={() => onClose(true)}
-            ref={closeButtonRef}
-            type="button"
-          >
-            <X aria-hidden="true" />
-          </button>
+          {collapsed ? (
+            // Icon rail: the logo is the expand button; hover or keyboard
+            // focus swaps it for the toggle glyph so the action is visible.
+            <Tooltip content={collapseLabel} side="right">
+              <button
+                aria-controls={sidebarID}
+                aria-expanded={false}
+                aria-label={collapseLabel}
+                className="app-sidebar__expand"
+                onClick={(event) => toggleCollapsed(event.detail === 0)}
+                ref={toggleButtonRef}
+                type="button"
+              >
+                <BrandLogo className="app-sidebar__expand-logo" />
+                <SidebarToggleIcon
+                  className="app-sidebar__expand-icon"
+                  side="right"
+                />
+              </button>
+            </Tooltip>
+          ) : (
+            <>
+              {workspaceSwitcher}
+              <Tooltip content={collapseLabel} side="bottom">
+                <button
+                  aria-controls={sidebarID}
+                  aria-expanded
+                  aria-label={collapseLabel}
+                  className="app-sidebar__collapse"
+                  onClick={(event) => toggleCollapsed(event.detail === 0)}
+                  ref={toggleButtonRef}
+                  type="button"
+                >
+                  <SidebarToggleIcon side="left" />
+                </button>
+              </Tooltip>
+              <button
+                aria-label={t("shell.closeNavigation")}
+                className="app-sidebar__close"
+                onClick={() => onClose(true)}
+                ref={closeButtonRef}
+                type="button"
+              >
+                <X aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
 
         <nav
@@ -576,33 +639,13 @@ export function AppSidebar({
         </nav>
 
         <div className="app-sidebar__bottom">
-          <Link
-            className="app-sidebar__footer"
-            onClick={() => onClose(false)}
-            title={t("shell.accountSettings")}
-            to="/app/settings"
-          >
-            {/* MSG-AVATAR-SEARCH-CLASSIN-01: Zalo-style default avatar; the
-                name next to it carries the meaning. */}
-            <UserAvatar className="app-sidebar__avatar" size="sm" />
-            <span className="app-sidebar__identity">
-              <span className="app-sidebar__role">{roleLabel}</span>
-              <strong>{displayName}</strong>
-            </span>
-          </Link>
-          <Tooltip content={collapseLabel} side={collapsed ? "right" : "top"}>
-            <button
-              aria-controls={sidebarID}
-              aria-expanded={!collapsed}
-              aria-label={collapseLabel}
-              className="app-sidebar__collapse"
-              onClick={toggleCollapsed}
-              type="button"
-            >
-              {/* Expanded collapses leftward ("left"); collapsed expands rightward ("right"). */}
-              <SidebarToggleIcon side={collapsed ? "right" : "left"} />
-            </button>
-          </Tooltip>
+          {collapsed ? (
+            <Tooltip content={`${displayName} · ${statusLabel}`} side="right">
+              {accountLink}
+            </Tooltip>
+          ) : (
+            accountLink
+          )}
         </div>
       </aside>
     </TooltipProvider>

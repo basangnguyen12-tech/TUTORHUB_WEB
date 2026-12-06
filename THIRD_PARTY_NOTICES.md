@@ -74,3 +74,16 @@ license). Google does not endorse TutorHub or its use of the material.
 - **Modifications:** none. Fontsource's `unicode-range` WOFF2 subsets are
   served unchanged as hashed same-origin files under `/assets/`, with the
   original name and license metadata kept. The font is not sold on its own.
+
+## Solar Icon Set (navigation icon)
+
+- **Material:** the `home-smile` linear icon from the Solar Icon Set.
+- **Creator:** 480 Design — <https://github.com/480-Design/Solar-Icon-Set>
+- **License:** Creative Commons Attribution 4.0 International (CC BY 4.0) —
+  <https://creativecommons.org/licenses/by/4.0/>
+  (legal code: <https://creativecommons.org/licenses/by/4.0/legalcode>).
+- **Used in:** `apps/web/src/components/SidebarNavIcons.tsx` (`HomeSmileIcon`
+  for the Overview item in the main application sidebar).
+- **Modifications (CC BY 4.0, Section 3(a)(1)(B)):** converted the SVG `<path>`
+  into an inline React component inheriting `currentColor` and `strokeWidth={1.8}`
+  on a `24×24` viewBox. No endorsement by 480 Design is implied.

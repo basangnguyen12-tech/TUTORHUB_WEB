@@ -168,6 +168,7 @@ export function AppShell() {
       <AppSidebar
         displayName={displayName}
         isCompact={isCompact}
+        isOnline={isOnline}
         isOpen={isNavigationOpen}
         items={visibleNavigationItems}
         lavieEnabled={lavieEnabled}

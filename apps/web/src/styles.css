@@ -267,8 +267,28 @@ textarea:focus-visible {
   background: var(--color-canvas);
 }
 
+/* NAV-SIDEBAR-SAAS-03: neutral zinc palette from the approved design
+   (light; the dark set applies wherever `data-theme="dark"` wraps it). */
 .app-sidebar {
-  --app-sidebar-width: 15rem;
+  --app-sidebar-width: 17rem;
+  --app-sidebar-bg: #f7f7f8;
+  --app-sidebar-line: #e6e6ea;
+  --app-sidebar-card: #ffffff;
+  --app-sidebar-card-border: #e4e4e7;
+  --app-sidebar-card-shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  --app-sidebar-card-hover: #f4f4f5;
+  --app-sidebar-active-bg: #ffffff;
+  --app-sidebar-active-border: #e4e4e7;
+  --app-sidebar-active-shadow:
+    0 1px 2px rgb(16 24 40 / 6%), 0 1px 1px rgb(16 24 40 / 3%);
+  --app-sidebar-hover: #ececef;
+  --app-sidebar-text: #18181b;
+  --app-sidebar-soft: #3f3f46;
+  --app-sidebar-muted: #66666f;
+  --app-sidebar-icon: #71717a;
+  --app-sidebar-accent: #4f46e5;
+  --app-sidebar-online: #22c55e;
+  --app-sidebar-offline: #a1a1aa;
 
   position: sticky;
   top: 0;
@@ -277,13 +297,33 @@ textarea:focus-visible {
   height: 100dvh;
   flex-direction: column;
   overflow: hidden;
-  border-right: 1px solid var(--color-border);
-  background: var(--color-surface);
+  border-right: 1px solid var(--app-sidebar-line);
+  background: var(--app-sidebar-bg);
+  color: var(--app-sidebar-text);
   transition: width var(--duration-base) var(--ease-standard);
 }
 
+[data-theme="dark"] .app-sidebar {
+  --app-sidebar-bg: #111113;
+  --app-sidebar-line: #232328;
+  --app-sidebar-card: #18181b;
+  --app-sidebar-card-border: #2a2a30;
+  --app-sidebar-card-shadow: none;
+  --app-sidebar-card-hover: #1c1c21;
+  --app-sidebar-active-bg: #1f1f24;
+  --app-sidebar-active-border: #2e2e35;
+  --app-sidebar-active-shadow: none;
+  --app-sidebar-hover: #1c1c21;
+  --app-sidebar-text: #f4f4f5;
+  --app-sidebar-soft: #d4d4d8;
+  --app-sidebar-muted: #9d9da7;
+  --app-sidebar-icon: #a1a1aa;
+  --app-sidebar-accent: #9590ef;
+  --app-sidebar-offline: #71717a;
+}
+
 .app-sidebar--collapsed {
-  --app-sidebar-width: 3.75rem;
+  --app-sidebar-width: 4.75rem;
 }
 
 .app-sidebar-backdrop {
@@ -292,26 +332,28 @@ textarea:focus-visible {
 
 .app-sidebar__header {
   display: flex;
-  min-height: 64px;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 10px;
-  border-bottom: 1px solid var(--color-border);
+  gap: 8px;
+  padding: 14px 12px 0;
 }
 
-/* NAV-SIDEBAR-SAAS-02: "TutorHub" title over the active workspace name. */
+/* NAV-SIDEBAR-SAAS-02: "TutorHub" title over the active workspace name.
+   NAV-SIDEBAR-SAAS-03: shown as a white card on the grey sidebar. */
 .app-switcher {
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: 52px;
   flex: 1 1 auto;
   align-items: center;
   gap: 10px;
-  padding: 6px;
-  border-radius: var(--radius-md);
-  color: var(--color-text);
+  padding: 7px 8px;
+  border: 1px solid var(--app-sidebar-card-border, var(--color-border));
+  border-radius: 12px;
+  background: var(--app-sidebar-card, var(--color-surface));
+  box-shadow: var(--app-sidebar-card-shadow, none);
+  color: var(--app-sidebar-text, var(--color-text));
 }
 
 .app-switcher--interactive,
@@ -324,14 +366,14 @@ textarea:focus-visible {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 50px;
   flex: 1 1 auto;
   align-items: center;
   gap: 10px;
   margin: 0;
-  padding: 6px;
+  padding: 6px 8px 6px 7px;
   border: 0;
-  border-radius: inherit;
+  border-radius: 11px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -347,17 +389,17 @@ textarea:focus-visible {
 
 .app-switcher__trigger:hover:not(:disabled),
 .app-switcher__choose:hover {
-  background: var(--color-canvas);
+  background: var(--app-sidebar-card-hover, var(--color-canvas));
 }
 
 .app-switcher__trigger[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+  background: var(--app-sidebar-hover, var(--color-canvas));
 }
 
 .app-switcher__trigger:focus-visible,
 .app-switcher__choose:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline: 2px solid var(--app-sidebar-accent, var(--color-accent));
+  outline-offset: 1px;
 }
 
 /* Pending switch: locked in place, no fade of the whole face. */
@@ -370,14 +412,16 @@ textarea:focus-visible {
   opacity: 0.7;
 }
 
-/* Real TutorHub logo (64px copy of the sign-in/favicon asset), decorative
-   here: the "TutorHub" title beside it carries the brand name. */
-.app-switcher__logo {
+/* Real TutorHub logo (white-bezel sign-in/favicon asset), decorative here:
+   the "TutorHub" title beside it carries the brand name. */
+.app-switcher__logo,
+.app-sidebar__expand-logo {
   display: block;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   flex: none;
   object-fit: contain;
+  user-select: none;
 }
 
 .app-switcher__text {
@@ -395,31 +439,31 @@ textarea:focus-visible {
 }
 
 .app-switcher__text strong {
-  color: var(--color-text);
+  color: var(--app-sidebar-text, var(--color-text));
   font-size: 14px;
   font-weight: var(--font-weight-semibold);
   letter-spacing: -0.005em;
-  line-height: 1.25;
+  line-height: 18px;
 }
 
 .app-switcher__text small {
-  color: var(--color-text-muted);
+  color: var(--app-sidebar-muted, var(--color-text-muted));
   font-size: 12px;
-  font-weight: var(--font-weight-medium);
-  line-height: 1.3;
+  font-weight: var(--font-weight-regular, 400);
+  line-height: 16px;
 }
 
 .app-switcher__chevron {
   width: 16px;
   height: 16px;
   flex: none;
-  color: var(--color-text-muted);
+  color: var(--app-sidebar-icon, var(--color-text-muted));
   transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .app-switcher__trigger:hover:not(:disabled) .app-switcher__chevron,
 .app-switcher__trigger[aria-expanded="true"] .app-switcher__chevron {
-  color: var(--color-text);
+  color: var(--app-sidebar-text, var(--color-text));
 }
 
 /* Workspace popover (portalled, so the sidebar's overflow never clips it):
@@ -558,17 +602,18 @@ textarea:focus-visible {
 }
 
 .app-sidebar__close,
-.app-sidebar__collapse {
+.app-sidebar__collapse,
+.app-sidebar__expand {
   display: inline-grid;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   flex: none;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: 10px;
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--app-sidebar-icon);
   cursor: pointer;
   transition:
     background var(--duration-fast) var(--ease-standard),
@@ -580,21 +625,53 @@ textarea:focus-visible {
 }
 
 .app-sidebar__close:hover,
-.app-sidebar__collapse:hover {
-  background: var(--color-canvas);
-  color: var(--color-text);
+.app-sidebar__collapse:hover,
+.app-sidebar__expand:hover {
+  background: var(--app-sidebar-hover);
+  color: var(--app-sidebar-text);
 }
 
 .app-sidebar__close:focus-visible,
-.app-sidebar__collapse:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+.app-sidebar__collapse:focus-visible,
+.app-sidebar__expand:focus-visible {
+  outline: 2px solid var(--app-sidebar-accent);
+  outline-offset: 1px;
 }
 
 .app-sidebar__close svg,
-.app-sidebar__collapse svg {
+.app-sidebar__collapse svg,
+.app-sidebar__expand svg {
   width: 18px;
   height: 18px;
+}
+
+/* Icon-rail header: the logo is the expand button. Hover and keyboard focus
+   fade the logo out and the toggle glyph in, in the same 44px square. */
+.app-sidebar__expand {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+}
+
+.app-sidebar__expand-logo,
+.app-sidebar__expand-icon {
+  grid-area: 1 / 1;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.app-sidebar__expand-icon {
+  opacity: 0;
+}
+
+.app-sidebar__expand:hover .app-sidebar__expand-logo,
+.app-sidebar__expand:focus-visible .app-sidebar__expand-logo {
+  opacity: 0;
+}
+
+.app-sidebar__expand:hover .app-sidebar__expand-icon,
+.app-sidebar__expand:focus-visible .app-sidebar__expand-icon {
+  opacity: 1;
 }
 
 .app-navigation {
@@ -603,7 +680,7 @@ textarea:focus-visible {
   flex: 1 1 auto;
   flex-direction: column;
   gap: 16px;
-  padding: 12px 10px;
+  padding: 14px 12px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -622,32 +699,36 @@ textarea:focus-visible {
 }
 
 .app-navigation__label {
-  margin: 0 0 4px;
-  padding: 0 10px;
+  margin: 0;
+  padding: 0 10px 4px;
   overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 12px;
+  color: var(--app-sidebar-muted);
+  font-size: 11px;
   font-weight: var(--font-weight-semibold);
-  line-height: 1.3;
+  letter-spacing: 0.06em;
+  line-height: 16px;
   text-overflow: ellipsis;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
 .app-navigation__link {
   position: relative;
   display: flex;
-  min-height: 36px;
+  min-height: 38px;
   align-items: center;
   gap: 10px;
   padding: 0 10px;
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--app-sidebar-soft);
   font-size: 14px;
   font-weight: var(--font-weight-medium);
   line-height: 1.2;
   text-decoration: none;
   transition:
     background var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
 }
 
@@ -655,6 +736,7 @@ textarea:focus-visible {
   width: 18px;
   height: 18px;
   flex: none;
+  color: var(--app-sidebar-icon);
 }
 
 .app-navigation__text {
@@ -665,33 +747,35 @@ textarea:focus-visible {
 }
 
 .app-navigation__link:hover {
-  background: var(--color-canvas);
-  color: var(--color-text);
+  background: var(--app-sidebar-hover);
+  color: var(--app-sidebar-text);
 }
 
 .app-navigation__link:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline: 2px solid var(--app-sidebar-accent);
+  outline-offset: 1px;
 }
 
+/* Current page: a white card lifted off the grey sidebar. */
 .app-navigation__link[aria-current="page"],
 .app-navigation__link[aria-current="page"]:hover {
-  background: color-mix(in srgb, var(--color-text) 7%, var(--color-surface));
-  color: var(--color-text);
+  border-color: var(--app-sidebar-active-border);
+  background: var(--app-sidebar-active-bg);
+  box-shadow: var(--app-sidebar-active-shadow);
+  color: var(--app-sidebar-text);
   font-weight: var(--font-weight-semibold);
 }
 
 .app-navigation__link[aria-current="page"] .app-navigation__icon {
-  color: var(--color-accent);
+  color: var(--app-sidebar-accent);
 }
 
 .app-sidebar__bottom {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--color-border);
+  padding: 12px 12px 14px;
+  border-top: 1px solid var(--app-sidebar-line);
 }
 
 .app-sidebar__footer {
@@ -700,20 +784,47 @@ textarea:focus-visible {
   flex: 1 1 auto;
   align-items: center;
   gap: 10px;
-  padding: 6px;
-  border-radius: var(--radius-md);
-  color: var(--color-text);
+  padding: 4px 8px 4px 4px;
+  border-radius: 10px;
+  color: var(--app-sidebar-text);
   text-decoration: none;
   transition: background var(--duration-fast) var(--ease-standard);
 }
 
 .app-sidebar__footer:hover {
-  background: var(--color-canvas);
+  background: var(--app-sidebar-hover);
 }
 
 .app-sidebar__footer:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline: 2px solid var(--app-sidebar-accent);
+  outline-offset: 1px;
+}
+
+/* The status dot sits outside the avatar's clipped circle. */
+.app-sidebar__avatar-frame {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+
+.app-sidebar__status {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid var(--app-sidebar-bg);
+  border-radius: 50%;
+  background: var(--app-sidebar-online);
+}
+
+.app-sidebar__status[data-online="false"] {
+  background: var(--app-sidebar-offline);
+}
+
+.app-sidebar__footer:hover .app-sidebar__status {
+  border-color: var(--app-sidebar-hover);
 }
 
 /*
@@ -784,6 +895,8 @@ textarea:focus-visible {
 }
 
 .app-sidebar__avatar {
+  width: 36px;
+  height: 36px;
   flex: none;
 }
 
@@ -834,12 +947,13 @@ textarea:focus-visible {
 .app-sidebar__identity {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: 1px;
 }
 
 .app-sidebar__role {
-  color: var(--color-text-muted);
+  color: var(--app-sidebar-muted);
   font-size: 12px;
+  line-height: 16px;
 }
 
 .app-sidebar__footer strong,
@@ -850,12 +964,13 @@ textarea:focus-visible {
 }
 
 .app-sidebar__footer strong {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
 }
 
 /* Icon rail: labels leave the layout but stay as accessible names. */
 @media (min-width: 681px) {
-  .app-sidebar--collapsed .app-switcher__text,
   .app-sidebar--collapsed .app-navigation__label,
   .app-sidebar--collapsed .app-navigation__text,
   .app-sidebar--collapsed .app-sidebar__identity {
@@ -868,39 +983,28 @@ textarea:focus-visible {
     white-space: nowrap;
   }
 
-  .app-sidebar--collapsed .app-switcher__chevron {
-    display: none;
-  }
-
-  .app-sidebar--collapsed .app-switcher {
-    flex: 0 0 auto;
-  }
-
-  .app-sidebar--collapsed .app-switcher__trigger,
-  .app-sidebar--collapsed .app-switcher__choose {
-    width: 40px;
-    min-height: 40px;
-    flex: 0 0 auto;
-    justify-content: center;
-  }
-
-  .app-sidebar--collapsed .app-navigation {
-    gap: 12px;
+  .app-sidebar--collapsed .app-navigation__list {
+    justify-items: center;
   }
 
   .app-sidebar--collapsed .app-navigation__link {
-    width: 40px;
+    width: 44px;
     justify-content: center;
     padding: 0;
   }
 
-  .app-sidebar--collapsed .app-navigation__group + .app-navigation__group {
-    padding-top: 12px;
-    border-top: 1px solid var(--color-border);
+  /* A short centred rule stands in for each hidden group label. */
+  .app-sidebar--collapsed .app-navigation__group[role="group"]::before {
+    width: 24px;
+    height: 1px;
+    margin: 2px 0 8px;
+    justify-self: center;
+    background: var(--app-sidebar-line);
+    content: "";
   }
 
   .app-sidebar--collapsed .app-sidebar__bottom {
-    flex-direction: column;
+    justify-content: center;
   }
 
   .app-sidebar--collapsed .app-sidebar__footer {
@@ -917,7 +1021,10 @@ textarea:focus-visible {
   .app-navigation__link,
   .app-sidebar__footer,
   .app-sidebar__close,
-  .app-sidebar__collapse {
+  .app-sidebar__collapse,
+  .app-sidebar__expand,
+  .app-sidebar__expand-logo,
+  .app-sidebar__expand-icon {
     transition: none;
   }
 
@@ -937,9 +1044,16 @@ textarea:focus-visible {
   .app-sidebar__footer:focus-visible,
   .app-sidebar__close:focus-visible,
   .app-sidebar__collapse:focus-visible,
+  .app-sidebar__expand:focus-visible,
   .app-switcher__trigger:focus-visible {
     outline: 3px solid Highlight;
     outline-offset: -3px;
+  }
+
+  .app-sidebar__status {
+    border-color: Canvas;
+    background: CanvasText;
+    forced-color-adjust: none;
   }
 
   .app-switcher__trigger[aria-expanded="true"],
@@ -3671,7 +3785,7 @@ textarea:focus-visible {
 
 @media (max-width: 900px) {
   .app-sidebar:not(.app-sidebar--collapsed) {
-    --app-sidebar-width: 13.5rem;
+    --app-sidebar-width: 15rem;
   }
 
   .app-topbar,

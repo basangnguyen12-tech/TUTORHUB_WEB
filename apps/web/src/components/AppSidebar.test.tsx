@@ -165,10 +165,27 @@ describe("AppSidebar", () => {
   });
 
   it("collapses to an icon rail, keeps accessible names and remembers it", () => {
+    // Focus lands on the swapped-in toggle and opens its tooltip, whose
+    // arrow measures itself; jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const { unmount } = renderSidebar();
 
     const collapse = screen.getByRole("button", { name: "Thu gọn thanh bên" });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
+    // NAV-SIDEBAR-SAAS-03: the toggle sits in the header, beside the switcher.
+    expect(collapse.closest(".app-sidebar__header")).not.toBeNull();
+    expect(
+      collapse
+        .closest(".app-sidebar__header")!
+        .contains(screen.getByTestId("workspace-switcher")),
+    ).toBe(true);
     // NAV-SIDEBAR-SAAS-02: the Claude glyph, never lucide's panel icons.
     expect(
       collapse.querySelector('svg.sidebar-toggle-icon[data-side="left"]'),
@@ -178,9 +195,20 @@ describe("AppSidebar", () => {
 
     const expand = screen.getByRole("button", { name: "Mở rộng thanh bên" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(expand).toHaveClass("app-sidebar__expand");
+    // Keyboard activation (detail 0) moves focus onto the swapped-in button.
+    expect(expand).toHaveFocus();
     expect(
       expand.querySelector('svg.sidebar-toggle-icon[data-side="right"]'),
     ).not.toBeNull();
+    // The rail shows the logo in the switcher's place, not the switcher.
+    expect(
+      expand.querySelector("img.app-sidebar__expand-logo"),
+    ).toHaveAttribute("alt", "");
+    expect(screen.queryByTestId("workspace-switcher")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Thu gọn thanh bên" }),
+    ).toBeNull();
     expect(
       screen.getByRole("complementary", { name: "Điều hướng chính" }),
     ).toHaveClass("app-sidebar--collapsed");
@@ -202,6 +230,45 @@ describe("AppSidebar", () => {
     expect(
       screen.getByRole("complementary", { name: "Điều hướng chính" }),
     ).not.toHaveClass("app-sidebar--collapsed");
+    expect(screen.getByTestId("workspace-switcher")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Thu gọn thanh bên" }),
+    ).toHaveFocus();
+  });
+
+  it("leaves focus alone when the toggle is clicked with the mouse", () => {
+    renderSidebar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn thanh bên" }), {
+      detail: 1,
+    });
+    expect(
+      screen.getByRole("button", { name: "Mở rộng thanh bên" }),
+    ).not.toHaveFocus();
+  });
+
+  it("uses the new glyphs for overview, classrooms and messages", () => {
+    renderSidebar();
+
+    const iconOf = (name: string) =>
+      screen
+        .getByRole("link", { name })
+        .querySelector("svg.app-navigation__icon");
+    expect(iconOf("Tổng quan")).toHaveClass("sidebar-nav-icon--home");
+    expect(iconOf("Lớp học")).toHaveClass("sidebar-nav-icon--classroom");
+    expect(iconOf("Tin nhắn")).toHaveClass("sidebar-nav-icon--messages");
+    for (const name of ["Tổng quan", "Lớp học", "Tin nhắn"]) {
+      const icon = iconOf(name)!;
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+      expect(icon).toHaveAttribute("viewBox", "0 0 24 24");
+      expect(icon).toHaveAttribute("stroke", "currentColor");
+      expect(icon).toHaveAttribute("stroke-width", "1.8");
+    }
+    // The second message bubble is tinted, not filled solid.
+    const tint = iconOf("Tin nhắn")!.querySelector('path[fill="currentColor"]');
+    expect(tint).toHaveAttribute("fill-opacity", "0.16");
+    // Lucide keeps the remaining items.
+    expect(iconOf("Lịch")).toHaveClass("lucide");
   });
 
   it("falls back to expanded when storage is unavailable", () => {
@@ -259,6 +326,10 @@ describe("AppSidebar", () => {
     const footer = screen.getByRole("link", { name: /Nguyễn Văn An/ });
     expect(footer).toHaveAttribute("href", "/app/settings");
     expect(footer).toHaveAttribute("title", "Thiết lập tài khoản");
+    // Role above the name.
+    const role = footer.querySelector(".app-sidebar__role");
+    expect(role).toHaveTextContent("Giáo viên");
+    expect(role?.nextElementSibling).toHaveTextContent("Nguyễn Văn An");
     // MSG-AVATAR-SEARCH-CLASSIN-01: Zalo-style default avatar, no initials.
     const avatar = footer.querySelector(".app-sidebar__avatar");
     expect(avatar).toHaveClass("user-avatar", "user-avatar--sm");
@@ -266,6 +337,68 @@ describe("AppSidebar", () => {
     expect(avatar).toHaveAttribute("data-avatar", "default");
     expect(avatar?.querySelector("svg clipPath circle")).not.toBeNull();
     expect(avatar).toHaveTextContent("");
+    // NAV-SIDEBAR-SAAS-03: the collapse toggle left the footer.
+    expect(
+      footer.closest(".app-sidebar__bottom")!.querySelector("button"),
+    ).toBeNull();
+  });
+
+  it("shows the connection state as a dot on the avatar and in the name", () => {
+    const { rerender } = renderSidebar();
+
+    const footer = screen.getByRole("link", { name: /Nguyễn Văn An/ });
+    const dot = footer.querySelector(".app-sidebar__status");
+    expect(dot).toHaveAttribute("data-online", "true");
+    expect(dot).toHaveAttribute("aria-hidden", "true");
+    expect(footer).toHaveAccessibleName(/Đang hoạt động/);
+
+    rerender(
+      <I18nProvider>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={["/app/home"]}>
+            <AppSidebar
+              displayName="Nguyễn Văn An"
+              isCompact={false}
+              isOnline={false}
+              isOpen={false}
+              items={adminItems}
+              onClose={vi.fn()}
+              roleLabel="Giáo viên"
+              workspaceSwitcher={<div data-testid="workspace-switcher" />}
+            />
+          </MemoryRouter>
+        </TooltipProvider>
+      </I18nProvider>,
+    );
+    expect(
+      screen
+        .getByRole("link", { name: /Nguyễn Văn An/ })
+        .querySelector(".app-sidebar__status"),
+    ).toHaveAttribute("data-online", "false");
+    expect(
+      screen.getByRole("link", { name: /Nguyễn Văn An/ }),
+    ).toHaveAccessibleName(/Ngoại tuyến/);
+  });
+
+  it("names the avatar and status in a tooltip on the icon rail", async () => {
+    // The tooltip arrow measures itself; jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    renderSidebar();
+
+    const footer = screen.getByRole("link", { name: /Nguyễn Văn An/ });
+    expect(footer).not.toHaveAttribute("title");
+    act(() => footer.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Nguyễn Văn An · Đang hoạt động",
+    );
   });
 });
 
@@ -532,7 +665,7 @@ describe("WorkspaceSwitcher", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("opens to the right of the collapsed icon rail without the tooltip", async () => {
+  it("gives way to the logo expand button on the icon rail", async () => {
     // The tooltip arrow measures itself; jsdom has no ResizeObserver.
     vi.stubGlobal(
       "ResizeObserver",
@@ -558,19 +691,21 @@ describe("WorkspaceSwitcher", () => {
     expect(
       screen.getByRole("complementary", { name: "Điều hướng chính" }),
     ).toHaveClass("app-sidebar--collapsed");
-    const button = trigger();
-    // The rail shows only the logo, so focus reveals the name beside it.
-    act(() => button.focus());
+    expect(
+      screen.queryByRole("button", { name: /Workspace đang hoạt động/ }),
+    ).toBeNull();
+    const expand = screen.getByRole("button", { name: "Mở rộng thanh bên" });
+    // The rail shows only the logo, so focus names the action beside it.
+    act(() => expand.focus());
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Workspace đang hoạt động: Trung tâm A",
+      "Mở rộng thanh bên",
     );
 
+    fireEvent.click(expand);
+    const button = trigger();
     fireEvent.keyDown(button, { key: "Enter" });
     const menu = await screen.findByRole("menu");
-    expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(menu).toHaveAttribute("data-side", "right");
-    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
-
+    expect(menu).toHaveAttribute("data-side", "bottom");
     fireEvent.click(
       within(menu).getByRole("menuitemradio", { name: "Trung tâm B" }),
     );

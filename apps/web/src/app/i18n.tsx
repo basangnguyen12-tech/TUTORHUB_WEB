@@ -1935,6 +1935,8 @@ const messages = {
     "systemSettings.session": "Phiên đăng nhập",
     "systemSettings.signOutHint": "Kết thúc phiên TutorHub trên thiết bị này.",
     "shell.expandSidebar": "Mở rộng thanh bên",
+    "shell.presence.online": "Đang hoạt động",
+    "shell.presence.offline": "Ngoại tuyến",
     "auth.signInTitle": "Đăng nhập vào TutorHub",
     "auth.signInDescription":
       "Tiếp tục qua nhà cung cấp danh tính được tổ chức phê duyệt. Mật khẩu và token nhà cung cấp không được lưu trong trình duyệt TutorHub.",
@@ -7769,6 +7771,8 @@ const messages = {
     "systemSettings.session": "Session",
     "systemSettings.signOutHint": "End your TutorHub session on this device.",
     "shell.expandSidebar": "Expand sidebar",
+    "shell.presence.online": "Active",
+    "shell.presence.offline": "Offline",
     "auth.signInTitle": "Sign in to TutorHub",
     "auth.signInDescription":
       "Continue through your organization's approved identity provider. TutorHub does not store provider passwords or tokens in the browser.",
