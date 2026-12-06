@@ -54,3 +54,23 @@ license). Google does not endorse TutorHub or its use of the material.
 - **Modifications:** subset with fontTools into two WOFF2 files (all emoji
   except flags; regional-indicator flags) with the original name and license
   metadata kept. The font is not sold on its own.
+
+## Inter Variable (UI font)
+
+- **Material:** the Inter typeface, variable `wght` axis (normal and italic),
+  used as the interface font of the web app, Storybook and the local
+  harnesses ([ADR-0051](docs/adr/0051-self-hosted-inter-variable-ui-typography.md)).
+- **Copyright:** Copyright 2016 The Inter Project Authors —
+  <https://github.com/rsms/inter> (as shipped in the package `LICENSE` and in
+  each WOFF2 `name` table; Inter 4.001).
+- **Source:** npm package `@fontsource-variable/inter` `5.3.0` (Fontsource
+  build of the Google Fonts release), pinned exactly in
+  `packages/design-tokens/package.json` and by integrity in `pnpm-lock.yaml`;
+  loaded through `packages/design-tokens/src/fonts.css`.
+- **License:** SIL Open Font License, Version 1.1 —
+  <https://openfontlicense.org>; the full text ships in the package
+  (`@fontsource-variable/inter/LICENSE`) and in the served notice
+  `/THIRD_PARTY_NOTICES.txt`.
+- **Modifications:** none. Fontsource's `unicode-range` WOFF2 subsets are
+  served unchanged as hashed same-origin files under `/assets/`, with the
+  original name and license metadata kept. The font is not sold on its own.

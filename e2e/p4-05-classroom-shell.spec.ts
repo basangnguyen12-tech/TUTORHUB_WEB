@@ -1331,6 +1331,7 @@ test("VIDEO-FX-01 opens a right effects drawer without remounting camera tiles",
       "return import(specifier)",
     ) as (specifier: string) => Promise<unknown>;
     await Promise.all([
+      dynamicImport("/@id/@tutorhub/design-tokens/fonts.css"),
       dynamicImport("/@id/@tutorhub/design-tokens/tokens.css"),
       dynamicImport("/@id/@tutorhub/ui/styles.css"),
       dynamicImport("/src/pages/ClassroomRoomStage.css"),
@@ -1488,6 +1489,7 @@ async function loadRoomStudioStyles(page: Page) {
       "return import(specifier)",
     ) as (specifier: string) => Promise<unknown>;
     await Promise.all([
+      dynamicImport("/@id/@tutorhub/design-tokens/fonts.css"),
       dynamicImport("/@id/@tutorhub/design-tokens/tokens.css"),
       dynamicImport("/@id/@tutorhub/ui/styles.css"),
       dynamicImport("/src/pages/ClassroomRoomStage.css"),
@@ -1683,12 +1685,58 @@ test("ROOM-STUDIO-02 centres one large 16:9 tile under an icon-only floating Doc
     "rgba(36, 40, 48, 0.78)",
   );
   await expect(namePill).toHaveCSS("color", "rgb(255, 255, 255)");
-  // Apple HIG type and the spring curve on every Dock key.
+  // UI-FONT-INTER-01 / ADR-0051: the room inherits the self-hosted Inter
+  // Variable token (no Apple-first override), with four real weight steps
+  // and equal-width digits; the spring curve stays on every Dock key.
   expect(
     await page
       .locator(".media-p405-room")
       .evaluate((room) => getComputedStyle(room).fontFamily),
-  ).toMatch(/^-apple-system, BlinkMacSystemFont/);
+  ).toMatch(/^"Inter Variable", "Inter Variable Fallback"/);
+  const interType = await page
+    .locator(".media-p405-room")
+    .evaluate(async (room) => {
+      const faces = await document.fonts.load('16px "Inter Variable"', "ẫ");
+      const measure = (fontWeight: string, text: string, numeric: string) => {
+        const probe = document.createElement("span");
+        probe.textContent = text;
+        probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font-size:24px;font-weight:${fontWeight};font-variant-numeric:${numeric}`;
+        room.append(probe);
+        const result = {
+          weight: getComputedStyle(probe).fontWeight,
+          width: probe.getBoundingClientRect().width,
+        };
+        probe.remove();
+        return result;
+      };
+      return {
+        faces: faces.length,
+        loaded: document.fonts.check('16px "Inter Variable"', "ẫ"),
+        steps: ["regular", "medium", "semibold", "bold"].map((token) =>
+          measure(
+            `var(--font-weight-${token})`,
+            "Phòng học trực tuyến TutorHub",
+            "normal",
+          ),
+        ),
+        ones: measure("var(--font-weight-regular)", "1111", "tabular-nums")
+          .width,
+        zeros: measure("var(--font-weight-regular)", "0000", "tabular-nums")
+          .width,
+      };
+    });
+  expect(interType.faces).toBeGreaterThan(0);
+  expect(interType.loaded).toBe(true);
+  expect(interType.steps.map((step) => step.weight)).toEqual([
+    "400",
+    "500",
+    "600",
+    "700",
+  ]);
+  interType.steps.slice(1).forEach((step, index) => {
+    expect(step.width).toBeGreaterThan(interType.steps[index]?.width ?? 0);
+  });
+  expect(interType.ones).toBeCloseTo(interType.zeros, 1);
   await expect(micButton).toHaveCSS(
     "transition-timing-function",
     /cubic-bezier\(0\.22, 1, 0\.36, 1\)/,
@@ -2391,9 +2439,12 @@ async function expectTooltipBeside(
   const centred =
     Math.abs(tipBox.x + tipBox.width / 2 - (keyBox.x + keyBox.width / 2)) <=
     1.5;
+  // `RoomTooltipLayer` reserves `offsetWidth + 1` (offsetWidth rounds the
+  // text's sub-pixel box), so a right-clamped pill ends 8.5–9.5px inside the
+  // edge depending on the glyph advances; the 7.5px floor above still holds.
   const clamped =
     Math.abs(tipBox.x - 8) <= 1 ||
-    Math.abs(tipBox.x + tipBox.width - (viewport.width - 8)) <= 1;
+    Math.abs(tipBox.x + tipBox.width - (viewport.width - 8)) <= 1.5;
   expect(centred || clamped).toBe(true);
   expect(await horizontalPageOverflow(page)).toBeLessThanOrEqual(0);
 }

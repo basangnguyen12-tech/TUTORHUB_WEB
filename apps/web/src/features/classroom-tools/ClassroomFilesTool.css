@@ -61,7 +61,7 @@
 .classroom-files-state .classroom-files-state__title {
   color: #f3f4f6;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-state__icon {
@@ -149,7 +149,7 @@
   overflow: hidden;
   color: #f3f4f6;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.006em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -184,7 +184,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   color: #dbeafe;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-library__subtitle {
@@ -292,7 +292,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   overflow: hidden;
   color: #f3f4f6;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -305,7 +305,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   cursor: pointer;
   font: inherit;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: left;
 }
 
@@ -329,7 +329,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
 }
 
 .classroom-files-row__source {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-row__source--class {
@@ -552,7 +552,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   background: rgb(59 130 246 / 22%);
   color: #f3f4f6;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-upload__choose[aria-disabled="true"] {
@@ -574,7 +574,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   margin-bottom: 4px;
   color: #e5e7eb;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-upload__scope label {
@@ -916,7 +916,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   place-items: center;
   color: #64748b;
   font-size: 24px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-canvas {
@@ -1255,7 +1255,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
 
 /* Same lighter label weight as buttons in library dialogs. */
 .classroom-files-dialog .th-button {
-  font-weight: var(--font-weight-dialog-action);
+  font-weight: var(--font-weight-medium);
 }
 
 .classroom-files-dialog__title {
@@ -1276,7 +1276,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
 .classroom-files-dialog__host {
   color: #ffffff;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-dialog__url {
@@ -1579,7 +1579,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
 .classroom-files-live-bar[data-capability="edit"]
   .classroom-files-live-bar__status {
   color: #86efac;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-files-live-bar__actions {
@@ -1608,7 +1608,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -1700,7 +1700,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   background: #78350f;
   color: #fef3c7;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   pointer-events: none;
 }
 
@@ -1825,7 +1825,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   cursor: pointer;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   place-items: center;
 }
 

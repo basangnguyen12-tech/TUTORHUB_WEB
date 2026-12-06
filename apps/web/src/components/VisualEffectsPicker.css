@@ -67,7 +67,7 @@
 .vfx-picker--drawer .vfx-tabs__trigger.th-tabs-trigger {
   min-height: 38px;
   border-radius: 9px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.003em;
   transition:
     background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),

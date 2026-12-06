@@ -60,7 +60,7 @@ body {
 .p411-physical-controls label {
   display: grid;
   gap: 6px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .p411-physical-controls select,
@@ -76,7 +76,7 @@ body {
 
 .p411-physical-controls button {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .p411-physical-controls button:disabled {

@@ -14,7 +14,7 @@
 .step-up__methods-label {
   color: var(--color-text);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .step-up__methods-options {

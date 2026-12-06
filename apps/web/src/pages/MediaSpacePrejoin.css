@@ -95,7 +95,7 @@
   border-radius: 7px;
   color: #1f2937;
   font-size: 15.4px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -124,7 +124,7 @@
 
 .media-p403-studio__class {
   color: #1f2937;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p403-studio__class + .media-p403-studio__workspace::before {
@@ -268,7 +268,7 @@
   margin: 0;
   color: #fff;
   font-size: 15.4px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -318,7 +318,7 @@
   margin: 0;
   color: #fff;
   font-size: 19.8px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: 1.35;
   text-wrap: balance;
 }
@@ -331,7 +331,7 @@
   background: #1a73e8;
   color: #fff;
   font-size: 15.4px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.2;
 }
 
@@ -356,7 +356,7 @@
   background: #5f6368;
   color: #fff;
   font-size: clamp(24px, 4.6vw, 39.6px);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   place-items: center;
   transform: translate(-50%, -60%);
 }
@@ -478,7 +478,7 @@
   background: #fbbc04;
   color: #202124;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   place-items: center;
 }
@@ -594,7 +594,7 @@
   margin: 0 0 24.2px;
   color: var(--prejoin-text);
   font-size: 28.6px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   letter-spacing: -0.01em;
   line-height: 1.2;
   text-align: center;
@@ -604,7 +604,7 @@
   margin-bottom: 6.6px;
   color: var(--prejoin-text);
   font-size: 15.4px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
 }
 
@@ -662,7 +662,7 @@
   box-shadow: 0 2.2px 6.6px rgb(14 113 235 / 22%);
   color: #fff;
   font-size: 17.6px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
 }
 
@@ -689,7 +689,7 @@
   background: none;
   color: var(--prejoin-blue);
   font: inherit;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-align: inherit;
 }
 
@@ -722,7 +722,7 @@
 .media-p403-studio .media-p403-inline-alert h2 {
   margin: 0 0 2.2px;
   font-size: 14.3px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p403-inline-alert p {
@@ -990,7 +990,7 @@
 .media-p403-fx-dialog__title.th-dialog-title {
   color: #202124;
   font-size: 24.2px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: 30.8px;
 }
 
@@ -1066,7 +1066,7 @@
   color: #202124;
   font: inherit;
   font-size: 15.4px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 

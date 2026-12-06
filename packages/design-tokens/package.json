@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./fonts.css": "./src/fonts.css",
     "./tokens.css": "./src/tokens.css"
   },
   "scripts": {
@@ -11,5 +12,8 @@
     "lint": "node -e \"console.log('No script lint target in design-tokens.')\"",
     "typecheck": "node -e \"console.log('No TypeScript target in design-tokens.')\"",
     "test": "node ../../scripts/check-design-token-contrast.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.0"
   }
 }

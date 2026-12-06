@@ -32,7 +32,7 @@
 .complete-registration__field > label {
   color: var(--sign-in-text);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .complete-registration__help {
@@ -86,7 +86,7 @@
 .data-deletion__status dt {
   color: var(--sign-in-text-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .data-deletion__status dd {

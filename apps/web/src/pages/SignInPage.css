@@ -53,7 +53,7 @@
   margin: 0;
   color: var(--sign-in-text);
   font-size: 26px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.25;
   text-shadow: 2px 2px 1px rgb(17 24 39 / 12%);
   text-wrap: balance;
@@ -354,7 +354,7 @@
   min-width: 0;
   color: var(--sign-in-text);
   font-size: 28px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   text-box: trim-both cap alphabetic;
 }
@@ -369,7 +369,7 @@
   color: #047857;
   cursor: pointer;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   transition: color 160ms ease;
 }
 
@@ -394,7 +394,7 @@
   margin: -16px 0 0;
   color: var(--sign-in-text);
   font-size: 20px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.4;
 }
 
@@ -475,7 +475,7 @@
 .sign-in-form__label {
   color: #374151;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.4;
 }
 
@@ -530,7 +530,7 @@
   cursor: pointer;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   transform: translateY(-50%);
   transition:
     background-color 160ms ease,
@@ -671,13 +671,13 @@
 }
 
 .sign-in-input--otp {
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.08em;
   text-align: center;
 }
 
 .sign-in-input--otp::placeholder {
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: normal;
 }
 
@@ -690,7 +690,7 @@
   border: 0;
   border-radius: 9999px;
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
   transition:
     background-color 160ms ease,
@@ -954,7 +954,7 @@
 
 .sign-in-check__accent {
   color: var(--sign-in-accent);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* Inline terms links: #047857 keeps 5.48:1 contrast on white (WCAG AA). */
@@ -968,7 +968,7 @@
   color: #047857;
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: start;
   text-decoration: underline;
   text-decoration-color: transparent;
@@ -1037,7 +1037,7 @@
   color: #047857;
   cursor: pointer;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
   text-align: start;
   text-decoration: underline;
@@ -1118,7 +1118,7 @@
   color: #374151;
   cursor: pointer;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   transition:
     background-color 160ms ease,
     color 160ms ease;
@@ -1150,7 +1150,7 @@
   color: #047857;
   cursor: pointer;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-decoration: underline;
   text-decoration-color: transparent;
   text-underline-offset: 3px;
@@ -1263,7 +1263,7 @@
   margin: 0;
   color: #065f46;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sign-in .sign-in-notice__description,
@@ -1350,7 +1350,7 @@
   padding: 0;
   color: var(--sign-in-text);
   font-size: 24px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.4;
   text-align: center;
 }
@@ -1372,7 +1372,7 @@
 .sign-in-recover__label {
   color: var(--sign-in-text);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sign-in-input--dialog {
@@ -1448,7 +1448,7 @@
   background: #ecfdf5;
   color: #065f46;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
 }
@@ -1458,7 +1458,7 @@
   padding: 0;
   color: var(--sign-in-text);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.3;
 }
 
@@ -1546,7 +1546,7 @@
   margin: 0;
   color: #065f46;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
 }
 
@@ -1572,7 +1572,7 @@
   margin: 0;
   color: var(--sign-in-text);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
 }
 
@@ -1611,7 +1611,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   transition:
     background-color 160ms ease,
@@ -1874,7 +1874,7 @@
   margin: 0;
   color: var(--sign-in-text);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.35;
 }
 
@@ -1913,7 +1913,7 @@
 .sign-in-mfa__label {
   color: var(--sign-in-text);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sign-in-mfa__methods-options {
@@ -1935,7 +1935,7 @@
   color: #374151;
   cursor: pointer;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sign-in-mfa__method[aria-pressed="true"] {
@@ -2005,7 +2005,7 @@
   color: #047857;
   cursor: pointer;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .sign-in-mfa__back:hover {

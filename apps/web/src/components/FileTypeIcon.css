@@ -86,7 +86,7 @@
   background: var(--fti-deep);
   color: #ffffff;
   font-size: 8.5px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.03em;
   line-height: 1.05;
   transform: translateX(-50%);

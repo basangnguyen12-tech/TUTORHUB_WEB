@@ -141,7 +141,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 14.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -247,7 +247,7 @@
   margin: 0 0 4px;
   color: var(--msg-ink);
   font-size: clamp(22px, 2.6vw, 28px);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.02em;
   line-height: 1.25;
   text-align: center;
@@ -401,7 +401,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -430,7 +430,7 @@
 
 .lavie-composer__counter[data-over="true"] {
   color: var(--color-danger);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* High-contrast round primary (ChatGPT / Claude): send ↑ and stop ■. */
@@ -505,7 +505,7 @@
 
 .lavie-composer__error {
   color: var(--color-danger);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-notice {
@@ -547,7 +547,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-mode-option__title svg {
@@ -565,7 +565,7 @@
 
 .lavie-mode-option__meta {
   color: var(--lavie-accent, var(--msg-active-ink));
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-mode-menu__note {
@@ -734,7 +734,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-pill:hover:not(:disabled) {
@@ -846,7 +846,7 @@
 }
 
 .lavie-reasoning__label {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-reasoning[data-thinking="true"] .lavie-reasoning__label {
@@ -1083,7 +1083,7 @@
 
 .lavie-md th {
   background: var(--msg-fill);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-md tr:last-child td {
@@ -1175,7 +1175,7 @@
   flex: 1 1 auto;
   color: var(--msg-ink);
   font-size: 18.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.01em;
 }
 
@@ -1250,7 +1250,7 @@
   margin-left: auto;
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -1270,7 +1270,7 @@
   background: var(--lavie-accent);
   color: var(--msg-surface);
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* LAVIE-SEARCH-01: the search row names its shortcut on hover or focus
@@ -1300,7 +1300,7 @@
   color: var(--msg-muted);
   font: inherit;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 @media (hover: none) {
@@ -1328,7 +1328,7 @@
   padding-left: 11px;
   color: var(--msg-muted);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 /* Claude: the label with a chevron after it; the label stays on the axis. */
@@ -1400,7 +1400,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-history__toggle:hover {
@@ -1488,7 +1488,7 @@
 
 .lavie-thread[data-active="true"] .lavie-thread__link,
 .lavie-space[data-active="true"] .lavie-space__link {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-thread__title,
@@ -1658,7 +1658,7 @@
   box-shadow: 0 0 0 2px var(--lavie-history);
   color: var(--msg-surface);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 16px;
   text-align: center;
 }
@@ -1786,7 +1786,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-search__clear:hover {
@@ -1839,7 +1839,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -1885,7 +1885,7 @@
   padding: 10px 10px 4px;
   color: var(--neutral-muted);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-search__option {
@@ -1931,7 +1931,7 @@
 
 .lavie-search__option[data-kind="more"] .lavie-search__title {
   color: var(--neutral-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-search__option[data-kind="more"][data-active="true"]
@@ -1943,7 +1943,7 @@
 .lavie-search__mark {
   background: transparent;
   color: inherit;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-search__meta {
@@ -1976,7 +1976,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2008,7 +2008,7 @@
   background: var(--lavie-accent);
   color: var(--msg-surface);
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-search__switch[data-state="on"] {
@@ -2078,7 +2078,7 @@
   margin: 0;
   color: var(--neutral-ink);
   font-size: 14.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-search__empty-hint {
@@ -2116,7 +2116,7 @@
   color: var(--neutral-muted);
   font: inherit;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-search__hint kbd:last-of-type {
@@ -2288,7 +2288,7 @@
 .lavie-file__name {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2414,7 +2414,7 @@
 .lavie-quote-chip__label {
   color: var(--lavie-accent);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-quote-chip__text {
@@ -2471,7 +2471,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-drop__hint {
@@ -2564,7 +2564,7 @@ button.lavie-image--gone {
   gap: 6px;
   color: var(--lavie-accent);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-quote-card__label svg {
@@ -2769,7 +2769,7 @@ button.lavie-artifact-card:focus-visible {
 .lavie-artifact-card__title {
   overflow: hidden;
   font-size: 14px;
-  font-weight: 620;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2789,7 +2789,7 @@ button.lavie-artifact-card:focus-visible {
   border: 1px solid var(--neutral-line);
   border-radius: 999px;
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2799,7 +2799,7 @@ button.lavie-artifact-card:focus-visible {
   gap: 6px;
   color: var(--lavie-warning-ink);
   font-size: 12.5px;
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-artifact-card__warning svg {
@@ -3000,7 +3000,7 @@ button.lavie-artifact-card:focus-visible {
   color: var(--msg-ink);
   font: inherit;
   font-size: 0.86em;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.5;
   vertical-align: baseline;
 }
@@ -3021,7 +3021,7 @@ button.lavie-cite:focus-visible {
 .lavie-cite[data-state="pending"] {
   background: transparent;
   color: var(--msg-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-cite__icon {
@@ -3067,7 +3067,7 @@ button.lavie-cite:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-class-picker__trigger:hover:not(:disabled),
@@ -3129,7 +3129,7 @@ button.lavie-cite:focus-visible {
   gap: 4px;
   margin-left: 8px;
   color: var(--msg-ink);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-class-menu__lock svg {
@@ -3150,7 +3150,7 @@ button.lavie-cite:focus-visible {
   background: var(--lavie-field);
   color: var(--msg-ink);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-chat__class > svg {
@@ -3181,7 +3181,7 @@ button.lavie-cite:focus-visible {
   background: transparent;
   color: var(--msg-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3202,7 +3202,7 @@ button.lavie-cite:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-composer__tool:hover {
@@ -3242,7 +3242,7 @@ button.lavie-cite:focus-visible {
   color: var(--lavie-warning-ink);
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.45;
 }
 
@@ -3254,7 +3254,7 @@ button.lavie-cite:focus-visible {
 .lavie-dialog .lavie-policy__label {
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-dialog .lavie-policy__hint {
@@ -3268,7 +3268,7 @@ button.lavie-cite:focus-visible {
 .lavie-dialog .lavie-policy__counter[data-over="true"],
 .lavie-dialog .lavie-policy__error {
   color: var(--color-danger);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-dialog .lavie-policy__error,
@@ -3280,7 +3280,7 @@ button.lavie-cite:focus-visible {
 
 .lavie-dialog .lavie-policy__saved {
   color: var(--msg-ink);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-dialog .lavie-policy__textarea {
@@ -3369,7 +3369,7 @@ button.lavie-cite:focus-visible {
   overflow: hidden;
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3386,7 +3386,7 @@ button.lavie-cite:focus-visible {
   background: var(--lavie-accent-soft);
   color: var(--msg-ink);
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-class-docs__footer {
@@ -3437,7 +3437,7 @@ button.lavie-cite:focus-visible {
 .lavie-pdf-dialog__page {
   flex: 0 0 auto;
   color: var(--msg-muted);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-pdf-dialog__body {
@@ -3503,7 +3503,7 @@ button.lavie-cite:focus-visible {
   margin: 0;
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-policy__switch-row {
@@ -3586,7 +3586,7 @@ button.lavie-cite:focus-visible {
 .lavie-policy__mode-title {
   color: var(--msg-ink);
   font-size: 13.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-policy__until {
@@ -3657,7 +3657,7 @@ button.lavie-cite:focus-visible {
   overflow: hidden;
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3767,7 +3767,7 @@ button.lavie-cite:focus-visible {
   overflow: hidden;
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3827,7 +3827,7 @@ button.lavie-cite:focus-visible {
   margin: 0;
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -3911,7 +3911,7 @@ button.lavie-cite:focus-visible {
 .lavie-toast__link {
   flex: 0 0 auto;
   color: var(--msg-ink);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 @media (max-width: 768px) {
@@ -4241,7 +4241,7 @@ button.lavie-cite:focus-visible {
 
 .lavie-tool__title {
   min-width: 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-tool__meta {
@@ -4304,7 +4304,7 @@ button.lavie-cite:focus-visible {
 .lavie-tool__label {
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -4359,7 +4359,7 @@ button.lavie-cite:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-composer__image svg {
@@ -4416,7 +4416,7 @@ button.lavie-cite:focus-visible {
   background: var(--lavie-accent-soft);
   color: var(--lavie-accent);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-image-mode__off {
@@ -4466,7 +4466,7 @@ button.lavie-cite:focus-visible {
   border-color: var(--lavie-accent);
   background: var(--lavie-accent-soft);
   color: var(--lavie-accent);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-image-mode__shape {
@@ -4592,7 +4592,7 @@ button.lavie-cite:focus-visible {
   background: rgb(17 24 39 / 0.82);
   color: #ffffff;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
   pointer-events: none;
 }
@@ -4628,7 +4628,7 @@ button.lavie-cite:focus-visible {
   background: var(--msg-surface);
   color: var(--msg-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 @keyframes lavie-image-shimmer {
@@ -4759,7 +4759,7 @@ button.lavie-cite:focus-visible {
   background: var(--lavie-field);
   color: var(--msg-ink);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -4783,7 +4783,7 @@ button.lavie-cite:focus-visible {
 }
 
 .lavie-skills__count {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .lavie-action-card {
@@ -4816,7 +4816,7 @@ button.lavie-cite:focus-visible {
   gap: 8px;
   margin: 0;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-action-card__icon {
@@ -4853,7 +4853,7 @@ button.lavie-cite:focus-visible {
 
 .lavie-action-card[data-status="confirmed"] .lavie-action-card__status {
   color: var(--lavie-accent);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-action-card__body,
@@ -4865,7 +4865,7 @@ button.lavie-cite:focus-visible {
 
 .lavie-action-card__headline {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -4892,7 +4892,7 @@ button.lavie-cite:focus-visible {
 .lavie-action-card__label {
   padding: 0;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-action-card__input {
@@ -4927,7 +4927,7 @@ textarea.lavie-action-card__input {
 .lavie-action-card__hint [data-over="true"],
 .lavie-action-card__error {
   color: var(--color-danger);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-action-card__error {
@@ -4989,7 +4989,7 @@ textarea.lavie-action-card__input {
 
 .lavie-action-card__link {
   color: var(--lavie-accent);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-learning {
@@ -5013,7 +5013,7 @@ textarea.lavie-action-card__input {
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -5037,7 +5037,7 @@ textarea.lavie-action-card__input {
   min-height: 32px;
   height: auto;
   padding: 4px 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.35;
   overflow-wrap: anywhere;
   text-align: left;

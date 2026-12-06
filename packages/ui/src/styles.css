@@ -536,7 +536,7 @@
 
 /* Buttons in a dialog (not a side drawer) use a lighter label weight. */
 .th-dialog-content:not(.th-drawer-content) .th-button {
-  font-weight: var(--font-weight-dialog-action);
+  font-weight: var(--font-weight-medium);
 }
 
 .th-dialog-content.th-drawer-content {
@@ -577,6 +577,15 @@
 
 .th-tooltip-arrow {
   fill: var(--color-text);
+}
+
+/* Dark --color-text is #f4f6f8 while --color-text-inverse stays #ffffff for
+   crimson danger buttons; invert tooltip ink to --color-canvas (#11161c, 15.8:1). */
+:is(
+  [data-theme="dark"] .th-tooltip-content,
+  .th-tooltip-content[data-theme="dark"]
+) {
+  color: var(--color-canvas);
 }
 
 .th-toast-viewport {

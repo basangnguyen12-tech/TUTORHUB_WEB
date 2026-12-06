@@ -52,7 +52,7 @@
 .media-p410-diagnostics dd {
   margin: 5px 0 0;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 @media (max-width: 760px) {
@@ -397,7 +397,7 @@ textarea:focus-visible {
 .app-switcher__text strong {
   color: var(--color-text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.005em;
   line-height: 1.25;
 }
@@ -405,7 +405,7 @@ textarea:focus-visible {
 .app-switcher__text small {
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.3;
 }
 
@@ -461,7 +461,7 @@ textarea:focus-visible {
   padding: 6px 10px 4px;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
 }
 
@@ -527,7 +527,7 @@ textarea:focus-visible {
   box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.05);
   color: var(--app-switcher-menu-badge-ink);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
 }
 
@@ -546,7 +546,7 @@ textarea:focus-visible {
 }
 
 .app-switcher-menu__item[data-state="checked"] .app-switcher-menu__name {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .app-switcher-menu__check {
@@ -627,7 +627,7 @@ textarea:focus-visible {
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -643,7 +643,7 @@ textarea:focus-visible {
   border-radius: var(--radius-md);
   color: var(--color-text-muted);
   font-size: 14px;
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
   line-height: 1.2;
   text-decoration: none;
   transition:
@@ -678,7 +678,7 @@ textarea:focus-visible {
 .app-navigation__link[aria-current="page"]:hover {
   background: color-mix(in srgb, var(--color-text) 7%, var(--color-surface));
   color: var(--color-text);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .app-navigation__link[aria-current="page"] .app-navigation__icon {
@@ -1019,7 +1019,7 @@ textarea:focus-visible {
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .connection-status {
@@ -1127,7 +1127,7 @@ textarea:focus-visible {
   border: 0;
   background: transparent;
   color: currentcolor;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-admin-mfa {
@@ -1201,7 +1201,7 @@ textarea:focus-visible {
   background: var(--color-accent);
   color: #fff;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
 }
 
 .workspace-gate__actions > span {
@@ -1221,7 +1221,7 @@ textarea:focus-visible {
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-onboarding {
@@ -1240,7 +1240,7 @@ textarea:focus-visible {
   margin: 0 0 12px;
   color: var(--color-accent);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-onboarding__intro h1,
@@ -1277,7 +1277,7 @@ textarea:focus-visible {
 .workspace-onboarding__intro dt {
   color: var(--color-accent);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-onboarding__intro dd {
@@ -1310,7 +1310,7 @@ textarea:focus-visible {
   gap: 8px;
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-form > label > input,
@@ -1345,7 +1345,7 @@ textarea:focus-visible {
   padding: 0 0 0 13px;
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .workspace-slug-field input {
@@ -1376,7 +1376,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--color-accent);
   color: #fff;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-form > button:disabled,
@@ -1486,7 +1486,7 @@ textarea:focus-visible {
   background: transparent;
   color: inherit;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -1647,7 +1647,7 @@ textarea:focus-visible {
   margin: 0 0 10px;
   color: var(--color-accent);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .page-heading h1 {
@@ -1790,7 +1790,7 @@ textarea:focus-visible {
   background: var(--color-accent-soft);
   color: var(--color-accent);
   font-size: 10px;
-  font-weight: 750;
+  font-weight: var(--font-weight-bold);
   text-transform: uppercase;
 }
 
@@ -1801,7 +1801,7 @@ textarea:focus-visible {
 .home-card__action a,
 .home-quick-links a {
   color: var(--color-text);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -1852,7 +1852,7 @@ textarea:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .home-section-heading {
@@ -1925,7 +1925,7 @@ textarea:focus-visible {
   grid-row: 1 / span 2;
   color: var(--color-accent);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .home-event-list a,
@@ -2091,7 +2091,7 @@ textarea:focus-visible {
 .workspace-facts dd {
   margin: 7px 0 0;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .service-section__heading {
@@ -2184,7 +2184,7 @@ textarea:focus-visible {
 
 .module-list span {
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .module-list small {
@@ -2218,7 +2218,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
   transition:
     border-color 180ms ease,
@@ -2282,7 +2282,7 @@ textarea:focus-visible {
   margin: 0 0 9px;
   color: var(--color-accent);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-heading h1,
@@ -2314,7 +2314,7 @@ textarea:focus-visible {
   background: var(--color-accent);
   color: #fff;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   transition:
     background 160ms ease,
     transform 160ms ease;
@@ -2376,7 +2376,7 @@ textarea:focus-visible {
 
 .classroom-join-feedback a {
   color: inherit;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-create-panel__heading {
@@ -2431,7 +2431,7 @@ textarea:focus-visible {
   gap: 7px;
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-create-form input,
@@ -2473,7 +2473,7 @@ textarea:focus-visible {
 .class-create-form label small {
   color: var(--color-text-muted);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.45;
 }
 
@@ -2519,7 +2519,7 @@ textarea:focus-visible {
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-create-form__actions button:last-child,
@@ -2594,9 +2594,9 @@ textarea:focus-visible {
 .classroom-detail__identity code {
   width: fit-content;
   color: var(--color-accent);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2611,7 +2611,7 @@ textarea:focus-visible {
   background: var(--color-canvas);
   color: var(--color-text-muted);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -2636,9 +2636,9 @@ textarea:focus-visible {
 .classroom-empty-state > span {
   margin-bottom: 18px;
   color: var(--color-accent);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-empty-state h3 {
@@ -2686,7 +2686,7 @@ textarea:focus-visible {
   background: transparent;
   color: var(--color-danger);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-list-skeleton,
@@ -2708,7 +2708,7 @@ textarea:focus-visible {
   margin-bottom: 28px;
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -2769,7 +2769,7 @@ textarea:focus-visible {
   overflow: hidden;
   margin: 7px 0 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
 }
 
@@ -2818,7 +2818,7 @@ textarea:focus-visible {
   background: var(--color-accent);
   color: #fff;
   font-size: 13px;
-  font-weight: 720;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -2980,7 +2980,7 @@ textarea:focus-visible {
   margin: 0 0 9px;
   color: var(--color-accent);
   font-size: 12px;
-  font-weight: 760;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0;
   text-transform: uppercase;
 }
@@ -3033,7 +3033,7 @@ textarea:focus-visible {
 
 .media-prejoin-preview .lk-join-button {
   background: #2f76c2;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-device-checklist {
@@ -3050,7 +3050,7 @@ textarea:focus-visible {
   margin: 0 0 7px;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
 }
 
@@ -3098,7 +3098,7 @@ textarea:focus-visible {
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-device-checklist button {
@@ -3147,9 +3147,9 @@ textarea:focus-visible {
 
 .media-listen-prejoin > span {
   color: #b42318;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-listen-prejoin h2,
@@ -3178,7 +3178,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--color-accent);
   color: #fff;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -3229,7 +3229,7 @@ textarea:focus-visible {
   max-width: min(48vw, 560px);
   overflow: hidden;
   color: #9da4b1;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3242,7 +3242,7 @@ textarea:focus-visible {
   gap: 7px;
   color: #c6cbd4;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-connection::before {
@@ -3341,7 +3341,7 @@ textarea:focus-visible {
   border: 0;
   background: transparent;
   color: #f1bdb8;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-room-disconnected {
@@ -3386,7 +3386,7 @@ textarea:focus-visible {
   border: 1px solid #4b5361;
   border-radius: var(--radius-sm);
   color: #f5f7fa;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -3430,7 +3430,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--color-accent);
   color: #fff;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -3454,7 +3454,7 @@ textarea:focus-visible {
   margin: 0 0 10px;
   color: var(--color-accent);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .route-state h1 {
@@ -4052,7 +4052,7 @@ textarea:focus-visible {
 
 .class-session-card time {
   color: var(--color-text-strong);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-session-card small {
@@ -4116,7 +4116,7 @@ textarea:focus-visible {
   color: var(--color-text-strong);
   display: grid;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   gap: 6px;
 }
 
@@ -4338,14 +4338,14 @@ textarea:focus-visible {
 .workspace-management__facts dt {
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .workspace-management__facts dd {
   overflow: hidden;
   margin: 6px 0 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -4499,7 +4499,7 @@ textarea:focus-visible {
 }
 
 .workspace-management__active-label {
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .private-alpha-enrollment {
@@ -4522,7 +4522,7 @@ textarea:focus-visible {
   margin: 0 0 4px;
   color: var(--color-accent);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -4571,7 +4571,7 @@ textarea:focus-visible {
   gap: 6px;
   color: var(--color-accent);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -4732,7 +4732,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--color-surface-subtle);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tenant-controls__quotas {
@@ -4808,7 +4808,7 @@ textarea:focus-visible {
   margin-bottom: 2px;
   padding: 0;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tenant-controls__toggle {
@@ -4821,7 +4821,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .tenant-controls__toggle input {
@@ -4980,7 +4980,7 @@ textarea:focus-visible {
   background: var(--color-accent);
   color: #fff;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
 }
 
 .membership-invitation-card__kicker,
@@ -4988,7 +4988,7 @@ textarea:focus-visible {
   margin: 0 0 8px;
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -5025,7 +5025,7 @@ textarea:focus-visible {
 .membership-invitation-card__facts dt {
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .membership-invitation-card__facts {
@@ -5046,7 +5046,7 @@ textarea:focus-visible {
   overflow: hidden;
   margin: 6px 0 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -5129,7 +5129,7 @@ textarea:focus-visible {
   margin: 0 0 8px;
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -5164,14 +5164,14 @@ textarea:focus-visible {
 .external-calendar-rsvp-card__facts dt {
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .external-calendar-rsvp-card__facts dd {
   display: block;
   margin: 7px 0 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -5192,7 +5192,7 @@ textarea:focus-visible {
 .external-calendar-rsvp-card__note > span {
   margin-bottom: 9px;
   font-size: 13px;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
 }
 
 .external-calendar-rsvp-card__choices {
@@ -5222,7 +5222,7 @@ textarea:focus-visible {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   text-align: center;
 }
 
@@ -5392,7 +5392,7 @@ textarea:focus-visible {
   margin: 0 0 8px;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -5439,7 +5439,7 @@ textarea:focus-visible {
   gap: 7px;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .public-availability-card__facts dt svg {
@@ -5450,7 +5450,7 @@ textarea:focus-visible {
 .public-availability-card__facts dd {
   margin: 7px 0 0;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -5489,7 +5489,7 @@ textarea:focus-visible {
 
 .public-availability-slot__time > time {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.45;
 }
 
@@ -5569,7 +5569,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
   text-align: center;
 }
@@ -5632,7 +5632,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   color: var(--color-success);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .public-availability-card__success svg {
@@ -5680,7 +5680,7 @@ textarea:focus-visible {
   margin: 0 0 8px;
   color: var(--color-accent);
   font-size: 12px;
-  font-weight: 760;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -5774,7 +5774,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p403-device-controls {
@@ -5790,7 +5790,7 @@ textarea:focus-visible {
   min-width: 0;
   gap: 7px;
   font-size: 13px;
-  font-weight: 680;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p403-device-controls select {
@@ -6148,7 +6148,7 @@ textarea:focus-visible {
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font-size: clamp(18px, 4vw, 32px);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   place-items: center;
   transform: translate(-50%, -50%);
 }
@@ -6172,7 +6172,7 @@ textarea:focus-visible {
 .media-p405-tile-meta > span {
   overflow: hidden;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -6239,7 +6239,7 @@ textarea:focus-visible {
   gap: 6px;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p405-device-panel select {
@@ -6330,7 +6330,7 @@ textarea:focus-visible {
   justify-content: center;
   gap: 6px;
   color: #fff;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   pointer-events: none;
   transform-origin: 50% 100%;
   animation: media-p406-reaction-float 3200ms cubic-bezier(0.22, 0.61, 0.36, 1)
@@ -6414,7 +6414,7 @@ textarea:focus-visible {
   color: #1f1400;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
 }
 
@@ -6518,7 +6518,7 @@ textarea:focus-visible {
 .whiteboard-tool-status {
   color: var(--color-text-muted);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .whiteboard-trial-disclosure {
@@ -6536,7 +6536,7 @@ textarea:focus-visible {
   color: var(--color-text);
   cursor: pointer;
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   list-style: none;
 }
 
@@ -6606,14 +6606,14 @@ textarea:focus-visible {
   border: 1px solid var(--color-warning-border);
   border-radius: 999px;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .whiteboard-private-alpha-quick-start summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .whiteboard-private-alpha-quick-start summary:focus-visible,
@@ -6632,7 +6632,7 @@ textarea:focus-visible {
 .whiteboard-private-alpha-support {
   justify-self: start;
   color: var(--color-accent);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .whiteboard-tool-state {
@@ -6861,7 +6861,7 @@ textarea:focus-visible {
   color: var(--color-text);
   font: inherit;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
 }
 
@@ -6935,7 +6935,7 @@ textarea:focus-visible {
 .whiteboard-paper-popover-title {
   margin: 0;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* macOS-style recessed two-option switch (light | dark paper). */
@@ -6958,7 +6958,7 @@ textarea:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .whiteboard-paper-theme-option[aria-pressed="true"] {
@@ -7000,7 +7000,7 @@ textarea:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   text-align: center;
 }
@@ -7031,7 +7031,7 @@ textarea:focus-visible {
   background: #2563eb;
   color: #fff;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
 }
 
@@ -7169,7 +7169,7 @@ textarea:focus-visible {
   margin: 0;
   overflow: hidden;
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7318,7 +7318,7 @@ textarea:focus-visible {
   margin: 10px 4px 6px;
   color: var(--color-text-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.06em;
   line-height: 16px;
   text-transform: uppercase;
@@ -7349,7 +7349,7 @@ textarea:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: left;
 }
 
@@ -7369,7 +7369,7 @@ textarea:focus-visible {
 .media-p406-people-group__count {
   flex: 0 0 auto;
   color: var(--color-text-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .media-p406-people-group__chevron {
@@ -7436,7 +7436,7 @@ textarea:focus-visible {
   );
   color: #fff;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   place-items: center;
 }
@@ -7490,7 +7490,7 @@ textarea:focus-visible {
   align-items: baseline;
   gap: 4px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 18px;
 }
 
@@ -7504,7 +7504,7 @@ textarea:focus-visible {
 .media-p406-people-row__self {
   flex: 0 0 auto;
   color: var(--color-text-muted);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 
 .media-p406-people-row__meta {
@@ -7539,7 +7539,7 @@ textarea:focus-visible {
   color: var(--color-warning);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p406-people-hand svg,
@@ -7652,12 +7652,19 @@ textarea:focus-visible {
   color: var(--color-text-inverse);
   content: attr(data-people-tip);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 16px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms ease 300ms;
   white-space: nowrap;
+}
+
+:is(
+  [data-theme="dark"] .media-p406-people-action[data-people-tip],
+  .media-p406-people-action[data-people-tip][data-theme="dark"]
+)::after {
+  color: var(--color-canvas);
 }
 
 .media-p406-people-action[data-people-tip]:is(:hover, :focus-visible):not(
@@ -7675,7 +7682,7 @@ textarea:focus-visible {
   padding: 0 10px;
   border-radius: 999px;
   color: var(--color-accent);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p406-people-feedback {
@@ -7702,7 +7709,7 @@ textarea:focus-visible {
 .media-p406-people-state__title {
   margin: 0;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .media-p406-people-state__text,
@@ -7735,7 +7742,7 @@ textarea:focus-visible {
 .media-p406-people-empty__title {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -8383,7 +8390,7 @@ textarea:focus-visible {
   margin: 0 auto 24px;
   color: var(--color-text-muted);
   font-size: 15px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   letter-spacing: 0;
   line-height: 1.6;
   text-transform: none;
@@ -8398,7 +8405,7 @@ textarea:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--color-accent);
   color: #fff;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -8470,7 +8477,7 @@ textarea:focus-visible {
   border-radius: 999px;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -8548,7 +8555,7 @@ textarea:focus-visible {
 .class-roster__owner .class-roster__eyebrow {
   color: var(--color-accent);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -8567,7 +8574,7 @@ textarea:focus-visible {
   margin-right: auto;
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-roster__table-wrap {
@@ -8595,7 +8602,7 @@ textarea:focus-visible {
   background: var(--color-canvas);
   color: var(--color-text-muted);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -8777,7 +8784,7 @@ textarea:focus-visible {
   margin: -16px 0 24px;
   color: var(--color-text-muted);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   letter-spacing: 0;
   line-height: 1.6;
   text-transform: none;
@@ -8894,7 +8901,7 @@ textarea:focus-visible {
   flex: 0 0 auto;
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .audit-log__filters {
@@ -8934,7 +8941,7 @@ textarea:focus-visible {
   background: var(--color-surface-subtle);
   color: var(--color-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .audit-log__table td {
@@ -9050,7 +9057,7 @@ textarea:focus-visible {
   background: var(--color-danger);
   color: #fff;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
 }
 
@@ -9093,7 +9100,7 @@ textarea:focus-visible {
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -9195,7 +9202,7 @@ textarea:focus-visible {
 .notification-card__actions > a {
   color: var(--color-accent);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -9282,7 +9289,7 @@ textarea:focus-visible {
   gap: 8px;
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .notification-preferences__quiet-hours input {
@@ -9367,7 +9374,7 @@ textarea:focus-visible {
   gap: 7px;
   color: var(--color-success);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-files__safety svg,
@@ -9395,7 +9402,7 @@ textarea:focus-visible {
 .class-files__transfer label {
   grid-column: 1 / -1;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-files__transfer input[type="file"] {
@@ -9490,7 +9497,7 @@ textarea:focus-visible {
 
 .class-files__list strong {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-files__meta {
@@ -9505,7 +9512,7 @@ textarea:focus-visible {
   background: var(--color-surface-subtle);
   color: var(--color-text-muted);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -9629,7 +9636,7 @@ textarea:focus-visible {
   background: #12151d;
   color: #f8fafc;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9756,7 +9763,7 @@ textarea:focus-visible {
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   text-align: start;
 }

@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@tutorhub/design-tokens/fonts.css";
 import "@tutorhub/design-tokens/tokens.css";
 import "@tutorhub/ui/styles.css";
 import "./styles.css";

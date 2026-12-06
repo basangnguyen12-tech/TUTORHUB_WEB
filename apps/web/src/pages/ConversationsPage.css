@@ -224,7 +224,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 20px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.3;
 }
 
@@ -282,7 +282,7 @@
   color: var(--msg-tooltip-ink);
   content: attr(data-tooltip);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   pointer-events: none;
   transform: translateX(-50%);
@@ -504,7 +504,7 @@
 
 .conversation-shortcut__text strong {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
 }
 
@@ -545,7 +545,7 @@
   font: inherit;
   font-size: 13px;
   /* One weight for every state, so selecting a tab never shifts the row. */
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -601,7 +601,7 @@
   background: var(--msg-unread);
   color: var(--msg-unread-ink);
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 16px;
   text-align: center;
 }
@@ -620,7 +620,7 @@
 
 .conversation-filter-menu .th-menu-item[data-state="checked"] {
   color: var(--msg-active-ink);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-list-panel__scroll {
@@ -656,7 +656,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-align: left;
 }
 
@@ -677,7 +677,7 @@
 
 .conversation-section__count {
   margin-left: auto;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .conversation-list {
@@ -736,7 +736,7 @@
   min-width: 0;
   overflow: hidden;
   font-size: 15px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -770,7 +770,7 @@
   background: var(--msg-unread);
   color: var(--msg-unread-ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 20px;
   text-align: center;
 }
@@ -790,7 +790,7 @@
   gap: 4px;
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: 1.35;
 }
 
@@ -809,13 +809,13 @@
 
 .conversation-list__item:has(.conversation-list__unread)
   .conversation-list__title {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-list__item:has(.conversation-list__unread)
   .conversation-list__preview {
   color: var(--msg-ink);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 /* MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's row "…" button — a small rounded
@@ -1140,12 +1140,12 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 1.5rem;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: 1.3;
 }
 
 .conversation-tour__intro h2 strong {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .conversation-tour__intro p {
@@ -1178,7 +1178,7 @@
   border-radius: 999px;
   color: var(--msg-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -1215,7 +1215,7 @@
   color: var(--msg-ink);
   font-size: 17px;
   /* Zalo-style: a medium heading, not bold (list names are regular). */
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1280,7 +1280,7 @@
   background: var(--msg-green);
   color: var(--msg-green-ink);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -1324,7 +1324,7 @@
 .conversation-subbar__tab {
   box-shadow: inset 0 -2px 0 var(--msg-ink);
   color: var(--msg-ink);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-subbar__link {
@@ -1569,7 +1569,7 @@
 /* Zalo-style sender name: small, muted and regular, like the time beside it. */
 .conversation-message__meta strong {
   overflow-wrap: anywhere;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 
 .conversation-message--own .conversation-message__meta strong {
@@ -1661,7 +1661,7 @@
 }
 
 .conversation-message__quote strong {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .conversation-message__quote > span:last-child {
@@ -1817,7 +1817,7 @@
 .conversation-attachment__name {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1862,7 +1862,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-welcome__description {
@@ -1937,7 +1937,7 @@
 
 .conversation-welcome__text strong {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-welcome__text span {
@@ -2080,7 +2080,7 @@
 .conversation-staged__name {
   overflow: hidden;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2159,7 +2159,7 @@
   gap: 4px;
   color: var(--color-success);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -2362,7 +2362,7 @@
   backdrop-filter: none;
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
 }
 
@@ -2457,7 +2457,7 @@
   color: var(--msg-ink);
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversations-page .conversation-composer .classroom-chat-emoji__nav {
@@ -2619,7 +2619,7 @@
   margin: 0;
   color: var(--neutral-ink);
   font-size: 17px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversations-dialog .th-dialog-description {
@@ -2647,7 +2647,7 @@
 .conversations-dialog .th-field__label {
   color: var(--neutral-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversations-dialog .th-field__control {
@@ -2811,7 +2811,7 @@
 
 .lavie-pinned__title {
   font-size: 14px;
-  font-weight: 620;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-pinned__link[aria-current="page"] .lavie-pinned__title {
@@ -3121,7 +3121,7 @@
 
 .conversation-composer-menu__label {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .conversation-composer-menu__hint {
@@ -3161,7 +3161,7 @@
   color: var(--msg-active-line);
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-composer__notice-action:hover {
@@ -3182,7 +3182,7 @@
   border-radius: 16px;
   background: color-mix(in srgb, var(--msg-surface) 88%, transparent);
   color: var(--msg-active-ink);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   pointer-events: none;
   place-items: center;
 }
@@ -3225,7 +3225,7 @@
   gap: 6px;
   color: var(--msg-muted);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-card__eyebrow svg,
@@ -3273,7 +3273,7 @@
 
 .conversation-card__facts dd {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: right;
 }
 
@@ -3515,14 +3515,14 @@
 
 .composer-card-dialog__preview-label {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .composer-card-dialog__label {
   padding: 0;
   color: var(--neutral-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .composer-card-dialog__durations {
@@ -3572,7 +3572,7 @@
 .composer-duration input:checked + span {
   border-color: var(--neutral-ink);
   background: var(--neutral-selected);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .composer-duration input:focus-visible + span {
@@ -3745,7 +3745,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -3815,7 +3815,7 @@
   background: var(--sticker-surface);
   color: var(--sticker-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
 }
 

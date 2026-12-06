@@ -35,7 +35,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-learning-dialog__row,
@@ -99,7 +99,7 @@
 
 .lavie-learning-dialog [data-over="true"] {
   color: var(--color-danger);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-learning-dialog__actions {
@@ -167,7 +167,7 @@
   background: var(--lavie-accent-soft);
   color: var(--msg-ink);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-learning-dialog__text {
@@ -197,7 +197,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-learning-dialog__link {
@@ -275,7 +275,7 @@
   gap: 4px;
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-notebook__dot {
@@ -292,7 +292,7 @@
 .lavie-notebook__topic {
   margin: 0;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -313,7 +313,7 @@
   margin: 0;
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-notebook__facts dd,
@@ -348,7 +348,7 @@
 
 .lavie-notebook__confirm > span {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-pill.lavie-pill--danger {

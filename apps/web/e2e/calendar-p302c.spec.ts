@@ -443,7 +443,7 @@ test.describe("P3-02C Calendar route acceptance", () => {
     await openCalendar(page);
     await page.locator("[data-calendar-event-id]").first().click();
     await expect(
-      page.getByRole("heading", { name: "Attendees" }),
+      page.getByRole("heading", { name: "Attendees", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("2 internal attendees")).toBeVisible();
 

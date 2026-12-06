@@ -46,7 +46,7 @@
 }
 
 .calendar-recurring-scope legend {
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   padding: 0 0.25rem;
 }
 
@@ -94,7 +94,7 @@
 }
 
 .calendar-recurring-preview dd {
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   margin: 0;
 }
 
@@ -128,7 +128,7 @@
 }
 
 .calendar-series-summary dd {
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   margin: 0;
   text-align: right;
 }
@@ -145,7 +145,7 @@
 .calendar-page__header p {
   color: var(--color-calendar-link, #6f5037);
   font-size: 0.78rem;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.08em;
   margin: 0 0 0.35rem;
   text-transform: uppercase;
@@ -200,7 +200,7 @@
 .calendar-mini-month__weekday {
   color: var(--calendar-muted);
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   padding: 0.2rem;
   text-align: center;
 }
@@ -230,7 +230,7 @@
 .calendar-mini-month__day--selected {
   background: var(--color-calendar-brand-ink, #343831);
   color: var(--calendar-canvas);
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
 }
 
 .calendar-mini-month__day:focus-visible,
@@ -248,7 +248,7 @@
 .calendar-filter-search > label,
 .calendar-filter-group legend {
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.035em;
   text-transform: uppercase;
 }
@@ -400,7 +400,7 @@
 }
 
 .calendar-fullcalendar .fc-daygrid-day-number {
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .calendar-fullcalendar .fc-timegrid-slot-label-cushion {
@@ -415,7 +415,7 @@
   border-radius: 0.35rem;
   color: var(--color-calendar-brand-ink, #343831) !important;
   cursor: pointer;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   padding: 0.18rem 0.35rem;
 }
 
@@ -476,7 +476,7 @@
 .calendar-agenda-alternative summary {
   color: var(--color-calendar-link, #6f5037);
   cursor: pointer;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   padding: 0.4rem 0;
 }
 
@@ -606,7 +606,7 @@
   flex-wrap: wrap;
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   gap: 0.2rem;
 }
 
@@ -654,7 +654,7 @@
   color: var(--color-calendar-link, #6f5037);
   display: inline-flex;
   font-size: 0.82rem;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
   gap: 0.35rem;
   padding: 0.4rem;
 }
@@ -679,7 +679,7 @@
   display: grid;
   flex: 1;
   font-size: 0.86rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   gap: 0.4rem;
 }
 
@@ -732,7 +732,7 @@
 .calendar-session-detail__summary dt {
   color: var(--calendar-muted);
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.035em;
   text-transform: uppercase;
 }
@@ -791,7 +791,7 @@
   background: var(--color-calendar-accent-soft, #f0ead8);
   border-radius: 999px;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   padding: 0.32rem 0.6rem;
   white-space: nowrap;
 }
@@ -862,7 +862,7 @@
 .calendar-participation__success {
   color: var(--color-success-strong, #17683a);
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
 }
 
 .calendar-audience-editor {
@@ -904,7 +904,7 @@
   display: inline-flex;
   flex: 0 0 auto;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   gap: 0.35rem;
   padding: 0.32rem 0.6rem;
 }
@@ -998,7 +998,7 @@
   cursor: pointer;
   display: inline-flex;
   font-size: 0.76rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   gap: 0.3rem;
   min-height: 2rem;
   padding: 0.25rem 0.55rem;
@@ -1054,7 +1054,7 @@
 .calendar-audience-editor__external-form > label > span {
   color: var(--calendar-muted);
   font-size: 0.76rem;
-  font-weight: 750;
+  font-weight: var(--font-weight-semibold);
 }
 
 .calendar-audience-editor__external-form select,
@@ -1129,7 +1129,7 @@
   border-radius: 999px;
   flex: 0 0 auto;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   padding: 0.3rem 0.55rem;
 }
 
@@ -1150,7 +1150,7 @@
 .calendar-scheduling-assistant__controls label {
   display: grid;
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   gap: 0.35rem;
 }
 
@@ -1173,7 +1173,7 @@
 .calendar-scheduling-assistant__search > span {
   color: var(--calendar-muted);
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .calendar-scheduling-assistant__notice {
@@ -1217,7 +1217,7 @@
 .calendar-scheduling-assistant summary {
   cursor: pointer;
   font-size: 0.84rem;
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   padding: 0.7rem 0.8rem;
 }
 
@@ -1240,7 +1240,7 @@
 
 .calendar-scheduling-assistant caption {
   font-size: 0.86rem;
-  font-weight: 850;
+  font-weight: var(--font-weight-semibold);
   padding: 0.55rem 0;
   text-align: left;
 }
@@ -1262,7 +1262,7 @@
 }
 
 .calendar-scheduling-assistant tbody th {
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
 }
 
 .calendar-scheduling-assistant td time {
@@ -1346,7 +1346,7 @@
 
 .calendar-scheduling-assistant__clear {
   color: var(--color-success-strong, #17683a);
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
 }
 
 .calendar-scheduling-assistant__empty {
@@ -1380,7 +1380,7 @@
 
 .calendar-preferences__saved {
   color: var(--color-success-strong, #17683a);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   margin: 0;
 }
 
@@ -1440,7 +1440,7 @@
 }
 
 .calendar-working-schedule__days legend {
-  font-weight: 800;
+  font-weight: var(--font-weight-semibold);
   padding-inline: 0.35rem;
 }
 
@@ -1455,7 +1455,7 @@
 .calendar-working-schedule__exception > label {
   display: grid;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   gap: 0.35rem;
 }
 
@@ -1504,7 +1504,7 @@
 
 .calendar-working-schedule__saved {
   color: var(--color-success-strong, #17683a);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   margin: 0;
 }
 

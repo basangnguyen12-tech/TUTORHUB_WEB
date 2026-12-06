@@ -26,7 +26,7 @@
   margin: 0 0 8px;
   color: #047857;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -60,7 +60,7 @@
 .account-link-card__expiry time {
   color: var(--sign-in-text);
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .account-link-card__step {
@@ -104,7 +104,7 @@
 .account-link-card__facts dt {
   color: var(--sign-in-text-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .account-link-card__facts dd {
@@ -144,7 +144,7 @@
 
 .account-link-card__continue {
   color: #047857;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* The shared login form, without the full-page sign-in layout. */

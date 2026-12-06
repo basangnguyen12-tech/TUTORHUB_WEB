@@ -1,4 +1,5 @@
 import type { Preview } from "@storybook/react-vite";
+import "../packages/design-tokens/src/fonts.css";
 import "../packages/design-tokens/src/tokens.css";
 import "../packages/ui/src/styles.css";
 import "./preview.css";

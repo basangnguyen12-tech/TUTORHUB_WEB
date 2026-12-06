@@ -27,7 +27,7 @@
 }
 .classroom-study-notes label {
   display: block;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .classroom-study-notes textarea {
   box-sizing: border-box;

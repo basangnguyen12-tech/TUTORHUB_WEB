@@ -510,7 +510,7 @@
 }
 
 .conversation-pinned__text strong {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-pinned__text span {
@@ -535,7 +535,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -651,7 +651,7 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .conversation-select-bar__badge {
@@ -662,7 +662,7 @@
   border-radius: 6px;
   background: var(--chat-blue-soft);
   color: var(--chat-blue-text);
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   place-items: center;
 }
 
@@ -691,7 +691,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .conversation-select-bar__button svg {
@@ -733,7 +733,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-select-bar__cancel:hover:not(:disabled) {
@@ -790,7 +790,7 @@
   box-shadow: 0 0 0 2px var(--chat-fab-bg);
   color: var(--chat-blue-ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   place-items: center;
   transform: translateX(-50%);
 }
@@ -818,7 +818,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   animation: chat-pop-in 160ms ease-out;
 }
 
@@ -830,7 +830,7 @@
 /* MSG-SYNC-05C: the Noto Color emoji of the newest unseen reaction. */
 .conversation-unseen-reactions__emoji {
   font-size: 18px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
   line-height: 1;
 }
 
@@ -868,7 +868,7 @@
   margin: 0;
   font-family: "TutorHub Noto Emoji", var(--font-family-sans);
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -896,7 +896,7 @@
   align-items: center;
   gap: 4px;
   color: var(--msg-ink);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-card__closed svg {
@@ -939,7 +939,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-card__tool svg {
@@ -1086,7 +1086,7 @@
 }
 
 .chat-poll-option[data-mine="true"] .chat-poll-option__label {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-option__count {
@@ -1135,7 +1135,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-card__vote:hover:not(:disabled) {
@@ -1176,7 +1176,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .chat-poll-card__button--primary {
@@ -1205,7 +1205,7 @@
   padding: 0;
   color: var(--neutral-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-dialog__question {
@@ -1326,7 +1326,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-dialog__add svg {
@@ -1354,7 +1354,7 @@
   padding: 0;
   color: var(--neutral-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-dialog__legend svg {
@@ -1420,7 +1420,7 @@
 .chat-poll-deadline__choice:has(input:checked) {
   border-color: var(--neutral-ink);
   background: var(--neutral-selected);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-deadline__choice:has(input:focus-visible) {
@@ -1436,7 +1436,7 @@
 .chat-poll-deadline__custom label {
   color: var(--neutral-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-poll-deadline__custom input {
@@ -1563,7 +1563,7 @@
 .chat-forward-dialog__preview-label {
   color: var(--neutral-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-forward-dialog__preview-text {
@@ -1613,7 +1613,7 @@
 }
 
 .chat-forward-dialog__preview-list strong {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-forward-dialog__preview-more {
@@ -1687,7 +1687,7 @@
   padding: 4px 4px 2px;
   color: var(--neutral-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-forward-dialog__list {
@@ -1722,7 +1722,7 @@
   overflow: hidden;
   color: var(--neutral-ink);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1848,7 +1848,7 @@
 .chat-reaction-dialog__tab[aria-selected="true"] {
   background: var(--neutral-selected);
   color: var(--neutral-ink);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-reaction-dialog__tab:focus-visible {
@@ -2104,7 +2104,7 @@
 .conversations-dialog .th-dialog-title.chat-board__title {
   padding: 0;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: center;
 }
 
@@ -2168,7 +2168,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-board__region-note {
@@ -2251,7 +2251,7 @@
   box-shadow: none;
   color: var(--neutral-muted);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -2323,7 +2323,7 @@
 .chat-board-card__who strong {
   overflow: hidden;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2399,7 +2399,7 @@
   color: var(--chat-blue-text);
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-board-card__link:hover {
@@ -2453,7 +2453,7 @@
 
 .chat-board__setting .chat-poll-switch {
   color: var(--msg-ink);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .chat-board__setting .chat-poll-switch:has(input[aria-disabled="true"]),

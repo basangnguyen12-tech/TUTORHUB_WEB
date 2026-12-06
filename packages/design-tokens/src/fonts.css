@@ -1,0 +1,63 @@
+/*
+ * ADR-0051 D3 — self-hosted UI typeface.
+ *
+ * Inter Variable (SIL Open Font License 1.1, The Inter Project Authors) from
+ * the exact-pinned `@fontsource-variable/inter` package. Vite bundles every
+ * WOFF2 as a hashed same-origin `/assets/*.woff2` file, so `font-src 'self'`
+ * holds and nothing is fetched from Google Fonts. Each face carries a
+ * `unicode-range`, so a page downloads only the subsets it draws (latin,
+ * vietnamese, latin-ext, ...). The italic faces keep Markdown and rich-text
+ * italics real: the web app sets `font-synthesis: none`.
+ *
+ * Kept out of `tokens.css` so the token file stays plain custom properties
+ * for `scripts/check-design-token-contrast.mjs` and JSDOM suites.
+ */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/inter/wght-italic.css";
+
+/*
+ * "Inter Variable Fallback" draws text until Inter arrives (`font-display:
+ * swap`) with Inter's metrics, so the swap barely moves anything. Calibrated
+ * on Segoe UI from Inter's typo metrics (2048 units per em: ascender 1984,
+ * descender -494, line gap 0) and its advance width on Vietnamese and
+ * English UI text, measured in Chromium against Segoe UI Regular (106.92%),
+ * Semibold (105.86%) and Bold (102.81%); Arial stands in where Segoe UI is
+ * missing. One face per weight band, because `font-synthesis: none` would
+ * otherwise draw every weight with the regular face.
+ */
+@font-face {
+  font-family: "Inter Variable Fallback";
+  font-style: normal;
+  font-weight: 100 549;
+  src: local("Segoe UI"), local("SegoeUI"), local("Arial"), local("ArialMT");
+  size-adjust: 106.92%;
+  ascent-override: 90.61%;
+  descent-override: 22.56%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Variable Fallback";
+  font-style: normal;
+  font-weight: 550 649;
+  src:
+    local("Segoe UI Semibold"), local("SegoeUI-Semibold"), local("Arial Bold"),
+    local("Arial-BoldMT");
+  size-adjust: 105.86%;
+  ascent-override: 91.51%;
+  descent-override: 22.79%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Variable Fallback";
+  font-style: normal;
+  font-weight: 650 900;
+  src:
+    local("Segoe UI Bold"), local("SegoeUI-Bold"), local("Arial Bold"),
+    local("Arial-BoldMT");
+  size-adjust: 102.81%;
+  ascent-override: 94.23%;
+  descent-override: 23.46%;
+  line-gap-override: 0%;
+}

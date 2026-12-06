@@ -38,6 +38,13 @@ export const ColorSystem: Story = {
   ),
 };
 
+const weights = [
+  ["Regular 400", "--font-weight-regular"],
+  ["Medium 500", "--font-weight-medium"],
+  ["Semibold 600", "--font-weight-semibold"],
+  ["Bold 700", "--font-weight-bold"],
+] as const;
+
 export const Typography: Story = {
   render: () => (
     <div className="story-stack">
@@ -48,8 +55,17 @@ export const Typography: Story = {
         Thiết kế rõ ràng cho giáo viên và học sinh
       </h2>
       <p style={{ color: "var(--color-text-muted)", margin: 0 }}>
-        Hệ typography dùng Aptos hoặc Segoe UI Variable theo khả năng của hệ
-        điều hành, với system fallback ổn định trên web và desktop.
+        Hệ typography dùng Inter Variable tự host (SIL OFL 1.1) giống nhau trên
+        mọi hệ điều hành, kèm font dự phòng Inter Variable Fallback căn chỉnh
+        metric và thang độ đậm 400 / 500 / 600 / 700 qua token.
+      </p>
+      {weights.map(([label, token]) => (
+        <p key={token} style={{ fontWeight: `var(${token})`, margin: 0 }}>
+          {label} · {token} · Phòng học trực tuyến
+        </p>
+      ))}
+      <p style={{ fontVariantNumeric: "tabular-nums", margin: 0 }}>
+        tabular-nums: 08:00 · 11:11 · 20:45
       </p>
       <code style={{ fontFamily: "var(--font-family-mono)" }}>
         classroom.join(sessionId)

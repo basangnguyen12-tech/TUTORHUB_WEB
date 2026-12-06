@@ -92,7 +92,7 @@
 }
 
 .school-sso__enforce label {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .school-sso__enforce p,
@@ -170,13 +170,13 @@
 }
 
 .school-sso__challenge-field input {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-family-mono);
 }
 
 .school-sso__warning {
   color: var(--color-text);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.5;
 }
 

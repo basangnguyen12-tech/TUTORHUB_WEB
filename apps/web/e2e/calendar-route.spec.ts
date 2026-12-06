@@ -528,6 +528,22 @@ test.describe("P3-02A Warm Academic visual baselines", () => {
             });
         }),
       ).toBe(true);
+      // ADR-0051: Inter Variable arrives with font-display: swap; compare
+      // only once every face the page asked for has loaded.
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await expect
+        .poll(() =>
+          page.evaluate(() => ({
+            inter: document.fonts.check(
+              '16px "Inter Variable"',
+              "Calendar 0123456789",
+            ),
+            status: document.fonts.status,
+          })),
+        )
+        .toEqual({ inter: true, status: "loaded" });
       await expect(page).toHaveScreenshot(`${visualCase.name}.png`, {
         animations: "disabled",
         fullPage: true,

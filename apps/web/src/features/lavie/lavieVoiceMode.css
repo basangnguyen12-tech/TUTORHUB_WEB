@@ -39,7 +39,7 @@
 .lavie-live__title {
   margin: 0;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__badges {
@@ -60,7 +60,7 @@
   border-radius: 999px;
   color: var(--msg-ink);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 20px;
 }
 
@@ -129,7 +129,7 @@
   padding: 0;
   color: var(--msg-ink);
   font-size: 13.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__modes {
@@ -149,7 +149,7 @@
   color: var(--msg-ink);
   cursor: pointer;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__mode:has(input:checked) {
@@ -226,7 +226,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__start:hover {
@@ -294,7 +294,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__spinner {
@@ -347,7 +347,7 @@
 .lavie-live__speaker {
   color: var(--msg-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__turn[data-role="assistant"] .lavie-live__speaker {
@@ -412,7 +412,7 @@
   color: #ffffff;
   font: inherit;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-live__control.lavie-live__end:hover {

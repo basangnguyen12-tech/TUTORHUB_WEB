@@ -2,9 +2,11 @@
   color-scheme: light;
 
   /* Typography */
+  /* ADR-0051: self-hosted Inter Variable (fonts.css) + metric fallback. */
   --font-family-sans:
-    Aptos, "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui,
-    -apple-system, BlinkMacSystemFont, sans-serif;
+    "Inter Variable", "Inter Variable Fallback", "Segoe UI Variable Text",
+    "Segoe UI", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    sans-serif;
   --font-family-mono:
     "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --font-size-xs: 0.75rem;
@@ -17,12 +19,13 @@
   --line-height-tight: 1.25;
   --line-height-heading: 1.35;
   --line-height-body: 1.6;
+  /* ADR-0051 D4: four steps only, never >= 800. Bold (700) is for large
+     numerals, page/hero titles, inline emphasis and <=10px micro-labels;
+     controls, pills, table headers and subheadings use medium/semibold. */
   --font-weight-regular: 400;
-  --font-weight-medium: 550;
-  /* Button labels inside dialogs: lighter than the semibold of other buttons. */
-  --font-weight-dialog-action: 500;
-  --font-weight-semibold: 650;
-  --font-weight-bold: 750;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 
   /* Spacing */
   --space-0: 0;

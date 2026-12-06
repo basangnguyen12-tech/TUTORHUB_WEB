@@ -375,7 +375,7 @@
   margin: 0;
   color: var(--color-accent, #185d98);
   font-size: 1.25rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
 }
 
@@ -389,7 +389,7 @@
 
 .mw-body strong {
   color: var(--msg-ink, #1c222b);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .mw-cta {
@@ -406,7 +406,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   text-decoration: none;
   transition: background-color 140ms ease;

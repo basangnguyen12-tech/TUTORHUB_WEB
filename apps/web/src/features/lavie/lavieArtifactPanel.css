@@ -50,7 +50,7 @@
   overflow: hidden;
   margin: 0;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -130,7 +130,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-artifact-panel__tab[aria-selected="true"] {
@@ -400,7 +400,7 @@
   width: 100%;
   margin-bottom: 2px;
   padding: 0;
-  font-weight: 620;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-quiz__prompt + * {
@@ -469,7 +469,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .lavie-quiz__question[data-result="correct"] .lavie-quiz__verdict {
@@ -499,7 +499,7 @@
 
 .lavie-quiz__score {
   margin: 0;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 [data-theme="dark"] .lavie-quiz__question[data-result="correct"] {

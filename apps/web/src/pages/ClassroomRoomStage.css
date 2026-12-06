@@ -35,10 +35,8 @@
 .media-p407-participant-menu,
 .media-p405-layout-menu,
 .whiteboard-topbar-menu {
-  /* Apple HIG type first; buttons read the stack through the token. */
-  --font-family-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter",
-    "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Type comes from the global --font-family-sans token (Inter Variable,
+     ADR-0051 D2); only motion and glass materials are local to the room. */
   --room-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --room-press-scale: 0.965;
 
@@ -275,7 +273,7 @@
   color: #f3f4f6;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.02em;
   line-height: 1;
 }
@@ -291,7 +289,7 @@
   margin: 0 0 0 4px;
   color: #d1d5db;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   letter-spacing: -0.003em;
   line-height: 1;
   white-space: nowrap;
@@ -336,7 +334,7 @@
   overflow: hidden;
   color: #f3f4f6;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.006em;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -384,7 +382,7 @@
   box-shadow: var(--room-shadow-pill);
   color: #e5e7eb;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   letter-spacing: -0.003em;
   white-space: nowrap;
 }
@@ -513,7 +511,7 @@
   padding: 0 10px 0 7px;
   border-style: solid;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .media-p405-room .whiteboard-topbar,
@@ -608,7 +606,7 @@
 .media-p406-lobby-banner__text {
   margin: 0;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 /* ---- Cinema stage --------------------------------------------------- */
@@ -963,7 +961,7 @@
   box-shadow: none;
   color: var(--avatar-fg, #2b3340);
   font-size: clamp(15px, 8.4cqi, 46px);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.01em;
   line-height: 1;
   text-shadow: none;
@@ -1018,7 +1016,7 @@
   box-shadow: none;
   color: #fff;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   letter-spacing: -0.003em;
   line-height: 1.25;
   pointer-events: auto;
@@ -1371,7 +1369,7 @@
   box-shadow: 0 2px 6px rgb(220 38 38 / 40%);
   color: #fff;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   place-items: center;
 }
@@ -1584,7 +1582,7 @@
 .media-p405-room .media-p405-device-panel label {
   color: #d1d5db;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.003em;
 }
 
@@ -1599,7 +1597,7 @@
   color: #f3f4f6;
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   transition:
     background-color 160ms var(--room-ease-spring),
     border-color 160ms var(--room-ease-spring);
@@ -1736,7 +1734,7 @@
   )
   .th-dialog-title {
   font-size: 1.125rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.015em;
 }
 
@@ -1789,7 +1787,7 @@
  */
 .media-p406-roster-drawer .media-p406-roster-drawer__title.th-dialog-title {
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.01em;
 }
 
@@ -2143,7 +2141,7 @@
 .media-p405-room .whiteboard-paper-popover-title {
   color: #f3f4f6;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.006em;
 }
 
@@ -2281,7 +2279,7 @@
   color: #f8fafc;
   font-family: var(--font-family-sans);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   letter-spacing: 0;
   line-height: 1.25;
   white-space: nowrap;
@@ -3293,7 +3291,7 @@
   color: #fff;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   place-items: center;
   pointer-events: none;
@@ -3350,7 +3348,7 @@
 .classroom-chat__host-label {
   color: #f8fafc;
   font-size: 0.8438rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
 }
 
@@ -3444,7 +3442,7 @@
   background: rgb(255 255 255 / 6%);
   color: #dbe4f0;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
@@ -3490,7 +3488,7 @@
   margin: 0;
   color: #f8fafc;
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-chat__empty-hint {
@@ -3518,7 +3516,7 @@
   background: rgb(255 255 255 / 8%);
   color: rgb(226 232 240 / 80%);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.01em;
 }
 
@@ -3564,7 +3562,7 @@
   box-shadow: inset 0 1px 1px rgb(255 255 255 / 30%);
   color: #fff;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   place-items: center;
 }
 
@@ -3628,7 +3626,7 @@
   max-width: 180px;
   color: #e5e7eb;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3868,7 +3866,7 @@
   position: absolute;
   bottom: 3px;
   font-size: 8.5px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.02em;
 }
 
@@ -3905,7 +3903,7 @@
   overflow: hidden;
   color: #f8fafc;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3954,7 +3952,7 @@
   box-shadow: 0 8px 20px rgb(0 0 0 / 40%);
   color: #fff;
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
@@ -4027,7 +4025,7 @@
   background: linear-gradient(180deg, #475569 0%, #334155 100%);
   color: #fff;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: var(--font-weight-bold);
   place-items: center;
 }
 
@@ -4042,7 +4040,7 @@
   max-width: 120px;
   color: #f1f5f9;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4189,7 +4187,7 @@
 
 .classroom-chat__counter[data-over] {
   color: #fca5a5;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-chat__divider {
@@ -4236,7 +4234,7 @@
   color: #f8fafc;
   content: attr(data-tooltip);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   pointer-events: none;
   transform: translateX(-50%);
@@ -4285,7 +4283,7 @@
   backdrop-filter: blur(6px);
   color: #dbeafe;
   font-size: 0.875rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   pointer-events: none;
   place-content: center;
   justify-items: center;
@@ -4436,7 +4434,7 @@
   backdrop-filter: blur(16px) saturate(150%);
   color: rgb(226 232 240 / 86%);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.01em;
   line-height: 1.2;
 }
@@ -4545,7 +4543,7 @@
   color: #eff6ff;
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-chat-emoji__empty {
@@ -4780,7 +4778,7 @@
   background: linear-gradient(180deg, #3069dc 0%, #2452c4 100%);
   color: #fff;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 
@@ -5023,7 +5021,7 @@
   margin: 0;
   color: #f3f4f6;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: -0.006em;
 }
 
@@ -5042,7 +5040,7 @@
   margin: 0 2px 6px;
   color: #cbd5e1;
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -5070,7 +5068,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   transition:
     background-color 160ms var(--room-ease-spring),
     border-color 160ms var(--room-ease-spring),
@@ -5186,7 +5184,7 @@
 .classroom-code-state .classroom-code-state__title {
   color: #f3f4f6;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-state__spinner {
@@ -5250,7 +5248,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-run svg {
@@ -5359,7 +5357,7 @@
   background: rgb(255 255 255 / 10%);
   color: #e5e7eb;
   font-size: 9.5px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
@@ -5571,7 +5569,7 @@
 
 .classroom-code__help-state[data-on] {
   color: #bfdbfe;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code__usage {
@@ -5777,7 +5775,7 @@
   top: 0;
   background: #1a2030;
   color: #f3f4f6;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-sql td {
@@ -5890,7 +5888,7 @@
   margin: 0;
   color: #f3f4f6;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-snippets__search {
@@ -5959,7 +5957,7 @@
   margin: 0;
   color: #f3f4f6;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
 }
 
@@ -5970,7 +5968,7 @@
   background: rgb(59 130 246 / 22%);
   color: #dbeafe;
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-snippet__description {
@@ -6098,7 +6096,7 @@
   gap: 6px;
   color: #dbeafe;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-chat__code-language svg {
@@ -6390,7 +6388,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
   transition:
     background-color 160ms ease,
@@ -6470,7 +6468,7 @@
 .classroom-code-live-bar[data-capability="edit"]
   .classroom-code-live-bar__label {
   color: #86efac;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-live-bar__countdown,
@@ -6499,7 +6497,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -6571,7 +6569,7 @@
   color: #0b0f17;
   font-family: system-ui, sans-serif;
   font-size: 9px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   place-items: center;
 }
@@ -6588,7 +6586,7 @@
   margin-left: 3px;
   color: #cbd5e1;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-presence-dot[data-tone="0"] {
@@ -6645,7 +6643,7 @@
   color: #0b0f17;
   font-family: system-ui, sans-serif;
   font-size: 10.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   opacity: 1;
   pointer-events: none;
@@ -6844,7 +6842,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -6911,7 +6909,7 @@
   margin: 0 0 2px;
   color: #f3f4f6;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-library-form__label {
@@ -6919,7 +6917,7 @@
   padding: 0;
   color: #dbe3ee;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-library-form__textarea {
@@ -6999,7 +6997,7 @@
 
 .classroom-code-shared__readonly {
   color: #fde68a;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-code-shared__item {
@@ -7086,7 +7084,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -7264,7 +7262,7 @@
   color: #fecaca;
   cursor: pointer;
   font: inherit;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-chat__error-action:hover {
@@ -7305,7 +7303,7 @@
   cursor: pointer;
   font: inherit;
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -7370,7 +7368,7 @@
   backdrop-filter: blur(16px) saturate(150%);
   color: rgb(226 232 240 / 86%);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
 }
 

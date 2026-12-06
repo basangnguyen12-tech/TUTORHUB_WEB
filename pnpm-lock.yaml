@@ -474,7 +474,11 @@ importers:
         specifier: 4.1.10
         version: 4.1.10(@types/node@24.10.13)(jsdom@29.1.1)(vite@8.1.4(@types/node@26.6.11)(esbuild@0.28.1))
 
-  packages/design-tokens: {}
+  packages/design-tokens:
+    dependencies:
+      "@fontsource-variable/inter":
+        specifier: 5.3.0
+        version: 5.3.0
 
   packages/domain:
     devDependencies:
@@ -1482,6 +1486,12 @@ packages:
     resolution:
       {
         integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==,
+      }
+
+  "@fontsource-variable/inter@5.3.0":
+    resolution:
+      {
+        integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==,
       }
 
   "@full-ui/headless-calendar@7.0.1":
@@ -9185,6 +9195,8 @@ snapshots:
       react-dom: 19.2.7(react@19.2.7)
 
   "@floating-ui/utils@0.2.12": {}
+
+  "@fontsource-variable/inter@5.3.0": {}
 
   "@full-ui/headless-calendar@7.0.1(temporal-polyfill@1.0.1)":
     dependencies:

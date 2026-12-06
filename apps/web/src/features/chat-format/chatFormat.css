@@ -87,7 +87,7 @@
 }
 
 .chat-fmt strong {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .chat-fmt :is(u, s) {
@@ -224,7 +224,7 @@ ol.chat-fmt__list,
 }
 
 .chat-rich__editor :is(b, strong) {
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
 }
 
 .chat-rich__editor font[size="1"],
@@ -421,7 +421,7 @@ ol.chat-fmt__list,
   color: var(--msg-tooltip-ink, #ffffff);
   content: attr(data-tooltip);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   pointer-events: none;
   transform: translateX(-50%);
@@ -704,7 +704,7 @@ ol.chat-fmt__list,
   color: var(--chat-code-accent);
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-rich-code__more {
@@ -838,7 +838,7 @@ ol.chat-fmt__list,
   align-items: center;
   gap: 6px;
   color: var(--chat-code-accent);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-code__language svg {
@@ -860,7 +860,7 @@ ol.chat-fmt__list,
   color: var(--chat-code-muted);
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .chat-code__copy svg {

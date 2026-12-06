@@ -84,7 +84,7 @@
   border-radius: 999px;
   background: var(--ci-cta);
   color: var(--ci-cta-ink);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .th-button.classin-cta:hover:not(:disabled) {
@@ -172,7 +172,7 @@
   background: transparent;
   color: var(--ci-muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-chip:hover {
@@ -255,12 +255,12 @@
 
 .classin-form-error {
   color: var(--ci-danger);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-form-success {
   color: var(--ci-green-text);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-inline-note {
@@ -287,7 +287,7 @@
   background: #e0f2f1;
   color: #134e4a;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 [data-theme="dark"] .classin-avatar {
@@ -302,7 +302,7 @@
   margin-right: 8px;
   color: var(--ci-green-text);
   font-style: normal;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-live-dot::before {
@@ -342,7 +342,7 @@
   background: transparent;
   color: var(--ci-ink);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   box-shadow: none;
 }
 
@@ -635,7 +635,7 @@
   background: var(--ci-surface);
   color: var(--ci-ink);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.16);
 }
 
@@ -699,7 +699,7 @@
   margin: 0;
   overflow: hidden;
   font-size: 15.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -731,9 +731,9 @@
 .class-card__subtitle code {
   flex: none;
   color: var(--ci-muted);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-card__subtitle span {
@@ -776,7 +776,7 @@
   background: var(--ci-cta);
   color: var(--ci-cta-ink);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-card .classroom-live-action:hover,
@@ -798,7 +798,7 @@
   border-radius: 999px;
   color: var(--ci-muted);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -944,7 +944,7 @@
 
 .classin-dialog .th-dialog-title {
   font-size: 17px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-dialog .th-dialog-description {
@@ -991,7 +991,7 @@
   background: transparent;
   color: var(--ci-ink);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-disclosure:hover {
@@ -1025,7 +1025,7 @@
   align-items: center;
   gap: 10px;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-checkbox input {
@@ -1049,7 +1049,7 @@
   padding: 0;
   color: var(--ci-ink);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-cover-picker__options {
@@ -1225,7 +1225,7 @@
 .classin-field-label {
   color: var(--ci-ink);
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-input {
@@ -1310,7 +1310,7 @@
   padding: 0;
   color: var(--ci-ink);
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .public-session__row legend + * {
@@ -1364,7 +1364,7 @@
   border-radius: 999px;
   color: var(--ci-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classin-segmented input:checked + span {
@@ -1494,7 +1494,7 @@
 
 .public-session__code code {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 12.5px;
 }
 
@@ -1579,7 +1579,7 @@
   border-radius: 999px;
   color: var(--ci-ink);
   font-size: 13.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-detail__topbar .classroom-back-link:hover {
@@ -1690,16 +1690,16 @@
   overflow: hidden;
   color: var(--ci-ink);
   font-size: 14.5px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .classroom-detail .classroom-detail__identity code {
   color: var(--ci-muted);
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-detail .classroom-detail__identity .class-status {
@@ -1735,7 +1735,7 @@
   box-shadow: none;
   color: var(--ci-muted);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -1824,7 +1824,7 @@
   background: var(--ci-surface);
   color: var(--ci-ink);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
   box-shadow: 0 1px 3px rgb(15 23 42 / 0.2);
 }
 
@@ -1853,7 +1853,7 @@
 .classroom-detail .classroom-detail__header h1 {
   margin: 0;
   font-size: 24px;
-  font-weight: 700;
+  font-weight: var(--font-weight-bold);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -1935,7 +1935,7 @@
 
 .classroom-draft-banner .classroom-draft-banner__error {
   color: var(--color-danger);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-draft-banner .class-activate-action .th-button {
@@ -2100,7 +2100,7 @@
 .classroom-detail .class-session-card__body h3 {
   margin: 0;
   font-size: 14.5px;
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .class-session-card__meta {
@@ -2200,7 +2200,7 @@
   margin: 0;
   color: var(--ci-ink);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--font-weight-semibold);
 }
 
 .classroom-rail-card__head h2 {
@@ -2270,12 +2270,12 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-align: right;
 }
 
 .classroom-rail-facts code {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-family-mono);
   font-size: 12px;
 }
 
