@@ -95,15 +95,15 @@ Kết luận ngày 2026-07-23:
   chạy rất sớm, sau đó hoàn thiện từng luồng end-to-end. Không làm xong toàn bộ frontend
   rồi mới nối backend, cũng không xây toàn bộ backend khi chưa kiểm chứng interaction.
 
-| Điểm phải khóa | Nơi quyết định | Điều kiện pass/fail |
-| --- | --- | --- |
-| FullCalendar major/package/license/fallback và numeric bundle/render budget | P3-CAL-01 + ADR-0019 | Spike React 19/Vite/strict/a11y/performance xanh; pin exact version; dependency tree không có Premium/telemetry |
-| Recurrence subset, DST, exception khi split “following”, occurrence/ICS identity và engine Go | P3-CAL-01 + ADR-0019 | Golden/property/conformance xanh; preview không âm thầm mất exception; hard cap/range/deadline có số cụ thể |
-| Working schedule, free/busy privacy và suggested-time ranking | ADR-0019 + P3-02C OpenAPI | IANA zone, nhiều interval/ngày, exception/OOO, unknown semantics, deterministic tie-break và reason code được chốt |
-| Audience diff, organizer lifecycle, RSVP boundary và iCalendar/MIME | P3-CAL-02 + ADR-0020 | Ma trận added/removed/unchanged/role-change; UID/SEQUENCE/RECURRENCE-ID; CTA-only được mô tả đúng, không hứa native reply |
-| SES ambiguous timeout, event transport, suppression và deliverability | P3-CAL-02 + ADR-0020 | App effect ledger; `outcome_unknown`; SNS/EventBridge topology được chọn và xác minh; domain gate giữ nguyên |
-| Worker hosting/lease/retry/dead-letter | P3-03 + ADR-0018 | Process bền vững không spin-down, crash/reclaim test và operational runbook đạt |
-| Poll/Study Meeting lifecycle, privacy, quota và anti-abuse | ADR-0021 + P3-02D | Close/reopen/edit rules, direct meeting API, response identity/dedupe, aggregate suppression và hard cap có acceptance |
+| Điểm phải khóa                                                                                | Nơi quyết định            | Điều kiện pass/fail                                                                                                       |
+| --------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| FullCalendar major/package/license/fallback và numeric bundle/render budget                   | P3-CAL-01 + ADR-0019      | Spike React 19/Vite/strict/a11y/performance xanh; pin exact version; dependency tree không có Premium/telemetry           |
+| Recurrence subset, DST, exception khi split “following”, occurrence/ICS identity và engine Go | P3-CAL-01 + ADR-0019      | Golden/property/conformance xanh; preview không âm thầm mất exception; hard cap/range/deadline có số cụ thể               |
+| Working schedule, free/busy privacy và suggested-time ranking                                 | ADR-0019 + P3-02C OpenAPI | IANA zone, nhiều interval/ngày, exception/OOO, unknown semantics, deterministic tie-break và reason code được chốt        |
+| Audience diff, organizer lifecycle, RSVP boundary và iCalendar/MIME                           | P3-CAL-02 + ADR-0020      | Ma trận added/removed/unchanged/role-change; UID/SEQUENCE/RECURRENCE-ID; CTA-only được mô tả đúng, không hứa native reply |
+| SES ambiguous timeout, event transport, suppression và deliverability                         | P3-CAL-02 + ADR-0020      | App effect ledger; `outcome_unknown`; SNS/EventBridge topology được chọn và xác minh; domain gate giữ nguyên              |
+| Worker hosting/lease/retry/dead-letter                                                        | P3-03 + ADR-0018          | Process bền vững không spin-down, crash/reclaim test và operational runbook đạt                                           |
+| Poll/Study Meeting lifecycle, privacy, quota và anti-abuse                                    | ADR-0021 + P3-02D         | Close/reopen/edit rules, direct meeting API, response identity/dedupe, aggregate suppression và hard cap có acceptance    |
 
 Mỗi gate phải ghi quyết định, bằng chứng, con số giới hạn và rollback trong ADR/backlog.
 Không dùng từ “parity đầy đủ” cho chức năng deferred như two-way provider sync, native
@@ -149,13 +149,13 @@ email RSVP, Year view, Exchange federation, assignment/exam projection hoặc Ph
 
 ### 3.2 Persona và job-to-be-done
 
-| Persona | Việc chính trong Lịch | View mặc định đề xuất |
-| --- | --- | --- |
-| Student | Xem agenda, nhận nhắc, Join, xem thay đổi/hủy và mở recap | Agenda hoặc Week |
-| Teacher | Tạo/sửa series, kiểm tra xung đột, Prepare/Start, quản lý thay đổi | Work week |
-| Co-teacher/TA | Xem lịch lớp, hỗ trợ chuẩn bị/join theo capability | Week |
-| Organization Admin | Điều phối lớp/teacher, batch schedule, override có audit | Week + filter |
-| Guest/Parent tương lai | Xem projection giới hạn, không thấy dữ liệu riêng tư | Agenda read-only |
+| Persona                | Việc chính trong Lịch                                              | View mặc định đề xuất |
+| ---------------------- | ------------------------------------------------------------------ | --------------------- |
+| Student                | Xem agenda, nhận nhắc, Join, xem thay đổi/hủy và mở recap          | Agenda hoặc Week      |
+| Teacher                | Tạo/sửa series, kiểm tra xung đột, Prepare/Start, quản lý thay đổi | Work week             |
+| Co-teacher/TA          | Xem lịch lớp, hỗ trợ chuẩn bị/join theo capability                 | Week                  |
+| Organization Admin     | Điều phối lớp/teacher, batch schedule, override có audit           | Week + filter         |
+| Guest/Parent tương lai | Xem projection giới hạn, không thấy dữ liệu riêng tư               | Agenda read-only      |
 
 ### 3.3 KPI sản phẩm
 
@@ -178,17 +178,17 @@ chốt SLO có số liệu.
 
 ### 4.1 Ma trận tổng hợp
 
-| Năng lực | Google Calendar | Microsoft Teams | Zoom | ClassIn | Bài học cho TutorHub |
-| --- | --- | --- | --- | --- | --- |
-| Views | Day, Week, Month, Year, Schedule, 4 days | Day, Work week, Week, Month/agenda | Day, Work week, Week, Month, Agenda tùy client | Calendar/upcoming/finished được xác nhận | Day/Work week/Week/Month/Agenda |
-| Tạo nhanh | Click/drag rồi mở chi tiết | Timeslot hoặc New | Quick scheduler/full editor | Course → Lesson | Quick create + full drawer |
-| Recurrence | RRULE + occurrence + exception | Pattern + range | Daily/weekly/monthly/custom | Không đủ tài liệu | Series/exception chuẩn |
-| Availability | Find a time, room, appointment | Scheduler/free-busy/room | Suggested time, buffer, lead time | Scheduling/batch ở admin | Conflict nội bộ trước; booking sau |
-| Timezone | Event/calendar, secondary zone | Event/recurrence zone | Primary/secondary zone | Không đủ tài liệu | UTC + IANA + dual-zone label |
-| Lifecycle | Event/meet/link/file | Prejoin/live/recap/chat/files | Reminder/Join/Start/assets | Prepare/Enter/Evaluation/Playback/Report | Lifecycle giáo dục |
-| Admin | Share permissions | Meeting policies/groups | Account/group lock, delegate | Roster, scheduling, supervision | Quyền lịch tách quyền phòng |
-| Sync | Token, push signal, ETag | Graph delta/change notification | Calendar integration/webhook | LTI calendar sync | Adapter provider ở phase sau |
-| Accessibility | Keyboard/screen reader/agenda | Tài liệu keyboard rất chi tiết | WCAG 2.2 AA/VPAT | Không đủ bằng chứng | Agenda semantic + keyboard-first |
+| Năng lực      | Google Calendar                          | Microsoft Teams                    | Zoom                                           | ClassIn                                  | Bài học cho TutorHub               |
+| ------------- | ---------------------------------------- | ---------------------------------- | ---------------------------------------------- | ---------------------------------------- | ---------------------------------- |
+| Views         | Day, Week, Month, Year, Schedule, 4 days | Day, Work week, Week, Month/agenda | Day, Work week, Week, Month, Agenda tùy client | Calendar/upcoming/finished được xác nhận | Day/Work week/Week/Month/Agenda    |
+| Tạo nhanh     | Click/drag rồi mở chi tiết               | Timeslot hoặc New                  | Quick scheduler/full editor                    | Course → Lesson                          | Quick create + full drawer         |
+| Recurrence    | RRULE + occurrence + exception           | Pattern + range                    | Daily/weekly/monthly/custom                    | Không đủ tài liệu                        | Series/exception chuẩn             |
+| Availability  | Find a time, room, appointment           | Scheduler/free-busy/room           | Suggested time, buffer, lead time              | Scheduling/batch ở admin                 | Conflict nội bộ trước; booking sau |
+| Timezone      | Event/calendar, secondary zone           | Event/recurrence zone              | Primary/secondary zone                         | Không đủ tài liệu                        | UTC + IANA + dual-zone label       |
+| Lifecycle     | Event/meet/link/file                     | Prejoin/live/recap/chat/files      | Reminder/Join/Start/assets                     | Prepare/Enter/Evaluation/Playback/Report | Lifecycle giáo dục                 |
+| Admin         | Share permissions                        | Meeting policies/groups            | Account/group lock, delegate                   | Roster, scheduling, supervision          | Quyền lịch tách quyền phòng        |
+| Sync          | Token, push signal, ETag                 | Graph delta/change notification    | Calendar integration/webhook                   | LTI calendar sync                        | Adapter provider ở phase sau       |
+| Accessibility | Keyboard/screen reader/agenda            | Tài liệu keyboard rất chi tiết     | WCAG 2.2 AA/VPAT                               | Không đủ bằng chứng                      | Agenda semantic + keyboard-first   |
 
 ### 4.2 Google Calendar
 
@@ -318,34 +318,34 @@ hard-code join window 20/10 phút; TutorHub phải dùng policy cấu hình.
 
 ### 4.6 Parity contract và visual benchmark mới
 
-| Năng lực | Teams | Google | TutorHub Phase 3 | Quyết định |
-| --- | --- | --- | --- | --- |
-| Day/Work week/Week/Month/Agenda | Có | Có, thêm Year/4-day | `MUST` | Command bar kiểu Teams; Year là `SHOULD` |
-| Mini month + source/class filters | Có | Có | `MUST` | Lọc nhiều nguồn trong một view; combined/split multi-calendar là `SHOULD` |
-| Quick create + full editor | Có | Có | `MUST` | Progressive disclosure, không clone form |
-| Required/optional attendee | Có | Có | `MUST` | Roster authoritative + external guest có policy |
-| Scheduling Assistant/Find a time | Có | Có | `MUST` nội bộ | External chưa sync hiển thị `Không rõ` |
-| Availability Poll + heatmap/link | Không phải Calendar core | Không phải Calendar core | `MUST` native | Teacher/student/member tạo; class/invited/public capability an toàn |
-| Show-as, visibility, guest permission | Có | Có | `MUST` | Server policy; student/external mặc định không sửa/mời |
-| Recurrence one/following/all | Có | Có | `MUST` | Series/exception, bounded expansion |
-| Email invite/update/cancel | Có | Có | `MUST` | Outbox/worker + iCalendar |
-| RSVP | Có | Có | `MUST` | Tách khỏi attendance |
-| Resource federation/public booking | Có | Có | `LATER` | Chưa có resource/booking domain |
-| Two-way external sync | Có | Có | `LATER` | Không phải điều kiện gửi ICS email |
-| Prepare/Join/Attendance/Files/Recap | Meeting-centric | Event-centric | `MUST` theo phase/domain | Điểm khác biệt giáo dục TutorHub |
+| Năng lực                              | Teams                    | Google                   | TutorHub Phase 3         | Quyết định                                                                |
+| ------------------------------------- | ------------------------ | ------------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| Day/Work week/Week/Month/Agenda       | Có                       | Có, thêm Year/4-day      | `MUST`                   | Command bar kiểu Teams; Year là `SHOULD`                                  |
+| Mini month + source/class filters     | Có                       | Có                       | `MUST`                   | Lọc nhiều nguồn trong một view; combined/split multi-calendar là `SHOULD` |
+| Quick create + full editor            | Có                       | Có                       | `MUST`                   | Progressive disclosure, không clone form                                  |
+| Required/optional attendee            | Có                       | Có                       | `MUST`                   | Roster authoritative + external guest có policy                           |
+| Scheduling Assistant/Find a time      | Có                       | Có                       | `MUST` nội bộ            | External chưa sync hiển thị `Không rõ`                                    |
+| Availability Poll + heatmap/link      | Không phải Calendar core | Không phải Calendar core | `MUST` native            | Teacher/student/member tạo; class/invited/public capability an toàn       |
+| Show-as, visibility, guest permission | Có                       | Có                       | `MUST`                   | Server policy; student/external mặc định không sửa/mời                    |
+| Recurrence one/following/all          | Có                       | Có                       | `MUST`                   | Series/exception, bounded expansion                                       |
+| Email invite/update/cancel            | Có                       | Có                       | `MUST`                   | Outbox/worker + iCalendar                                                 |
+| RSVP                                  | Có                       | Có                       | `MUST`                   | Tách khỏi attendance                                                      |
+| Resource federation/public booking    | Có                       | Có                       | `LATER`                  | Chưa có resource/booking domain                                           |
+| Two-way external sync                 | Có                       | Có                       | `LATER`                  | Không phải điều kiện gửi ICS email                                        |
+| Prepare/Join/Attendance/Files/Recap   | Meeting-centric          | Event-centric            | `MUST` theo phase/domain | Điểm khác biệt giáo dục TutorHub                                          |
 
 Visual benchmark [Vauliys](https://vauliys.com/) được dùng cho **không khí warm academic**,
 không dùng làm component library. CSS public tại thời điểm audit có:
 
-| Vai trò quan sát | Màu |
-| --- | --- |
-| Ivory canvas | `#FDFDF5` |
-| Pale cream surface | `#EFEEDC` |
-| Soft green accent | `#C5DE9B` |
+| Vai trò quan sát      | Màu       |
+| --------------------- | --------- |
+| Ivory canvas          | `#FDFDF5` |
+| Pale cream surface    | `#EFEEDC` |
+| Soft green accent     | `#C5DE9B` |
 | Mint information fill | `#DDEDEB` |
-| Warm brown/gold | `#8C6A49` |
-| Primary ink | `#282828` |
-| Dark olive/inverse | `#343831` |
+| Warm brown/gold       | `#8C6A49` |
+| Primary ink           | `#282828` |
+| Dark olive/inverse    | `#343831` |
 
 TutorHub chỉ chuyển hóa palette, border mảnh, pill CTA và khoảng trắng. Font Henriette,
 custom cursor, faded-grid asset, doodle/illustration và trade dress không được sao chép.
@@ -355,16 +355,16 @@ UI lịch dữ liệu dày tiếp tục dùng font sans hệ thống và motion 
 
 ### 5.1 Ma trận
 
-| Dự án | License/phạm vi | Điểm mạnh | Rủi ro | Kết luận |
-| --- | --- | --- | --- | --- |
-| [FullCalendar](https://github.com/fullcalendar/fullcalendar) | Standard MIT cho phép dùng thương mại nếu giữ copyright header; Premium cần commercial license, trừ khi cả frontend/backend tuân AGPLv3 | React tốt, Day/Week/Month/List, range fetch, drag/resize, constraints, a11y docs | Latest quan sát ngày 2026-07-23 là v7.0.1, cần `temporal-polyfill`; Resource/Timeline/print optimization là Premium; phải kiểm tra keyboard, CSS, bundle và major mới | Lựa chọn số 1 cho renderer sau spike |
-| [Schedule-X](https://github.com/schedule-x/schedule-x) | Core MIT; drag/drop và resize đã chuyển Premium ở dòng mới | API hiện đại, React, Temporal, responsive, component slots | Chức năng chỉnh lịch chuyên nghiệp tạo license/vendor dependency | Chỉ dùng comparator |
-| [React Big Calendar](https://github.com/jquense/react-big-calendar) | MIT | React-native mental model, controlled state, DnD addon | Tự làm nhiều recurrence/timezone/a11y; localizer/CSS burden | Phương án dự phòng |
-| [TOAST UI Calendar](https://github.com/nhn/tui.calendar) | MIT | Week/month, popup, drag/resize | Release/wrapper cũ, a11y/timezone/recurrence yếu; cần tắt usage statistics | Không chọn cho greenfield |
-| [Cal.diy](https://github.com/calcom/cal.diy) | Community source/license phải kiểm tra tại version pin | Nguồn học availability, booking, buffer, lead time, provider adapter | Là cả hệ thống khác stack, không phải component | Chỉ đọc logic, không fork/embed |
-| [When2meet](https://www.when2meet.com/) | Hosted service, không phải dependency/source package của TutorHub | Mental model link chia sẻ + heatmap đánh dấu giờ đơn giản | Không có contract API/white-label/SLA do TutorHub kiểm soát; external data/runtime dependency | Chỉ làm comparator; không iframe/API không chính thức/scrape/fork/copy |
-| [rrule.js](https://github.com/jkbrzt/rrule) | BSD-3-Clause | RRULE/RDATE/EXDATE, range expansion, TZID | Quy ước JavaScript Date “floating/UTC” dễ gây DST bug | Preview client nếu thật cần |
-| [rrule-go](https://github.com/teambition/rrule-go) | MIT | Go, API range, RFC-style rules | Maintenance và conformance phải audit; không tự động tin README | Candidate backend spike |
+| Dự án                                                               | License/phạm vi                                                                                                                         | Điểm mạnh                                                                        | Rủi ro                                                                                                                                                                | Kết luận                                                               |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| [FullCalendar](https://github.com/fullcalendar/fullcalendar)        | Standard MIT cho phép dùng thương mại nếu giữ copyright header; Premium cần commercial license, trừ khi cả frontend/backend tuân AGPLv3 | React tốt, Day/Week/Month/List, range fetch, drag/resize, constraints, a11y docs | Latest quan sát ngày 2026-07-23 là v7.0.1, cần `temporal-polyfill`; Resource/Timeline/print optimization là Premium; phải kiểm tra keyboard, CSS, bundle và major mới | Lựa chọn số 1 cho renderer sau spike                                   |
+| [Schedule-X](https://github.com/schedule-x/schedule-x)              | Core MIT; drag/drop và resize đã chuyển Premium ở dòng mới                                                                              | API hiện đại, React, Temporal, responsive, component slots                       | Chức năng chỉnh lịch chuyên nghiệp tạo license/vendor dependency                                                                                                      | Chỉ dùng comparator                                                    |
+| [React Big Calendar](https://github.com/jquense/react-big-calendar) | MIT                                                                                                                                     | React-native mental model, controlled state, DnD addon                           | Tự làm nhiều recurrence/timezone/a11y; localizer/CSS burden                                                                                                           | Phương án dự phòng                                                     |
+| [TOAST UI Calendar](https://github.com/nhn/tui.calendar)            | MIT                                                                                                                                     | Week/month, popup, drag/resize                                                   | Release/wrapper cũ, a11y/timezone/recurrence yếu; cần tắt usage statistics                                                                                            | Không chọn cho greenfield                                              |
+| [Cal.diy](https://github.com/calcom/cal.diy)                        | Community source/license phải kiểm tra tại version pin                                                                                  | Nguồn học availability, booking, buffer, lead time, provider adapter             | Là cả hệ thống khác stack, không phải component                                                                                                                       | Chỉ đọc logic, không fork/embed                                        |
+| [When2meet](https://www.when2meet.com/)                             | Hosted service, không phải dependency/source package của TutorHub                                                                       | Mental model link chia sẻ + heatmap đánh dấu giờ đơn giản                        | Không có contract API/white-label/SLA do TutorHub kiểm soát; external data/runtime dependency                                                                         | Chỉ làm comparator; không iframe/API không chính thức/scrape/fork/copy |
+| [rrule.js](https://github.com/jkbrzt/rrule)                         | BSD-3-Clause                                                                                                                            | RRULE/RDATE/EXDATE, range expansion, TZID                                        | Quy ước JavaScript Date “floating/UTC” dễ gây DST bug                                                                                                                 | Preview client nếu thật cần                                            |
+| [rrule-go](https://github.com/teambition/rrule-go)                  | MIT                                                                                                                                     | Go, API range, RFC-style rules                                                   | Maintenance và conformance phải audit; không tự động tin README                                                                                                       | Candidate backend spike                                                |
 
 ### 5.2 Quyết định đề xuất
 
@@ -605,13 +605,13 @@ Nguyên tắc:
 
 Đây là **Teams-inspired layout contract**, không phải bản sao:
 
-| Vùng | Desktop contract |
-| --- | --- |
-| TutorHub shell | Giữ navigation/app shell hiện có; không sao chép app rail Teams |
-| Calendar sidebar | 272–304 px; title, mini month, add/filter, lịch cá nhân, lớp, timezone; collapse được |
-| Command bar | Sidebar toggle, Today, previous/next, range, view, filter, timezone, role-aware quick action, `Mới` split-button |
-| Calendar surface | All-day row, time ruler, current-time line, today highlight và một trong năm view |
-| Detail/editor | Drawer khi xem; modal/page hai cột khi tạo/sửa |
+| Vùng             | Desktop contract                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| TutorHub shell   | Giữ navigation/app shell hiện có; không sao chép app rail Teams                                                  |
+| Calendar sidebar | 272–304 px; title, mini month, add/filter, lịch cá nhân, lớp, timezone; collapse được                            |
+| Command bar      | Sidebar toggle, Today, previous/next, range, view, filter, timezone, role-aware quick action, `Mới` split-button |
+| Calendar surface | All-day row, time ruler, current-time line, today highlight và một trong năm view                                |
+| Detail/editor    | Drawer khi xem; modal/page hai cột khi tạo/sửa                                                                   |
 
 `Mới` chỉ hiện lựa chọn đã có domain/capability. P3-01 chỉ có `Buổi học`; Availability
 Poll và Study Meeting chỉ xuất hiện sau P3-02D. `Office hour` chỉ được bật nếu P3-01/
@@ -699,11 +699,11 @@ Quick create không có raw attendee email. Participant lấy từ roster author
 Editor desktop là modal/page hai cột lấy cảm hứng từ Teams và progressive disclosure
 kiểu Google:
 
-| Vùng | Nội dung |
-| --- | --- |
-| Header/command | Event type, repeat, show-as, reminder, visibility, close, `Lên lịch và gửi` |
+| Vùng             | Nội dung                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header/command   | Event type, repeat, show-as, reminder, visibility, close, `Lên lịch và gửi`                                                                                                     |
 | Cột chính 68–72% | Class/title; required/optional attendee; date/time/timezone; location; online intent/deep link khi source contract có thật; description; materials; guest permissions; reminder |
-| Cột phải 28–32% | Mini day preview, conflict, working hours và Scheduling Assistant |
+| Cột phải 28–32%  | Mini day preview, conflict, working hours và Scheduling Assistant                                                                                                               |
 
 Tab/section `Chi tiết` và `Tìm thời gian` dùng chung một source of truth. Free/busy chỉ
 trả canonical status `free/tentative/busy/out_of_office/unknown`; không lộ
@@ -722,13 +722,13 @@ Nguyên tắc recipient:
 
 ADR-0020 phải chốt audience-diff matrix thay vì luôn gửi lại toàn bộ:
 
-| Diff | Business/RSVP | Email/iCalendar effect |
-| --- | --- | --- |
-| Added | Tạo attendee `needs_action` | Recipient mới nhận `REQUEST` revision hiện tại |
-| Removed | Revoke capability, giữ audit/history | Recipient bị xóa nhận recipient-specific `CANCEL` |
-| Unchanged | Giữ RSVP nếu nội dung không yêu cầu reset | Chỉ nhận update khi revision có attendee-visible change |
-| Required ↔ optional | Giữ response nhưng đổi role có audit | Nhận `REQUEST` sequence mới |
-| Roster join/leave sau publish | Không tự mutate snapshot | Chỉ đổi khi organizer chạy explicit audience-update command |
+| Diff                          | Business/RSVP                             | Email/iCalendar effect                                      |
+| ----------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
+| Added                         | Tạo attendee `needs_action`               | Recipient mới nhận `REQUEST` revision hiện tại              |
+| Removed                       | Revoke capability, giữ audit/history      | Recipient bị xóa nhận recipient-specific `CANCEL`           |
+| Unchanged                     | Giữ RSVP nếu nội dung không yêu cầu reset | Chỉ nhận update khi revision có attendee-visible change     |
+| Required ↔ optional           | Giữ response nhưng đổi role có audit      | Nhận `REQUEST` sequence mới                                 |
+| Roster join/leave sau publish | Không tự mutate snapshot                  | Chỉ đổi khi organizer chạy explicit audience-update command |
 
 ADR cũng phải chốt organizer bị disable/rời class, transfer organizer, archived class,
 resend-to-changed-only so với resend-all và revision stale. Không để worker đọc roster
@@ -749,15 +749,15 @@ lobby/moderation và join lifecycle vẫn thuộc Phase 4.
 
 ### 8.7 Detail drawer và CTA theo lifecycle
 
-| Trạng thái | Teacher | Student | Admin |
-| --- | --- | --- | --- |
-| Scheduled | Edit, Prepare, Cancel | Xem chi tiết/countdown | Edit/override/audit |
-| Preparing | Prepare, kiểm tra thiết bị | Xem tài liệu | Monitor |
-| Joinable | Start/Join qua prejoin | Join qua prejoin | Join/observe nếu policy |
-| Live | Rejoin/manage | Join/rejoin | Supervise nếu policy |
-| Ended/processing | Attendance/evaluation | Chờ recap | Audit |
-| Ready | Recording/report/files | Recording/report/files | Analytics |
-| Cancelled | Xem lý do/history | Xem thay đổi | Audit/restore không mặc định |
+| Trạng thái       | Teacher                    | Student                | Admin                        |
+| ---------------- | -------------------------- | ---------------------- | ---------------------------- |
+| Scheduled        | Edit, Prepare, Cancel      | Xem chi tiết/countdown | Edit/override/audit          |
+| Preparing        | Prepare, kiểm tra thiết bị | Xem tài liệu           | Monitor                      |
+| Joinable         | Start/Join qua prejoin     | Join qua prejoin       | Join/observe nếu policy      |
+| Live             | Rejoin/manage              | Join/rejoin            | Supervise nếu policy         |
+| Ended/processing | Attendance/evaluation      | Chờ recap              | Audit                        |
+| Ready            | Recording/report/files     | Recording/report/files | Analytics                    |
+| Cancelled        | Xem lý do/history          | Xem thay đổi           | Audit/restore không mặc định |
 
 P3-01/P3-02 chỉ có public lifecycle `scheduled/cancelled`; các CTA media sâu vẫn
 deferred theo ADR-0017. UI có thể reserve layout nhưng không giả chức năng.
@@ -776,29 +776,29 @@ deferred theo ADR-0017. UI có thể reserve layout nhưng không giả chức n
 
 ### 8.9 Trạng thái UI bắt buộc
 
-| State | Hành vi |
-| --- | --- |
-| Initial loading | Skeleton giữ layout toolbar/sidebar/grid |
-| Range loading | Giữ dữ liệu cũ, progress nhẹ, không nhấp nháy trắng |
-| Empty | Giải thích không có lịch; CTA theo quyền |
-| Filtered empty | Nêu filter đang ẩn dữ liệu và nút reset |
-| Error | Typed message, request ID, retry đúng range |
-| Forbidden | Không render dữ liệu cache cũ |
-| Offline | Read cached range, cấm mutation hoặc xếp draft đúng policy |
-| Stale | Badge “Có thay đổi mới”, refetch không phá thao tác đang nhập |
-| Partial/degraded | Tách lỗi session/reminder/file, không hỏng toàn page |
-| Conflict | Hiển thị resource/time bị trùng, không lộ title riêng tư |
-| Archived class | Read history; không tạo/sửa |
+| State            | Hành vi                                                       |
+| ---------------- | ------------------------------------------------------------- |
+| Initial loading  | Skeleton giữ layout toolbar/sidebar/grid                      |
+| Range loading    | Giữ dữ liệu cũ, progress nhẹ, không nhấp nháy trắng           |
+| Empty            | Giải thích không có lịch; CTA theo quyền                      |
+| Filtered empty   | Nêu filter đang ẩn dữ liệu và nút reset                       |
+| Error            | Typed message, request ID, retry đúng range                   |
+| Forbidden        | Không render dữ liệu cache cũ                                 |
+| Offline          | Read cached range, cấm mutation hoặc xếp draft đúng policy    |
+| Stale            | Badge “Có thay đổi mới”, refetch không phá thao tác đang nhập |
+| Partial/degraded | Tách lỗi session/reminder/file, không hỏng toàn page          |
+| Conflict         | Hiển thị resource/time bị trùng, không lộ title riêng tư      |
+| Archived class   | Read history; không tạo/sửa                                   |
 
 ### 8.10 TutorHub education lifecycle
 
-| Giai đoạn | Calendar hiển thị | Domain sở hữu |
-| --- | --- | --- |
-| Trước lớp | Lesson plan, material readiness, checklist, device preflight, countdown | Classroom/File projection |
-| Joinable/live | Prepare/Start/Join theo capability | Classroom/LiveKit ở phase tương ứng |
-| Sau lớp | Attendance, recording, recap, file, report | Domain đích qua deep link |
-| Đổi/hủy | Changed/cancelled badge, reason, email update/cancel, acknowledgement | Session + invitation |
-| Học bù/office hour | Availability và suggested time | Calendar/session |
+| Giai đoạn          | Calendar hiển thị                                                       | Domain sở hữu                       |
+| ------------------ | ----------------------------------------------------------------------- | ----------------------------------- |
+| Trước lớp          | Lesson plan, material readiness, checklist, device preflight, countdown | Classroom/File projection           |
+| Joinable/live      | Prepare/Start/Join theo capability                                      | Classroom/LiveKit ở phase tương ứng |
+| Sau lớp            | Attendance, recording, recap, file, report                              | Domain đích qua deep link           |
+| Đổi/hủy            | Changed/cancelled badge, reason, email update/cancel, acknowledgement   | Session + invitation                |
+| Học bù/office hour | Availability và suggested time                                          | Calendar/session                    |
 
 `RSVP` là ý định tham dự; `attendance` là hiện diện thực tế; `enrollment` là tư cách
 thành viên lớp. Ba khái niệm không dùng chung field hoặc transition. Calendar chỉ chiếu
@@ -809,21 +809,21 @@ attendance hay media lifecycle.
 
 Visual direction dành riêng cho route Calendar:
 
-| Semantic token đề xuất | Giá trị tham chiếu | Cách dùng |
-| --- | --- | --- |
-| `--cal-bg` | `#FDFDF5` | Main calendar canvas |
-| `--cal-surface-alt` | `#EFEEDC` | Sidebar, grouped section |
-| `--cal-ink` | `#282828` | Text/icon chính |
-| `--cal-brand-ink` | `#343831` | Primary CTA/inverse |
-| `--cal-accent-fill` | `#C5DE9B` | Selected view/date, soft highlight |
-| `--cal-info-fill` | `#DDEDEB` | Informational item |
-| `--cal-gold` | `#8C6A49` | Accent lớn/decorative có kiểm soát |
-| `--cal-link` | `#6F5037` | Brown dẫn xuất đủ contrast |
-| `--cal-muted` | `#65655D` | Secondary text dẫn xuất |
-| `--cal-border` | `#D8D6C5` | Warm grid/border dẫn xuất |
-| `--cal-border-strong` | `#838276` | Control boundary, >3:1 trên cream |
-| `--cal-focus` | `#343831` | 2 px focus ring + offset |
-| `--cal-selected-indicator` | `#343831` | Outline/underline/icon cho selected state |
+| Semantic token đề xuất     | Giá trị tham chiếu | Cách dùng                                 |
+| -------------------------- | ------------------ | ----------------------------------------- |
+| `--cal-bg`                 | `#FDFDF5`          | Main calendar canvas                      |
+| `--cal-surface-alt`        | `#EFEEDC`          | Sidebar, grouped section                  |
+| `--cal-ink`                | `#282828`          | Text/icon chính                           |
+| `--cal-brand-ink`          | `#343831`          | Primary CTA/inverse                       |
+| `--cal-accent-fill`        | `#C5DE9B`          | Selected view/date, soft highlight        |
+| `--cal-info-fill`          | `#DDEDEB`          | Informational item                        |
+| `--cal-gold`               | `#8C6A49`          | Accent lớn/decorative có kiểm soát        |
+| `--cal-link`               | `#6F5037`          | Brown dẫn xuất đủ contrast                |
+| `--cal-muted`              | `#65655D`          | Secondary text dẫn xuất                   |
+| `--cal-border`             | `#D8D6C5`          | Warm grid/border dẫn xuất                 |
+| `--cal-border-strong`      | `#838276`          | Control boundary, >3:1 trên cream         |
+| `--cal-focus`              | `#343831`          | 2 px focus ring + offset                  |
+| `--cal-selected-indicator` | `#343831`          | Outline/underline/icon cho selected state |
 
 Contrast audit của màu gốc:
 
@@ -842,7 +842,9 @@ Quy tắc:
 - border 1 px, radius control 8 px/panel 12 px/pill 999 px, shadow chỉ cho modal/menu;
 - time grid giữ sạch; texture/doodle chỉ dùng rất nhẹ ở empty/onboarding, không dùng asset
   Vauliys;
-- font Aptos/Segoe/system cho grid, time, form và tiếng Việt. Editorial serif chỉ dành
+- font tự host **Inter Variable** (qua token `--font-family-sans` theo
+  [ADR-0051](adr/0051-self-hosted-inter-variable-ui-typography.md), bật `tabular-nums` cho cột giờ/số)
+  cho grid, time, form và tiếng Việt. Editorial serif chỉ dành
   cho page title/empty state nếu là font open-source tự host có Vietnamese glyph và qua
   license/performance review;
 - interaction 120–180 ms, drawer 180–220 ms; hỗ trợ reduced motion/forced colors;
@@ -1255,15 +1257,15 @@ kể cả khi tzdata về sau thay đổi cách civil time được ánh xạ sa
 
 ### 13.1 Phân loại
 
-| Conflict | Mặc định | Ghi chú |
-| --- | --- | --- |
-| Cùng class có hai session trùng | Hard block | Trừ admin override có reason nếu policy cho |
-| Teacher/co-teacher bị trùng | Hard block hoặc admin override | Chỉ bật sau P3-02C khi teacher assignment/attendee authoritative tồn tại |
-| Student có hai lớp trùng | Soft warning | Không lộ title lớp người khác |
-| Room/resource trùng | Hard block khi resource domain có | Phase sau |
-| External calendar busy | Warning | Chỉ sau provider sync |
-| Ngoài working hours | Warning | Preference, không phải authorization |
-| Quá sát giờ/minimum notice | Policy block/warning | Theo tenant/class capability |
+| Conflict                        | Mặc định                          | Ghi chú                                                                  |
+| ------------------------------- | --------------------------------- | ------------------------------------------------------------------------ |
+| Cùng class có hai session trùng | Hard block                        | Trừ admin override có reason nếu policy cho                              |
+| Teacher/co-teacher bị trùng     | Hard block hoặc admin override    | Chỉ bật sau P3-02C khi teacher assignment/attendee authoritative tồn tại |
+| Student có hai lớp trùng        | Soft warning                      | Không lộ title lớp người khác                                            |
+| Room/resource trùng             | Hard block khi resource domain có | Phase sau                                                                |
+| External calendar busy          | Warning                           | Chỉ sau provider sync                                                    |
+| Ngoài working hours             | Warning                           | Preference, không phải authorization                                     |
+| Quá sát giờ/minimum notice      | Policy block/warning              | Theo tenant/class capability                                             |
 
 ### 13.2 Privacy
 
@@ -1970,7 +1972,7 @@ spike; không hard-code AWS SDK vào domain. Gate gồm:
   domain; không coi SPF của default SES MAIL FROM là aligned;
 - chốt **toàn bộ durable topology**, ưu tiên
   `Configuration Set -> EventBridge -> SQS + DLQ -> P3-03 provider-event consumer ->
-  PostgreSQL inbox`. Phương án `SNS HTTPS -> verified ingress -> PostgreSQL inbox` chỉ
+PostgreSQL inbox`. Phương án `SNS HTTPS -> verified ingress -> PostgreSQL inbox` chỉ
   được chọn nếu endpoint trả `2xx` sau khi inbox commit và retry/DLQ/recovery được chứng
   minh. Nếu dùng SNS HTTPS, topic phải cấu hình `SignatureVersion=2`; ingress reject
   version khác, verify SHA-256 signature/certificate chain qua HTTPS, allowlist
@@ -2093,11 +2095,11 @@ Shortcut phải discoverable và không xung đột browser/screen reader.
 
 ### 20.4 Responsive
 
-| Width | Hành vi |
-| --- | --- |
-| Desktop | Sidebar + grid + optional detail drawer |
-| Tablet | Sidebar collapse; drawer overlay; Week/3-day |
-| Mobile | Agenda default; Day/3-day; bottom-sheet detail; floating create nếu có quyền |
+| Width   | Hành vi                                                                      |
+| ------- | ---------------------------------------------------------------------------- |
+| Desktop | Sidebar + grid + optional detail drawer                                      |
+| Tablet  | Sidebar collapse; drawer overlay; Week/3-day                                 |
+| Mobile  | Agenda default; Day/3-day; bottom-sheet detail; floating create nếu có quyền |
 
 Không thu nhỏ month grid desktop thành chữ không đọc được.
 
@@ -2288,12 +2290,12 @@ PII và nội dung lớp bị redacted.
 - [x] So sánh OSS/build-vs-adopt.
 - [x] Product/UX/backend/security/test design.
 - [x] P3-CAL-00B re-research Teams/Google, Vauliys visual audit và Phase 3 email
-  re-baseline theo chỉ đạo owner ngày 2026-07-23.
+      re-baseline theo chỉ đạo owner ngày 2026-07-23.
 - [x] ADR-0021 chốt native Availability Poll, permission/share mode, secure capability
-  và Study Meeting boundary theo chỉ đạo owner ngày 2026-07-23.
+      và Study Meeting boundary theo chỉ đạo owner ngày 2026-07-23.
 - [x] Final implementation-readiness review khóa working schedule/suggested-time,
-  recurrence exception, audience diff, SES ambiguous timeout, task dependency và
-  poll/StudyMeeting lifecycle ngày 2026-07-23.
+      recurrence exception, audience diff, SES ambiguous timeout, task dependency và
+      poll/StudyMeeting lifecycle ngày 2026-07-23.
 
 ### Gate C1 — Technical spike
 
