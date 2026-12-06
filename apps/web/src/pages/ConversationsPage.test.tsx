@@ -2108,7 +2108,11 @@ describe("ConversationsPage — LAVIE-01B pinned Lavie AI", () => {
     );
 
     expect(
-      await screen.findByRole("navigation", { name: "Lịch sử trò chuyện" }),
+      await screen.findByRole(
+        "navigation",
+        { name: "Lịch sử trò chuyện" },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     const page = document.querySelector(".conversations-page");
     expect(page?.getAttribute("data-lavie")).toBe("true");

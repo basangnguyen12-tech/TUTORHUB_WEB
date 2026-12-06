@@ -9,20 +9,19 @@
   --sign-in-focus: #059669;
   --sign-in-text: #111827;
   --sign-in-text-muted: #6b7280;
-  --sign-in-text-subtle: #9ca3af;
   --sign-in-border: #e5e7eb;
   --sign-in-hero-bg: #f4f5f7;
   --sign-in-error: #b91c1c;
 }
 
 /*
- * UI-AUTH-08: stacked layout gives the spare viewport height to the panel row
- * only, so a shorter form never stretches the hero and moves the brand row.
+ * Below 960px the panel is the only row (the hero is hidden, see the end of
+ * the breakpoints), so the form starts at the top of the screen.
  */
 .sign-in {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 100vh;
   min-height: 100dvh;
   background: #fff;
@@ -479,6 +478,13 @@
   line-height: 1.4;
 }
 
+/* Labels above a pill field start where its text starts (20px). */
+.sign-in-form__label,
+.sign-in-recover__label,
+.sign-in-mfa__label {
+  padding-left: 20px;
+}
+
 /* "<" back control: 36 x 36 target, icon optically aligned with the fields. */
 .sign-in-form__back {
   display: inline-flex;
@@ -514,7 +520,10 @@
   letter-spacing: normal;
 }
 
-/* #047857 on white is 5.48:1; the counting-down state uses #4b5563 (7.6:1). */
+/*
+ * #047857 on white is 5.48:1; the counting-down state uses #4b5563 (7.6:1).
+ * A 36px pill 6px inside the 48px field: concentric with its rounded end.
+ */
 .sign-in-input-group__action {
   position: absolute;
   top: 50%;
@@ -524,7 +533,7 @@
   align-items: center;
   padding: 0 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 9999px;
   background: transparent;
   color: #047857;
   cursor: pointer;
@@ -564,12 +573,13 @@
   gap: 6px;
 }
 
+/* Pill fields, the same shape as the pill buttons below them. */
 .sign-in-input {
   width: 100%;
   height: 48px;
-  padding: 0 16px;
+  padding: 0 20px;
   border: 1px solid var(--sign-in-border);
-  border-radius: 16px;
+  border-radius: 9999px;
   background: #fff;
   color: var(--sign-in-text);
   font-size: 14px;
@@ -579,8 +589,12 @@
     box-shadow 160ms ease;
 }
 
+/*
+ * The placeholder is the only visible label of most fields, so it needs text
+ * contrast: #6b7280 on white is 4.83:1 (WCAG AA); #9ca3af was 2.54:1.
+ */
 .sign-in-input::placeholder {
-  color: var(--sign-in-text-subtle);
+  color: var(--sign-in-text-muted);
   opacity: 1;
 }
 
@@ -611,7 +625,7 @@
 .sign-in-input-group__icon {
   position: absolute;
   top: 50%;
-  left: 16px;
+  left: 20px;
   width: 18px;
   height: 18px;
   color: #9ca3af;
@@ -620,7 +634,7 @@
 }
 
 .sign-in-input--icon {
-  padding-left: 44px;
+  padding-left: 48px;
 }
 
 .sign-in-input--toggle {
@@ -633,7 +647,10 @@
   display: none;
 }
 
-/* #4b5563 on white is 7.6:1; the 40 px target sits inside the 48 px field. */
+/*
+ * #4b5563 on white is 7.6:1; the 40 px target sits inside the 48 px field,
+ * a circle concentric with the pill field's rounded end.
+ */
 .sign-in-input-group__toggle {
   position: absolute;
   top: 50%;
@@ -645,7 +662,7 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: 50%;
   background: transparent;
   color: #4b5563;
   cursor: pointer;
@@ -824,20 +841,22 @@
   flex: none;
 }
 
-/* Sign in with Microsoft branding (light theme): #FFFFFF fill, 1px #8C8C8C
-   stroke (3.4:1 against white) and #5E5E5E text (6.4:1, WCAG AA), with the
-   unaltered four-square logo before the "Sign in with Microsoft" label. The
-   sign-in screen has a light theme only, so the dark variant is not used. */
+/* Sign in with Microsoft (light theme): the unaltered four-square logo before
+   the "Sign in with Microsoft" label on a white fill. Microsoft's guidelines
+   only forbid altering the logo or the name; its redline colours (#5E5E5E
+   text, #8C8C8C stroke) are a recommendation, so the button takes the same
+   #1F1F1F text and 1px #747775 stroke as Google (and Facebook) and the
+   provider buttons read as one set. */
 .sign-in-button--microsoft {
   gap: 10px;
   padding: 0 12px;
-  border: 1px solid #8c8c8c;
+  border: 1px solid #747775;
   background: #fff;
-  color: #5e5e5e;
+  color: #1f1f1f;
 }
 
 .sign-in-button--microsoft:hover {
-  border-color: #8c8c8c;
+  border-color: #747775;
   background: #f8f9fa;
 }
 
@@ -1186,13 +1205,17 @@
   width: auto;
   min-width: 112px;
   flex: none;
-  padding: 0 12px;
+  padding: 0 16px;
   cursor: pointer;
 }
 
+/*
+ * Messages under a pill field (hints, errors, the MFA hint and the review
+ * terms link) start 20px in, level with the field's icon or text.
+ */
 .sign-in-form__phone-hint {
   margin: 0;
-  padding-left: 6px;
+  padding-left: 20px;
   color: var(--sign-in-text-muted);
   font-size: 12px;
   line-height: 1.5;
@@ -1227,7 +1250,7 @@
 .sign-in .sign-in-form__error,
 .sign-in-recover .sign-in-form__error {
   margin: 0;
-  padding-left: 6px;
+  padding-left: 20px;
   color: var(--sign-in-error);
   font-size: 12px;
   line-height: 1.45;
@@ -1329,7 +1352,7 @@
 
 .sign-in-form__review-terms {
   justify-self: start;
-  margin: 0 0 0 6px;
+  margin: 0 0 0 20px;
   font-size: 12px;
 }
 
@@ -1389,9 +1412,9 @@
   font-size: 16px;
 }
 
+/* Keeps the pill shape of .sign-in-button, like the pill fields beside it. */
 .sign-in-button--dialog-code {
   height: 45px;
-  border-radius: 16px;
   font-size: 14px;
 }
 
@@ -1674,7 +1697,10 @@
     grid-template-rows: auto;
   }
 
+  /* The panel is first in the DOM; the hero still shows on the left. */
   .sign-in__hero {
+    grid-column: 1;
+    grid-row: 1;
     padding: 48px clamp(32px, 4vw, 64px);
   }
 
@@ -1684,6 +1710,8 @@
   }
 
   .sign-in__panel {
+    grid-column: 2;
+    grid-row: 1;
     align-items: flex-start;
     padding: 45px clamp(24px, 3vw, 48px);
   }
@@ -1697,6 +1725,27 @@
   .sign-in__panel-inner {
     margin-block: max(0px, calc(50vh - 317px)) auto;
     margin-block: max(0px, calc(50dvh - 317px)) auto;
+  }
+}
+
+/*
+ * Phones and tablets: the form is the first thing on screen. The slideshow is
+ * dropped (display: none also takes its controls out of the Tab order) and the
+ * title stays for assistive technology only, so the page keeps its h1.
+ */
+@media (max-width: 959.98px) {
+  .sign-in__hero {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sign-in-slider {
+    display: none;
   }
 }
 
@@ -1968,7 +2017,7 @@
 
 .sign-in-mfa .sign-in-mfa__hint {
   margin: 0;
-  padding-left: 6px;
+  padding-left: 20px;
   color: var(--sign-in-text-muted);
   font-size: 12px;
   line-height: 1.5;

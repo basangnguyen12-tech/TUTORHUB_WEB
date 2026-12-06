@@ -172,6 +172,22 @@ function stubReducedMotion(matches: boolean) {
   });
 }
 
+/** Desktop layout with a mouse or trackpad (see SignInPage). */
+const DESKTOP_POINTER_QUERY =
+  "(min-width: 960px) and (hover: hover) and (pointer: fine)";
+
+function stubMatchingQueries(matching: readonly string[]) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      addEventListener: () => undefined,
+      matches: matching.includes(query),
+      media: query,
+      removeEventListener: () => undefined,
+    }),
+  });
+}
+
 function getSlider() {
   return screen.getByRole("region", { name: "TutorHub highlights" });
 }
@@ -330,6 +346,45 @@ describe("SignInPage", () => {
     expect(
       screen.getByText(/^By signing in, you agree to the/),
     ).toBeInTheDocument();
+  });
+
+  it("puts the account panel before the hero so Tab reaches the form first", async () => {
+    await renderSignIn();
+
+    const panel = screen.getByRole("region", { name: "Account access" });
+    const identifier = within(panel).getByRole("textbox", {
+      name: "Email or username",
+    });
+    const slider = getSlider();
+    expect(panel.compareDocumentPosition(slider)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(identifier.compareDocumentPosition(slider)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    // The hero keeps the page's only h1 (shown on wide screens only).
+    expect(
+      screen.getByRole("heading", { level: 1 }).closest(".sign-in__hero"),
+    ).toContainElement(slider);
+  });
+
+  it("opens with the caret in the identifier on a desktop with a precise pointer", async () => {
+    stubMatchingQueries([DESKTOP_POINTER_QUERY]);
+    await renderSignIn();
+
+    expect(
+      screen.getByRole("textbox", { name: "Email or username" }),
+    ).toHaveFocus();
+  });
+
+  it("leaves focus alone on touch or narrow screens", async () => {
+    stubMatchingQueries([]);
+    await renderSignIn();
+
+    expect(
+      screen.getByRole("textbox", { name: "Email or username" }),
+    ).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
   });
 
   it("renders Vietnamese copy when the interface language is Vietnamese", async () => {

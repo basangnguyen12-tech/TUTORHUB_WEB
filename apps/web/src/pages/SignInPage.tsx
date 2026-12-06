@@ -1607,6 +1607,21 @@ export function SignInPage() {
   return <SignInScreen />;
 }
 
+/**
+ * A wide screen with a precise pointer: the side-by-side layout on a desktop
+ * or laptop. Touch screens never match, so no on-screen keyboard pops up.
+ */
+const DESKTOP_FIELD_AUTOFOCUS_QUERY =
+  "(min-width: 960px) and (hover: hover) and (pointer: fine)";
+
+/** On a desktop the page opens with the caret in the first field. */
+function prefersFieldAutofocus() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(DESKTOP_FIELD_AUTOFOCUS_QUERY).matches
+  );
+}
+
 function SignInScreen() {
   const c = useSignInCopy();
   const {
@@ -1620,7 +1635,9 @@ function SignInScreen() {
   const returnTo = readReturnTo(location.state);
   const { reload: reloadProviders, state: providersState } = useAuthProviders();
   const [view, setView] = useState<"login" | "signup">("login");
-  const [focusFormOnMount, setFocusFormOnMount] = useState(false);
+  const [focusFormOnMount, setFocusFormOnMount] = useState(
+    prefersFieldAutofocus,
+  );
   // Read once: the fixed code survives removing it from the address bar.
   const [callbackError] = useState(() => readCallbackError(location.search));
   // AUTH-09B: an OAuth callback parked a first factor for a second step.
@@ -1717,33 +1734,11 @@ function SignInScreen() {
 
   return (
     <main className="sign-in">
-      <section className="sign-in__hero" aria-labelledby={heroTitleId}>
-        <h1 className="sign-in__title" id={heroTitleId}>
-          {[
-            { accent: false, text: c.titleLead },
-            { accent: true, text: c.titleAccent },
-            { accent: false, text: c.titleTail },
-          ]
-            .filter((part) => part.text)
-            .map((part, index) => (
-              <Fragment key={part.text}>
-                {index > 0 ? " " : null}
-                <span
-                  className={
-                    part.accent
-                      ? "sign-in__title-part sign-in__title-accent"
-                      : "sign-in__title-part"
-                  }
-                >
-                  {part.text}
-                </span>
-              </Fragment>
-            ))}
-        </h1>
-        <p className="sign-in__subtitle">{c.subtitle}</p>
-        <LoginImageSlider />
-      </section>
-
+      {/*
+        The account panel comes first in the DOM, so Tab and screen readers
+        reach the form before the slideshow. CSS still shows the hero on the
+        left on wide screens and hides it below 960px.
+      */}
       <section
         aria-busy={providersState.status === "loading" || undefined}
         aria-label={c.panelLabel}
@@ -1833,6 +1828,33 @@ function SignInScreen() {
             />
           )}
         </div>
+      </section>
+
+      <section className="sign-in__hero" aria-labelledby={heroTitleId}>
+        <h1 className="sign-in__title" id={heroTitleId}>
+          {[
+            { accent: false, text: c.titleLead },
+            { accent: true, text: c.titleAccent },
+            { accent: false, text: c.titleTail },
+          ]
+            .filter((part) => part.text)
+            .map((part, index) => (
+              <Fragment key={part.text}>
+                {index > 0 ? " " : null}
+                <span
+                  className={
+                    part.accent
+                      ? "sign-in__title-part sign-in__title-accent"
+                      : "sign-in__title-part"
+                  }
+                >
+                  {part.text}
+                </span>
+              </Fragment>
+            ))}
+        </h1>
+        <p className="sign-in__subtitle">{c.subtitle}</p>
+        <LoginImageSlider />
       </section>
     </main>
   );
