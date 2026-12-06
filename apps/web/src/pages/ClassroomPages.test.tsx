@@ -353,6 +353,97 @@ describe("ClassroomPages P2-04", () => {
     });
   });
 
+  it("keeps the status filter in ?filter= for the sidebar's Classrooms views", async () => {
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const url = new URL(request.url);
+      if (!url.pathname.endsWith("/api/v1/classes")) {
+        return Promise.reject(new Error(`Unexpected request: ${request.url}`));
+      }
+      const status = url.searchParams.get("status");
+      return Promise.resolve(
+        jsonResponse({
+          items: [
+            status === "archived"
+              ? {
+                  ...classroom,
+                  status: "archived",
+                  archived_at: classroom.updated_at,
+                }
+              : classroom,
+          ],
+          next_cursor: null,
+        }),
+      );
+    });
+
+    renderClassRoute("/app/classrooms?filter=archived", fetchMock);
+
+    // The URL decides the first request and the select's value.
+    const statusTrigger = await screen.findByRole("combobox", {
+      name: "Lọc theo trạng thái",
+    });
+    expect(statusTrigger).toHaveTextContent("Đã lưu trữ");
+    await waitFor(() =>
+      expect(
+        requestsOf(fetchMock).some((request) =>
+          request.url.includes("status=archived"),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      requestsOf(fetchMock).some(
+        (request) =>
+          pathOf(request).endsWith("/api/v1/classes") &&
+          !new URL(request.url).searchParams.has("status"),
+      ),
+    ).toBe(false);
+
+    fireEvent.keyDown(statusTrigger, { key: "ArrowDown" });
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Đang hoạt động" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/app/classrooms?filter=active",
+      ),
+    );
+
+    // "All" leaves the URL clean.
+    fireEvent.keyDown(
+      screen.getByRole("combobox", { name: "Lọc theo trạng thái" }),
+      { key: "ArrowDown" },
+    );
+    fireEvent.click(await screen.findByRole("option", { name: "Tất cả" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/app/classrooms",
+      ),
+    );
+  });
+
+  it("falls back to all classes for an unknown ?filter= value", async () => {
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      if (!pathOf(request).endsWith("/api/v1/classes")) {
+        return Promise.reject(new Error(`Unexpected request: ${request.url}`));
+      }
+      return Promise.resolve(
+        jsonResponse({ items: [classroom], next_cursor: null }),
+      );
+    });
+
+    renderClassRoute("/app/classrooms?filter=everything", fetchMock);
+
+    expect(await screen.findByText(classroom.title)).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Lọc theo trạng thái" }),
+    ).toHaveTextContent("Tất cả");
+    expect(
+      requestsOf(fetchMock).some((request) =>
+        new URL(request.url).searchParams.has("status"),
+      ),
+    ).toBe(false);
+  });
+
   it.each([401, 403, 404])(
     "hides cached class data and actions after a refreshed %s",
     async (status) => {

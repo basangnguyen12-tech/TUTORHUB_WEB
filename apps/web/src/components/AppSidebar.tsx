@@ -1,20 +1,32 @@
+/* eslint-disable react-refresh/only-export-components -- The shell shares the collapsed-preference helpers with this component. */
+
 import {
   Menu,
   MenuContent,
+  MenuItem,
   MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSeparator,
   MenuTrigger,
   Tooltip,
   TooltipProvider,
 } from "@tutorhub/ui";
 import {
+  Bell,
   Building2,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronsUpDown,
   Circle,
+  CircleHelp,
+  LogOut,
+  Moon,
+  Search,
   Settings,
+  Sun,
+  UserRound,
   X,
 } from "lucide-react";
 import {
@@ -24,14 +36,17 @@ import {
   useState,
   type ComponentType,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { Link, NavLink, useLocation } from "react-router";
-import { useI18n, type TranslationKey } from "../app/i18n";
+import { shortcutModifier, useI18n, type TranslationKey } from "../app/i18n";
 import {
   isLaviePath,
   LAVIE_NAVIGATION_ITEM,
   type NavigationItem,
 } from "../app/routes";
+import type { SidebarCount, SidebarCounts } from "../app/sidebarCounts";
+import { useTheme } from "../app/theme";
 import { LavieMark } from "./LavieMark";
 import { SidebarToggleIcon } from "./SidebarToggleIcon";
 import { ClassroomIcon, HomeSmileIcon, MessagesIcon } from "./SidebarNavIcons";
@@ -46,6 +61,10 @@ import { UserAvatar } from "./UserAvatar";
  * beside the workspace card; on the icon rail the logo itself expands the
  * sidebar (the toggle glyph shows through on hover/focus), the active item is
  * a white card and the account row carries a connection dot.
+ * NAV-SIDEBAR-SAAS-04 (ADR-0052): search bar (Ctrl/⌘ K), counts and badges,
+ * the Classrooms sub-navigation, Help and Dark mode rows, and the account
+ * menu at the foot. The component stays provider-free: counts, sign-out and
+ * the shell's dialogs arrive as props.
  */
 
 /**
@@ -53,6 +72,12 @@ import { UserAvatar } from "./UserAvatar";
  * The default (expanded) state is never written.
  */
 export const SIDEBAR_COLLAPSED_KEY = "tutorhub.sidebar-collapsed";
+
+/**
+ * UI-only flag: "1" keeps the Classrooms sub-items open, "0" closed. Without
+ * it they open only on Classrooms pages.
+ */
+export const SIDEBAR_CLASSES_OPEN_KEY = "tutorhub.sidebar-classes-open";
 
 /**
  * TutorHub logo (white bezel) downscaled from `images/auth/logomoi.png`
@@ -82,7 +107,7 @@ function BrandLogo({
   );
 }
 
-function readSidebarCollapsed() {
+export function readSidebarCollapsed() {
   try {
     return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
   } catch {
@@ -90,13 +115,30 @@ function readSidebarCollapsed() {
   }
 }
 
-function writeSidebarCollapsed(collapsed: boolean) {
+export function writeSidebarCollapsed(collapsed: boolean) {
   try {
     if (collapsed) {
       window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
     } else {
       window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
     }
+  } catch {
+    // Storage can be unavailable (private mode, blocked site data).
+  }
+}
+
+function readClassesOpen(): boolean | null {
+  try {
+    const value = window.localStorage.getItem(SIDEBAR_CLASSES_OPEN_KEY);
+    return value === "1" ? true : value === "0" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeClassesOpen(open: boolean) {
+  try {
+    window.localStorage.setItem(SIDEBAR_CLASSES_OPEN_KEY, open ? "1" : "0");
   } catch {
     // Storage can be unavailable (private mode, blocked site data).
   }
@@ -348,6 +390,16 @@ export function WorkspaceSwitcher({
   );
 }
 
+/** "12", or "20+" when more pages exist. */
+function countLabel(count: SidebarCount) {
+  return `${count.count}${count.more ? "+" : ""}`;
+}
+
+/** Unread badges stop at "99+". */
+function unreadLabel(count: SidebarCount) {
+  return count.more || count.count > 99 ? "99+" : String(count.count);
+}
+
 interface SidebarLinkProps {
   item: NavigationItem;
   collapsed: boolean;
@@ -355,9 +407,21 @@ interface SidebarLinkProps {
   /**
    * Set when NavLink's prefix match would be wrong: Messages is not current
    * inside the Lavie AI studio (`/app/messages/lavie*`), which has its own
-   * item.
+   * item, and Classrooms hands `aria-current` to its matching sub-link.
    */
   current?: boolean;
+  /** Draws the current-page card without `aria-current` (a sub-link has it). */
+  active?: boolean;
+  /** Pill, badge or tag shown on the expanded row; decorative. */
+  meta?: ReactNode;
+  /** Red dot on the icon rail (unread messages). */
+  dot?: boolean;
+  /**
+   * Spoken after the name through `aria-describedby`, so the meta never
+   * changes the link's accessible name.
+   */
+  description?: string;
+  className?: string;
 }
 
 function SidebarLink({
@@ -365,10 +429,20 @@ function SidebarLink({
   collapsed,
   onNavigate,
   current,
+  active,
+  meta,
+  dot = false,
+  description,
+  className,
 }: SidebarLinkProps) {
   const { t } = useI18n();
+  const descriptionID = useId();
   const Icon = navigationIcons[item.to] ?? Circle;
   const label = t(item.labelKey);
+  const linkClassName = className
+    ? `app-navigation__link ${className}`
+    : "app-navigation__link";
+  const describedBy = description ? descriptionID : undefined;
   const content = (
     <>
       <Icon
@@ -377,6 +451,10 @@ function SidebarLink({
         strokeWidth={1.8}
       />
       <span className="app-navigation__text">{label}</span>
+      {meta && !collapsed && meta}
+      {dot && collapsed && (
+        <span aria-hidden="true" className="app-navigation__dot" />
+      )}
     </>
   );
   const link =
@@ -385,7 +463,9 @@ function SidebarLink({
       // (Radix Slot) joins classNames as strings and would break a className
       // function. The active state is styled from `aria-current="page"`.
       <NavLink
-        className="app-navigation__link"
+        aria-describedby={describedBy}
+        className={linkClassName}
+        data-active={active ? "true" : undefined}
         onClick={onNavigate}
         title={collapsed ? undefined : label}
         to={item.to}
@@ -395,7 +475,9 @@ function SidebarLink({
     ) : (
       <Link
         aria-current={current ? "page" : undefined}
-        className="app-navigation__link"
+        aria-describedby={describedBy}
+        className={linkClassName}
+        data-active={active ? "true" : undefined}
         onClick={onNavigate}
         title={collapsed ? undefined : label}
         to={item.to}
@@ -404,12 +486,153 @@ function SidebarLink({
       </Link>
     );
 
-  return collapsed ? (
-    <Tooltip content={label} side="right">
-      {link}
-    </Tooltip>
-  ) : (
-    link
+  return (
+    <>
+      {collapsed ? (
+        <Tooltip content={label} side="right">
+          {link}
+        </Tooltip>
+      ) : (
+        link
+      )}
+      {description && (
+        // `hidden` keeps the text out of the reading order; it is still the
+        // link's accessible description.
+        <span className="visually-hidden" hidden id={descriptionID}>
+          {description}
+        </span>
+      )}
+    </>
+  );
+}
+
+type ClassesFilter = "all" | "active" | "archived";
+
+const classesSubItems: readonly {
+  filter: ClassesFilter;
+  labelKey: TranslationKey;
+  to: string;
+}[] = [
+  { filter: "all", labelKey: "shell.classesFilter.all", to: "/app/classrooms" },
+  {
+    filter: "active",
+    labelKey: "shell.classesFilter.active",
+    to: "/app/classrooms?filter=active",
+  },
+  {
+    filter: "archived",
+    labelKey: "shell.classesFilter.archived",
+    to: "/app/classrooms?filter=archived",
+  },
+];
+
+/** The sub-link matching the class list URL, if any (`?filter=`). */
+function currentClassesFilter(
+  pathname: string,
+  search: string,
+): ClassesFilter | null {
+  if (pathname !== "/app/classrooms") return null;
+  const filter = new URLSearchParams(search).get("filter");
+  if (!filter || filter === "all") return "all";
+  return filter === "active" || filter === "archived" ? filter : null;
+}
+
+interface ClassroomsNavItemProps {
+  item: NavigationItem;
+  collapsed: boolean;
+  count: SidebarCount | null;
+  open: boolean;
+  onToggle: () => void;
+  onNavigate: () => void;
+}
+
+/**
+ * Classrooms: the primary link keeps its plain name; a sibling disclosure
+ * button (never nested in the link) shows the All / Active / Archived views
+ * synced with the class list's `?filter=`.
+ */
+function ClassroomsNavItem({
+  item,
+  collapsed,
+  count,
+  open,
+  onToggle,
+  onNavigate,
+}: ClassroomsNavItemProps) {
+  const { t } = useI18n();
+  const { pathname, search } = useLocation();
+  const listID = useId();
+  const onClassrooms =
+    pathname === "/app/classrooms" || pathname.startsWith("/app/classrooms/");
+  const subVisible = !collapsed && open;
+  const subCurrent = currentClassesFilter(pathname, search);
+  // `aria-current` sits on exactly one link: the visible sub-link matching
+  // the URL, otherwise the Classrooms link itself.
+  const parentCurrent = onClassrooms && (!subVisible || subCurrent === null);
+
+  return (
+    <li
+      className="app-navigation__item app-navigation__item--group"
+      data-open={subVisible ? "true" : undefined}
+    >
+      <div className="app-navigation__row">
+        <SidebarLink
+          active={onClassrooms}
+          className="app-navigation__link--parent"
+          collapsed={collapsed}
+          current={parentCurrent}
+          description={
+            count
+              ? t("shell.classesCount", { count: countLabel(count) })
+              : undefined
+          }
+          item={item}
+          meta={
+            count ? (
+              <span aria-hidden="true" className="app-navigation__count">
+                {countLabel(count)}
+              </span>
+            ) : undefined
+          }
+          onNavigate={onNavigate}
+        />
+        {!collapsed && (
+          <button
+            aria-controls={listID}
+            aria-expanded={open}
+            aria-label={t("shell.classesFilters")}
+            className="app-navigation__disclosure"
+            onClick={onToggle}
+            type="button"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className="app-navigation__chevron"
+              strokeWidth={2}
+            />
+          </button>
+        )}
+      </div>
+      {!collapsed && (
+        <ul className="app-navigation__sublist" hidden={!open} id={listID}>
+          {classesSubItems.map((subItem) => {
+            const isCurrent = subCurrent === subItem.filter;
+            return (
+              <li key={subItem.filter}>
+                <Link
+                  aria-current={isCurrent ? "page" : undefined}
+                  className="app-navigation__sublink"
+                  onClick={onNavigate}
+                  to={subItem.to}
+                >
+                  {t(subItem.labelKey)}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
   );
 }
 
@@ -434,6 +657,24 @@ export interface AppSidebarProps {
    * the dot on the account avatar: green online, grey offline.
    */
   isOnline?: boolean;
+  /**
+   * NAV-SIDEBAR-SAAS-04: desktop collapse state when the shell owns it
+   * (Ctrl/⌘ B, command menu). Without it the sidebar keeps its own.
+   */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  /** Tenant-scoped counts (`useSidebarCounts`); hidden when absent. */
+  counts?: SidebarCounts;
+  /** Opens the workspace command menu; the search bar shows only with it. */
+  onOpenSearch?: () => void;
+  /** Opens Help & shortcuts, returning focus to `opener` afterwards. */
+  onOpenHelp?: (opener: HTMLElement | null) => void;
+  helpOpen?: boolean;
+  /** Shown in the account menu summary. */
+  accountEmail?: string | null;
+  /** The workspace has in-app notifications on. */
+  notificationsEnabled?: boolean;
+  onSignOut?: () => void;
 }
 
 export function AppSidebar({
@@ -446,12 +687,22 @@ export function AppSidebar({
   roleLabel,
   lavieEnabled = false,
   isOnline = true,
+  collapsed: collapsedProp,
+  onCollapsedChange,
+  counts,
+  onOpenSearch,
+  onOpenHelp,
+  helpOpen = false,
+  accountEmail,
+  notificationsEnabled = false,
+  onSignOut,
 }: AppSidebarProps) {
-  const { t } = useI18n();
+  const { language, setLanguage, t } = useI18n();
+  const { isDark, toggleTheme } = useTheme();
   const { pathname } = useLocation();
-  const [isCollapsedPreference, setIsCollapsedPreference] =
-    useState(readSidebarCollapsed);
-  const collapsed = isCollapsedPreference && !isCompact;
+  const [ownCollapsed, setOwnCollapsed] = useState(readSidebarCollapsed);
+  const collapsedPreference = collapsedProp ?? ownCollapsed;
+  const collapsed = collapsedPreference && !isCompact;
   const drawerActive = isOpen && isCompact;
   const sidebarID = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -459,12 +710,25 @@ export function AppSidebar({
   const toggleButtonRef = useRef<HTMLButtonElement>(null);
   const refocusToggle = useRef(false);
   const onCloseRef = useRef(onClose);
+  const footerRef = useRef<HTMLButtonElement>(null);
+  const helpRequested = useRef(false);
+  const [classesOpenPreference, setClassesOpenPreference] =
+    useState(readClassesOpen);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [menuInput, setMenuInput] = useState<"keyboard" | "pointer">("pointer");
   const groups = groupNavigationItems(items, lavieEnabled);
+  const onLavie = lavieEnabled && isLaviePath(pathname);
   // Inside the Lavie studio only its own item is current, not Messages.
   const messagesCurrent = lavieEnabled
-    ? !isLaviePath(pathname) &&
+    ? !onLavie &&
       (pathname === "/app/messages" || pathname.startsWith("/app/messages/"))
     : undefined;
+  const onClassrooms =
+    pathname === "/app/classrooms" || pathname.startsWith("/app/classrooms/");
+  const classesOpen = onClassrooms
+    ? classesOpenPreference !== false
+    : classesOpenPreference === true;
+  const modifier = shortcutModifier();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -495,25 +759,171 @@ export function AppSidebar({
    * the new button's tooltip does not pop up away from the pointer.
    */
   const toggleCollapsed = (fromKeyboard: boolean) => {
-    const next = !isCollapsedPreference;
+    const next = !collapsedPreference;
     refocusToggle.current = fromKeyboard;
-    writeSidebarCollapsed(next);
-    setIsCollapsedPreference(next);
+    if (onCollapsedChange) {
+      onCollapsedChange(next);
+    } else {
+      writeSidebarCollapsed(next);
+      setOwnCollapsed(next);
+    }
   };
+
+  const toggleClasses = () => {
+    const next = !classesOpen;
+    writeClassesOpen(next);
+    setClassesOpenPreference(next);
+  };
+
+  const navigate = () => onClose(false);
 
   const collapseLabel = collapsed
     ? t("shell.expandSidebar")
     : t("shell.collapseSidebar");
+  const collapseHint = t(
+    collapsed ? "shell.expandSidebarHint" : "shell.collapseSidebarHint",
+    { shortcut: `${modifier.label}+B` },
+  );
+  const sidebarShortcut = isCompact ? undefined : `${modifier.aria}+B`;
   const statusLabel = isOnline
     ? t("shell.presence.online")
     : t("shell.presence.offline");
 
-  const accountLink = (
-    <Link
+  const renderItem = (item: NavigationItem) => {
+    if (item.to === "/app/classrooms") {
+      return (
+        <ClassroomsNavItem
+          collapsed={collapsed}
+          count={counts?.classes ?? null}
+          item={item}
+          key={item.to}
+          onNavigate={navigate}
+          onToggle={toggleClasses}
+          open={classesOpen}
+        />
+      );
+    }
+    let meta: ReactNode;
+    let description: string | undefined;
+    let dot = false;
+    if (item.to === "/app/messages" && counts?.messagesUnread) {
+      const label = unreadLabel(counts.messagesUnread);
+      meta = (
+        <span aria-hidden="true" className="app-navigation__badge">
+          {label}
+        </span>
+      );
+      description = t("shell.unreadBadge", { count: label });
+      dot = true;
+    } else if (item.to === LAVIE_NAVIGATION_ITEM.to) {
+      meta = (
+        <span aria-hidden="true" className="app-navigation__tag">
+          {t("shell.newTag")}
+        </span>
+      );
+      description = t("shell.newTagDescription");
+    } else if (item.to === "/app/calendar" && counts?.upcoming) {
+      const label = countLabel(counts.upcoming);
+      meta = (
+        <span aria-hidden="true" className="app-navigation__count">
+          {label}
+        </span>
+      );
+      description = t("shell.upcomingCount", { count: label });
+    }
+    return (
+      <li className="app-navigation__item" key={item.to}>
+        <SidebarLink
+          collapsed={collapsed}
+          current={item.to === "/app/messages" ? messagesCurrent : undefined}
+          description={description}
+          dot={dot}
+          item={item}
+          meta={meta}
+          onNavigate={navigate}
+        />
+      </li>
+    );
+  };
+
+  const searchButton = onOpenSearch ? (
+    <button
+      aria-haspopup="dialog"
+      aria-keyshortcuts={onLavie ? undefined : `${modifier.aria}+K`}
+      aria-label={t("shell.search")}
+      className="app-sidebar__search"
+      onClick={onOpenSearch}
+      type="button"
+    >
+      <Search
+        aria-hidden="true"
+        className="app-sidebar__search-icon"
+        strokeWidth={2}
+      />
+      {!collapsed && (
+        <>
+          <span className="app-sidebar__search-text">
+            {t("shell.searchPlaceholder")}
+          </span>
+          <kbd aria-hidden="true" className="app-sidebar__kbd">
+            {modifier.label} K
+          </kbd>
+        </>
+      )}
+    </button>
+  ) : null;
+
+  const helpButton = onOpenHelp ? (
+    <button
+      aria-expanded={helpOpen}
+      aria-haspopup="dialog"
+      className="app-sidebar__utility-button"
+      data-active={helpOpen ? "true" : undefined}
+      onClick={(event) => onOpenHelp(event.currentTarget)}
+      type="button"
+    >
+      <CircleHelp
+        aria-hidden="true"
+        className="app-navigation__icon"
+        strokeWidth={1.8}
+      />
+      <span className="app-sidebar__utility-text">{t("shell.help")}</span>
+    </button>
+  ) : null;
+
+  const ThemeIcon = isDark ? Sun : Moon;
+  const themeSwitch = (
+    <button
+      aria-checked={isDark}
+      aria-label={t("shell.darkMode")}
+      className="app-sidebar__utility-button app-sidebar__theme"
+      onClick={toggleTheme}
+      role="switch"
+      type="button"
+    >
+      <ThemeIcon
+        aria-hidden="true"
+        className="app-navigation__icon"
+        strokeWidth={1.8}
+      />
+      <span aria-hidden="true" className="app-sidebar__utility-text">
+        {t("shell.darkMode")}
+      </span>
+      {!collapsed && (
+        <span aria-hidden="true" className="app-sidebar__switch">
+          <span className="app-sidebar__switch-knob" />
+        </span>
+      )}
+    </button>
+  );
+
+  const footerButton = (
+    <button
       className="app-sidebar__footer"
-      onClick={() => onClose(false)}
-      title={collapsed ? undefined : t("shell.accountSettings")}
-      to="/app/settings"
+      onKeyDown={() => setMenuInput("keyboard")}
+      onPointerDown={() => setMenuInput("pointer")}
+      ref={footerRef}
+      type="button"
     >
       <span className="app-sidebar__avatar-frame">
         {/* MSG-AVATAR-SEARCH-CLASSIN-01: Zalo-style default avatar; the
@@ -530,7 +940,145 @@ export function AppSidebar({
         <strong>{displayName}</strong>
         <span className="visually-hidden">{statusLabel}</span>
       </span>
-    </Link>
+      {!collapsed && (
+        <ChevronsUpDown
+          aria-hidden="true"
+          className="app-sidebar__footer-chevron"
+          strokeWidth={2}
+        />
+      )}
+    </button>
+  );
+
+  const accountMenu = (
+    <Menu onOpenChange={setAccountMenuOpen} open={accountMenuOpen}>
+      {collapsed ? (
+        <Tooltip content={`${displayName} · ${statusLabel}`} side="right">
+          <MenuTrigger asChild>{footerButton}</MenuTrigger>
+        </Tooltip>
+      ) : (
+        <MenuTrigger asChild>{footerButton}</MenuTrigger>
+      )}
+      <MenuContent
+        align="start"
+        aria-label={t("shell.accountMenu")}
+        // Radix names the menu after its trigger (the whole identity row);
+        // the short "Account" name reads better.
+        aria-labelledby={undefined}
+        className="app-switcher-menu app-account-menu"
+        collisionPadding={12}
+        data-input={menuInput}
+        loop
+        onCloseAutoFocus={() => {
+          // Help opens once the menu has handed focus back to its trigger,
+          // so the dialog returns focus there when it closes.
+          if (!helpRequested.current) return;
+          helpRequested.current = false;
+          onOpenHelp?.(footerRef.current);
+        }}
+        onKeyDown={() => setMenuInput("keyboard")}
+        onPointerMove={(event) => {
+          if (event.pointerType !== "touch") setMenuInput("pointer");
+        }}
+        side={collapsed ? "right" : "top"}
+        sideOffset={8}
+      >
+        <MenuLabel className="app-account-menu__summary">
+          <UserAvatar className="app-account-menu__avatar" size="sm" />
+          <span className="app-account-menu__identity">
+            <span className="app-account-menu__name">{displayName}</span>
+            {accountEmail && (
+              <span className="app-account-menu__email" title={accountEmail}>
+                {accountEmail}
+              </span>
+            )}
+            <span className="app-account-menu__meta">
+              <span
+                aria-hidden="true"
+                className="app-account-menu__presence"
+                data-online={isOnline ? "true" : "false"}
+              />
+              {roleLabel} · {statusLabel}
+            </span>
+          </span>
+        </MenuLabel>
+        <MenuSeparator className="app-account-menu__separator" />
+        <MenuItem asChild className="app-account-menu__item">
+          <Link onClick={navigate} to="/app/settings">
+            <UserRound aria-hidden="true" />
+            {t("shell.accountSettings")}
+          </Link>
+        </MenuItem>
+        {notificationsEnabled && (
+          <MenuItem asChild className="app-account-menu__item">
+            <Link onClick={navigate} to="/app/notifications">
+              <Bell aria-hidden="true" />
+              {t("nav.notifications")}
+            </Link>
+          </MenuItem>
+        )}
+        <MenuSeparator className="app-account-menu__separator" />
+        <MenuLabel className="app-switcher-menu__label">
+          {t("shell.language")}
+        </MenuLabel>
+        <MenuRadioGroup
+          onValueChange={(value) => setLanguage(value === "en" ? "en" : "vi")}
+          value={language}
+        >
+          <MenuRadioItem
+            className="app-account-menu__item app-account-menu__radio"
+            lang="vi"
+            value="vi"
+          >
+            Tiếng Việt
+            {language === "vi" && (
+              <Check
+                aria-hidden="true"
+                className="app-switcher-menu__check"
+                strokeWidth={2.25}
+              />
+            )}
+          </MenuRadioItem>
+          <MenuRadioItem
+            className="app-account-menu__item app-account-menu__radio"
+            lang="en"
+            value="en"
+          >
+            English
+            {language === "en" && (
+              <Check
+                aria-hidden="true"
+                className="app-switcher-menu__check"
+                strokeWidth={2.25}
+              />
+            )}
+          </MenuRadioItem>
+        </MenuRadioGroup>
+        {onOpenHelp && (
+          <>
+            <MenuSeparator className="app-account-menu__separator" />
+            <MenuItem
+              className="app-account-menu__item"
+              onSelect={() => {
+                helpRequested.current = true;
+              }}
+            >
+              <CircleHelp aria-hidden="true" />
+              {t("shell.helpAndShortcuts")}
+            </MenuItem>
+          </>
+        )}
+        {onSignOut && (
+          <>
+            <MenuSeparator className="app-account-menu__separator" />
+            <MenuItem className="app-account-menu__item" onSelect={onSignOut}>
+              <LogOut aria-hidden="true" />
+              {t("auth.signOut")}
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
   );
 
   // Own provider: the shell must not depend on an outer TooltipProvider.
@@ -553,10 +1101,11 @@ export function AppSidebar({
           {collapsed ? (
             // Icon rail: the logo is the expand button; hover or keyboard
             // focus swaps it for the toggle glyph so the action is visible.
-            <Tooltip content={collapseLabel} side="right">
+            <Tooltip content={collapseHint} side="right">
               <button
                 aria-controls={sidebarID}
                 aria-expanded={false}
+                aria-keyshortcuts={sidebarShortcut}
                 aria-label={collapseLabel}
                 className="app-sidebar__expand"
                 onClick={(event) => toggleCollapsed(event.detail === 0)}
@@ -573,10 +1122,11 @@ export function AppSidebar({
           ) : (
             <>
               {workspaceSwitcher}
-              <Tooltip content={collapseLabel} side="bottom">
+              <Tooltip content={collapseHint} side="bottom">
                 <button
                   aria-controls={sidebarID}
                   aria-expanded
+                  aria-keyshortcuts={sidebarShortcut}
                   aria-label={collapseLabel}
                   className="app-sidebar__collapse"
                   onClick={(event) => toggleCollapsed(event.detail === 0)}
@@ -599,6 +1149,20 @@ export function AppSidebar({
           )}
         </div>
 
+        {searchButton &&
+          (collapsed ? (
+            <Tooltip
+              content={t("shell.searchHint", {
+                shortcut: `${modifier.label} K`,
+              })}
+              side="right"
+            >
+              {searchButton}
+            </Tooltip>
+          ) : (
+            searchButton
+          ))}
+
         <nav
           aria-label={t("shell.navigation")}
           className="app-navigation scroll-autohide"
@@ -618,35 +1182,32 @@ export function AppSidebar({
                   </p>
                 )}
                 <ul className="app-navigation__list">
-                  {group.items.map((item) => (
-                    <li key={item.to}>
-                      <SidebarLink
-                        collapsed={collapsed}
-                        current={
-                          item.to === "/app/messages"
-                            ? messagesCurrent
-                            : undefined
-                        }
-                        item={item}
-                        onNavigate={() => onClose(false)}
-                      />
-                    </li>
-                  ))}
+                  {group.items.map(renderItem)}
                 </ul>
               </div>
             );
           })}
         </nav>
 
-        <div className="app-sidebar__bottom">
+        <div className="app-sidebar__utility">
+          {helpButton &&
+            (collapsed ? (
+              <Tooltip content={t("shell.help")} side="right">
+                {helpButton}
+              </Tooltip>
+            ) : (
+              helpButton
+            ))}
           {collapsed ? (
-            <Tooltip content={`${displayName} · ${statusLabel}`} side="right">
-              {accountLink}
+            <Tooltip content={t("shell.darkMode")} side="right">
+              {themeSwitch}
             </Tooltip>
           ) : (
-            accountLink
+            themeSwitch
           )}
         </div>
+
+        <div className="app-sidebar__bottom">{accountMenu}</div>
       </aside>
     </TooltipProvider>
   );

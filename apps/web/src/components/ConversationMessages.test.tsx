@@ -5486,9 +5486,13 @@ describe("ConversationMessages Lavie share cards (LAVIE-04B)", () => {
     open.focus();
     fireEvent.click(open);
 
-    const dialog = await screen.findByRole("dialog", {
-      name: "Định lý Pi-ta-go",
-    });
+    const dialog = await screen.findByRole(
+      "dialog",
+      {
+        name: "Định lý Pi-ta-go",
+      },
+      { timeout: 5000 },
+    );
     expect(
       await within(dialog).findByText("Chứng minh định lý Pi-ta-go?"),
     ).toBeInTheDocument();

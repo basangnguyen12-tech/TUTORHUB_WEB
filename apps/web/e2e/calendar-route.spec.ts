@@ -528,8 +528,26 @@ test.describe("P3-02A Warm Academic visual baselines", () => {
             });
         }),
       ).toBe(true);
-      // ADR-0051: Inter Variable arrives with font-display: swap; compare
-      // only once every face the page asked for has loaded.
+      // ADR-0051: Inter Variable arrives with font-display: swap; wait for
+      // FullCalendar's full timegrid height to mount and expand the viewport
+      // to `scrollHeight` first so `fullPage: true` never toggles scrollbar
+      // width mid-capture against FullCalendar's ResizeObserver.
+      if (visualCase.view === "week") {
+        await expect
+          .poll(() =>
+            page.evaluate(() => document.documentElement.scrollHeight),
+          )
+          .toBeGreaterThan(1100);
+      }
+      const fullHeight = await page.evaluate(() =>
+        Math.max(window.innerHeight, document.documentElement.scrollHeight),
+      );
+      if (fullHeight !== visualCase.size.height) {
+        await page.setViewportSize({
+          height: fullHeight,
+          width: visualCase.size.width,
+        });
+      }
       await page.evaluate(async () => {
         await document.fonts.ready;
       });

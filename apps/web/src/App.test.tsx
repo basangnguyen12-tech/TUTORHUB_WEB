@@ -15,6 +15,8 @@ import { I18nProvider, LANGUAGE_STORAGE_KEY, useI18n } from "./app/i18n";
 import { createAppRoutes, getVisibleNavigationItems } from "./app/routes";
 import { SessionProvider } from "./app/session";
 import { tenantCapabilityQueryKeys } from "./app/tenantCapabilities";
+import { THEME_STORAGE_KEY, ThemeProvider } from "./app/theme";
+import { SIDEBAR_COLLAPSED_KEY } from "./components/AppSidebar";
 import {
   availableTenantCapabilities,
   withAvailableTenantCapabilities,
@@ -85,12 +87,42 @@ function renderRoute(
   return render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <SessionProvider mode={{ kind: "static", currentUser: session }}>
-          <RouterProvider router={router} />
-        </SessionProvider>
+        <ThemeProvider>
+          <SessionProvider mode={{ kind: "static", currentUser: session }}>
+            <RouterProvider router={router} />
+          </SessionProvider>
+        </ThemeProvider>
       </I18nProvider>
     </QueryClientProvider>,
   );
+}
+
+/** Any request is a test failure: the shell must work from fixtures. */
+function stubNoNetwork() {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockImplementation((request: Request) =>
+        Promise.reject(new Error(`Unexpected request: ${request.url}`)),
+      ),
+  );
+}
+
+/** Tooltips and menus measure their arrow; jsdom has no ResizeObserver. */
+function stubResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
+function sidebar() {
+  return screen.getByRole("complementary", { name: "Điều hướng chính" });
 }
 
 function LanguageProbe() {
@@ -109,6 +141,9 @@ describe("web shell", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+    window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    delete document.documentElement.dataset.theme;
   });
 
   it("adds Calendar to the primary workspace navigation", () => {
@@ -148,7 +183,7 @@ describe("web shell", () => {
     ]);
   });
 
-  it("links the sidebar identity footer to account settings with the default avatar", () => {
+  it("opens the account menu from the sidebar identity footer with the default avatar", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -166,10 +201,13 @@ describe("web shell", () => {
 
     renderRoute("/app/home");
 
-    const footer = screen.getByRole("link", { name: /TutorHub Teacher/ });
-    expect(footer).toHaveAttribute("href", "/app/settings");
-    expect(footer).toHaveAttribute("title", "Thiết lập tài khoản");
+    const footer = screen.getByRole("button", { name: /TutorHub Teacher/ });
+    expect(footer).toHaveAttribute("aria-haspopup", "menu");
     expect(footer).toHaveClass("app-sidebar__footer");
+    // The e2e helper reads the display name from the footer's <strong>.
+    expect(footer.querySelector("strong")).toHaveTextContent(
+      "TutorHub Teacher",
+    );
     // MSG-AVATAR-SEARCH-CLASSIN-01: Zalo-style default avatar, no initials.
     const avatar = footer.querySelector(
       '.app-sidebar__avatar[aria-hidden="true"]',
@@ -191,6 +229,194 @@ describe("web shell", () => {
       "true",
     );
     expect(footer).toHaveAccessibleName(/Đang hoạt động/);
+
+    // NAV-SIDEBAR-SAAS-04: the footer opens the account menu.
+    fireEvent.pointerDown(footer, { button: 0, ctrlKey: false });
+    const menu = await screen.findByRole("menu", { name: "Tài khoản" });
+    expect(menu).toHaveTextContent("teacher@example.com");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Thiết lập tài khoản" }),
+    ).toHaveAttribute("href", "/app/settings");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Trợ giúp & phím tắt" }),
+    ).toBeInTheDocument();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Đăng xuất" }),
+    ).toBeInTheDocument();
+    // Notifications are off for this workspace.
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Thông báo" }),
+    ).toBeNull();
+    fireEvent.click(
+      within(menu).getByRole("menuitemradio", { name: "English" }),
+    );
+    expect(
+      await screen.findByRole("navigation", { name: "Primary navigation" }),
+    ).toBeInTheDocument();
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("en");
+    window.localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+  });
+
+  it("folds the sidebar with Ctrl+B except while typing", () => {
+    stubNoNetwork();
+    renderRoute("/app/home");
+
+    expect(sidebar()).not.toHaveClass("app-sidebar--collapsed");
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(sidebar()).toHaveClass("app-sidebar--collapsed");
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe("1");
+    fireEvent.keyDown(window, { key: "B", metaKey: true });
+    expect(sidebar()).not.toHaveClass("app-sidebar--collapsed");
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBeNull();
+
+    // Bold in an editor, or a modified chord, is never taken.
+    const input = document.createElement("input");
+    document.body.append(input);
+    try {
+      fireEvent.keyDown(input, { key: "b", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "b", ctrlKey: true, shiftKey: true });
+      expect(sidebar()).not.toHaveClass("app-sidebar--collapsed");
+    } finally {
+      input.remove();
+    }
+  });
+
+  it("opens the command menu with Ctrl+K and jumps to a page", async () => {
+    stubNoNetwork();
+    stubResizeObserver();
+    renderRoute("/app/home");
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Tìm kiếm và chuyển nhanh",
+    });
+    const input = within(dialog).getByRole("combobox", {
+      name: "Tìm trang, thao tác hoặc nội dung",
+    });
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(
+      within(dialog).getByRole("group", { name: "Điều hướng" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("group", { name: "Thao tác nhanh" }),
+    ).toBeInTheDocument();
+
+    // Diacritics are optional: "thiet lap" finds "Thiết lập tài khoản".
+    fireEvent.change(input, { target: { value: "thiet lap" } });
+    const option = within(dialog).getByRole("option", {
+      name: "Thiết lập tài khoản",
+    });
+    expect(option).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", option.id);
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(
+      await screen.findByRole("region", { name: "Hệ thống" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The new page's main content takes focus, not the document body.
+    await waitFor(() =>
+      expect(document.getElementById("main-content")).toHaveFocus(),
+    );
+  });
+
+  it("closes the command menu with Escape and returns focus to the search bar", async () => {
+    stubNoNetwork();
+    stubResizeObserver();
+    renderRoute("/app/home");
+
+    const search = screen.getByRole("button", { name: "Tìm kiếm" });
+    act(() => search.focus());
+    fireEvent.click(search);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Tìm kiếm và chuyển nhanh",
+    });
+    const input = within(dialog).getByRole("combobox");
+    await waitFor(() => expect(input).toHaveFocus());
+    fireEvent.change(input, { target: { value: "khong co gi ca" } });
+    expect(
+      within(dialog).getByText(/Không có trang hay thao tác nào khớp/),
+    ).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    // The workspace search fails (no network here): error with a retry.
+    expect(
+      await within(dialog).findByText(
+        "Không tải được kết quả trong workspace.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Thử lại" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(search).toHaveFocus());
+  });
+
+  it("switches the shell to dark mode and leaves the document light outside it", async () => {
+    stubNoNetwork();
+    const view = renderRoute("/app/home");
+
+    const toggle = screen.getByRole("switch", { name: "Chế độ tối" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+    // Leaving the shell (sign-out, public routes) drops the attribute.
+    view.unmount();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+  });
+
+  it("keeps the appearance setting and the sidebar switch in step", async () => {
+    stubNoNetwork();
+    renderRoute("/app/settings");
+
+    const system = await screen.findByRole("region", { name: "Hệ thống" });
+    const appearance = within(system).getByRole("combobox", {
+      name: "Giao diện",
+    });
+    expect(appearance).toHaveDisplayValue("Sáng");
+    fireEvent.change(appearance, { target: { value: "dark" } });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getByRole("switch", { name: "Chế độ tối" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("switch", { name: "Chế độ tối" }));
+    expect(appearance).toHaveDisplayValue("Sáng");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("opens Help & shortcuts and returns focus to the Help row", async () => {
+    stubNoNetwork();
+    renderRoute("/app/home");
+
+    const help = screen.getByRole("button", { name: "Trợ giúp" });
+    act(() => help.focus());
+    fireEvent.click(help);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Trợ giúp & phím tắt",
+    });
+    expect(help).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(dialog).getByRole("region", { name: "Phím tắt bàn phím" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("link", { name: /Lớp học/ }),
+    ).toHaveAttribute("href", "/app/classrooms");
+    expect(within(dialog).getByText("TutorHub Test")).toBeInTheDocument();
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(help).toHaveFocus());
+    expect(help).toHaveAttribute("aria-expanded", "false");
   });
 
   it("moves language, connection and sign-out into Settings > System", async () => {

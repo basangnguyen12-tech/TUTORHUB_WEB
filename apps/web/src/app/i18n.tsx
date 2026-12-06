@@ -1937,6 +1937,81 @@ const messages = {
     "shell.expandSidebar": "Mở rộng thanh bên",
     "shell.presence.online": "Đang hoạt động",
     "shell.presence.offline": "Ngoại tuyến",
+    "shell.search": "Tìm kiếm",
+    "shell.searchPlaceholder": "Tìm kiếm…",
+    "shell.searchHint": "Tìm kiếm ({shortcut})",
+    "shell.collapseSidebarHint": "Thu gọn thanh bên ({shortcut})",
+    "shell.expandSidebarHint": "Mở rộng thanh bên ({shortcut})",
+    "shell.help": "Trợ giúp",
+    "shell.darkMode": "Chế độ tối",
+    "shell.newTag": "Mới",
+    "shell.newTagDescription": "Tính năng mới",
+    "shell.unreadBadge": "{count} tin chưa đọc",
+    "shell.classesCount": "Tổng {count} lớp học",
+    "shell.upcomingCount": "{count} buổi học sắp tới",
+    "shell.classesFilters": "Bộ lọc Lớp học",
+    "shell.classesFilter.all": "Tất cả lớp học",
+    "shell.classesFilter.active": "Đang học",
+    "shell.classesFilter.archived": "Đã lưu trữ",
+    "shell.accountMenu": "Tài khoản",
+    "shell.helpAndShortcuts": "Trợ giúp & phím tắt",
+    "shell.theme": "Giao diện",
+    "shell.themeLight": "Sáng",
+    "shell.themeDark": "Tối",
+    "systemSettings.themeHint":
+      "Sáng hoặc tối cho toàn bộ ứng dụng trên thiết bị này.",
+    "command.title": "Tìm kiếm và chuyển nhanh",
+    "command.description":
+      "Tìm trang, thao tác nhanh hoặc nội dung trong workspace.",
+    "command.inputLabel": "Tìm trang, thao tác hoặc nội dung",
+    "command.placeholder": "Tìm trang, thao tác hoặc nội dung…",
+    "command.groupNavigation": "Điều hướng",
+    "command.groupActions": "Thao tác nhanh",
+    "command.groupWorkspace": "Kết quả trong workspace",
+    "command.results": "Kết quả tìm kiếm",
+    "command.noMatches": "Không có trang hay thao tác nào khớp “{query}”.",
+    "command.workspaceHint":
+      "Nhập từ 2 ký tự để tìm buổi học, cuộc trò chuyện và tệp trong workspace.",
+    "command.workspaceLoading": "Đang tìm trong workspace…",
+    "command.workspaceEmpty":
+      "Không tìm thấy nội dung nào cho “{query}” trong workspace.",
+    "command.workspaceError": "Không tải được kết quả trong workspace.",
+    "command.darkOn": "Bật chế độ tối",
+    "command.darkOff": "Tắt chế độ tối",
+    "command.openHelp": "Mở Trợ giúp & phím tắt",
+    "command.hint": "↑↓ để chọn · Enter để mở · Esc để đóng",
+    "command.close": "Đóng tìm kiếm",
+    "help.title": "Trợ giúp & phím tắt",
+    "help.description":
+      "Phím tắt, hướng dẫn nhanh theo khu vực và trạng thái phiên làm việc.",
+    "help.shortcutsTitle": "Phím tắt bàn phím",
+    "help.shortcutSearch": "Tìm kiếm và chuyển nhanh",
+    "help.shortcutSidebar": "Thu gọn hoặc mở rộng thanh bên",
+    "help.shortcutFormat": "Đậm, nghiêng, gạch chân trong ô soạn tin",
+    "help.shortcutCode": "Chèn khối mã trong ô soạn tin",
+    "help.shortcutNewline": "Xuống dòng khi soạn tin nhắn hoặc hỏi Lavie AI",
+    "help.shortcutEscape": "Đóng hộp thoại hoặc ngăn kéo điều hướng",
+    "help.guidesTitle": "Hướng dẫn nhanh",
+    "help.guideClassrooms": "Lớp học & phòng trực tuyến",
+    "help.guideClassroomsHint":
+      "Tạo lớp, mời thành viên và vào phòng học trực tuyến.",
+    "help.guideMessages": "Tin nhắn & Lavie AI",
+    "help.guideMessagesNoLavie": "Tin nhắn",
+    "help.guideMessagesHint": "Trao đổi với lớp và hỏi trợ lý Lavie AI.",
+    "help.guideMessagesHintNoLavie":
+      "Trao đổi riêng hoặc theo lớp với giáo viên và học viên.",
+    "help.guideCalendar": "Lịch học & bình chọn lịch rảnh",
+    "help.guideCalendarHint":
+      "Xem buổi học sắp tới và chọn khung giờ phù hợp cho cả nhóm.",
+    "help.guideSecurity": "Bảo mật tài khoản (2FA / Passkey)",
+    "help.guideSecurityHint":
+      "Bật xác minh hai bước và đăng nhập bằng passkey.",
+    "help.statusTitle": "Trạng thái phiên & hệ thống",
+    "help.statusConnection": "Kết nối",
+    "help.statusWorkspace": "Workspace",
+    "help.statusRole": "Vai trò",
+    "help.openSystemSettings": "Mở Thiết lập › Hệ thống",
+    "help.close": "Đóng trợ giúp",
     "auth.signInTitle": "Đăng nhập vào TutorHub",
     "auth.signInDescription":
       "Tiếp tục qua nhà cung cấp danh tính được tổ chức phê duyệt. Mật khẩu và token nhà cung cấp không được lưu trong trình duyệt TutorHub.",
@@ -7773,6 +7848,81 @@ const messages = {
     "shell.expandSidebar": "Expand sidebar",
     "shell.presence.online": "Active",
     "shell.presence.offline": "Offline",
+    "shell.search": "Search",
+    "shell.searchPlaceholder": "Search…",
+    "shell.searchHint": "Search ({shortcut})",
+    "shell.collapseSidebarHint": "Collapse sidebar ({shortcut})",
+    "shell.expandSidebarHint": "Expand sidebar ({shortcut})",
+    "shell.help": "Help",
+    "shell.darkMode": "Dark mode",
+    "shell.newTag": "New",
+    "shell.newTagDescription": "New feature",
+    "shell.unreadBadge": "{count} unread",
+    "shell.classesCount": "{count} in total",
+    "shell.upcomingCount": "{count} upcoming",
+    "shell.classesFilters": "Classroom filters",
+    "shell.classesFilter.all": "All classrooms",
+    "shell.classesFilter.active": "Active",
+    "shell.classesFilter.archived": "Archived",
+    "shell.accountMenu": "Account",
+    "shell.helpAndShortcuts": "Help & shortcuts",
+    "shell.theme": "Appearance",
+    "shell.themeLight": "Light",
+    "shell.themeDark": "Dark",
+    "systemSettings.themeHint":
+      "Light or dark for the whole app on this device.",
+    "command.title": "Search and jump",
+    "command.description":
+      "Find a page, a quick action or content in this workspace.",
+    "command.inputLabel": "Search pages, actions or content",
+    "command.placeholder": "Search pages, actions or content…",
+    "command.groupNavigation": "Navigate",
+    "command.groupActions": "Quick actions",
+    "command.groupWorkspace": "In this workspace",
+    "command.results": "Search results",
+    "command.noMatches": "No page or action matches “{query}”.",
+    "command.workspaceHint":
+      "Type at least 2 characters to search sessions, conversations and files in this workspace.",
+    "command.workspaceLoading": "Searching this workspace…",
+    "command.workspaceEmpty": "Nothing in this workspace matches “{query}”.",
+    "command.workspaceError": "Workspace results could not be loaded.",
+    "command.darkOn": "Turn on dark mode",
+    "command.darkOff": "Turn off dark mode",
+    "command.openHelp": "Open Help & shortcuts",
+    "command.hint": "↑↓ to move · Enter to open · Esc to close",
+    "command.close": "Close search",
+    "help.title": "Help & shortcuts",
+    "help.description":
+      "Keyboard shortcuts, quick guides by area and your session status.",
+    "help.shortcutsTitle": "Keyboard shortcuts",
+    "help.shortcutSearch": "Search and jump",
+    "help.shortcutSidebar": "Collapse or expand the sidebar",
+    "help.shortcutFormat": "Bold, italic, underline in the message composer",
+    "help.shortcutCode": "Insert a code block in the message composer",
+    "help.shortcutNewline":
+      "New line while writing a message or asking Lavie AI",
+    "help.shortcutEscape": "Close a dialog or the navigation drawer",
+    "help.guidesTitle": "Quick guides",
+    "help.guideClassrooms": "Classrooms & live rooms",
+    "help.guideClassroomsHint":
+      "Create classes, invite members and join live classrooms.",
+    "help.guideMessages": "Messages & Lavie AI",
+    "help.guideMessagesNoLavie": "Messages",
+    "help.guideMessagesHint": "Talk with your classes and ask Lavie AI.",
+    "help.guideMessagesHintNoLavie":
+      "Chat one-to-one or with whole classes of instructors and learners.",
+    "help.guideCalendar": "Calendar & availability polls",
+    "help.guideCalendarHint":
+      "See upcoming sessions and pick a time that suits everyone.",
+    "help.guideSecurity": "Account security (2FA / passkeys)",
+    "help.guideSecurityHint":
+      "Turn on two-step verification and sign in with a passkey.",
+    "help.statusTitle": "Session & system status",
+    "help.statusConnection": "Connection",
+    "help.statusWorkspace": "Workspace",
+    "help.statusRole": "Role",
+    "help.openSystemSettings": "Open Settings › System",
+    "help.close": "Close help",
     "auth.signInTitle": "Sign in to TutorHub",
     "auth.signInDescription":
       "Continue through your organization's approved identity provider. TutorHub does not store provider passwords or tokens in the browser.",
@@ -11732,6 +11882,25 @@ function formatMessage(template: string, values?: TranslationValues) {
     const value = values[name];
     return value === undefined ? match : String(value);
   });
+}
+
+/**
+ * NAV-SIDEBAR-SAAS-04: the modifier key shown in shortcut hints ("Ctrl" or
+ * "⌘" on Apple keyboards) and its `aria-keyshortcuts` name. Key names are
+ * not translated.
+ */
+export function shortcutModifier(): {
+  label: "⌘" | "Ctrl";
+  aria: "Meta" | "Control";
+} {
+  if (typeof navigator === "undefined")
+    return { label: "Ctrl", aria: "Control" };
+  const platform =
+    (navigator as Navigator & { userAgentData?: { platform?: string } })
+      .userAgentData?.platform ?? navigator.platform;
+  return /mac|iphone|ipad|ipod/i.test(platform)
+    ? { label: "⌘", aria: "Meta" }
+    : { label: "Ctrl", aria: "Control" };
 }
 
 /**

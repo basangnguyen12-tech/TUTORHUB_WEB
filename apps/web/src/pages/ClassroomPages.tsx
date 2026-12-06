@@ -246,7 +246,27 @@ export function ClassroomListPage() {
     activeTenant?.id,
     currentUser?.id,
   );
-  const [filter, setFilter] = useState<ClassroomFilter>("all");
+  // NAV-SIDEBAR-SAAS-04: the status filter lives in `?filter=` so the
+  // sidebar's Classrooms sub-links (All / Active / Archived) and the select
+  // stay in step; "all" (and an unknown value) leaves the URL clean.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filterParam = searchParams.get("filter");
+  const filter: ClassroomFilter =
+    filterParam && isClassroomFilter(filterParam) ? filterParam : "all";
+  const setFilter = (next: ClassroomFilter) => {
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === "all") {
+          params.delete("filter");
+        } else {
+          params.set("filter", next);
+        }
+        return params;
+      },
+      { replace: true },
+    );
+  };
   const [search, setSearch] = useState("");
   const statusFilter: ClassStatusFilter = filter === "pinned" ? "all" : filter;
   const classesQuery = useClassList(activeTenant?.id, statusFilter);

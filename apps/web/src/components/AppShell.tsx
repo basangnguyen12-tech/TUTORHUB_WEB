@@ -1,6 +1,7 @@
 import { Button, IconButton } from "@tutorhub/ui";
 import { Building2, Menu, RefreshCw, X } from "lucide-react";
 import {
+  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -28,14 +29,54 @@ import { usePageChunkPending } from "../app/lazyPage";
 import { useOnlineStatus } from "../app/onlineStatus";
 import { isAdminMFARequired, useStepUpRequest } from "../app/security";
 import { useSession } from "../app/session";
+import { useSidebarCounts } from "../app/sidebarCounts";
 import { useWorkspaceActions } from "../app/workspaces";
 import { useTenantCapabilities } from "../app/tenantCapabilities";
+import { shouldConcealTenantScopedData } from "../app/tenantDataAccess";
+import { useApplyShellTheme, useTheme } from "../app/theme";
 import { AdminMfaRequiredNotice } from "./AdminMfaRequiredNotice";
-import { AppSidebar, WorkspaceSwitcher } from "./AppSidebar";
+import {
+  AppSidebar,
+  readSidebarCollapsed,
+  WorkspaceSwitcher,
+  writeSidebarCollapsed,
+} from "./AppSidebar";
 import { PageSkeleton } from "./PageSkeleton";
 import { RouteProgressBar } from "./RouteProgressBar";
 import { StepUpAuthDialog } from "./StepUpAuthDialog";
 import { SystemSettingsProvider } from "./SystemSettingsCard";
+
+// NAV-SIDEBAR-SAAS-04: loaded on first use to keep the entry chunk lean.
+const WorkspaceCommandDialog = lazy(() => import("./WorkspaceCommandDialog"));
+const SidebarHelpDialog = lazy(() => import("./SidebarHelpDialog"));
+
+/**
+ * Typing targets keep their own Ctrl/⌘ shortcuts (bold in the chat composer,
+ * code editors), so the shell's sidebar shortcut never fires inside them.
+ */
+const EDITABLE_TARGET =
+  'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], .cm-editor';
+
+function isEditableTarget(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false;
+  return (
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    target.closest(EDITABLE_TARGET) !== null
+  );
+}
+
+/** A plain Ctrl/⌘ + `key` chord (no Alt, Shift, IME or auto-repeat). */
+function isModifierChord(event: KeyboardEvent, key: string) {
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !event.repeat &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.ctrlKey || event.metaKey) &&
+    event.key.toLowerCase() === key
+  );
+}
 
 /** Same threshold as the drawer media query in styles.css. */
 const COMPACT_SIDEBAR_QUERY = "(max-width: 680px)";
@@ -75,12 +116,25 @@ export function AppShell() {
   const pageChunkPending = usePageChunkPending();
   const isOnline = useOnlineStatus();
   const stepUp = useStepUpRequest();
+  const { isDark, toggleTheme } = useTheme();
+  useApplyShellTheme();
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
   const isCompact = useCompactSidebar();
   const [wasCompact, setWasCompact] = useState(isCompact);
+  const [sidebarCollapsed, setSidebarCollapsed] =
+    useState(readSidebarCollapsed);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandMounted, setCommandMounted] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpMounted, setHelpMounted] = useState(false);
+  const [helpReturnFocus, setHelpReturnFocus] = useState<HTMLElement | null>(
+    null,
+  );
+  const commandOpenerRef = useRef<HTMLElement | null>(null);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
   const restoreMenuFocus = useRef(false);
   const activeTenant = session.currentUser?.active_tenant;
+  const currentUserID = session.currentUser?.user.id;
   // AUTH-09B: without an active workspace only account settings render here.
   const visibleNavigationItems = getVisibleNavigationItems(
     session.currentUser?.permissions ?? [],
@@ -102,6 +156,15 @@ export function AppShell() {
     tenantCapabilities.data?.features.lavie_ai?.enabled === true;
   const notificationTenantID =
     notificationEnabled && activeTenant ? activeTenant.id : null;
+  const tenantConcealed = shouldConcealTenantScopedData(
+    tenantCapabilities.error,
+  );
+  const sidebarCounts = useSidebarCounts({
+    concealed: tenantConcealed,
+    tenantID: activeTenant?.id,
+    timezone: session.currentUser?.user.timezone,
+    userID: currentUserID,
+  });
   // Language, connection, notifications and sign-out live in Settings >
   // System now; the shell only tells that card whether notifications apply.
   const systemSettings = useMemo(
@@ -141,6 +204,69 @@ export function AppShell() {
     setIsNavigationOpen(false);
   }, []);
 
+  const updateSidebarCollapsed = useCallback((next: boolean) => {
+    writeSidebarCollapsed(next);
+    setSidebarCollapsed(next);
+  }, []);
+
+  const openCommand = useCallback(() => {
+    const focused = document.activeElement;
+    commandOpenerRef.current =
+      focused instanceof HTMLElement && focused !== document.body
+        ? focused
+        : null;
+    setCommandMounted(true);
+    setCommandOpen(true);
+  }, []);
+
+  const openHelp = useCallback((opener: HTMLElement | null) => {
+    setHelpReturnFocus(opener);
+    setHelpMounted(true);
+    setHelpOpen(true);
+  }, []);
+
+  const onLaviePage = lavieEnabled && isLaviePath(location.pathname);
+
+  // Ctrl/⌘ B folds the desktop sidebar unless a dialog or menu holds the
+  // keyboard or focus is in a typing target (bold in the composer).
+  useEffect(() => {
+    if (isCompact) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isModifierChord(event, "b")) return;
+      if (document.querySelector(".th-dialog-content, .th-menu-content")) {
+        return;
+      }
+      if (
+        isEditableTarget(event.target) ||
+        isEditableTarget(document.activeElement)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      updateSidebarCollapsed(!sidebarCollapsed);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isCompact, sidebarCollapsed, updateSidebarCollapsed]);
+
+  // Ctrl/⌘ K opens the command menu (and closes it again). The Lavie studio
+  // keeps the chord for its own thread search (ADR-0052 D2).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isModifierChord(event, "k") || onLaviePage) return;
+      if (commandOpen) {
+        event.preventDefault();
+        setCommandOpen(false);
+        return;
+      }
+      if (document.querySelector(".th-dialog-content")) return;
+      event.preventDefault();
+      openCommand();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [commandOpen, onLaviePage, openCommand]);
+
   // The drawer only exists on narrow screens; widening the window closes it.
   if (wasCompact !== isCompact) {
     setWasCompact(isCompact);
@@ -166,13 +292,22 @@ export function AppShell() {
       </a>
 
       <AppSidebar
+        accountEmail={session.currentUser?.user.email}
+        collapsed={sidebarCollapsed}
+        counts={sidebarCounts}
         displayName={displayName}
+        helpOpen={helpOpen}
         isCompact={isCompact}
         isOnline={isOnline}
         isOpen={isNavigationOpen}
         items={visibleNavigationItems}
         lavieEnabled={lavieEnabled}
+        notificationsEnabled={notificationEnabled && Boolean(activeTenant)}
         onClose={closeNavigation}
+        onCollapsedChange={updateSidebarCollapsed}
+        onOpenHelp={openHelp}
+        onOpenSearch={openCommand}
+        onSignOut={() => void session.signOut()}
         roleLabel={roleLabel}
         workspaceSwitcher={
           <WorkspaceSwitcher
@@ -314,6 +449,50 @@ export function AppShell() {
       </div>
 
       <StepUpAuthDialog {...stepUp.dialog} />
+
+      {/* Each lazy dialog has its own boundary, so loading one never hides
+          the other. */}
+      <Suspense fallback={null}>
+        {commandMounted && (
+          <WorkspaceCommandDialog
+            canCollapseSidebar={!isCompact}
+            canViewAudit={
+              Boolean(activeTenant) &&
+              (session.currentUser?.permissions ?? []).includes("audit.view")
+            }
+            isDark={isDark}
+            items={visibleNavigationItems}
+            lavieEnabled={lavieEnabled}
+            notificationsEnabled={notificationEnabled && Boolean(activeTenant)}
+            onNavigate={() => closeNavigation(false)}
+            onOpenChange={setCommandOpen}
+            onOpenHelp={() => openHelp(commandOpenerRef.current)}
+            onToggleSidebar={() => updateSidebarCollapsed(!sidebarCollapsed)}
+            onToggleTheme={toggleTheme}
+            open={commandOpen}
+            returnFocusRef={commandOpenerRef}
+            searchTenantID={
+              activeTenant && !tenantConcealed ? activeTenant.id : undefined
+            }
+            searchUserID={currentUserID}
+            sidebarCollapsed={sidebarCollapsed}
+          />
+        )}
+      </Suspense>
+      <Suspense fallback={null}>
+        {helpMounted && (
+          <SidebarHelpDialog
+            isOnline={isOnline}
+            lavieEnabled={lavieEnabled}
+            onNavigate={() => closeNavigation(false)}
+            onOpenChange={setHelpOpen}
+            open={helpOpen}
+            returnFocus={helpReturnFocus}
+            roleLabel={roleLabel}
+            workspaceName={activeTenant?.name}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

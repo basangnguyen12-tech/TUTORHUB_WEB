@@ -1,20 +1,42 @@
+import {
+  QueryClient,
+  QueryClientProvider,
+  type InfiniteData,
+} from "@tanstack/react-query";
+import type {
+  CalendarItem,
+  ClassListResponse,
+  ConversationPage,
+} from "@tutorhub/api-client";
 import { TooltipProvider } from "@tutorhub/ui";
 import {
   act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
+import type { PropsWithChildren, ReactElement } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../app/i18n";
 import { getVisibleNavigationItems, type NavigationItem } from "../app/routes";
+import { classQueryKeys } from "../app/classes";
+import { conversationQueryKeys } from "../app/conversations";
+import { homeQueryKeys } from "../app/homeDashboard";
+import {
+  sidebarConversationListKey,
+  useSidebarCounts,
+  type SidebarCounts,
+  type SidebarCountsInput,
+} from "../app/sidebarCounts";
+import { THEME_STORAGE_KEY, ThemeProvider } from "../app/theme";
 import {
   AppSidebar,
+  SIDEBAR_CLASSES_OPEN_KEY,
   SIDEBAR_COLLAPSED_KEY,
   WorkspaceSwitcher,
   type AppSidebarProps,
@@ -28,11 +50,16 @@ const tenantlessItems = getVisibleNavigationItems([], {
   hasActiveTenant: false,
 });
 
-function renderWithProviders(ui: ReactElement, path = "/app/home") {
+function renderWithProviders(
+  ui: ReactElement,
+  path = "/app/home",
+  { theme = false }: { theme?: boolean } = {},
+) {
+  const routed = <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>;
   return render(
     <I18nProvider>
       <TooltipProvider>
-        <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+        {theme ? <ThemeProvider>{routed}</ThemeProvider> : routed}
       </TooltipProvider>
     </I18nProvider>,
   );
@@ -41,6 +68,7 @@ function renderWithProviders(ui: ReactElement, path = "/app/home") {
 function renderSidebar(
   props: Partial<AppSidebarProps> = {},
   path = "/app/home",
+  options: { theme?: boolean } = {},
 ) {
   const onClose = vi.fn();
   const view = renderWithProviders(
@@ -55,9 +83,37 @@ function renderSidebar(
       {...props}
     />,
     path,
+    options,
   );
   return { ...view, onClose };
 }
+
+/** Tooltips and menus measure their arrow; jsdom has no ResizeObserver. */
+function stubResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
+function footerButton() {
+  return screen.getByRole("button", { name: /Nguyễn Văn An/ });
+}
+
+function openAccountMenu() {
+  fireEvent.pointerDown(footerButton(), { button: 0, ctrlKey: false });
+  return screen.findByRole("menu", { name: "Tài khoản" });
+}
+
+const counts: SidebarCounts = {
+  classes: { count: 6, more: false },
+  messagesUnread: { count: 3, more: false },
+  upcoming: { count: 2, more: false },
+};
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -128,7 +184,8 @@ describe("AppSidebar", () => {
     const navigation = screen.getByRole("navigation", {
       name: "Điều hướng chính",
     });
-    expect(within(navigation).getAllByRole("link")).toHaveLength(6);
+    // NAV-SIDEBAR-SAAS-04: on Classrooms its three views open below it.
+    expect(within(navigation).getAllByRole("link")).toHaveLength(9);
     const learning = within(navigation).getByRole("group", {
       name: "Học tập",
     });
@@ -136,13 +193,26 @@ describe("AppSidebar", () => {
       within(learning)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Lớp học", "Tin nhắn", "Lịch"]);
+    ).toEqual([
+      "Lớp học",
+      "Tất cả lớp học",
+      "Đang học",
+      "Đã lưu trữ",
+      "Tin nhắn",
+      "Lịch",
+    ]);
     expect(
       within(navigation).getByRole("group", { name: "Quản lý" }),
     ).toBeInTheDocument();
+    // `aria-current` sits on the exact view; the parent keeps the card.
     expect(
-      within(navigation).getByRole("link", { name: "Lớp học" }),
+      within(navigation).getByRole("link", { name: "Tất cả lớp học" }),
     ).toHaveAttribute("aria-current", "page");
+    const classrooms = within(navigation).getByRole("link", {
+      name: "Lớp học",
+    });
+    expect(classrooms).not.toHaveAttribute("aria-current");
+    expect(classrooms).toHaveAttribute("data-active", "true");
     expect(
       within(navigation).getByRole("link", { name: "Tổng quan" }),
     ).not.toHaveAttribute("aria-current");
@@ -320,12 +390,17 @@ describe("AppSidebar", () => {
     expect(screen.queryByTestId("app-sidebar-backdrop")).toBeNull();
   });
 
-  it("links the identity footer to account settings", () => {
+  it("opens the account menu from the identity footer", () => {
     renderSidebar();
 
-    const footer = screen.getByRole("link", { name: /Nguyễn Văn An/ });
-    expect(footer).toHaveAttribute("href", "/app/settings");
-    expect(footer).toHaveAttribute("title", "Thiết lập tài khoản");
+    const footer = footerButton();
+    expect(footer).toHaveClass("app-sidebar__footer");
+    expect(footer).toHaveAttribute("aria-haspopup", "menu");
+    expect(footer).toHaveAttribute("aria-expanded", "false");
+    expect(footer.querySelector("strong")).toHaveTextContent("Nguyễn Văn An");
+    expect(
+      footer.querySelector(".app-sidebar__footer-chevron"),
+    ).toHaveAttribute("aria-hidden", "true");
     // Role above the name.
     const role = footer.querySelector(".app-sidebar__role");
     expect(role).toHaveTextContent("Giáo viên");
@@ -339,14 +414,14 @@ describe("AppSidebar", () => {
     expect(avatar).toHaveTextContent("");
     // NAV-SIDEBAR-SAAS-03: the collapse toggle left the footer.
     expect(
-      footer.closest(".app-sidebar__bottom")!.querySelector("button"),
-    ).toBeNull();
+      footer.closest(".app-sidebar__bottom")!.querySelectorAll("button"),
+    ).toHaveLength(1);
   });
 
   it("shows the connection state as a dot on the avatar and in the name", () => {
     const { rerender } = renderSidebar();
 
-    const footer = screen.getByRole("link", { name: /Nguyễn Văn An/ });
+    const footer = footerButton();
     const dot = footer.querySelector(".app-sidebar__status");
     expect(dot).toHaveAttribute("data-online", "true");
     expect(dot).toHaveAttribute("aria-hidden", "true");
@@ -371,13 +446,9 @@ describe("AppSidebar", () => {
       </I18nProvider>,
     );
     expect(
-      screen
-        .getByRole("link", { name: /Nguyễn Văn An/ })
-        .querySelector(".app-sidebar__status"),
+      footerButton().querySelector(".app-sidebar__status"),
     ).toHaveAttribute("data-online", "false");
-    expect(
-      screen.getByRole("link", { name: /Nguyễn Văn An/ }),
-    ).toHaveAccessibleName(/Ngoại tuyến/);
+    expect(footerButton()).toHaveAccessibleName(/Ngoại tuyến/);
   });
 
   it("names the avatar and status in a tooltip on the icon rail", async () => {
@@ -393,12 +464,615 @@ describe("AppSidebar", () => {
     window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
     renderSidebar();
 
-    const footer = screen.getByRole("link", { name: /Nguyễn Văn An/ });
+    const footer = footerButton();
     expect(footer).not.toHaveAttribute("title");
+    expect(footer.querySelector(".app-sidebar__footer-chevron")).toBeNull();
     act(() => footer.focus());
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Nguyễn Văn An · Đang hoạt động",
     );
+  });
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output data-testid="location">{`${location.pathname}${location.search}`}</output>
+  );
+}
+
+describe("AppSidebar account menu", () => {
+  it("lists account settings, notifications, language, help and sign out", async () => {
+    const onSignOut = vi.fn();
+    const onOpenHelp = vi.fn();
+    renderSidebar({
+      accountEmail: "an@example.edu.vn",
+      notificationsEnabled: true,
+      onOpenHelp,
+      onSignOut,
+    });
+
+    const footer = footerButton();
+    const menu = await openAccountMenu();
+    expect(menu).toHaveClass("app-switcher-menu", "app-account-menu");
+    expect(menu).toHaveAttribute("data-side", "top");
+    expect(footer).toHaveAttribute("aria-expanded", "true");
+    expect(menu).toHaveTextContent("an@example.edu.vn");
+    expect(menu).toHaveTextContent("Giáo viên · Đang hoạt động");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Thiết lập tài khoản" }),
+    ).toHaveAttribute("href", "/app/settings");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Thông báo" }),
+    ).toHaveAttribute("href", "/app/notifications");
+    expect(
+      within(menu).getByRole("menuitemradio", { name: "Tiếng Việt" }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      within(menu).getByRole("menuitemradio", { name: "English" }),
+    ).toHaveAttribute("lang", "en");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Thiết lập tài khoản",
+      "Thông báo",
+      "Trợ giúp & phím tắt",
+      "Đăng xuất",
+    ]);
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Đăng xuất" }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("hides notifications, help and sign out when the shell offers none", async () => {
+    renderSidebar();
+
+    const menu = await openAccountMenu();
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Thiết lập tài khoản"]);
+  });
+
+  it("switches the interface language from the menu", async () => {
+    renderSidebar();
+
+    const menu = await openAccountMenu();
+    fireEvent.click(
+      within(menu).getByRole("menuitemradio", { name: "English" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("en");
+    fireEvent.pointerDown(footerButton(), { button: 0, ctrlKey: false });
+    const reopened = await screen.findByRole("menu", { name: "Account" });
+    fireEvent.click(
+      within(reopened).getByRole("menuitemradio", { name: "Tiếng Việt" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("navigation", { name: "Điều hướng chính" }),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it("opens Help after the menu has returned focus to the footer", async () => {
+    const onOpenHelp = vi.fn();
+    renderSidebar({ onOpenHelp });
+
+    const menu = await openAccountMenu();
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Trợ giúp & phím tắt" }),
+    );
+    await waitFor(() => expect(onOpenHelp).toHaveBeenCalledTimes(1));
+    expect(onOpenHelp).toHaveBeenCalledWith(footerButton());
+  });
+
+  it("opens to the right of the icon rail", async () => {
+    stubResizeObserver();
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    renderSidebar();
+
+    const menu = await openAccountMenu();
+    expect(menu).toHaveAttribute("data-side", "right");
+  });
+});
+
+describe("AppSidebar search, help and dark mode", () => {
+  it("shows the search bar only when the shell offers the command menu", () => {
+    const { unmount } = renderSidebar();
+    expect(screen.queryByRole("button", { name: "Tìm kiếm" })).toBeNull();
+    unmount();
+
+    const onOpenSearch = vi.fn();
+    renderSidebar({ onOpenSearch });
+    const search = screen.getByRole("button", { name: "Tìm kiếm" });
+    expect(search).toHaveClass("app-sidebar__search");
+    expect(search).toHaveAttribute("aria-haspopup", "dialog");
+    expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K");
+    expect(search).toHaveTextContent("Tìm kiếm…");
+    const kbd = search.querySelector("kbd.app-sidebar__kbd");
+    expect(kbd).toHaveTextContent("Ctrl K");
+    expect(kbd).toHaveAttribute("aria-hidden", "true");
+    // Outside the navigation landmark (one link list per landmark).
+    expect(search.closest("nav")).toBeNull();
+
+    fireEvent.click(search);
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Ctrl K to Lavie inside the Lavie studio", () => {
+    renderSidebar(
+      { lavieEnabled: true, onOpenSearch: vi.fn() },
+      "/app/messages/lavie",
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Tìm kiếm" }),
+    ).not.toHaveAttribute("aria-keyshortcuts");
+  });
+
+  it("names the search button in a tooltip on the icon rail", async () => {
+    stubResizeObserver();
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    renderSidebar({ onOpenSearch: vi.fn() });
+
+    const search = screen.getByRole("button", { name: "Tìm kiếm" });
+    expect(search).not.toHaveTextContent("Tìm kiếm…");
+    expect(search.querySelector("kbd")).toBeNull();
+    act(() => search.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Tìm kiếm (Ctrl K)",
+    );
+  });
+
+  it("names the collapse shortcut in the toggle tooltip", async () => {
+    stubResizeObserver();
+    renderSidebar();
+
+    const collapse = screen.getByRole("button", { name: "Thu gọn thanh bên" });
+    expect(collapse).toHaveAttribute("aria-keyshortcuts", "Control+B");
+    act(() => collapse.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Thu gọn thanh bên (Ctrl+B)",
+    );
+  });
+
+  it("does not advertise Ctrl B in the mobile drawer", () => {
+    renderSidebar({ isCompact: true, isOpen: true });
+
+    expect(
+      screen.getByRole("button", { name: "Thu gọn thanh bên" }),
+    ).not.toHaveAttribute("aria-keyshortcuts");
+  });
+
+  it("opens Help with the row as the focus return target", () => {
+    const onOpenHelp = vi.fn();
+    const { rerender } = renderSidebar({ onOpenHelp });
+
+    const help = screen.getByRole("button", { name: "Trợ giúp" });
+    expect(help).toHaveAttribute("aria-haspopup", "dialog");
+    expect(help).toHaveAttribute("aria-expanded", "false");
+    expect(help.closest("nav")).toBeNull();
+    fireEvent.click(help);
+    expect(onOpenHelp).toHaveBeenCalledWith(help);
+
+    rerender(
+      <I18nProvider>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={["/app/home"]}>
+            <AppSidebar
+              displayName="Nguyễn Văn An"
+              helpOpen
+              isCompact={false}
+              isOpen={false}
+              items={adminItems}
+              onClose={vi.fn()}
+              onOpenHelp={onOpenHelp}
+              roleLabel="Giáo viên"
+              workspaceSwitcher={<div data-testid="workspace-switcher" />}
+            />
+          </MemoryRouter>
+        </TooltipProvider>
+      </I18nProvider>,
+    );
+    const open = screen.getByRole("button", { name: "Trợ giúp" });
+    expect(open).toHaveAttribute("aria-expanded", "true");
+    expect(open).toHaveAttribute("data-active", "true");
+  });
+
+  it("toggles dark mode with a switch and remembers it", () => {
+    renderSidebar({}, "/app/home", { theme: true });
+
+    const toggle = screen.getByRole("switch", { name: "Chế độ tối" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(toggle.querySelector(".app-sidebar__switch-knob")).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps the switch inert outside the theme provider", () => {
+    renderSidebar();
+
+    const toggle = screen.getByRole("switch", { name: "Chế độ tối" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps the switch name and drops the track on the icon rail", () => {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    renderSidebar();
+
+    const toggle = screen.getByRole("switch", { name: "Chế độ tối" });
+    expect(toggle.querySelector(".app-sidebar__switch")).toBeNull();
+  });
+});
+
+describe("AppSidebar counts and badges", () => {
+  it("shows counts, the unread badge and the New tag without renaming links", () => {
+    renderSidebar({ counts, lavieEnabled: true });
+
+    const messages = screen.getByRole("link", { name: "Tin nhắn" });
+    expect(messages).toHaveAccessibleDescription("3 tin chưa đọc");
+    const badge = messages.querySelector(".app-navigation__badge");
+    expect(badge).toHaveTextContent("3");
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+    expect(messages.querySelector(".app-navigation__dot")).toBeNull();
+
+    const classrooms = screen.getByRole("link", { name: "Lớp học" });
+    expect(classrooms).toHaveAccessibleDescription("Tổng 6 lớp học");
+    expect(
+      classrooms.querySelector(".app-navigation__count"),
+    ).toHaveTextContent("6");
+
+    const calendar = screen.getByRole("link", { name: "Lịch" });
+    expect(calendar).toHaveAccessibleDescription("2 buổi học sắp tới");
+    expect(calendar.querySelector(".app-navigation__count")).toHaveTextContent(
+      "2",
+    );
+
+    const lavie = screen.getByRole("link", { name: "Lavie AI" });
+    expect(lavie).toHaveAccessibleDescription("Tính năng mới");
+    expect(lavie.querySelector(".app-navigation__tag")).toHaveTextContent(
+      "Mới",
+    );
+
+    // Settings never carries a badge (tenantless Settings link stays plain).
+    expect(screen.getByRole("link", { name: "Thiết lập" })).not.toHaveAttribute(
+      "aria-describedby",
+    );
+  });
+
+  it("caps the unread badge and marks lower-bound counts", () => {
+    renderSidebar({
+      counts: {
+        classes: { count: 20, more: true },
+        messagesUnread: { count: 150, more: false },
+        upcoming: null,
+      },
+    });
+
+    expect(
+      screen
+        .getByRole("link", { name: "Tin nhắn" })
+        .querySelector(".app-navigation__badge"),
+    ).toHaveTextContent("99+");
+    expect(
+      screen
+        .getByRole("link", { name: "Lớp học" })
+        .querySelector(".app-navigation__count"),
+    ).toHaveTextContent("20+");
+    const calendar = screen.getByRole("link", { name: "Lịch" });
+    expect(calendar.querySelector(".app-navigation__count")).toBeNull();
+    expect(calendar).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("shows a dot instead of the badge on the icon rail", () => {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    renderSidebar({ counts });
+
+    const messages = screen.getByRole("link", { name: "Tin nhắn" });
+    expect(messages.querySelector(".app-navigation__badge")).toBeNull();
+    expect(messages.querySelector(".app-navigation__dot")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(messages).toHaveAccessibleDescription("3 tin chưa đọc");
+    expect(
+      screen
+        .getByRole("link", { name: "Lớp học" })
+        .querySelector(".app-navigation__count"),
+    ).toBeNull();
+  });
+});
+
+describe("AppSidebar classrooms views", () => {
+  function disclosure() {
+    return screen.getByRole("button", { name: "Bộ lọc Lớp học" });
+  }
+
+  it("keeps the views closed away from Classrooms and remembers opening them", () => {
+    const { unmount } = renderSidebar();
+
+    const toggle = disclosure();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const list = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(list).not.toBeNull();
+    expect(list).not.toBeVisible();
+    expect(screen.queryByRole("link", { name: "Đang học" })).toBeNull();
+    // The disclosure is a sibling of the link, never nested inside it.
+    expect(toggle.closest("a")).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(window.localStorage.getItem(SIDEBAR_CLASSES_OPEN_KEY)).toBe("1");
+    expect(screen.getByRole("link", { name: "Đang học" })).toHaveAttribute(
+      "href",
+      "/app/classrooms?filter=active",
+    );
+    expect(screen.getByRole("link", { name: "Đã lưu trữ" })).toHaveAttribute(
+      "href",
+      "/app/classrooms?filter=archived",
+    );
+    expect(
+      screen.getByRole("link", { name: "Tất cả lớp học" }),
+    ).toHaveAttribute("href", "/app/classrooms");
+    unmount();
+
+    renderSidebar();
+    expect(disclosure()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("marks the view that matches the URL filter", () => {
+    renderSidebar({}, "/app/classrooms?filter=archived");
+
+    expect(screen.getByRole("link", { name: "Đã lưu trữ" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      screen.getByRole("link", { name: "Tất cả lớp học" }),
+    ).not.toHaveAttribute("aria-current");
+    const classrooms = screen.getByRole("link", { name: "Lớp học" });
+    expect(classrooms).not.toHaveAttribute("aria-current");
+    expect(classrooms).toHaveAttribute("data-active", "true");
+  });
+
+  it("marks Classrooms itself on a class page or with the views closed", () => {
+    const { unmount } = renderSidebar({}, "/app/classrooms/class-1");
+    expect(screen.getByRole("link", { name: "Lớp học" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    for (const name of ["Tất cả lớp học", "Đang học", "Đã lưu trữ"]) {
+      expect(screen.getByRole("link", { name })).not.toHaveAttribute(
+        "aria-current",
+      );
+    }
+    unmount();
+
+    window.localStorage.setItem(SIDEBAR_CLASSES_OPEN_KEY, "0");
+    renderSidebar({}, "/app/classrooms?filter=active");
+    expect(disclosure()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("link", { name: "Lớp học" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("navigates to a view and closes the drawer", () => {
+    const onClose = vi.fn();
+    renderWithProviders(
+      <>
+        <AppSidebar
+          displayName="Nguyễn Văn An"
+          isCompact
+          isOpen
+          items={adminItems}
+          onClose={onClose}
+          roleLabel="Giáo viên"
+          workspaceSwitcher={<div data-testid="workspace-switcher" />}
+        />
+        <LocationProbe />
+      </>,
+      "/app/classrooms",
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "Đang học" }));
+    expect(onClose).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/app/classrooms?filter=active",
+    );
+    expect(screen.getByRole("link", { name: "Đang học" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("hides the views and the disclosure on the icon rail", () => {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "1");
+    renderSidebar({}, "/app/classrooms?filter=active");
+
+    expect(screen.queryByRole("button", { name: "Bộ lọc Lớp học" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Đang học" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Lớp học" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+});
+
+describe("useSidebarCounts", () => {
+  const tenantID = "tenant-1";
+  const userID = "user-1";
+  const timezone = "Asia/Ho_Chi_Minh";
+
+  function classPages(
+    ...pages: { ids: string[]; next?: string }[]
+  ): InfiniteData<ClassListResponse> {
+    return {
+      pageParams: pages.map((_, index) => index),
+      pages: pages.map(
+        ({ ids, next }) =>
+          ({
+            items: ids.map((id) => ({ id })),
+            next_cursor: next ?? null,
+          }) as unknown as ClassListResponse,
+      ),
+    };
+  }
+
+  function conversationPages(
+    ...unread: { count: number; capped?: boolean }[]
+  ): InfiniteData<ConversationPage> {
+    return {
+      pageParams: [null],
+      pages: [
+        {
+          items: unread.map(({ count, capped = false }, index) => ({
+            id: `conversation-${index}`,
+            unread_count: count,
+            unread_count_capped: capped,
+          })),
+          next_cursor: null,
+        } as unknown as ConversationPage,
+      ],
+    };
+  }
+
+  function renderCounts(
+    queryClient: QueryClient,
+    input: Partial<SidebarCountsInput> = {},
+  ) {
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    return renderHook(
+      (props: Partial<SidebarCountsInput>) =>
+        useSidebarCounts({
+          tenantID,
+          timezone,
+          userID,
+          ...props,
+        }),
+      { initialProps: input, wrapper },
+    );
+  }
+
+  function newQueryClient() {
+    return new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+  }
+
+  it("reads the Messages list cache by the same key conversations.ts uses", () => {
+    expect(sidebarConversationListKey(tenantID)).toEqual(
+      conversationQueryKeys.list(tenantID),
+    );
+  });
+
+  it("reads tenant-scoped counts from the query cache without firing requests", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(
+      classQueryKeys.list(tenantID, "all"),
+      classPages({ ids: ["a", "b"], next: "cursor" }, { ids: ["b", "c"] }),
+    );
+    queryClient.setQueryData(homeQueryKeys.messageUnread(tenantID, userID), {
+      capped: false,
+      count: 4,
+    });
+    queryClient.setQueryData(
+      homeQueryKeys.upcoming(tenantID, userID, timezone),
+      [{ id: "1" }, { id: "2" }] as unknown as CalendarItem[],
+    );
+    // Another workspace's cache never leaks in.
+    queryClient.setQueryData(
+      classQueryKeys.list("tenant-2", "all"),
+      classPages({ ids: ["x", "y", "z", "w"] }),
+    );
+
+    const { result } = renderCounts(queryClient);
+
+    expect(result.current).toEqual({
+      classes: { count: 3, more: false },
+      messagesUnread: { count: 4, more: false },
+      upcoming: { count: 2, more: false },
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("updates when the cache changes and hides zero counts", () => {
+    const queryClient = newQueryClient();
+    const { result } = renderCounts(queryClient);
+    expect(result.current.messagesUnread).toBeNull();
+
+    act(() => {
+      queryClient.setQueryData(
+        homeQueryKeys.messageUnread(tenantID, userID),
+        { capped: true, count: 99 },
+        { updatedAt: 1_000 },
+      );
+    });
+    expect(result.current.messagesUnread).toEqual({
+      count: 99,
+      more: true,
+    });
+
+    // Reading in Messages updates its list cache, which is fresher.
+    act(() => {
+      queryClient.setQueryData(
+        sidebarConversationListKey(tenantID),
+        conversationPages({ count: 1 }, { count: 0 }),
+        { updatedAt: 2_000 },
+      );
+    });
+    expect(result.current.messagesUnread).toEqual({
+      count: 1,
+      more: false,
+    });
+
+    act(() => {
+      queryClient.setQueryData(
+        sidebarConversationListKey(tenantID),
+        conversationPages({ count: 0 }),
+        { updatedAt: 3_000 },
+      );
+      queryClient.setQueryData(
+        homeQueryKeys.messageUnread(tenantID, userID),
+        { capped: false, count: 0 },
+        { updatedAt: 4_000 },
+      );
+    });
+    expect(result.current.messagesUnread).toBeNull();
+  });
+
+  it("shows nothing for a concealed or tenantless workspace", () => {
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(
+      classQueryKeys.list(tenantID, "all"),
+      classPages({ ids: ["a"] }),
+    );
+
+    const { rerender, result } = renderCounts(queryClient, {
+      concealed: true,
+    });
+    expect(result.current.classes).toBeNull();
+
+    rerender({ tenantID: undefined });
+    expect(result.current.classes).toBeNull();
   });
 });
 

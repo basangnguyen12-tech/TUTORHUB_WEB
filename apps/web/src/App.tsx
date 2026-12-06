@@ -8,6 +8,7 @@ import { I18nProvider } from "./app/i18n";
 import { createTutorHubQueryClient } from "./app/queryClient";
 import { createAppRoutes } from "./app/routes";
 import { SessionProvider } from "./app/session";
+import { ThemeProvider } from "./app/theme";
 import { LoadingScreen } from "./pages/RouteStates";
 
 export function App() {
@@ -23,11 +24,13 @@ export function App() {
     <TooltipProvider delayDuration={350}>
       <QueryClientProvider client={queryClient}>
         <I18nProvider>
-          <SessionProvider>
-            <Suspense fallback={<LoadingScreen />}>
-              <RouterProvider router={router} />
-            </Suspense>
-          </SessionProvider>
+          <ThemeProvider>
+            <SessionProvider>
+              <Suspense fallback={<LoadingScreen />}>
+                <RouterProvider router={router} />
+              </Suspense>
+            </SessionProvider>
+          </ThemeProvider>
         </I18nProvider>
       </QueryClientProvider>
     </TooltipProvider>

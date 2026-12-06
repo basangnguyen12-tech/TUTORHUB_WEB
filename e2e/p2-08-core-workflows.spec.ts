@@ -84,7 +84,7 @@ async function signIn(page: Page, role: UserRole) {
 
 async function useEnglish(page: Page) {
   // The workspace gate has its own picker; inside the app the language lives
-  // in Settings > System. Going there and back client-side keeps the choice.
+  // in the sidebar account menu (NAV-SIDEBAR-SAAS-04), which keeps the page.
   const gatePicker = page.locator(
     ".workspace-gate__header .language-select select",
   );
@@ -97,12 +97,13 @@ async function useEnglish(page: Page) {
   }
   const back = page.url();
   await footer.click();
-  await expect(page).toHaveURL(/\/app\/settings$/);
-  const language = page.locator(".system-settings .language-select select");
-  await expect(language).toBeVisible();
-  await language.selectOption("en");
-  await expect(language).toHaveValue("en");
-  await page.goBack();
+  const accountMenu = page.locator(".app-account-menu");
+  await expect(accountMenu).toBeVisible();
+  await accountMenu
+    .getByRole("menuitemradio", { name: "English", exact: true })
+    .click();
+  await expect(accountMenu).toBeHidden();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveURL(back);
 }
 

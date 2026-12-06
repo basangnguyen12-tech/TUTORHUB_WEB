@@ -4,6 +4,7 @@ import { createContext, useContext, useId, type ReactNode } from "react";
 import { useI18n } from "../app/i18n";
 import { useOnlineStatus } from "../app/onlineStatus";
 import { useSession } from "../app/session";
+import { useTheme } from "../app/theme";
 import { NotificationBell } from "./NotificationBell";
 
 /**
@@ -56,7 +57,7 @@ function SettingRow({
 
 /**
  * Settings > System: the controls that used to live in the app top bar
- * (language, connection, notifications, sign out). Rendered in every state of
+ * (language, appearance, connection, notifications, sign out). Rendered in every state of
  * the settings page so signing out never depends on the profile loading.
  */
 export function SystemSettingsCard() {
@@ -64,7 +65,9 @@ export function SystemSettingsCard() {
   const session = useSession();
   const isOnline = useOnlineStatus();
   const { notificationTenantID } = useContext(SystemSettingsContext);
+  const { setTheme, theme } = useTheme();
   const languageID = useId();
+  const themeID = useId();
 
   return (
     <section
@@ -100,6 +103,28 @@ export function SystemSettingsCard() {
             >
               <option value="vi">Tiếng Việt</option>
               <option value="en">English</option>
+            </select>
+          </span>
+        </SettingRow>
+
+        <SettingRow
+          hint={t("systemSettings.themeHint")}
+          label={
+            <label htmlFor={themeID}>
+              <strong>{t("shell.theme")}</strong>
+            </label>
+          }
+        >
+          <span className="language-select">
+            <select
+              id={themeID}
+              onChange={(event) =>
+                setTheme(event.target.value === "dark" ? "dark" : "light")
+              }
+              value={theme}
+            >
+              <option value="light">{t("shell.themeLight")}</option>
+              <option value="dark">{t("shell.themeDark")}</option>
             </select>
           </span>
         </SettingRow>
