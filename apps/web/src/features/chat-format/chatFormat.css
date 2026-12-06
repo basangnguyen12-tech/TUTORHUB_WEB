@@ -589,28 +589,33 @@ ol.chat-fmt__list,
 }
 
 /* ---------- MSG-TEAMS-CODE-ZALO-MENU-01: Teams code blocks ----------
+ * MSG-LAVIE-UI-SYNC-01: one white card everywhere (Messages bubbles and
+ * composer, classroom chat and Lavie), the LAVIE-CODE-WHITE-01 look: header,
+ * gutter and code share the card colour with no divider, the language label
+ * is plain ink and syntax uses a VS-style light palette. Literal colours, so
+ * portalled dialogs (Lavie fullscreen artifact) match without --lavie-*.
  * Contrast (WCAG 2.1 AA, text >= 4.5:1), computed per pair:
- *   light on code #f6f8fa / header #eef1f4 / composer #ffffff
- *     ink #1f2328 14.84/13.93/15.80   muted #59636e 5.74/5.39/6.11
- *     accent #4f52b2 6.20/5.82/6.60   keyword #cf222e 5.03 (code only)
- *     string #0a3069 12.03  number/property #0550ae 7.13
- *     function #6f42c1 6.92  definition/type #953800 6.94  tag #116329 6.94
- *     invalid #82071e 9.87  comment/meta = muted
- *   dark on code #161b22 / header #1f2630 / room #0f131a / bubble #232b36
- *     ink #e6edf3 14.64/12.90/15.75/12.09   muted #9198a1 5.94/5.23/6.39/4.90
- *     accent #a5b4fc 8.68/7.64   keyword #ff7b72 6.86  string #a5d6ff 11.25
- *     number/property #79c0ff 8.89  function #d2a8ff 8.88
- *     definition/type #ffa657 8.93  tag #7ee787 11.26  invalid #ffa198 8.90
+ *   light on code = header #ffffff (hover rgb(0 0 0 / 0.05) = #f2f2f2)
+ *     ink/accent/tag #1f1f1f 16.48 (14.72 on hover)  muted #6b6b6b 5.33
+ *     (4.76 on hover)  keyword #0000ff 8.59  string #a31515 7.85
+ *     number/property #0451a5 7.71  function #795e26 6.10
+ *     definition/type #1d6f86 5.72  invalid #cd3131 5.15
+ *     comment/meta = muted
+ *   dark on code = header #1e232d
+ *     ink/accent #e6edf3 13.33  muted #9198a1 5.41  keyword #ff7b72 6.25
+ *     string #a5d6ff 10.25  number/property #79c0ff 8.10
+ *     function #d2a8ff 8.09  definition/type #ffa657 8.13  tag #7ee787 10.25
+ *     invalid #ffa198 8.10
  */
 .chat-code,
 .chat-rich {
-  --chat-code-bg: #f6f8fa;
-  --chat-code-head: #eef1f4;
-  --chat-code-line: rgb(31 35 40 / 0.14);
-  --chat-code-ink: #1f2328;
-  --chat-code-muted: #59636e;
-  --chat-code-accent: #4f52b2;
-  --chat-code-hover: rgb(31 35 40 / 0.08);
+  --chat-code-bg: #ffffff;
+  --chat-code-head: #ffffff;
+  --chat-code-line: #e3e6eb;
+  --chat-code-ink: #1f1f1f;
+  --chat-code-muted: #6b6b6b;
+  --chat-code-accent: #1f1f1f;
+  --chat-code-hover: rgb(0 0 0 / 0.05);
   --chat-code-font: var(
     --font-family-mono,
     "Cascadia Code",
@@ -619,24 +624,24 @@ ol.chat-fmt__list,
     "Liberation Mono",
     monospace
   );
-  --chat-code-keyword: #cf222e;
-  --chat-code-string: #0a3069;
-  --chat-code-number: #0550ae;
-  --chat-code-function: #6f42c1;
-  --chat-code-definition: #953800;
-  --chat-code-tag: #116329;
-  --chat-code-invalid: #82071e;
+  --chat-code-keyword: #0000ff;
+  --chat-code-string: #a31515;
+  --chat-code-number: #0451a5;
+  --chat-code-function: #795e26;
+  --chat-code-definition: #1d6f86;
+  --chat-code-tag: #1f1f1f;
+  --chat-code-invalid: #cd3131;
 }
 
 [data-theme="dark"] :is(.chat-code, .chat-rich),
 :is(.chat-code, .chat-rich)[data-theme="dark"],
 .classroom-chat :is(.chat-code, .chat-rich) {
-  --chat-code-bg: #161b22;
-  --chat-code-head: #1f2630;
-  --chat-code-line: rgb(230 237 243 / 0.14);
+  --chat-code-bg: #1e232d;
+  --chat-code-head: #1e232d;
+  --chat-code-line: #303746;
   --chat-code-ink: #e6edf3;
   --chat-code-muted: #9198a1;
-  --chat-code-accent: #a5b4fc;
+  --chat-code-accent: #e6edf3;
   --chat-code-hover: rgb(230 237 243 / 0.1);
   --chat-code-keyword: #ff7b72;
   --chat-code-string: #a5d6ff;
@@ -685,7 +690,7 @@ ol.chat-fmt__list,
   justify-content: space-between;
   gap: 8px;
   padding: 2px 4px 2px 6px;
-  border-bottom: 1px solid var(--chat-code-line);
+  border-bottom: 0;
   background: var(--chat-code-head);
   font-family: var(--font-family-sans, inherit);
   font-size: 12px;
@@ -825,7 +830,7 @@ ol.chat-fmt__list,
   justify-content: space-between;
   gap: 8px;
   padding: 2px 4px 2px 10px;
-  border-bottom: 1px solid var(--chat-code-line);
+  border-bottom: 0;
   background: var(--chat-code-head);
   font-family: var(--font-family-sans, inherit);
   font-size: 12px;

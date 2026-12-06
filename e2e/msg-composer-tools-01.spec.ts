@@ -2921,6 +2921,53 @@ const teamsCode = [
   "\t# tab giữ nguyên",
 ].join("\n");
 
+/* MSG-LAVIE-UI-SYNC-01: Lavie's white code card (LAVIE-CODE-WHITE-01) is the
+   one chat-format card everywhere, with its #1e232d dark twin. */
+const codeCardSurface = {
+  dark: "rgb(30, 35, 45)",
+  light: "rgb(255, 255, 255)",
+} as const;
+
+async function expectWhiteCodeCard(card: Locator, theme: "light" | "dark") {
+  const surface = await card.evaluate((figure) => {
+    const style = (selector: string) => {
+      const element = figure.querySelector(selector);
+      return element ? getComputedStyle(element) : null;
+    };
+    return {
+      card: getComputedStyle(figure).backgroundColor,
+      header: style(".chat-code__header")?.backgroundColor,
+      headerDivider: style(".chat-code__header")?.borderBottomWidth,
+      gutter: style(".chat-code__gutter")?.backgroundColor,
+    };
+  });
+  expect(surface).toEqual({
+    card: codeCardSurface[theme],
+    header: codeCardSurface[theme],
+    headerDivider: "0px",
+    gutter: codeCardSurface[theme],
+  });
+}
+
+/** The message bubble around a code card, and the card's own margin. */
+function codeBubble(card: Locator) {
+  return card.evaluate((figure) => {
+    const bubble = figure.closest(".conversation-message__bubble");
+    const style = bubble ? getComputedStyle(bubble) : null;
+    return {
+      background: style?.backgroundColor,
+      cardMargin: getComputedStyle(figure).margin,
+      padding: style?.padding,
+    };
+  });
+}
+
+const transparentCodeBubble = {
+  background: "rgba(0, 0, 0, 0)",
+  cardMargin: "0px",
+  padding: "0px",
+};
+
 for (const variant of teamsCodeVariants) {
   test(`Teams code block: compose, pick a language and read it in the thread (${variant.name})`, async ({
     browser,
@@ -2978,6 +3025,23 @@ for (const variant of teamsCodeVariants) {
           .evaluate((gutter) => gutter.textContent),
       )
       .toBe("1\n2\n3");
+    // MSG-LAVIE-UI-SYNC-01: the composer card is the same white card too.
+    expect(
+      await page.locator(".chat-rich-code").evaluate((card) => {
+        const header = card.querySelector(".chat-rich-code__header");
+        return {
+          card: getComputedStyle(card).backgroundColor,
+          header: header ? getComputedStyle(header).backgroundColor : null,
+          headerDivider: header
+            ? getComputedStyle(header).borderBottomWidth
+            : null,
+        };
+      }),
+    ).toEqual({
+      card: codeCardSurface[variant.theme],
+      header: codeCardSurface[variant.theme],
+      headerDivider: "0px",
+    });
     await expectNoAxeViolations(page, `code block composer ${variant.name}`);
     await evidence(
       page,
@@ -3007,6 +3071,10 @@ for (const variant of teamsCodeVariants) {
     await expect(
       card.locator('.chat-code__token[data-token="keyword"]').first(),
     ).toBeVisible();
+    // MSG-LAVIE-UI-SYNC-01: white card, no header divider, and a message that
+    // is only code drops its bubble (even the viewer's own blue one).
+    await expectWhiteCodeCard(card, variant.theme);
+    expect(await codeBubble(card)).toEqual(transparentCodeBubble);
     await card.getByRole("button", { name: "Sao chép" }).click();
     await expect(
       card.getByRole("button", { name: "Đã sao chép" }),
@@ -3356,6 +3424,218 @@ for (const variant of teamsCodeVariants) {
     // Only IDs, numbers and timestamps: no message text is ever stored.
     expect(stored).not.toContain("kiểm tra");
     await expectNoAxeViolations(page, `list after delete ${variant.name}`);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+/* ---------- MSG-LAVIE-UI-SYNC-01 ---------- */
+
+const lavieSyncCode = ["def chao(ten):", '    return f"Xin chào {ten}"'].join(
+  "\n",
+);
+
+const lavieSyncHistory = [
+  message(1, { content: "Cô ơi em gửi đoạn mã bài 3 ạ" }),
+  message(2, {
+    content: "```python\n" + lavieSyncCode + "\n```",
+    reactions: { counts: { love: 2 }, mine: { counts: {} }, total: 2 },
+  }),
+  message(3, {
+    author: { user_id: teacherID, display_name: "Cô Mai" },
+    content:
+      "Em sửa dòng 2 như sau nhé:\n```python\n" + lavieSyncCode + "\n```",
+  }),
+  message(4, {
+    author: { user_id: teacherID, display_name: "Cô Mai" },
+    content: '```python\nprint(chao("Minh Anh"))\n```',
+  }),
+];
+
+for (const variant of teamsCodeVariants) {
+  test(`MSG-LAVIE-UI-SYNC-01: code cards use Lavie's white card, bubble only around text (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      colorScheme: variant.theme,
+      // 2x pixels for legible evidence crops; layout is unchanged.
+      deviceScaleFactor: 2,
+      viewport: { width: 1280, height: 860 },
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openComposer(page, emptySent(), {
+      history: lavieSyncHistory,
+      theme: variant.theme,
+    });
+
+    const cards = page.locator("figure.chat-code");
+    await expect(cards).toHaveCount(3);
+    const studentCode = cards.nth(0);
+    const mixedCode = cards.nth(1);
+    const ownCode = cards.nth(2);
+    for (const card of [studentCode, mixedCode, ownCode]) {
+      await expectWhiteCodeCard(card, variant.theme);
+    }
+    // Only code (either side): the card sits on the thread, no bubble.
+    expect(await codeBubble(studentCode)).toEqual(transparentCodeBubble);
+    expect(await codeBubble(ownCode)).toEqual(transparentCodeBubble);
+    // Text with the code keeps the bubble around both.
+    const mixed = await codeBubble(mixedCode);
+    expect(mixed.padding).toBe("8px 12px");
+    expect(mixed.background).not.toBe(transparentCodeBubble.background);
+    await expect(
+      mixedCode.locator("xpath=ancestor::*[contains(@class, 'chat-fmt')][1]"),
+    ).toContainText("Em sửa dòng 2 như sau nhé:");
+
+    // The reactions badge still hangs on the card's bottom-right corner and
+    // the hover actions stay beside it, never over it.
+    await studentCode.hover();
+    // `has` re-runs its locator inside each row, so pick the first code row.
+    const studentRow = page
+      .locator(".conversation-message", { has: page.locator(".chat-code") })
+      .first();
+    await expect(
+      studentRow.locator(".conversation-message__actions"),
+    ).toHaveCSS("opacity", "1");
+    const layout = await studentCode.evaluate((figure) => {
+      const box = (element: Element | null | undefined) => {
+        const rect = element?.getBoundingClientRect();
+        return rect
+          ? {
+              bottom: rect.bottom,
+              left: rect.left,
+              right: rect.right,
+              top: rect.top,
+            }
+          : null;
+      };
+      const row = figure.closest(".conversation-message");
+      return {
+        actions: box(row?.querySelector(".conversation-message__actions")),
+        badge: box(row?.querySelector(".conversation-reaction-summary")),
+        card: box(figure),
+      };
+    });
+    expect(layout.card && layout.badge && layout.actions).toBeTruthy();
+    if (layout.card && layout.badge && layout.actions) {
+      expect(layout.badge.top).toBeLessThan(layout.card.bottom);
+      expect(layout.badge.bottom).toBeGreaterThan(layout.card.bottom);
+      expect(layout.badge.right).toBeLessThanOrEqual(layout.card.right);
+      expect(layout.badge.left).toBeGreaterThan(layout.card.left);
+      expect(
+        layout.actions.left >= layout.card.right - 1 ||
+          layout.actions.right <= layout.card.left + 1,
+      ).toBe(true);
+    }
+    await page.mouse.move(1270, 20);
+
+    await expectNoAxeViolations(page, `white code cards ${variant.name}`);
+    await evidence(
+      page,
+      `msg-lavie-ui-sync-01-messages-code-${variant.name}`,
+      page.locator(".conversation-messages__viewport"),
+    );
+    await evidence(
+      page,
+      `msg-lavie-ui-sync-01-code-only-${variant.name}`,
+      studentCode.locator(
+        "xpath=ancestor::*[contains(@class, 'conversation-message__bubble-wrap')][1]",
+      ),
+    );
+    await evidence(
+      page,
+      `msg-lavie-ui-sync-01-code-with-text-${variant.name}`,
+      mixedCode.locator(
+        "xpath=ancestor::*[contains(@class, 'conversation-message__bubble')][1]",
+      ),
+    );
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+const lavieSyncPreview = "😘 🥰 ❤️ Hẹn gặp ở lớp ạ";
+
+for (const variant of teamsCodeVariants) {
+  test(`MSG-LAVIE-UI-SYNC-01: list previews keep emoji and dot-below bottoms (${variant.name})`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      colorScheme: variant.theme,
+      // 3x pixels: the evidence row is a close-up of the glyph bottoms.
+      deviceScaleFactor: 3,
+      viewport: { width: 1280, height: 860 },
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const items = zaloListItems().map((item) =>
+      item.id === zaloDirectID
+        ? {
+            ...item,
+            last_message: {
+              ...(item.last_message as Record<string, unknown>),
+              author: { user_id: teacherID, display_name: "Cô Mai" },
+              excerpt: lavieSyncPreview,
+            },
+          }
+        : item,
+    );
+    await openConversationList(page, { items, reads: [] }, variant.theme);
+
+    const link = page.getByRole("link", { name: /^Trần Minh Anh/ });
+    const preview = link.locator(".conversation-list__preview");
+    await expect(preview).toContainText(`Bạn: ${lavieSyncPreview}`);
+    await expect(preview).toHaveCSS("font-family", /^"TutorHub Noto Emoji"/);
+    await expect(link.locator(".conversation-list__title")).toHaveCSS(
+      "font-family",
+      /^"TutorHub Noto Emoji"/,
+    );
+    const fit = await preview.evaluate(async (element) => {
+      const style = getComputedStyle(element);
+      const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      await document.fonts.load(font, "😘🥰❤️ạậệộự");
+      await document.fonts.ready;
+      // A zero-size inline-block sits exactly on the line's baseline.
+      const marker = document.createElement("span");
+      marker.style.cssText =
+        "display:inline-block;width:0;height:0;vertical-align:baseline";
+      element.append(marker);
+      const baseline =
+        marker.getBoundingClientRect().top -
+        element.getBoundingClientRect().top;
+      marker.remove();
+      const canvas = document.createElement("canvas").getContext("2d");
+      if (!canvas) throw new Error("2D canvas is unavailable");
+      canvas.font = font;
+      const descent = Math.max(
+        ...["😘", "🥰", "❤️", "ạ", "ậ", "ệ", "ộ", "ự"].map(
+          (text) => canvas.measureText(text).actualBoundingBoxDescent,
+        ),
+      );
+      return {
+        clientHeight: element.clientHeight,
+        emojiFont: document.fonts.check('13px "TutorHub Noto Emoji"', "😘"),
+        inkBottom: baseline + descent,
+      };
+    });
+    expect(fit.emojiFont).toBe(true);
+    expect(fit.clientHeight).toBeGreaterThanOrEqual(20);
+    // The lowest emoji / dot-below ink stays inside the one-line clip.
+    expect(fit.inkBottom).toBeLessThanOrEqual(fit.clientHeight);
+    // Zalo's row height is unchanged.
+    const row = await link.boundingBox();
+    expect(row?.height).toBeGreaterThanOrEqual(61.5);
+    expect(row?.height).toBeLessThanOrEqual(62.5);
+
+    await expectNoAxeViolations(page, `emoji preview ${variant.name}`);
+    await evidence(
+      page,
+      `msg-lavie-ui-sync-01-list-emoji-${variant.name}`,
+      link,
+    );
     expect(errors).toEqual([]);
     await context.close();
   });

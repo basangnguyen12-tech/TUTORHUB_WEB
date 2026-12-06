@@ -3,6 +3,7 @@ import {
   expect,
   test,
   type BrowserContext,
+  type Locator,
   type Page,
   type Route,
 } from "@playwright/test";
@@ -803,12 +804,25 @@ async function expectNoSeriousAxeViolations(page: Page, label: string) {
   ).toEqual([]);
 }
 
-/** Evidence screenshots only when LAVIE_EVIDENCE_DIR is set. */
-async function evidence(page: Page, name: string) {
+/**
+ * Evidence screenshots only when LAVIE_EVIDENCE_DIR is set; with a target,
+ * just that element (MSG-LAVIE-UI-SYNC-01 keeps the caret for focus shots).
+ */
+async function evidence(page: Page, name: string, target?: Locator) {
   const directory = process.env.LAVIE_EVIDENCE_DIR?.trim();
   if (!directory) return;
   mkdirSync(directory, { recursive: true });
-  await page.screenshot({ path: path.resolve(directory, `${name}.png`) });
+  const file = path.resolve(directory, `${name}.png`);
+  if (target) await target.screenshot({ caret: "initial", path: file });
+  else await page.screenshot({ path: file });
+}
+
+/** MSG-LAVIE-UI-SYNC-01: flips the page theme like the app's theme switch. */
+async function setTheme(page: Page, theme: "light" | "dark") {
+  await page.evaluate((next) => {
+    if (next === "dark") document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+  }, theme);
 }
 
 function composer(page: Page) {
@@ -945,6 +959,36 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
     ).toHaveAttribute("aria-current", "page");
     await expect(liveStatus(page)).toHaveText("Lavie đã trả lời xong");
     await expect(composer(page)).toBeFocused();
+    // MSG-LAVIE-UI-SYNC-01 (once the answer has finished): Lavie's code card
+    // now comes straight from the shared chat-format card (white, one
+    // surface, no header divider), the same card Messages shows, with its
+    // #1e232d dark twin.
+    const code = answer.locator("figure.chat-code");
+    const codeSurface = () =>
+      code.evaluate((figure) => {
+        const header = figure.querySelector(".chat-code__header");
+        return {
+          card: getComputedStyle(figure).backgroundColor,
+          header: header ? getComputedStyle(header).backgroundColor : null,
+          headerDivider: header
+            ? getComputedStyle(header).borderBottomWidth
+            : null,
+        };
+      });
+    await expect.poll(codeSurface).toEqual({
+      card: "rgb(255, 255, 255)",
+      header: "rgb(255, 255, 255)",
+      headerDivider: "0px",
+    });
+    await evidence(page, "msg-lavie-ui-sync-01-lavie-code-light", code);
+    await setTheme(page, "dark");
+    await expect.poll(codeSurface).toEqual({
+      card: "rgb(30, 35, 45)",
+      header: "rgb(30, 35, 45)",
+      headerDivider: "0px",
+    });
+    await evidence(page, "msg-lavie-ui-sync-01-lavie-code-dark", code);
+    await setTheme(page, "light");
     await evidence(page, "02-answer-desktop");
     await expectNoSeriousAxeViolations(
       page,
@@ -1043,7 +1087,46 @@ test.describe("LAVIE-01 Lavie AI in Messages", () => {
     await question.getByRole("button", { name: "Sửa" }).click();
     const editor = page.getByRole("textbox", { name: "Sửa câu hỏi" });
     await expect(editor).toBeFocused();
+    // MSG-LAVIE-UI-SYNC-01: a borderless textarea — no inner blue rectangle,
+    // no resize grip — while the rounded card carries a soft focus ring.
+    const editFocus = () =>
+      editor.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const card = element.closest(".lavie-edit");
+        const cardStyle = card ? getComputedStyle(card) : null;
+        return {
+          borderTopWidth: style.borderTopWidth,
+          boxShadow: style.boxShadow,
+          cardBorder: cardStyle?.borderTopColor,
+          cardRing: cardStyle?.boxShadow ?? "",
+          outlineStyle: style.outlineStyle,
+          resize: style.resize,
+        };
+      });
+    const lightFocus = await editFocus();
+    expect(lightFocus).toMatchObject({
+      borderTopWidth: "0px",
+      boxShadow: "none",
+      cardBorder: "rgb(107, 114, 128)",
+      outlineStyle: "none",
+      resize: "none",
+    });
+    expect(lightFocus.cardRing).toContain("0px 0px 0px 3px");
     await editor.fill("Giải phương trình x^2 - 9 = 0");
+    await expect(editor).toBeFocused();
+    // The whole question turn, so the ring outside the card shows too.
+    const editCard = page.locator(".lavie-turn--user").first();
+    await evidence(page, "msg-lavie-ui-sync-01-lavie-edit-light", editCard);
+    await setTheme(page, "dark");
+    expect(await editFocus()).toMatchObject({
+      borderTopWidth: "0px",
+      boxShadow: "none",
+      cardBorder: "rgb(156, 163, 175)",
+      outlineStyle: "none",
+      resize: "none",
+    });
+    await evidence(page, "msg-lavie-ui-sync-01-lavie-edit-dark", editCard);
+    await setTheme(page, "light");
     await editor.press("Enter");
 
     await expect(page.locator(".lavie-turn--user").first()).toContainText(

@@ -778,33 +778,63 @@
   font-size: 12.5px;
 }
 
+/* MSG-LAVIE-UI-SYNC-01: the question editor is a small composer card — the
+   same neutral line at rest, the same soft ring on the rounded card while
+   typing, and a borderless textarea with no inner rectangle or resize grip. */
 .lavie-edit {
   display: grid;
   width: min(100%, 560px);
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--lavie-card-focus);
+  gap: 6px;
+  padding: 12px 10px 8px 16px;
+  border: 1px solid var(--lavie-card-line);
   border-radius: 18px;
   background: var(--lavie-card);
+  box-shadow: var(--lavie-composer-shadow);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.lavie-edit:has(.lavie-edit__input:focus-visible) {
+  border-color: var(--lavie-card-focus);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--lavie-card-focus) 18%, transparent),
+    var(--lavie-composer-shadow);
 }
 
 .lavie-edit__input {
+  display: block;
   width: 100%;
   min-height: 72px;
+  max-height: 40vh;
+  padding: 4px 4px 2px 0;
   border: 0;
   background: transparent;
   color: var(--msg-ink);
   font: inherit;
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.55;
   outline: none;
-  resize: vertical;
+  resize: none;
+  /* Grows with the question where supported (no grip to drag any more). */
+  field-sizing: content;
+}
+
+/* Beats the page-wide `.conversations-page :is(…, textarea):focus-visible`
+   and global `textarea:focus-visible` rings; the card carries the focus. */
+.conversations-page .lavie-edit .lavie-edit__input:focus-visible,
+.lavie-edit .lavie-edit__input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .lavie-edit__actions {
   display: flex;
+  min-width: 0;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  margin-left: -6px;
 }
 
 .lavie-status {
@@ -965,73 +995,10 @@
   font-size: 0.88em;
 }
 
-/*
- * LAVIE-CODE-WHITE-01: Lavie's code cards (ChatCodeBlock) on one white
- * surface, like Teams Copilot: the header, gutter and code share the card
- * colour with no divider, the language label is plain ink, and syntax uses a
- * VS-style light palette. Only the --chat-code-* tokens change, so Messages
- * and classroom code cards keep their own look. Literal colours, not
- * --lavie-*, because the fullscreen artifact dialog is portalled outside the
- * workspace. Contrast (WCAG 2.1 AA) on #ffffff: ink #1f1f1f 16.5:1,
- * muted #6b6b6b 5.3:1, keyword #0000ff 8.6:1, string #a31515 7.9:1,
- * number/property #0451a5 7.7:1, function #795e26 6.1:1,
- * definition/type #1d6f86 5.7:1, invalid #cd3131 5.2:1. Dark, on #1e232d:
- * ink #e6edf3 13.3:1, muted #9198a1 5.4:1, and the chat-format dark syntax
- * colours at 6.2:1 or more.
- */
-:is(.lavie-workspace, .lavie-drawer, .lavie-dialog, .lavie-artifact-fullscreen)
-  .chat-code {
-  --chat-code-bg: #ffffff;
-  --chat-code-head: #ffffff;
-  --chat-code-line: #e3e6eb;
-  --chat-code-ink: #1f1f1f;
-  --chat-code-muted: #6b6b6b;
-  --chat-code-accent: #1f1f1f;
-  --chat-code-hover: rgb(0 0 0 / 0.05);
-  --chat-code-keyword: #0000ff;
-  --chat-code-string: #a31515;
-  --chat-code-number: #0451a5;
-  --chat-code-function: #795e26;
-  --chat-code-definition: #1d6f86;
-  --chat-code-tag: #1f1f1f;
-  --chat-code-invalid: #cd3131;
-}
-
-[data-theme="dark"]
-  :is(
-    .lavie-workspace,
-    .lavie-drawer,
-    .lavie-dialog,
-    .lavie-artifact-fullscreen
-  )
-  .chat-code,
-:is(
-    .lavie-workspace,
-    .lavie-drawer,
-    .lavie-dialog,
-    .lavie-artifact-fullscreen
-  )[data-theme="dark"]
-  .chat-code {
-  --chat-code-bg: #1e232d;
-  --chat-code-head: #1e232d;
-  --chat-code-line: #303746;
-  --chat-code-ink: #e6edf3;
-  --chat-code-muted: #9198a1;
-  --chat-code-accent: #e6edf3;
-  --chat-code-hover: rgb(230 237 243 / 0.1);
-  --chat-code-keyword: #ff7b72;
-  --chat-code-string: #a5d6ff;
-  --chat-code-number: #79c0ff;
-  --chat-code-function: #d2a8ff;
-  --chat-code-definition: #ffa657;
-  --chat-code-tag: #7ee787;
-  --chat-code-invalid: #ffa198;
-}
-
-:is(.lavie-workspace, .lavie-drawer, .lavie-dialog, .lavie-artifact-fullscreen)
-  .chat-code__header {
-  border-bottom-color: transparent;
-}
+/* LAVIE-CODE-WHITE-01 → MSG-LAVIE-UI-SYNC-01: Lavie's code cards
+   (ChatCodeBlock: answers, artifact "Mã nguồn" tab and fullscreen, share
+   viewer) take the shared white card and its dark twin straight from
+   chat-format/chatFormat.css, so Messages and Lavie can no longer drift. */
 
 .lavie-md__link {
   color: var(--msg-mention-ink);
@@ -2909,6 +2876,7 @@ button.lavie-artifact-card:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .lavie-chip,
   .lavie-composer__box,
+  .lavie-edit,
   .lavie-composer__send,
   .lavie-history__fold-icon {
     transition: none;
@@ -2951,6 +2919,12 @@ button.lavie-artifact-card:focus-visible {
 
   .lavie-file[data-status="error"] {
     border-style: dashed;
+  }
+
+  /* The ring moved to the card; keep a system-colour keyboard focus. */
+  .lavie-edit:has(.lavie-edit__input:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 
   .lavie-drop {

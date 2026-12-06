@@ -754,10 +754,15 @@
   white-space: nowrap;
 }
 
+/* MSG-LAVIE-UI-SYNC-01: a 1.5 line box plus 1px keeps the bottoms of colour
+   emoji (😘 🥰 ❤️) and dot-below vowels (ậ ệ ộ ự) inside the one-line clip;
+   the row still fits its 62px minimum. */
 .conversation-list__preview {
   min-width: 0;
+  padding-bottom: 1px;
   overflow: hidden;
   font-size: 13px;
+  line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -794,10 +799,11 @@
   line-height: 1.35;
 }
 
+/* A 1.25 box holds the whole glyph (Noto Color is 1.2em tall). */
 .conversation-list__reaction-emoji {
   flex: 0 0 auto;
   font-size: 13px;
-  line-height: 1;
+  line-height: 1.25;
 }
 
 .conversation-list__reaction-name {
@@ -3203,6 +3209,34 @@
   box-shadow: none;
 }
 
+/* MSG-LAVIE-UI-SYNC-01: a message that is only one code card drops its
+   bubble, like a contact card, so the white card sits on the thread as in
+   Lavie. Text beside the card, a reply quote, an embed, files or the
+   star/edited footer are extra children, so those keep the bubble. The
+   reactions badge and hover actions hang off the bubble wrap, not padding. */
+.conversation-message__bubble:has(
+  > .conversation-message__content:only-child > .chat-code:only-child
+) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.conversation-message__bubble
+  > .conversation-message__content:only-child
+  > .chat-code:only-child {
+  margin: 0;
+}
+
+@media (forced-colors: active) {
+  /* The card already draws `1px solid CanvasText`; no second frame. */
+  .conversation-message__bubble:has(
+    > .conversation-message__content:only-child > .chat-code:only-child
+  ) {
+    border: 0;
+  }
+}
+
 .conversation-card {
   display: grid;
   gap: 8px;
@@ -3984,13 +4018,17 @@
 
 /* MSG-EMOJI-NOTO-01: Noto Color Emoji first in chat text; its unicode-range
    limits it to emoji, so letters and digits keep the UI font. The mention
-   mirror must use the exact same stack as the textarea. */
+   mirror must use the exact same stack as the textarea.
+   MSG-LAVIE-UI-SYNC-01: the list's names, previews and reaction line too. */
 .conversations-page
   :is(
     .conversation-message__content,
     .conversation-message__quote,
     .conversation-composer textarea,
-    .conversation-composer__mirror
+    .conversation-composer__mirror,
+    .conversation-list__title,
+    .conversation-list__preview,
+    .conversation-list__reaction-emoji
   ) {
   font-family: "TutorHub Noto Emoji", var(--font-family-sans);
 }
