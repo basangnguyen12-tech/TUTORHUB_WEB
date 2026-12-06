@@ -12,7 +12,7 @@ TutorHub V2 originally configured `--font-family-sans` in `packages/design-token
 Empirical testing in Chromium (`Playwright 1.61.1`) on Windows 11 exposed four concrete defects:
 
 1. **`Aptos` is unreachable in web browsers on Windows 11**: `Aptos` resides only inside Microsoft Office's private CloudFonts cache (`%LOCALAPPDATA%\Microsoft\FontCache\4\CloudFonts`) and is not registered as a system font visible to Chromium/Edge/Firefox. Consequently, Windows renders `Segoe UI Variable`, macOS/iOS renders `SF Pro`, and Android/Linux renders `Roboto`/`Noto Sans`, making line wrapping, pill widths, and visual density inconsistent across operating systems.
-2. **Intermediate variable weights (`550 / 650 / 750`) collapse on static fallbacks and Windows GDI/DirectWrite snapping**: Measuring a 24px test string on Windows showed `500`, `550`, and `600` rendering at the exact same width (`417.75px`), and `650`, `700`, `750`, and `800` collapsing to the exact same width (`432.00px`). As a result, `--font-weight-semibold: 650` and `--font-weight-bold: 750` were visually indistinguishable on Windows.
+2. **Intermediate weights (`550 / 650 / 750`) collapsed on Windows while ~490 hardcoded `font-weight` rules drifted across 14 numeric values**: Measuring a 24px test string on Windows showed `500`, `550`, and `600` rendering at the exact same width (`417.75px`), and `650`, `700`, `750`, and `800` collapsing to the exact same width (`432.00px`). Meanwhile, only 22 CSS rules referenced `var(--font-weight-*)` whereas ~490 CSS declarations across `apps/web/src` and `packages/ui/src` hardcoded 14 distinct numeric weights (`400`, `500`, `550`, `600`, `620`, `650`, `680`, `700`, `720`, `750`, `760`, `800`×23, `850`×1, plus two `@font-face` `100 900` descriptors in `notoEmojiFont.css`). Switching to a true `wght 100–900` variable font without normalizing those hardcoded values would suddenly render `750–850` at heavy display thickness and visibly bloat the interface.
 3. **Split typography inside one product**: Moving between Dashboard/Calendar/Messages/Lavie (`Segoe UI Variable` on Windows, `SF Pro` on macOS) and the Classroom Room (`-apple-system` / `SF Pro` override) changed typographic voice mid-session, while `SF Pro` is neither available on Windows nor licensed for web embedding.
 4. **Minor monospace token drift**: Several rules in `apps/web/src/styles.css` and `apps/web/src/pages/ClassroomPages.css` hardcoded `ui-monospace, "Cascadia Code", Consolas, monospace` instead of `var(--font-family-mono)`, and `apps/web/src/components/TenantSchoolSSOPanel.css` referenced a non-existent `var(--font-mono, ...)` token.
 
@@ -45,9 +45,23 @@ Remove the local `--font-family-sans` override in `apps/web/src/pages/ClassroomR
 3. Declare `@font-face { font-family: "Inter Variable Fallback"; ... }` in `packages/design-tokens/src/fonts.css` backed by `local("Segoe UI"), local("Arial")` with calibrated `size-adjust`, `ascent-override`, `descent-override`, and `line-gap-override` so `font-display: swap` introduces near-zero Cumulative Layout Shift (CLS).
 4. Record attribution for **Inter** (`Copyright 2020 The Inter Project Authors`, **SIL Open Font License 1.1**) in both `THIRD_PARTY_NOTICES.md` and `apps/web/public/THIRD_PARTY_NOTICES.txt` following the [ADR-0047](0047-sticker-packs-and-message-embeds.md) self-hosted font precedent.
 
-### D4. Variable Weight Hierarchy (`550 / 650 / 750`)
+### D4. Standardized Weight Scale (`400 / 500 / 600 / 700`) & Codebase-Wide CSS Normalization
 
-Retain the existing semantic weight tokens (`--font-weight-regular: 400`, `--font-weight-dialog-action: 500`, `--font-weight-medium: 550`, `--font-weight-semibold: 650`, `--font-weight-bold: 750`). With Inter's continuous `wght 100–900` axis, `550`, `650`, and `750` render at distinct optical stroke weights across Windows, macOS, Linux, iOS, and Android. Visual verification across Dashboard, Calendar, Messages, Classroom Room, and Lavie (`vi`/`en`, light/dark) governs any future localized weight tuning.
+1. Standardize semantic weight tokens in `packages/design-tokens/src/tokens.css` to four clean steps matching Linear's Inter Variable hierarchy (`400 / 510 / 590 / 680`), merging `--font-weight-dialog-action` into `--font-weight-medium` and banning weights `>= 800`:
+   ```css
+   --font-weight-regular: 400;
+   --font-weight-medium: 500;
+   --font-weight-semibold: 600;
+   --font-weight-bold: 700;
+   ```
+   - `700` (`--font-weight-bold`) is reserved for large numerals/KPIs, primary hero/page titles, inline semantic emphasis (`<strong>`/`<b>`), or micro-labels (e.g. 9px file-extension badges) that require extra stroke mass for legibility; dense UI controls, buttons, pills, table headers, and subheadings use `500` or `600`.
+   - Remove `--font-weight-dialog-action` and point dialog button rules (`packages/ui/src/styles.css`, `ClassroomFilesTool.css`) to `var(--font-weight-medium)`.
+2. **Mandatory codebase-wide migration in the same task**: Convert all ~490 hardcoded numeric `font-weight` declarations across UI stylesheets in `apps/web/src/**/*.css` (excluding `@font-face { font-weight: 100 900; }` range descriptors in `apps/web/src/features/media/notoEmojiFont.css`) and `packages/ui/src/**/*.css` to `var(--font-weight-*)`:
+   - `400` → `var(--font-weight-regular)`
+   - `500`, `550` → `var(--font-weight-medium)`
+   - `600`, `620`, `650` → `var(--font-weight-semibold)`
+   - `680`–`850` (`680`, `700`, `720`, `750`, `760`, `800`, `850`) → `var(--font-weight-bold)` (`700`) as ceiling, with manual contextual review of every `>= 800` and dense `700+` UI rule so ordinary controls/subheadings step down to `var(--font-weight-semibold)` (`600`) rather than appearing overly heavy in Inter Variable.
+   - Verify via before/after visual comparison across Dashboard, Calendar, Messages, Classroom Room, and Lavie (`vi`/`en`, light/dark).
 
 ### D5 & D6. Explicit Boundaries (Unchanged Surfaces)
 
@@ -63,6 +77,6 @@ Retain the existing semantic weight tokens (`--font-weight-regular: 400`, `--fon
 
 ## 4. Consequences
 
-- Every TutorHub V2 web surface shares one predictable, crisp Vietnamese-ready typeface with working `550/650/750` hierarchy and `tabular-nums` alignment across all operating systems.
+- Every TutorHub V2 web surface shares one predictable, crisp Vietnamese-ready typeface with a disciplined `400 / 500 / 600 / 700` token-driven weight hierarchy (no `>= 800` weight bloat) and `tabular-nums` alignment across all operating systems.
 - Initial cold load fetches ~2–3 small WOFF2 subsets (`latin` + `vietnamese`, plus `latin-ext` when needed) from same-origin `/assets/*.woff2` with immutable caching and zero third-party network leakage.
 - Playwright visual regression baselines in `apps/web/e2e/calendar-route.spec.ts-snapshots/` and the classroom font assertion in `e2e/p4-05-classroom-shell.spec.ts` must be updated in lockstep with the token switch.

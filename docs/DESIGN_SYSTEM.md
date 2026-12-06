@@ -34,7 +34,7 @@ import "./styles.css";
 - Radius 4/6/8 px cho control và surface; dialog tối đa 12 px. Không lồng card trang trí.
 - Shadow chỉ thể hiện elevation thật như menu, dialog, toast; section bình thường dùng
   đường viền hoặc khoảng cách.
-- Font giao diện tự host **Inter Variable** (`@tutorhub/design-tokens/fonts.css`, [ADR-0051](adr/0051-self-hosted-inter-variable-ui-typography.md)) kèm `@font-face` dự phòng căn chỉnh metric để đồng nhất trên mọi hệ điều hành, rõ dấu tiếng Việt, giữ thang độ đậm biến thiên `550/650/750`, chữ số đều độ rộng (`tabular-nums`) và không phụ thuộc CDN ngoài; `--font-family-mono` giữ font hệ thống.
+- Font giao diện tự host **Inter Variable** (`@tutorhub/design-tokens/fonts.css`, [ADR-0051](adr/0051-self-hosted-inter-variable-ui-typography.md)) kèm `@font-face` dự phòng căn chỉnh metric để đồng nhất trên mọi hệ điều hành, rõ dấu tiếng Việt, chuẩn hóa thang độ đậm `400 / 500 / 600 / 700` qua token `--font-weight-*` (`700` dành cho số liệu lớn/tiêu đề chính, không dùng `>= 800`), chữ số đều độ rộng (`tabular-nums`) và không phụ thuộc CDN ngoài; `--font-family-mono` giữ font hệ thống.
 - Motion 80-280 ms, chỉ mô tả thay đổi trạng thái; không dùng animation gây dịch layout.
 
 ### 3.1 Calendar visual direction Phase 3
