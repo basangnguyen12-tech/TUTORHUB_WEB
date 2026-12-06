@@ -76,8 +76,7 @@ Breakpoint được tài liệu hóa ở 480/768/1024/1280 px. CSS custom proper
 trực tiếp được trong điều kiện media query, vì vậy giá trị số được lặp có kiểm soát tại
 media query và phải giữ đồng bộ với token.
 
-Dark theme dùng `data-theme="dark"` trên root. Phase 1 chỉ yêu cầu token và component
-render đúng; công tắc theme toàn ứng dụng được triển khai khi product settings có scope.
+Dark theme dùng `data-theme="dark"` trên `document.documentElement` khi người dùng bật chế độ tối trong `AppShell` (`tutorhub.theme`, xem [ADR-0052](adr/0052-app-shell-theme-command-search-and-saas-sidebar.md)); các màn hình xác thực công khai (`/sign-in`, `/complete-registration`, `/account-link`) giữ nền sáng mặc định và phòng học trực tuyến giữ phạm vi studio tối riêng.
 
 ## 5. Component công khai
 
