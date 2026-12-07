@@ -902,6 +902,43 @@ const messages = {
     "conversationInfo.viewerClose": "Đóng trình xem ảnh",
     "conversationInfo.viewerFilmstrip": "Ảnh trong cuộc trò chuyện",
     "conversationInfo.viewerShowPhoto": "Xem ảnh thứ {index}",
+    "conversationInfo.actionNickname": "Biệt danh",
+    "conversationInfo.originalName": "Tên gốc: {name}",
+    "conversationInfo.detailsToggle": "Chi tiết",
+    "conversationInfo.emptyMediaLine": "Chưa có ảnh nào trong cuộc trò chuyện.",
+    "conversationInfo.emptyFilesLine": "Chưa có tệp nào trong cuộc trò chuyện.",
+    "conversationInfo.emptyLinksLine":
+      "Chưa có liên kết nào trong cuộc trò chuyện.",
+    "conversationInfo.loadingOlderMedia": "Đang tải ảnh từ tin nhắn cũ hơn…",
+    "conversationInfo.loadingOlderFiles": "Đang tải tệp từ tin nhắn cũ hơn…",
+    "conversationInfo.loadingOlderLinks":
+      "Đang tải liên kết từ tin nhắn cũ hơn…",
+    "conversationInfo.nicknameDialogTitle": "Đặt biệt danh",
+    "conversationInfo.nicknameDialogDescription":
+      "Chỉ bạn nhìn thấy biệt danh này.",
+    "conversationInfo.nicknameOriginalLabel": "Tên gốc",
+    "conversationInfo.nicknameLabel": "Biệt danh",
+    "conversationInfo.nicknamePlaceholder": "Nhập biệt danh",
+    "conversationInfo.nicknameHint": "Để trống để hiện lại tên gốc.",
+    "conversationInfo.nicknameCount": "{count}/{max}",
+    "conversationInfo.nicknameClear": "Xóa nội dung đã nhập",
+    "conversationInfo.nicknameTooLong": "Biệt danh tối đa {max} ký tự.",
+    "conversationInfo.nicknameCancel": "Hủy",
+    "conversationInfo.nicknameSave": "Lưu",
+    "conversationInfo.nicknameSaving": "Đang lưu",
+    "conversationInfo.nicknameClose": "Đóng",
+    "conversationInfo.nicknameSaved": "Đã đặt biệt danh {name}",
+    "conversationInfo.nicknameCleared": "Đã bỏ biệt danh",
+    "conversationInfo.nicknameRateLimited":
+      "Bạn vừa đổi biệt danh nhiều lần. Hãy thử lại sau ít phút.",
+    "conversationInfo.nicknameDirectOnly":
+      "Chỉ đặt được biệt danh cho cuộc trò chuyện riêng.",
+    "conversationInfo.nicknameInvalid":
+      "Biệt danh có ký tự không hợp lệ hoặc quá dài.",
+    "conversationInfo.nicknameUnavailable":
+      "Cuộc trò chuyện này không còn khả dụng.",
+    "conversationInfo.nicknameSaveFailed":
+      "Không lưu được biệt danh. Hãy thử lại.",
     "conversations.messagesSearchEmpty":
       "Không có tin nhắn khớp trong phần lịch sử đã tải.",
     "conversations.today": "Hôm nay",
@@ -6923,6 +6960,43 @@ const messages = {
     "conversationInfo.viewerClose": "Close photo viewer",
     "conversationInfo.viewerFilmstrip": "Photos in this conversation",
     "conversationInfo.viewerShowPhoto": "Show photo {index}",
+    "conversationInfo.actionNickname": "Nickname",
+    "conversationInfo.originalName": "Real name: {name}",
+    "conversationInfo.detailsToggle": "Details",
+    "conversationInfo.emptyMediaLine": "No photos in this conversation yet.",
+    "conversationInfo.emptyFilesLine": "No files in this conversation yet.",
+    "conversationInfo.emptyLinksLine": "No links in this conversation yet.",
+    "conversationInfo.loadingOlderMedia": "Loading photos from older messages…",
+    "conversationInfo.loadingOlderFiles": "Loading files from older messages…",
+    "conversationInfo.loadingOlderLinks": "Loading links from older messages…",
+    "conversationInfo.nicknameDialogTitle": "Set a nickname",
+    "conversationInfo.nicknameDialogDescription":
+      "Only you can see this nickname.",
+    "conversationInfo.nicknameOriginalLabel": "Real name",
+    "conversationInfo.nicknameLabel": "Nickname",
+    "conversationInfo.nicknamePlaceholder": "Enter a nickname",
+    "conversationInfo.nicknameHint":
+      "Leave it empty to show the real name again.",
+    "conversationInfo.nicknameCount": "{count}/{max}",
+    "conversationInfo.nicknameClear": "Clear the text",
+    "conversationInfo.nicknameTooLong":
+      "A nickname can have at most {max} characters.",
+    "conversationInfo.nicknameCancel": "Cancel",
+    "conversationInfo.nicknameSave": "Save",
+    "conversationInfo.nicknameSaving": "Saving",
+    "conversationInfo.nicknameClose": "Close",
+    "conversationInfo.nicknameSaved": "Nickname set to {name}",
+    "conversationInfo.nicknameCleared": "Nickname removed",
+    "conversationInfo.nicknameRateLimited":
+      "You changed nicknames too often. Try again in a few minutes.",
+    "conversationInfo.nicknameDirectOnly":
+      "Nicknames work only in direct chats.",
+    "conversationInfo.nicknameInvalid":
+      "The nickname has characters that aren't allowed or is too long.",
+    "conversationInfo.nicknameUnavailable":
+      "This conversation is no longer available.",
+    "conversationInfo.nicknameSaveFailed":
+      "Couldn't save the nickname. Try again.",
     "conversations.messagesSearchEmpty": "No loaded message matches.",
     "conversations.today": "Today",
     "conversations.yesterday": "Yesterday",

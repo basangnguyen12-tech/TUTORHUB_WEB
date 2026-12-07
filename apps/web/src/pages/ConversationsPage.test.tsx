@@ -1215,6 +1215,44 @@ describe("ConversationsPage", () => {
     expect(document.querySelector(".conversation-subbar")).toBeNull();
   });
 
+  it("shows the viewer's nickname in the list, the header and search (MSG-NICKNAME-01)", async () => {
+    const named: Conversation = {
+      ...directConversation,
+      viewer_nickname: "Cô My",
+    };
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith(`/api/v1/conversations/${directID}/messages`)) {
+        return Promise.resolve(emptyMessagePageResponse());
+      }
+      if (path.endsWith(`/api/v1/conversations/${directID}`)) {
+        return Promise.resolve(jsonResponse(named));
+      }
+      if (path.endsWith("/api/v1/conversations")) {
+        return Promise.resolve(listResponse([named]));
+      }
+      return Promise.reject(new Error(`Unexpected request: ${request.url}`));
+    });
+
+    renderPage(`/app/messages/${directID}`, fetchMock);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Cô My" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Cô My/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Tùy chọn cho Cô My" }),
+    ).toBeInTheDocument();
+
+    // The member's own name still finds the conversation.
+    fireEvent.change(screen.getByRole("searchbox", { name: /Tìm/ }), {
+      target: { value: "tutorhub student" },
+    });
+    expect(
+      await screen.findByRole("link", { name: /Cô My/ }),
+    ).toBeInTheDocument();
+  });
+
   it("opens the conversation info panel from the header and hands search to the thread (MSG-INFO-PANEL-01)", async () => {
     const fetchMock = vi.fn().mockImplementation((request: Request) => {
       const path = new URL(request.url).pathname;
@@ -1253,7 +1291,9 @@ describe("ConversationsPage", () => {
         }),
       ).toHaveFocus(),
     );
-    expect(await within(panel).findByText("Chưa có ảnh nào")).toBeVisible();
+    expect(
+      await within(panel).findByText("Chưa có ảnh nào trong cuộc trò chuyện."),
+    ).toBeVisible();
 
     // The delete row reuses the page's confirmation.
     fireEvent.click(

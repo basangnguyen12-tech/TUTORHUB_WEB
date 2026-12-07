@@ -7,7 +7,7 @@ thay đổi schema, migration hoặc repository phải đọc tài liệu này t
 
 - System of record: Neon PostgreSQL.
 - Schema ứng dụng: `tutorhub`.
-- Migration mới nhất trong source là `000073_member_presence_and_conversation_ux`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
+- Migration mới nhất trong source là `000074_conversation_nicknames`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
   local schema/static/integration-tag compile PASS; Neon disposable/shared chưa forward. Shared
   staging vẫn ở `36 false`, media force-off và whiteboard production force-off. P4-01 đến P4-12 và
   Phase 4 đã `DONE`; P4-12 không thêm migration hoặc rollback.
@@ -182,6 +182,7 @@ ngoài UI thread ở các client native về sau.
 | `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`            |
 | `conversation_reaction_reads`      | Mốc đơn điệu "đã xem cảm xúc" của người xem theo hội thoại; chỉ báo cảm xúc chưa xem cho tác giả, không `DELETE`    |
 | `member_presence`                  | Mốc hoạt động gần nhất trong Tin nhắn + lựa chọn chia sẻ của thành viên; ghi tối đa 1 lần/phút, không `DELETE`      |
+| `conversation_nicknames`           | Biệt danh riêng người xem đặt cho thành viên kia của hội thoại direct; xóa = đặt `NULL`, không `DELETE`             |
 | `lavie_threads`                    | Hội thoại riêng, con trỏ lá hiện tại, thời hạn giữ và version theo tenant/người dùng                                |
 | `lavie_messages`                   | Các nhánh hội thoại, checkpoint nội dung, idempotency, feedback và quyết toán theo lượt                             |
 | `lavie_usage_daily`                | Lượt, token, chi phí thực tế và giữ chỗ của thành viên theo ngày Việt Nam                                           |
@@ -1238,7 +1239,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
     tutorhub.conversation_reaction_reads,
-    tutorhub.member_presence
+    tutorhub.member_presence,
+    tutorhub.conversation_nicknames
 FROM tutorhub_runtime;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -1259,7 +1261,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
     tutorhub.conversation_reaction_reads,
-    tutorhub.member_presence
+    tutorhub.member_presence,
+    tutorhub.conversation_nicknames
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -1280,7 +1283,8 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
     tutorhub.conversation_reaction_reads,
-    tutorhub.member_presence
+    tutorhub.member_presence,
+    tutorhub.conversation_nicknames
 TO tutorhub_runtime;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -1342,6 +1346,10 @@ TO tutorhub_runtime;
 
 GRANT UPDATE (last_active_at, share_presence, updated_at)
 ON TABLE tutorhub.member_presence
+TO tutorhub_runtime;
+
+GRANT UPDATE (nickname, updated_at)
+ON TABLE tutorhub.conversation_nicknames
 TO tutorhub_runtime;
 
 -- MSG-UX-POLISH-01 room_session_at / room_ended_at & room document retention:
@@ -2169,6 +2177,51 @@ Rollback `000073 → 000072` khóa `member_presence` ở `SHARE ROW EXCLUSIVE`. 
 trả `restrict_violation` (SQLSTATE `23001`), vì xóa lựa chọn đó sẽ âm thầm bật lại trạng thái hoạt động của họ khi bảng
 được tạo lại. Khi đủ điều kiện, migration xóa bảng (quyền mất theo bảng). Hạ binary về bản trước `000073` vẫn an toàn mà
 không cần hạ migration: bản cũ đơn giản bỏ qua bảng.
+
+### MSG-NICKNAME-01 — conversation nicknames (000074)
+
+Migration `000074_conversation_nicknames` thêm "Biệt danh" riêng tư cho hội thoại direct:
+
+- `tutorhub.conversation_nicknames` — PK `(tenant_id, conversation_id, user_id)`; FK
+  `conversation_nicknames_member_fk` → `conversation_members (tenant_id, conversation_id, user_id) ON DELETE CASCADE`;
+  `conversation_nicknames_shape CHECK` cho `nickname` là `NULL` hoặc 1–40 ký tự (code point), không khoảng trắng đầu/cuối,
+  không ký tự điều khiển. Mỗi người xem tối đa một hàng mỗi hội thoại.
+- `PUT /api/v1/conversations/{conversation_id}/nickname` (CSRF, `{"nickname": string | null}`) chỉ áp dụng cho hội thoại
+  `direct` (lớp/phòng trả 409 `conversation_nickname_direct_only`); quyền đọc hội thoại là đủ. Chuỗi rỗng hoặc `null` xóa
+  biệt danh bằng cách đặt `NULL`, không tạo hàng mới. Core API còn chặn ký tự điều khiển hướng chữ (bidi override) và
+  giới hạn 30 lần đổi/phút/actor (HTTP 429 + `Retry-After`).
+- `Conversation.viewer_nickname` chỉ được chiếu cho đúng người đã đặt, chỉ trên hội thoại `direct`; `title` vẫn là tên
+  gốc. Thành viên kia không bao giờ thấy biệt danh.
+- Ranh giới P4-08: không ghi `audit_events`, `outbox_events`, không tăng `activity_seq` và không log giá trị biệt danh.
+
+Sau khi chạy forward `000074` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền runtime (thay
+`tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm bảng này):
+
+```sql
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON TABLE tutorhub.conversation_nicknames FROM tutorhub_runtime;
+REVOKE ALL PRIVILEGES ON TABLE tutorhub.conversation_nicknames FROM PUBLIC;
+
+GRANT SELECT, INSERT ON TABLE tutorhub.conversation_nicknames TO tutorhub_runtime;
+
+GRANT UPDATE (nickname, updated_at)
+ON TABLE tutorhub.conversation_nicknames
+TO tutorhub_runtime;
+
+COMMIT;
+```
+
+Runtime không có `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` hay `UPDATE` toàn bảng; hàng chỉ mất theo thành viên hội
+thoại (`ON DELETE CASCADE`). Test ACL trong `postgres_repository_integration_test.go` khóa đúng tập quyền này.
+
+Rollout: áp dụng `000074.up` (chỉ tạo bảng mới, không khóa bảng hiện có, không backfill), cấp quyền như trên, rồi triển
+khai Core API trước Web. Core API mới chạy trên DB chưa có `000074` sẽ lỗi khi đọc danh sách hội thoại, nên migration phải
+đi trước binary.
+
+Rollback `000074 → 000073` khóa bảng ở `SHARE ROW EXCLUSIVE` và trả `restrict_violation` (SQLSTATE `23001`) nếu còn biệt
+danh khác `NULL`, vì xóa bảng sẽ âm thầm mất dữ liệu người dùng đã đặt. Hạ binary về bản trước `000074` vẫn an toàn mà
+không cần hạ migration: bản cũ bỏ qua bảng.
 
 ## Lavie AI, migration 000066
 

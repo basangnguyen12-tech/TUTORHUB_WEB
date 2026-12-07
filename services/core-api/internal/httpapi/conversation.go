@@ -1544,6 +1544,9 @@ func (handlers conversationHandlers) writeProblem(w http.ResponseWriter, r *http
 	case errors.Is(err, conversation.ErrPinSettingsForbidden):
 		status, code = http.StatusForbidden, "pin_settings_forbidden"
 		title, detail = "Pin settings not allowed", "Only teachers and moderators of this class can change who may pin messages."
+	case errors.Is(err, conversation.ErrNicknameDirectOnly):
+		status, code = http.StatusConflict, "conversation_nickname_direct_only"
+		title, detail = "Nickname unavailable", "Nicknames apply only to direct conversations."
 	case errors.Is(err, conversation.ErrKindMismatch):
 		status, code = http.StatusConflict, "conversation_kind_mismatch"
 		title, detail = "Setting unavailable", "This setting applies only to class conversations."

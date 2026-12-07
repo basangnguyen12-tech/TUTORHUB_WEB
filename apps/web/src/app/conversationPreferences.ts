@@ -1,5 +1,6 @@
 import type { Conversation } from "@tutorhub/api-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { conversationSearchText } from "./conversationNickname";
 
 /**
  * MSG-CLASSIN-TEAMS-01: light, per-(tenant, user) preferences of the Messages
@@ -700,13 +701,19 @@ export function foldSearchText(value: string): string {
 }
 
 export function matchesConversationQuery(
-  conversation: Pick<Conversation, "participants" | "title">,
+  conversation: Pick<
+    Conversation,
+    "kind" | "participants" | "title" | "viewer_nickname"
+  >,
   foldedQuery: string,
 ): boolean {
   if (!foldedQuery) {
     return true;
   }
-  if (foldSearchText(conversation.title).includes(foldedQuery)) {
+  // MSG-NICKNAME-01: the viewer's nickname and the real name both match.
+  if (
+    foldSearchText(conversationSearchText(conversation)).includes(foldedQuery)
+  ) {
     return true;
   }
   return conversation.participants.some((participant) =>

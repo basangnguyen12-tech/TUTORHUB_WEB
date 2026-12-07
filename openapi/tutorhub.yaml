@@ -6664,6 +6664,61 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/{conversation_id}/nickname:
+    put:
+      operationId: updateConversationNickname
+      summary: Set or clear the viewer's private nickname for a direct conversation
+      description: MSG-NICKNAME-01 (migration 000074). Stores the nickname ("Biệt danh") the viewer gives the other member of a direct conversation. Only the viewer ever receives it, as Conversation.viewer_nickname; title keeps the member's own name and the other member never learns the nickname exists. The value is trimmed; an empty string or null clears it. At most 40 Unicode code points, no control characters and no bidirectional overrides (400 conversation_invalid). Read access is enough (a member keeps renaming a conversation whose peer left the workspace). A class or room conversation returns 409 conversation_nickname_direct_only; an unreadable conversation 404 conversation_not_found. Idempotent; it never writes audit or outbox records, never advances activity_seq and is never logged. More than 30 changes per actor per minute return 429 with Retry-After.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationPathID"
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConversationNicknameRequest"
+      responses:
+        "200":
+          description: Updated direct conversation projection
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "429":
+          description: The actor nickname rate limit was reached
+          headers:
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/conversations/{conversation_id}/reactions/read:
     post:
       operationId: markConversationReactionsRead
@@ -18236,6 +18291,11 @@ components:
           allOf:
             - $ref: "#/components/schemas/ConversationSharedMediaCounts"
           description: MSG-UX-POLISH-01 (ADR-0053 §3). Present only on GET /conversations/{conversation_id}; never on list or mutation responses.
+        viewer_nickname:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: MSG-NICKNAME-01. The private nickname the viewer gave the other member of a direct conversation (PUT .../nickname). Present only on direct conversations and only for the viewer who set it; title keeps the member's own name.
         created_at:
           type: string
           format: date-time
@@ -19754,6 +19814,15 @@ components:
       properties:
         allow_member_pins:
           type: boolean
+    UpdateConversationNicknameRequest:
+      type: object
+      additionalProperties: false
+      required: [nickname]
+      description: MSG-NICKNAME-01. A string sets the nickname after trimming (at most 40 Unicode code points); an empty string or null clears it.
+      properties:
+        nickname:
+          type: [string, "null"]
+          maxLength: 200
     MarkConversationReactionsReadRequest:
       type: object
       additionalProperties: false

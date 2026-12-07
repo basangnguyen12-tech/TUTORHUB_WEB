@@ -1,5 +1,10 @@
-import { Button } from "@tutorhub/ui";
-import { ArrowRight, UserX } from "lucide-react";
+import {
+  ArrowRight,
+  CircleAlert,
+  LoaderCircle,
+  MessageCircle,
+  UserX,
+} from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -75,7 +80,7 @@ function ContactCardView({
   const { t } = useI18n();
   const navigate = useNavigate();
   const createDirect = useCreateDirectConversation(tenantID);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<CardErrorKey | null>(null);
   const name = embed.available ? embed.display_name : undefined;
   const userID = embed.available ? embed.user_id : undefined;
 
@@ -83,64 +88,106 @@ function ContactCardView({
     return (
       <section
         aria-label={t("conversations.contactCardUnavailable")}
-        className="conversation-card conversation-card--muted"
+        className="conversation-card conversation-card--contact conversation-card--muted"
       >
-        <span className="conversation-card__eyebrow">
-          <IdCardIcon />
-          {t("conversations.contactCardEyebrow")}
-        </span>
-        <p className="conversation-card__person">
-          <UserX aria-hidden="true" className="conversation-card__muted-icon" />
-          {t("conversations.contactCardUnavailable")}
-        </p>
+        <div className="conversation-card__body">
+          <span className="conversation-card__eyebrow">
+            <IdCardIcon />
+            {t("conversations.contactCardEyebrow")}
+          </span>
+          <p className="conversation-card__person conversation-card__person--muted">
+            <span
+              aria-hidden="true"
+              className="conversation-card__muted-avatar"
+            >
+              <UserX />
+            </span>
+            {t("conversations.contactCardUnavailable")}
+          </p>
+        </div>
       </section>
     );
   }
 
   const self = userID === actorID;
+  const opening = createDirect.isPending;
+  // Retrying cannot fix a missing permission, a removed person or a turned
+  // off feature: the card then explains and drops its button.
+  const final = error !== null && error !== "conversations.cardErrorGeneric";
+  const open = () => {
+    if (opening) return;
+    setError(null);
+    createDirect.mutate(
+      { source_message_id: messageID },
+      {
+        onError: (reason) => setError(cardErrorKey(reason)),
+        onSuccess: (conversation) =>
+          navigate(`/app/messages/${conversation.id}`),
+      },
+    );
+  };
   return (
     <section
       aria-label={t("conversations.contactCardLabel", { name })}
-      className="conversation-card"
+      className="conversation-card conversation-card--contact"
     >
-      <span className="conversation-card__eyebrow">
-        <IdCardIcon />
-        {t("conversations.contactCardEyebrow")}
-      </span>
-      <p className="conversation-card__person">
-        {avatar(name, userID)}
-        <strong>{name}</strong>
-      </p>
-      {!self && (
-        <Button
-          className="conversation-card__action"
-          loading={createDirect.isPending}
-          loadingLabel={t("conversations.contactCardOpening")}
-          onClick={() => {
-            setError(null);
-            createDirect.mutate(
-              { source_message_id: messageID },
-              {
-                onError: (reason) => setError(t(cardErrorKey(reason))),
-                onSuccess: (conversation) =>
-                  navigate(`/app/messages/${conversation.id}`),
-              },
-            );
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          {t("conversations.contactCardMessage")}
-        </Button>
-      )}
-      {error && (
-        <p className="conversation-card__error" role="alert">
-          {error}
-        </p>
+      <div className="conversation-card__body">
+        <span className="conversation-card__eyebrow">
+          <IdCardIcon />
+          {t("conversations.contactCardEyebrow")}
+        </span>
+        <div className="conversation-card__person">
+          {avatar(name, userID)}
+          <span className="conversation-card__person-text">
+            <strong>{name}</strong>
+            {self && (
+              <span className="conversation-card__chip">
+                {t("conversations.contactCardYou")}
+              </span>
+            )}
+          </span>
+        </div>
+        {error && (
+          <p className="conversation-card__error" role="alert">
+            <CircleAlert aria-hidden="true" />
+            {t(error)}
+          </p>
+        )}
+      </div>
+      {!self && !final && (
+        <div className="conversation-card__footer">
+          <button
+            aria-busy={opening || undefined}
+            aria-disabled={opening || undefined}
+            className="conversation-card__footer-action"
+            onClick={open}
+            type="button"
+          >
+            {opening ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="conversation-card__spin"
+              />
+            ) : (
+              <MessageCircle aria-hidden="true" />
+            )}
+            <span>
+              {t(
+                opening
+                  ? "conversations.contactCardOpening"
+                  : error
+                    ? "conversations.contactCardRetry"
+                    : "conversations.contactCardMessage",
+              )}
+            </span>
+          </button>
+        </div>
       )}
     </section>
   );
 }
+
+type CardErrorKey = ReturnType<typeof cardErrorKey>;
 
 const ANNOUNCED_SECONDS = [300, 60] as const;
 

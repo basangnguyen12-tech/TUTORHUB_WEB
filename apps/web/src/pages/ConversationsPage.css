@@ -3823,6 +3823,148 @@
   color: var(--color-danger);
 }
 
+/* ---------- Contact card: person on top, one full-width action below ---------- */
+.conversation-card--contact {
+  gap: 0;
+  /* A fixed width: the bubble shrinks to its content, so a percentage
+     would let a short name narrow the card. */
+  width: 280px;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.conversation-card--contact .conversation-card__body {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+
+.conversation-card--contact .conversation-card__person {
+  gap: 12px;
+}
+
+.conversation-card--contact .conversation-person-avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.conversation-card__person-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.conversation-card--contact .conversation-card__person strong {
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+}
+
+/* "Bạn" on the viewer's own card, which has no action. */
+.conversation-card__chip {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--msg-fill);
+  color: var(--msg-muted);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-medium);
+}
+
+.conversation-card__person--muted {
+  color: var(--msg-muted);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-medium);
+}
+
+.conversation-card__muted-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--msg-muted) 12%, var(--msg-fill));
+  color: var(--msg-muted);
+}
+
+.conversation-card__muted-avatar svg {
+  width: 20px;
+  height: 20px;
+}
+
+.conversation-card--contact .conversation-card__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.conversation-card--contact .conversation-card__error svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.conversation-card__footer {
+  border-top: 1px solid var(--msg-line);
+}
+
+.conversation-card__footer-action {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--msg-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-card__footer-action:hover {
+  background: var(--msg-hover, rgb(0 0 0 / 0.04));
+}
+
+.conversation-card__footer-action:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--msg-focus, #185d98);
+}
+
+.conversation-card__footer-action[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.conversation-card__footer-action svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.conversation-card__spin {
+  animation: conversation-card-spin 0.9s linear infinite;
+}
+
+@keyframes conversation-card-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-card__spin {
+    animation: none;
+  }
+}
+
 /* ---------- MSG-COMPOSER-TOOLS-01: card dialogs ----------
  * The dialog shell, title, close button and footer buttons come from the
  * shared conversation-dialog rules. Here: the field wrapper draws the only
@@ -4032,6 +4174,68 @@
   color: var(--neutral-ink);
   font-size: 13px;
   font-weight: var(--font-weight-semibold);
+}
+
+/* ---------- MSG-NICKNAME-01: "Đặt biệt danh" dialog ---------- */
+.conversation-nickname-dialog__person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 16px;
+  background: var(--neutral-field);
+}
+
+.conversation-nickname-dialog__person .conversation-avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.conversation-nickname-dialog__person-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.conversation-nickname-dialog__person-text strong {
+  overflow: hidden;
+  color: var(--neutral-ink);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-nickname-dialog__person-text span {
+  color: var(--neutral-muted);
+  font-size: 12px;
+}
+
+/* The hint and the counter sit right under the field, like its label. */
+.conversation-nickname-dialog__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -6px;
+  color: var(--neutral-muted);
+  font-size: 12.5px;
+}
+
+.conversation-nickname-dialog__count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversation-nickname-dialog__count[data-over] {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-nickname-dialog .composer-card-dialog__label {
+  margin-bottom: -6px;
 }
 
 .composer-card-dialog__durations {

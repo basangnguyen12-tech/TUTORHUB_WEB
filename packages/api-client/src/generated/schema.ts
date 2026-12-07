@@ -2317,6 +2317,26 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/conversations/{conversation_id}/nickname": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Set or clear the viewer's private nickname for a direct conversation
+     * @description MSG-NICKNAME-01 (migration 000074). Stores the nickname ("Biệt danh") the viewer gives the other member of a direct conversation. Only the viewer ever receives it, as Conversation.viewer_nickname; title keeps the member's own name and the other member never learns the nickname exists. The value is trimmed; an empty string or null clears it. At most 40 Unicode code points, no control characters and no bidirectional overrides (400 conversation_invalid). Read access is enough (a member keeps renaming a conversation whose peer left the workspace). A class or room conversation returns 409 conversation_nickname_direct_only; an unreadable conversation 404 conversation_not_found. Idempotent; it never writes audit or outbox records, never advances activity_seq and is never logged. More than 30 changes per actor per minute return 429 with Retry-After.
+     */
+    readonly put: operations["updateConversationNickname"];
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/conversations/{conversation_id}/pins": {
     readonly parameters: {
       readonly query?: never;
@@ -7069,6 +7089,8 @@ export type components = {
       /** Format: date-time */
       readonly updated_at: string;
       readonly viewer_access: components["schemas"]["ConversationViewerAccess"];
+      /** @description MSG-NICKNAME-01. The private nickname the viewer gave the other member of a direct conversation (PUT .../nickname). Present only on direct conversations and only for the viewer who set it; title keeps the member's own name. */
+      readonly viewer_nickname?: string;
     };
     /** @description MSG-SYNC-01 delta of messages whose change_seq lies in (after_seq, activity_seq], in ascending change_seq order. An idle response (after_seq equals the watermark) carries no items and never reads message rows. */
     readonly ConversationChangesPage: {
@@ -10965,6 +10987,10 @@ export type components = {
       readonly file_name?: components["schemas"]["CodeFileName"];
       readonly language?: components["schemas"]["CodeLanguage"];
       readonly title?: string;
+    };
+    /** @description MSG-NICKNAME-01. A string sets the nickname after trimming (at most 40 Unicode code points); an empty string or null clears it. */
+    readonly UpdateConversationNicknameRequest: {
+      readonly nickname: string | null;
     };
     readonly UpdateConversationPresenceRequest: {
       readonly share_presence: boolean;
@@ -16334,6 +16360,54 @@ export interface operations {
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
       /** @description The actor reaction rate limit was reached */
+      readonly 429: {
+        headers: {
+          readonly "Retry-After": number;
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly updateConversationNickname: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path: {
+        readonly conversation_id: components["parameters"]["ConversationPathID"];
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["UpdateConversationNicknameRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Updated direct conversation projection */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["Conversation"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 404: components["responses"]["NotFoundResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      /** @description The actor nickname rate limit was reached */
       readonly 429: {
         headers: {
           readonly "Retry-After": number;

@@ -136,8 +136,12 @@ type Conversation struct {
 	// SharedMediaCounts (ADR-0053 §3) is computed only on single
 	// conversation detail reads, never on list pages.
 	SharedMediaCounts *SharedMediaCounts `json:"shared_media_counts,omitempty"`
-	CreatedAt         time.Time          `json:"created_at"`
-	UpdatedAt         time.Time          `json:"updated_at"`
+	// ViewerNickname (MSG-NICKNAME-01) is the private nickname the viewer
+	// gave the other member of a direct conversation. Only the viewer who set
+	// it ever receives it; it is absent on class and room conversations.
+	ViewerNickname *string   `json:"viewer_nickname,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 
 	// roomSourceModerator records durable source moderation authority found
 	// while projecting a room row; it is never serialized.
@@ -205,4 +209,6 @@ type ServiceAPI interface {
 	// MSG-UX-POLISH-01 (ADR-0053 §1) direct-chat presence of the viewer.
 	RecordPresence(context.Context, AccessContext) (PresenceState, error)
 	UpdatePresence(context.Context, AccessContext, PresenceSettingsInput) (PresenceState, error)
+	// MSG-NICKNAME-01 viewer-private nickname of a direct conversation.
+	UpdateNickname(context.Context, AccessContext, uuid.UUID, NicknameInput) (Conversation, error)
 }

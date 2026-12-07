@@ -24,6 +24,7 @@ import {
   upsertCachedConversationMessage,
   useConversations,
 } from "../../app/conversations";
+import { conversationDisplayTitle } from "../../app/conversationNickname";
 import { useI18n } from "../../app/i18n";
 import type { LavieShareSource } from "./lavieClassContext";
 import { LAVIE_SHARE_NOTE_LIMIT } from "./lavieClassModel";
@@ -157,7 +158,10 @@ export default function LavieShareDialog({
         void queryClient.invalidateQueries({
           queryKey: conversationQueryKeys.pins(tenantID, selected.id),
         });
-      onShared?.({ conversationID: selected.id, title: selected.title });
+      onShared?.({
+        conversationID: selected.id,
+        title: conversationDisplayTitle(selected),
+      });
       onClose();
     } catch (caught) {
       setError(shareErrorOf(caught));
@@ -239,9 +243,9 @@ export default function LavieShareDialog({
               <span className="lavie-share__target-body">
                 <span
                   className="lavie-share__target-title"
-                  title={conversation.title}
+                  title={conversationDisplayTitle(conversation)}
                 >
-                  {conversation.title}
+                  {conversationDisplayTitle(conversation)}
                 </span>
                 <span className="lavie-share__target-meta">
                   {ownClass

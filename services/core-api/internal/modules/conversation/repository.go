@@ -49,4 +49,6 @@ type Repository interface {
 	RecordPresence(context.Context, AccessContext) (PresenceState, error)
 	UpdatePresence(context.Context, AccessContext, bool) (PresenceState, error)
 	TouchPresence(context.Context, AccessContext) error
+	// MSG-NICKNAME-01 viewer-private nickname of a direct conversation.
+	UpdateNickname(context.Context, AccessContext, uuid.UUID, NicknameInput) (Conversation, error)
 }

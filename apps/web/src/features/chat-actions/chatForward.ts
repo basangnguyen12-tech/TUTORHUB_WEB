@@ -5,6 +5,7 @@ import {
   type MessageAttachment,
   type SendMessageRequest,
 } from "@tutorhub/api-client";
+import { conversationSearchText } from "../../app/conversationNickname";
 import { foldSearchText } from "../../app/conversationPreferences";
 import { parseChatPoll } from "./chatPoll";
 
@@ -157,7 +158,10 @@ export function chatForwardTargets(
     if (seen.has(conversation.id)) continue;
     seen.add(conversation.id);
     if (conversation.viewer_access.can_post_messages !== true) continue;
-    if (folded && !foldSearchText(conversation.title).includes(folded)) {
+    if (
+      folded &&
+      !foldSearchText(conversationSearchText(conversation)).includes(folded)
+    ) {
       continue;
     }
     targets.push({

@@ -87,3 +87,15 @@ license). Google does not endorse TutorHub or its use of the material.
 - **Modifications (CC BY 4.0, Section 3(a)(1)(B)):** converted the SVG `<path>`
   into an inline React component inheriting `currentColor` and `strokeWidth={1.8}`
   on a `24×24` viewBox. No endorsement by 480 Design is implied.
+
+## File Type Vectors ("Files 8" collection via SVG Repo)
+
+- **Material:** folded-document file-format icons (`pdf`, `doc`, `xls`, `png`,
+  `html`) from the "Files 8" vector collection on SVG Repo.
+- **Source:** <https://www.svgrepo.com/collection/files-8/>
+- **License:** CC0 / SVG Repo License (commercial and personal use permitted;
+  not redistributed as a standalone icon collection).
+- **Used in:** `apps/web/public/images/file-types/{pdf,doc,xls,png,html}.svg`
+  (file attachment tiles in `ConversationInfoPanel`).
+- **Modifications:** stripped XML/editor preamble comments and normalized fixed
+  `512×512` `viewBox` markup for static serving.

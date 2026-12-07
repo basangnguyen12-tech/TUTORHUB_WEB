@@ -514,6 +514,8 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 		// MSG-SYNC-05A: the class student-pin switch and unseen reactions.
 		conversationClassSettingsPattern: conversations.classSettings,
 		conversationReactionsReadPattern: conversations.reactionsRead,
+		// MSG-NICKNAME-01: the viewer's private direct-chat nickname.
+		conversationNicknamePattern: conversations.nickname,
 	} {
 		mux.Handle(pattern, conversationResponseHeaders(handler))
 	}

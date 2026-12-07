@@ -1,26 +1,31 @@
 /*
- * MSG-INFO-PANEL-01: Telegram-style conversation info column.
- * Grey plane, white rounded cards, coloured 34px row tiles, sticky pill
- * tabs and month headers, a 3-column photo grid with 2px gaps.
- * Contrast (WCAG 2.1 AA, light): ink #1c222b 15.6:1 and muted #5f6875
- * 5.9:1 on #ffffff; muted 5.3:1 on the #f1f3f6 plane; selected tab
- * #185d98 on #e8f1f8 6.1:1; danger #b42318 6.5:1 on #ffffff.
+ * MSG-INFO-PANEL-01: conversation info column, in the conversation list's
+ * flat look: one grey plane split by hairlines, round 40px quick actions, a
+ * collapsible details list, underline tabs, flat file and link rows on
+ * white 40px tiles and a plain delete row.
+ * Contrast (WCAG 2.1 AA, light, on the #f1f3f6 plane): ink #1c222b 14.4:1,
+ * muted #5f6875 5.1:1, selected tab #124d80 7.9:1, danger #b42318 5.9:1;
+ * active action #124d80 on #dce9f5 7.1:1; muted on the #e6e9ed hover 4.6:1.
  */
 
 .conversation-info {
   --info-plane: #f1f3f6;
+  --info-tile: #ffffff;
   --info-card: #ffffff;
-  --info-line: #e9ecf0;
+  --info-line: #e3e7ec;
   --info-ink: var(--msg-ink, #1c222b);
   --info-muted: var(--msg-muted, #5f6875);
-  --info-hover: #f3f5f8;
-  --info-pressed: #eceff3;
-  --info-accent-soft: #e8f1f8;
-  --info-accent-ink: #185d98;
+  --info-hover: #e6e9ed;
+  --info-pressed: #dfe3e8;
+  --info-accent-soft: #dce9f5;
+  --info-accent-soft-hover: #cfe1f1;
+  --info-accent-ink: #124d80;
+  --info-accent-line: var(--msg-focus, #185d98);
   --info-danger: #b42318;
-  --info-skeleton: #e6e9ee;
+  --info-danger-hover: #fbe8e6;
+  --info-skeleton: #e1e5ea;
   --info-check: #2f7bf0;
-  --info-tone-red: #e5484d;
+  --info-outline: rgb(0 0 0 / 0.14);
 
   position: relative;
   display: flex;
@@ -32,20 +37,25 @@
   border-left: 1px solid var(--info-line);
   background: var(--info-plane);
   color: var(--info-ink);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 [data-theme="dark"] .conversation-info {
   --info-plane: #0f141a;
+  --info-tile: #1a212b;
   --info-card: #1a212b;
   --info-line: #2a3340;
   --info-hover: #222a35;
   --info-pressed: #2a3340;
   --info-accent-soft: #19364e;
+  --info-accent-soft-hover: #1f4160;
   --info-accent-ink: #cfe5ff;
+  --info-accent-line: #79b8e8;
   --info-danger: #f3a1a5;
+  --info-danger-hover: #3a1d21;
   --info-skeleton: #262f3b;
   --info-check: #79b8e8;
+  --info-outline: rgb(255 255 255 / 0.16);
 }
 
 .conversation-info :is(a, button, [tabindex]):focus-visible {
@@ -56,20 +66,18 @@
 /* ---------- Header ---------- */
 .conversation-info__header {
   display: flex;
-  height: 56px;
+  height: 64px;
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--info-line);
-  background: var(--info-card);
 }
 
 /* Docked: no ✕ before the title, so it lines up with the panel content and
    its bottom hairline aligns flush with the 64px thread header beside it. */
 .conversation-info__header:not([data-closable]) {
-  height: 64px;
-  padding: 0 16px;
+  padding: 0 20px;
   border-bottom-color: var(--neutral-line, var(--info-line));
 }
 
@@ -78,7 +86,7 @@
   flex: 1 1 auto;
   margin: 0;
   overflow: hidden;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -102,14 +110,15 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: 8px;
   background: transparent;
-  color: var(--info-ink);
+  color: var(--info-muted);
   cursor: pointer;
 }
 
 .conversation-info__icon-button:hover {
   background: var(--info-hover);
+  color: var(--info-ink);
 }
 
 .conversation-info__icon-button svg {
@@ -121,7 +130,7 @@
 .conversation-info__scroller {
   min-height: 0;
   flex: 1 1 auto;
-  padding: 0 12px 16px;
+  padding: 0 0 16px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -135,15 +144,23 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 20px 8px 16px;
+  padding: 24px 16px 16px;
   text-align: center;
 }
 
 .conversation-info__avatar {
   position: relative;
   display: inline-grid;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.conversation-info__avatar .conversation-avatar--lg {
+  width: 80px;
+  height: 80px;
+}
+
+.conversation-info__avatar .conversation-avatar--cover.conversation-avatar--lg {
+  border-radius: 20px;
 }
 
 /* MSG-UX-POLISH-01: the real presence dot, only while the peer is online. */
@@ -158,100 +175,115 @@
   background: var(--msg-green-dot, #16a34a);
 }
 
-/* Messenger-style recent-activity pill ("1 giờ"), only while the peer is
-   not online; the status line under the name says the same in words. */
+/* Messenger-style recent-activity pill ("1 giờ") centred under the avatar,
+   only while the peer is not online; the status line says it in words. */
 .conversation-info__presence-badge {
   position: absolute;
-  right: -6px;
-  bottom: 0;
+  bottom: -6px;
+  left: 50%;
   padding: 0 7px;
   border: 3px solid var(--info-plane);
   border-radius: 999px;
   background: color-mix(
     in srgb,
     var(--msg-green, #15803d) 15%,
-    var(--info-card)
+    var(--info-tile)
   );
   color: var(--msg-green-hover, #166534);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: var(--font-weight-semibold);
-  line-height: 18px;
+  line-height: 16px;
   pointer-events: none;
+  transform: translateX(-50%);
   white-space: nowrap;
-}
-
-.conversation-info__avatar .conversation-avatar--lg {
-  width: 88px;
-  height: 88px;
-}
-
-.conversation-info__avatar .conversation-avatar--cover.conversation-avatar--lg {
-  border-radius: 22px;
 }
 
 .conversation-info__name {
   max-width: 100%;
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.01em;
   line-height: 1.3;
 }
 
-.conversation-info__status {
-  margin: 0;
+/* MSG-NICKNAME-01: the member's own name under the viewer's nickname. */
+.conversation-info__original {
+  max-width: 100%;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
   color: var(--info-muted);
-  font-size: 14px;
+  font-size: 12.5px;
   line-height: 1.4;
 }
 
-/* ---------- Quick action tiles ---------- */
-.conversation-info__actions {
-  display: grid;
-  gap: 8px;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+.conversation-info__status {
+  margin: 2px 0 0;
+  color: var(--info-muted);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
-.conversation-info__tile {
+/* ---------- Quick actions: round icon over a short label ---------- */
+.conversation-info__actions {
   display: flex;
-  min-width: 0;
-  height: 66px;
-  flex-direction: column;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 5px;
-  padding: 0 4px;
+  gap: 8px 20px;
+  padding: 0 16px 20px;
+}
+
+.conversation-info__action {
+  display: grid;
+  min-width: 76px;
+  max-width: 96px;
+  justify-items: center;
+  gap: 6px;
+  padding: 4px;
   border: 0;
-  border-radius: 14px;
-  background: var(--info-card);
-  color: var(--info-ink);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--info-muted);
   cursor: pointer;
   font: inherit;
   text-decoration: none;
+}
+
+.conversation-info__action-circle {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--info-tile);
+  color: var(--info-ink);
   transition: background-color 120ms ease;
 }
 
-.conversation-info__tile:hover {
+.conversation-info__action:hover .conversation-info__action-circle {
   background: var(--info-hover);
 }
 
-.conversation-info__tile:active {
+.conversation-info__action:active .conversation-info__action-circle {
   background: var(--info-pressed);
 }
 
-.conversation-info__tile[data-active] {
+.conversation-info__action[data-active] .conversation-info__action-circle {
   background: var(--info-accent-soft);
   color: var(--info-accent-ink);
 }
 
-.conversation-info__tile svg {
-  width: 21px;
-  height: 21px;
+.conversation-info__action[data-active]:hover
+  .conversation-info__action-circle {
+  background: var(--info-accent-soft-hover);
 }
 
-.conversation-info__tile span {
+.conversation-info__action-circle svg {
+  width: 20px;
+  height: 20px;
+}
+
+.conversation-info__action-label {
   max-width: 100%;
   overflow: hidden;
   font-size: 12px;
@@ -261,16 +293,43 @@
   white-space: nowrap;
 }
 
-.conversation-info__tile[data-active] span {
-  font-weight: var(--font-weight-semibold);
+/* ---------- Details: a collapsible list of flat rows ---------- */
+.conversation-info__details {
+  padding: 8px;
+  border-top: 1px solid var(--info-line);
 }
 
-/* ---------- Cards and rows ---------- */
-.conversation-info__card {
-  margin-top: 12px;
-  padding: 6px;
-  border-radius: 18px;
-  background: var(--info-card);
+.conversation-info__details-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--info-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+.conversation-info__details-toggle:hover {
+  background: var(--info-hover);
+}
+
+.conversation-info__details-toggle svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  transition: transform 120ms ease;
+}
+
+.conversation-info__details-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
 }
 
 .conversation-info__rows {
@@ -280,14 +339,19 @@
   list-style: none;
 }
 
+/* `display: grid` would otherwise win over the `hidden` attribute. */
+.conversation-info__rows[hidden] {
+  display: none;
+}
+
 .conversation-info__row {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 14px;
-  padding: 9px 10px;
+  gap: 12px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -295,26 +359,22 @@
   text-decoration: none;
 }
 
-.conversation-info__row--link,
-.conversation-info__row--danger {
+.conversation-info__row--link {
   cursor: pointer;
 }
 
-.conversation-info__row--link:hover,
-.conversation-info__row--danger:hover {
+.conversation-info__row--link:hover {
   background: var(--info-hover);
 }
 
-/* MSG-UX-POLISH-01: one neutral tile for every detail row (the info is
-   the text, not the colour); only the delete row stays red. */
+/* MSG-UX-POLISH-01: one neutral icon for every detail row (the info is the
+   text, not the colour); no tile, as in the list's rows. */
 .conversation-info__row-icon {
   display: inline-grid;
-  width: 34px;
-  height: 34px;
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 10px;
-  background: var(--info-pressed);
   color: var(--info-muted);
 }
 
@@ -323,21 +383,16 @@
   height: 18px;
 }
 
-.conversation-info__row-icon[data-tone="red"] {
-  background: var(--info-tone-red);
-  color: #ffffff;
-}
-
 .conversation-info__row-text {
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
-  gap: 2px;
+  gap: 1px;
 }
 
 .conversation-info__row-value {
   overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -347,87 +402,76 @@
   line-height: 1.35;
 }
 
-.conversation-info__row--danger .conversation-info__row-value {
-  color: var(--info-danger);
-  font-weight: var(--font-weight-medium);
-}
-
 .conversation-info__row-chevron {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
   color: var(--info-muted);
 }
 
 /* ---------- Shared content ---------- */
 .conversation-info__shared {
-  margin-top: 4px;
+  padding-bottom: 8px;
+  border-top: 1px solid var(--info-line);
 }
 
 .conversation-info__tabbar {
   position: sticky;
   z-index: 2;
   top: 0;
-  padding: 10px 0 8px;
+  padding-top: 6px;
   background: var(--info-plane);
 }
 
 .conversation-info__tabs {
   display: flex;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 18px;
-  background: var(--info-card);
+  gap: 16px;
+  margin: 0 16px;
+  border-bottom: 1px solid var(--info-line);
 }
 
 .conversation-info__tab {
   display: inline-flex;
-  min-width: 0;
-  height: 38px;
-  flex: 1 1 0;
+  min-height: 34px;
   align-items: center;
-  justify-content: center;
   gap: 6px;
+  padding: 0 1px;
   border: 0;
-  border-radius: 14px;
   background: transparent;
   color: var(--info-muted);
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
-  font-weight: var(--font-weight-medium);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .conversation-info__tab:hover {
-  background: var(--info-hover);
   color: var(--info-ink);
 }
 
 .conversation-info__tab[aria-selected="true"] {
-  background: var(--info-accent-soft);
+  box-shadow: inset 0 -2px 0 var(--info-accent-line);
   color: var(--info-accent-ink);
-  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-info__tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .conversation-info__tab-count {
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: var(--font-weight-medium);
 }
 
 .conversation-info__content {
-  min-height: 160px;
-  overflow: clip;
-  border-radius: 18px;
-  background: var(--info-card);
+  min-height: 120px;
 }
 
-/* "Chọn ảnh" (was in the removed ⋮ menu): a quiet text button above the
-   photo grid. */
+/* "Chọn ảnh": a quiet text button above the photo grid. */
 .conversation-info__media-tools {
   display: flex;
   justify-content: flex-end;
-  padding: 8px 8px 0;
+  padding: 8px 12px 0;
 }
 
 .conversation-info__select-button {
@@ -437,7 +481,7 @@
   gap: 6px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--info-accent-ink);
   cursor: pointer;
@@ -455,18 +499,14 @@
   height: 16px;
 }
 
-.conversation-info__group + .conversation-info__group {
-  margin-top: 6px;
-}
-
 .conversation-info__month {
   position: sticky;
   z-index: 1;
-  /* Just under the sticky tab bar (10 + 48 + 8 px). */
-  top: 66px;
+  /* Just under the sticky tab bar (6 + 34 + 1 px). */
+  top: 41px;
   margin: 0;
-  padding: 10px 12px 6px;
-  background: var(--info-card);
+  padding: 12px 16px 8px;
+  background: var(--info-plane);
   color: var(--info-muted);
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
@@ -476,8 +516,8 @@
 .conversation-info__grid {
   display: grid;
   margin: 0;
-  padding: 0;
-  gap: 2px;
+  padding: 0 16px;
+  gap: 4px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
 }
@@ -489,8 +529,13 @@
   padding: 0;
   overflow: hidden;
   border: 0;
+  border-radius: 6px;
   aspect-ratio: 1;
   background: var(--info-skeleton);
+  cursor: zoom-in;
+}
+
+.conversation-info[data-selecting] .conversation-info__thumb {
   cursor: pointer;
 }
 
@@ -558,8 +603,9 @@
 
 .conversation-info__list {
   display: grid;
+  gap: 2px;
   margin: 0;
-  padding: 0 6px 6px;
+  padding: 0 8px;
   list-style: none;
 }
 
@@ -567,7 +613,7 @@
 .conversation-info__link {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   border-radius: 12px;
 }
 
@@ -576,13 +622,17 @@
   background: var(--info-hover);
 }
 
+.conversation-info__file {
+  padding-right: 8px;
+}
+
 .conversation-info__file-main {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
   align-items: center;
   gap: 12px;
-  padding: 8px 6px;
+  padding: 8px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -592,12 +642,45 @@
   text-align: left;
 }
 
+/* A white 40px tile with the file's artwork (or the link glyph). */
+.conversation-info__file-tile {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--info-tile);
+  color: var(--info-muted);
+}
+
+.conversation-info__file-tile img {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.conversation-info__file-tile > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.conversation-info__file-tile .file-type-icon.file-type-icon--sm {
+  width: 22px;
+  height: 22px;
+}
+
+.conversation-info__file-tile .file-type-icon--sm .file-type-icon__glyph {
+  width: 20px;
+  height: 20px;
+}
+
 .conversation-info__file-text,
 .conversation-info__link-text {
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
-  gap: 2px;
+  gap: 1px;
 }
 
 .conversation-info__file-name,
@@ -605,7 +688,6 @@
   overflow: hidden;
   color: var(--info-ink);
   font-size: 14px;
-  font-weight: var(--font-weight-medium);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -623,40 +705,27 @@
 }
 
 .conversation-info__link {
-  padding: 8px 6px;
+  padding: 8px;
   gap: 12px;
 }
 
-.conversation-info__link-tile {
-  display: inline-grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--info-accent-soft);
-  color: var(--info-accent-ink);
-  font-size: 17px;
-  font-weight: var(--font-weight-bold);
-}
-
 .conversation-info__link-title {
-  color: var(--info-accent-ink);
   text-decoration: none;
 }
 
 .conversation-info__link-title:hover {
+  color: var(--info-accent-ink);
   text-decoration: underline;
 }
 
 .conversation-info__round-button {
   display: inline-grid;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: 8px;
   background: transparent;
   color: var(--info-muted);
   cursor: pointer;
@@ -679,11 +748,11 @@
 }
 
 .conversation-info__loading[data-tab="media"] {
-  padding-top: 34px;
+  padding-top: 12px;
 }
 
 .conversation-info__loading:not([data-tab="media"]) {
-  padding: 12px;
+  padding: 8px 16px;
 }
 
 .conversation-info__skeleton {
@@ -697,7 +766,6 @@
 }
 
 .conversation-info__grid > .conversation-info__skeleton {
-  border-radius: 0;
   aspect-ratio: 1;
 }
 
@@ -705,14 +773,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 0;
+  padding: 8px 0;
 }
 
 .conversation-info__skeleton--tile {
   width: 40px;
   height: 40px;
   flex: 0 0 auto;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .conversation-info__skeleton-lines {
@@ -731,12 +799,32 @@
   }
 }
 
+/* One honest line when a tab is empty, or while older pages load. */
+.conversation-info__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 24px 20px 12px;
+  color: var(--info-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.conversation-info__empty svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
 .conversation-info__state {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 32px 20px;
+  padding: 28px 20px;
   text-align: center;
 }
 
@@ -747,7 +835,7 @@
   margin-bottom: 4px;
   place-items: center;
   border-radius: 50%;
-  background: var(--info-plane);
+  background: var(--info-tile);
   color: var(--info-muted);
 }
 
@@ -762,7 +850,7 @@
 
 .conversation-info__state-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: var(--font-weight-semibold);
 }
 
@@ -780,28 +868,29 @@
   font-size: 12px;
 }
 
+/* Quiet outline buttons, like the list's secondary actions. */
 .conversation-info__state-button,
 .conversation-info__more-button {
   display: inline-flex;
-  min-height: 36px;
+  min-height: 32px;
   align-items: center;
   justify-content: center;
   gap: 6px;
   margin-top: 6px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--info-accent-soft);
-  color: var(--info-accent-ink);
+  padding: 0 14px;
+  border: 1px solid var(--info-outline);
+  border-radius: 8px;
+  background: var(--info-tile);
+  color: var(--info-ink);
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: var(--font-weight-semibold);
 }
 
 .conversation-info__state-button:hover,
 .conversation-info__more-button:hover:not(:disabled) {
-  filter: brightness(0.97);
+  background: var(--info-hover);
 }
 
 .conversation-info__more-button:disabled {
@@ -819,7 +908,7 @@
   display: grid;
   justify-items: center;
   gap: 4px;
-  padding: 10px 12px 14px;
+  padding: 12px 16px 4px;
 }
 
 .conversation-info__more-hint {
@@ -843,6 +932,39 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ---------- Delete: a plain red row, last ---------- */
+.conversation-info__danger-zone {
+  padding: 8px;
+  border-top: 1px solid var(--info-line);
+}
+
+.conversation-info__delete {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--info-danger);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+}
+
+.conversation-info__delete:hover {
+  background: var(--info-danger-hover);
+}
+
+.conversation-info__delete svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
 }
 
 /* ---------- Select mode bar and notices ---------- */
@@ -1252,22 +1374,25 @@
   }
 
   .conversation-info__thumb img,
-  .conversation-info__tile {
+  .conversation-info__action-circle,
+  .conversation-info__details-toggle svg {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
   .conversation-info,
-  .conversation-info__card,
-  .conversation-info__content,
-  .conversation-info__tabs,
+  .conversation-info__action-circle,
+  .conversation-info__file-tile,
   .conversation-info__selectbar {
     border: 1px solid CanvasText;
   }
 
-  .conversation-info__tab[aria-selected="true"],
-  .conversation-info__tile[data-active] {
+  .conversation-info__tab[aria-selected="true"] {
+    box-shadow: inset 0 -2px 0 Highlight;
+  }
+
+  .conversation-info__action[data-active] .conversation-info__action-circle {
     outline: 2px solid Highlight;
   }
 

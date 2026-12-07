@@ -334,6 +334,8 @@ export type UpdateRoomConversationSettingsRequest =
 /** MSG-SYNC-05A (ADR-0048 v2 §6): class pin setting and unseen reactions. */
 export type UpdateClassConversationSettingsRequest =
   components["schemas"]["UpdateClassConversationSettingsRequest"];
+export type UpdateConversationNicknameRequest =
+  components["schemas"]["UpdateConversationNicknameRequest"];
 export type MarkConversationReactionsReadResponse =
   components["schemas"]["MarkConversationReactionsReadResponse"];
 /** MSG-UX-POLISH-01 (ADR-0053): presence, room metadata, media counts. */
@@ -5067,6 +5069,42 @@ export async function updateClassConversationSettings(
   requireTenantScope(tenantID);
   const { data, error, response } = await createTutorHubClient(options).PUT(
     "/api/v1/conversations/{conversation_id}/class-settings",
+    {
+      params: {
+        path: { conversation_id: conversationID },
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: input,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<Conversation>(
+    data as Conversation | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-NICKNAME-01: sets (or, with `null` or an empty string, clears) the
+ * viewer's private nickname for the other member of a direct conversation.
+ * The response carries it as `viewer_nickname`; `title` keeps the real name.
+ */
+export async function updateConversationNickname(
+  tenantID: string,
+  conversationID: string,
+  input: UpdateConversationNicknameRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<Conversation> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/conversations/{conversation_id}/nickname",
     {
       params: {
         path: { conversation_id: conversationID },

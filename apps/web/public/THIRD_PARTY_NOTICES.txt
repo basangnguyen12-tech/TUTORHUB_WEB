@@ -168,3 +168,17 @@ Used in:   Overview navigation item in the main web sidebar
 Changes:   Adapted into an inline React SVG component inheriting currentColor
            and stroke-width 1.8 on a 24x24 viewBox (CC BY 4.0 Section 3(a)(1)(B)).
            480 Design does not endorse TutorHub or its use of the material.
+
+------------------------------------------------------------------------
+File Type Vectors ("Files 8" collection via SVG Repo)
+------------------------------------------------------------------------
+
+Material:  Folded-document file-format icons (pdf, doc, xls, png, html) from
+           the "Files 8" vector collection on SVG Repo.
+Source:    https://www.svgrepo.com/collection/files-8/
+License:   CC0 / SVG Repo License (commercial and personal use permitted;
+           not redistributed as a standalone icon collection).
+Used in:   File attachment tiles in ConversationInfoPanel
+           (apps/web/public/images/file-types/{pdf,doc,xls,png,html}.svg).
+Changes:   Stripped XML/editor preamble comments and normalized 512x512
+           viewBox markup for static serving.

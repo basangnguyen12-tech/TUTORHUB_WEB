@@ -24,6 +24,8 @@ type Service struct {
 	// minute (MSG-UX-POLISH-01).
 	presenceUpdates *actorRateLimiter
 	presenceTouches *actorRateLimiter
+	// nicknameUpdates bounds nickname changes per actor (MSG-NICKNAME-01).
+	nicknameUpdates *actorRateLimiter
 }
 
 // ServiceOption configures optional conversation capabilities.
@@ -54,6 +56,9 @@ func NewService(repository Repository, options ...ServiceOption) (*Service, erro
 			presenceRateLimit, presenceRateWindow, actorPresenceRateQuota,
 		),
 		presenceTouches: newActorRateLimiter(1, presenceWriteInterval, actorPresenceRateQuota),
+		nicknameUpdates: newActorRateLimiter(
+			nicknameRateLimit, nicknameRateWindow, actorNicknameRateQuota,
+		),
 	}
 	for _, option := range options {
 		if option != nil {

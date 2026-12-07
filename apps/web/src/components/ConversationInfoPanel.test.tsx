@@ -267,7 +267,7 @@ describe("ConversationInfoPanel", () => {
       ),
     ).toEqual(["neutral"]);
 
-    // Profile → quick actions → shared media → details → delete, last.
+    // Profile → quick actions → details → shared media → delete, last.
     const actions = within(panel).getByRole("group", { name: "Quick actions" });
     const sharedContent = within(panel).getByRole("region", {
       name: "Shared content",
@@ -275,7 +275,10 @@ describe("ConversationInfoPanel", () => {
     const deleteRow = within(panel).getByRole("button", {
       name: /Delete conversation/,
     });
-    const order = [actions, sharedContent, details, deleteRow];
+    expect(deleteRow).toHaveAccessibleDescription(
+      "Only deletes the history on your side",
+    );
+    const order = [actions, details, sharedContent, deleteRow];
     order.slice(1).forEach((node, index) => {
       expect(
         order[index]!.compareDocumentPosition(node) &
@@ -478,9 +481,12 @@ describe("ConversationInfoPanel", () => {
       pages: [page([message(5, "Không có tệp")], "older")],
     });
 
-    expect(screen.getByText("No photos yet")).toBeVisible();
+    // No server count: older pages may or may not hold photos, so the
+    // panel says so in one line and leaves loading them to the viewer.
     expect(
-      screen.getByText(/Load older messages to keep looking/),
+      screen.getByText(
+        "Nothing in the loaded messages yet. Load older messages to keep looking.",
+      ),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     expect(
@@ -629,5 +635,186 @@ describe("ConversationInfoPanel", () => {
       screen.getByRole("button", { name: "Close conversation info" }),
     );
     expect(overlay.handlers.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("says in one line when a tab has nothing", () => {
+    renderPanel({ pages: [page([message(1, "Chào thầy")])] });
+
+    expect(
+      screen.getByText("No photos in this conversation yet."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Links/ }));
+    expect(
+      screen.getByText("No links in this conversation yet."),
+    ).toBeVisible();
+  });
+
+  it("loads older pages itself while the server count says photos exist", async () => {
+    const counted = {
+      ...directConversation,
+      shared_media_counts: { files: 0, images: 1 },
+    };
+    const fetchMock = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/content")) {
+        return new Response(new Blob(["png"]), {
+          headers: { "Content-Type": "image/png" },
+        });
+      }
+      if (url.pathname.endsWith("/messages")) {
+        return jsonResponse(page([message(1, "", [photoB])]));
+      }
+      return jsonResponse(counted);
+    });
+    renderPanel({
+      conversation: counted,
+      fetchMock,
+      pages: [page([message(5, "Không có tệp")], "older")],
+    });
+
+    expect(
+      screen.getByText("Loading photos from older messages…"),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: "Open photo board.png" }),
+    ).toBeVisible();
+    const older = fetchMock.mock.calls
+      .map((call) => new URL((call as unknown as [Request])[0].url))
+      .find((url) => url.pathname.endsWith("/messages"));
+    expect(older?.searchParams.get("cursor")).toBe("older");
+  });
+
+  it("collapses and expands the details list", () => {
+    renderPanel({ pages: [page([])] });
+
+    const toggle = screen.getByRole("button", { name: "Details" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Conversation started")).toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Conversation started")).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByText("Conversation started")).toBeVisible();
+  });
+
+  it("shows coloured file artwork and a link glyph on white tiles", () => {
+    renderPanel({ pages: [page(sharedMessages)] });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Files/ }));
+    const artwork = screen
+      .getByRole("tabpanel")
+      .querySelector(".conversation-info__file-tile img");
+    expect(artwork).toHaveAttribute("src", "/images/file-types/pdf.svg");
+    expect(artwork).toHaveAttribute("alt", "");
+    fireEvent.click(screen.getByRole("tab", { name: /Links/ }));
+    expect(
+      screen
+        .getByRole("tabpanel")
+        .querySelector(".conversation-info__file-tile svg"),
+    ).not.toBeNull();
+  });
+
+  it("shows the viewer's nickname with the member's own name under it", () => {
+    renderPanel({
+      conversation: { ...directConversation, viewer_nickname: "Cô My" },
+      pages: [page([])],
+    });
+
+    expect(screen.getByRole("heading", { name: "Cô My" })).toBeVisible();
+    expect(screen.getByText("Real name: TutorHub Student")).toBeVisible();
+  });
+
+  it("offers a nickname only in direct chats", () => {
+    renderPanel({ conversation: classConversation, pages: [page([])] });
+    expect(screen.queryByRole("button", { name: "Nickname" })).toBeNull();
+  });
+
+  it("sets a private nickname from the dialog and announces it", async () => {
+    const requests: Request[] = [];
+    const fetchMock = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/auth/csrf")) {
+        return jsonResponse({ csrf_token: "nickname-csrf" });
+      }
+      if (url.pathname.endsWith(`/conversations/${conversationID}/nickname`)) {
+        requests.push(request.clone());
+        return jsonResponse({
+          ...directConversation,
+          viewer_nickname: "Cô My",
+        });
+      }
+      return jsonResponse(page([]));
+    });
+    renderPanel({ fetchMock, pages: [page([])] });
+
+    const tile = screen.getByRole("button", { name: "Nickname" });
+    expect(tile).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(tile);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Set a nickname",
+    });
+    const input = within(dialog).getByRole("textbox", { name: "Nickname" });
+    expect(input).toHaveValue("TutorHub Student");
+    expect(input).toHaveFocus();
+
+    fireEvent.change(input, { target: { value: "x".repeat(41) } });
+    expect(
+      within(dialog).getByText("A nickname can have at most 40 characters."),
+    ).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(requests).toHaveLength(0);
+
+    fireEvent.change(input, { target: { value: "  Cô My  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(requests).toHaveLength(1);
+    const [put] = requests;
+    expect(put!.method).toBe("PUT");
+    expect(put!.headers.get("X-CSRF-Token")).toBe("nickname-csrf");
+    await expect(put!.json()).resolves.toEqual({ nickname: "Cô My" });
+    expect(screen.getByText("Nickname set to Cô My")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Nickname" })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the nickname dialog open with the reason when saving fails", async () => {
+    const fetchMock = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/auth/csrf")) {
+        return jsonResponse({ csrf_token: "nickname-csrf" });
+      }
+      if (url.pathname.endsWith("/nickname")) {
+        return jsonResponse(
+          {
+            code: "quota_exceeded",
+            status: 429,
+            title: "Too Many Requests",
+            type: "about:blank",
+          },
+          429,
+        );
+      }
+      return jsonResponse(page([]));
+    });
+    renderPanel({ fetchMock, pages: [page([])] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Nickname" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Set a nickname",
+    });
+    fireEvent.change(
+      within(dialog).getByRole("textbox", { name: "Nickname" }),
+      {
+        target: { value: "Cô My" },
+      },
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "You changed nicknames too often. Try again in a few minutes.",
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

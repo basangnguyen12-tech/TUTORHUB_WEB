@@ -273,6 +273,8 @@ func TestMessageServiceListCursorScopeAndMonotonicReadInput(t *testing.T) {
 }
 
 type fakeRepository struct {
+	// MSG-NICKNAME-01.
+	nickname fakeNicknameRepository
 	// MSG-UX-POLISH-01.
 	presence fakePresenceRepository
 	getInput GetInput

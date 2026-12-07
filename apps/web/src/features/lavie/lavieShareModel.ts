@@ -1,4 +1,5 @@
 import type { Conversation } from "@tutorhub/api-client";
+import { conversationSearchText } from "../../app/conversationNickname";
 import { foldSearchText } from "../../app/conversationPreferences";
 
 /** LAVIE-04B: where a shared Lavie card landed (for the success notice). */
@@ -28,7 +29,10 @@ export function lavieShareTargets(
     if (conversation.kind !== "direct" && conversation.kind !== "class")
       continue;
     if (conversation.viewer_access.can_post_messages !== true) continue;
-    if (folded && !foldSearchText(conversation.title).includes(folded))
+    if (
+      folded &&
+      !foldSearchText(conversationSearchText(conversation)).includes(folded)
+    )
       continue;
     targets.push({
       conversation,

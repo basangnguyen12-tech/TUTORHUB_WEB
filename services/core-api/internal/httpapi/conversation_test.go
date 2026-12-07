@@ -447,6 +447,8 @@ func TestConversationMessageHandlersRequireCSRFAndMapConflictsAndRateLimit(t *te
 }
 
 type fakeConversationService struct {
+	// MSG-NICKNAME-01.
+	nickname fakeNicknameService
 	// MSG-SYNC-05A.
 	slice5 fakeSlice5Service
 	// MSG-SYNC-04.

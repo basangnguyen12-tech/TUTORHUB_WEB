@@ -34,6 +34,7 @@ import {
   sendConversationMessage,
   setConversationMessagePin,
   updateClassConversationSettings,
+  updateConversationNickname,
   updateConversationViewerMarks,
   updateRoomConversationSettings,
   uploadConversationAttachment,
@@ -1977,6 +1978,42 @@ export function useUpdateClassConversationSettings(
     onSuccess: (conversation) => {
       if (!tenantID) return;
       mergeCachedConversation(queryClient, tenantID, conversation);
+    },
+    retry: shouldRetryIdempotentMutation,
+    retryDelay: idempotentMutationRetryDelay,
+    scope: conversationCSRFMutationScope,
+  });
+}
+
+/**
+ * MSG-NICKNAME-01: sets (a string) or clears (`null`) the viewer's private
+ * nickname for the other member of a direct conversation. The merge writes
+ * `viewer_nickname` explicitly, so a cleared nickname (absent from the
+ * response) also leaves the cached list rows and detail.
+ */
+export function useUpdateConversationNickname(
+  tenantID: string | undefined,
+  conversationID: string | undefined,
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (nickname: string | null) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return updateConversationNickname(
+        tenantID ?? "",
+        conversationID ?? "",
+        { nickname },
+        csrf.csrf_token,
+        { baseUrl: getApiBaseUrl() },
+      );
+    },
+    onSuccess: (conversation) => {
+      if (!tenantID) return;
+      mergeCachedConversation(queryClient, tenantID, {
+        ...conversation,
+        viewer_nickname: conversation.viewer_nickname,
+      });
     },
     retry: shouldRetryIdempotentMutation,
     retryDelay: idempotentMutationRetryDelay,

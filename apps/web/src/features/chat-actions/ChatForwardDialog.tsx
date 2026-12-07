@@ -14,6 +14,7 @@ import {
   useConversations,
   useForwardConversationMessage,
 } from "../../app/conversations";
+import { conversationDisplayTitle } from "../../app/conversationNickname";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import {
   CHAT_FORWARD_NOTE_MAX,
@@ -170,7 +171,9 @@ export function ChatForwardDialog({
     let done = steps.filter((step) => step.sent).length;
     setStatus(conversation.id, { done, state: "sending", total });
     setAnnouncement(
-      t("chatActions.forwardSendingTo", { title: conversation.title }),
+      t("chatActions.forwardSendingTo", {
+        title: conversationDisplayTitle(conversation),
+      }),
     );
     for (const step of steps) {
       if (step.sent) continue;
@@ -199,7 +202,7 @@ export function ChatForwardDialog({
         setAnnouncement(
           t("chatActions.forwardFailedTo", {
             error: text,
-            title: conversation.title,
+            title: conversationDisplayTitle(conversation),
           }),
         );
         return;
@@ -210,9 +213,11 @@ export function ChatForwardDialog({
       batch
         ? t("chatActions.forwardSentManyTo", {
             count: items.length,
-            title: conversation.title,
+            title: conversationDisplayTitle(conversation),
           })
-        : t("chatActions.forwardSentTo", { title: conversation.title }),
+        : t("chatActions.forwardSentTo", {
+            title: conversationDisplayTitle(conversation),
+          }),
     );
   };
 
@@ -369,7 +374,7 @@ export function ChatForwardDialog({
                       {avatar(conversation)}
                       <span className="chat-forward-target__text">
                         <span className="chat-forward-target__title">
-                          {conversation.title}
+                          {conversationDisplayTitle(conversation)}
                         </span>
                         <span
                           className={
@@ -394,7 +399,7 @@ export function ChatForwardDialog({
                               : failed
                                 ? "chatActions.forwardRetryLabel"
                                 : "chatActions.forwardSendLabel",
-                          { title: conversation.title },
+                          { title: conversationDisplayTitle(conversation) },
                         )}
                         className="chat-forward-target__send"
                         data-state={status?.state ?? "idle"}

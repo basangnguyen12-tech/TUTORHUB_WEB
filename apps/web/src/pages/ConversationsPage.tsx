@@ -39,13 +39,13 @@ import {
   BellOff,
   ChevronDown,
   Mail,
-  MessageSquarePlus,
   MoreHorizontal,
   PanelRight,
   Pin,
   RefreshCw,
   School,
   Search,
+  SquarePen,
   Video,
   X,
 } from "lucide-react";
@@ -84,6 +84,7 @@ import {
   type ConversationMuteDuration,
 } from "../app/conversationPreferences";
 import { useConversationInfoPanelState } from "../app/conversationInfo";
+import { conversationDisplayTitle } from "../app/conversationNickname";
 import {
   conversationCreationAvailability,
   conversationQueryKeys,
@@ -699,7 +700,9 @@ export function ConversationsPage() {
           if (!quiet) {
             setRowError({
               item,
-              text: t("conversations.rowReadError", { title: item.title }),
+              text: t("conversations.rowReadError", {
+                title: conversationDisplayTitle(item),
+              }),
             });
           }
         },
@@ -724,7 +727,11 @@ export function ConversationsPage() {
     deleteConfirmed.current = item.id;
     setDeleteTarget(null);
     setRowError(null);
-    setRowFeedback(t("conversations.deletedFeedback", { title: item.title }));
+    setRowFeedback(
+      t("conversations.deletedFeedback", {
+        title: conversationDisplayTitle(item),
+      }),
+    );
     if (conversationId === item.id) {
       navigate("/app/messages");
     }
@@ -738,7 +745,9 @@ export function ConversationsPage() {
     <Menu>
       <MenuTrigger asChild>
         <button
-          aria-label={t("conversations.rowOptions", { title: item.title })}
+          aria-label={t("conversations.rowOptions", {
+            title: conversationDisplayTitle(item),
+          })}
           className="conversation-list__more"
           data-tooltip={t("conversations.rowOptionsTooltip")}
           ref={(element) => {
@@ -763,7 +772,7 @@ export function ConversationsPage() {
                 pinned
                   ? "conversations.unpinnedFeedback"
                   : "conversations.pinnedFeedback",
-                { title: item.title },
+                { title: conversationDisplayTitle(item) },
               );
             })
           }
@@ -777,7 +786,7 @@ export function ConversationsPage() {
               runRowAction(item, () => {
                 markRowRead(item);
                 return t("conversations.markedReadFeedback", {
-                  title: item.title,
+                  title: conversationDisplayTitle(item),
                 });
               })
             }
@@ -790,7 +799,7 @@ export function ConversationsPage() {
               runRowAction(item, () => {
                 conversationPreferences.markUnread(item.id);
                 return t("conversations.markedUnreadFeedback", {
-                  title: item.title,
+                  title: conversationDisplayTitle(item),
                 });
               })
             }
@@ -805,7 +814,7 @@ export function ConversationsPage() {
               runRowAction(item, () => {
                 conversationPreferences.unmute(item.id);
                 return t("conversations.unmutedFeedback", {
-                  title: item.title,
+                  title: conversationDisplayTitle(item),
                 });
               })
             }
@@ -823,7 +832,7 @@ export function ConversationsPage() {
                     runRowAction(item, () => {
                       conversationPreferences.mute(item.id, option.duration);
                       return t("conversations.mutedFeedback", {
-                        title: item.title,
+                        title: conversationDisplayTitle(item),
                       });
                     })
                   }
@@ -963,7 +972,7 @@ export function ConversationsPage() {
                       </span>
                     </>
                   ) : (
-                    item.title
+                    conversationDisplayTitle(item)
                   )}
                   {online && (
                     <span className="visually-hidden">
@@ -1374,7 +1383,7 @@ export function ConversationsPage() {
                 size="sm"
                 variant="quiet"
               >
-                <MessageSquarePlus />
+                <SquarePen />
               </IconButton>
             </div>
           </header>
@@ -1819,7 +1828,7 @@ export function ConversationsPage() {
           <DialogTitle>{t("conversations.deleteTitle")}</DialogTitle>
           <DialogDescription>
             {t("conversations.deleteDescription", {
-              title: deleteTarget?.title ?? "",
+              title: deleteTarget ? conversationDisplayTitle(deleteTarget) : "",
             })}
           </DialogDescription>
           <DialogFooter className="conversations-dialog__footer">
@@ -2120,7 +2129,7 @@ function ConversationDetail({
               ref={detailHeading}
               tabIndex={-1}
             >
-              {item.title}
+              {conversationDisplayTitle(item)}
             </h2>
             <p
               className="conversation-detail-panel__meta"

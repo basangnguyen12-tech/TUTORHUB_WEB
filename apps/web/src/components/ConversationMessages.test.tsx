@@ -2137,6 +2137,7 @@ describe("ConversationMessages", () => {
         name: "Contact card for TutorHub Teacher",
       });
       expect(within(own).queryByRole("button")).not.toBeInTheDocument();
+      expect(within(own).getByText("You")).toBeVisible();
       // Message text never produces an actionable card.
       expect(
         screen.getAllByRole("region", { name: /^Contact card for/ }),
@@ -2156,6 +2157,64 @@ describe("ConversationMessages", () => {
       await expect(direct?.json()).resolves.toEqual({
         source_message_id: "10000000-0000-4000-8000-000000000001",
       });
+    });
+
+    it("offers a retry on a failed contact card and drops the button without permission", async () => {
+      const base = cardFetch([
+        cardMessage(1, {
+          available: true,
+          display_name: "Nguyễn Văn An",
+          kind: "contact_card",
+          user_id: "0d6e7a51-5d3c-4c1b-8a6f-7e8a9b0c1d2e",
+        }),
+        cardMessage(2, {
+          available: true,
+          display_name: "Trần Thị Bình",
+          kind: "contact_card",
+          user_id: "1e7f8b62-6e4d-4d2c-9b70-8f9a0b1c2d3f",
+        }),
+      ]);
+      const fetchMock = vi.fn(async (request: Request) => {
+        const url = new URL(request.url);
+        if (url.pathname.endsWith("/api/v1/conversations/direct")) {
+          const body = (await request.clone().json()) as {
+            source_message_id: string;
+          };
+          return body.source_message_id.endsWith("1")
+            ? jsonResponse(
+                { status: 500, title: "Server error", type: "about:blank" },
+                500,
+              )
+            : jsonResponse(
+                { status: 403, title: "Forbidden", type: "about:blank" },
+                403,
+              );
+        }
+        return (base as (request: Request) => Promise<Response>)(request);
+      });
+      renderMessages(fetchMock, { conversation: classConversation });
+
+      const failing = await screen.findByRole("region", {
+        name: "Contact card for Nguyễn Văn An",
+      });
+      fireEvent.click(within(failing).getByRole("button", { name: "Message" }));
+      expect(await within(failing).findByRole("alert")).toHaveTextContent(
+        "Something went wrong. Try again.",
+      );
+      expect(
+        within(failing).getByRole("button", { name: "Try again" }),
+      ).toBeVisible();
+
+      const forbidden = screen.getByRole("region", {
+        name: "Contact card for Trần Thị Bình",
+      });
+      fireEvent.click(
+        within(forbidden).getByRole("button", { name: "Message" }),
+      );
+      expect(await within(forbidden).findByRole("alert")).toHaveTextContent(
+        "You don't have permission to do this.",
+      );
+      expect(within(forbidden).queryByRole("button")).not.toBeInTheDocument();
     });
 
     it("shows the instant class countdown, join link and closed states", async () => {

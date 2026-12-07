@@ -1,13 +1,16 @@
 /**
- * MSG-INFO-PANEL-01: Telegram-style conversation info column for Messages.
+ * MSG-INFO-PANEL-01: conversation info column for Messages.
  *
- * Hero (avatar, name, status) → quick action tiles → shared Photos / Files /
- * Links with sticky tabs and month headers, a select mode for photos and a
- * full-screen photo viewer → detail card built only from real conversation
- * data → "delete" card last (MSG-UX-POLISH-01, ADR-0053 §3). Shared content comes from the thread's own
- * message cache (see app/conversationInfo.ts); attachment bytes are loaded
- * through the authenticated content endpoint into revocable object URLs
- * that never outlive the panel.
+ * Hero (avatar, name or the viewer's nickname, status) → round quick
+ * actions (mute, pin, nickname for direct chats, class/room) → a
+ * collapsible "Details" list built only from real conversation data →
+ * shared Photos / Files / Links with underline tabs, month headers, a select
+ * mode for photos and a full-screen photo viewer → "delete" last
+ * (MSG-UX-POLISH-01, ADR-0053 §3). The surface is one flat grey plane split
+ * by hairlines, like the conversation list. Shared content comes from the
+ * thread's own message cache (see app/conversationInfo.ts); attachment bytes
+ * are loaded through the authenticated content endpoint into revocable
+ * object URLs that never outlive the panel.
  */
 import type { Conversation, MessageAttachment } from "@tutorhub/api-client";
 import {
@@ -22,17 +25,18 @@ import {
 } from "@tutorhub/ui";
 import {
   ArrowUpRight,
-  Bell,
   BellOff,
+  BellRing,
   CalendarClock,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
   FolderOpen,
-  GraduationCap,
   ImageOff,
+  Link as LinkGlyph,
   Lock,
   MessageSquareText,
   Pin,
@@ -40,6 +44,7 @@ import {
   RefreshCw,
   ShieldX,
   SquareCheck,
+  TextInitial,
   Trash2,
   TriangleAlert,
   Users,
@@ -69,8 +74,15 @@ import {
   type SharedItemSource,
   type SharedLinkItem,
 } from "../app/conversationInfo";
+import {
+  conversationDisplayTitle,
+  conversationOriginalTitle,
+} from "../app/conversationNickname";
 import type { ConversationMuteDuration } from "../app/conversationPreferences";
-import { fetchConversationAttachmentBlob } from "../app/conversations";
+import {
+  fetchConversationAttachmentBlob,
+  useUpdateConversationNickname,
+} from "../app/conversations";
 import { useI18n, type TranslationKey } from "../app/i18n";
 import {
   isPeerOnline,
@@ -85,7 +97,14 @@ import {
   formatAttachmentSize,
 } from "../features/media/classroomChatMedia";
 import { ConversationAvatar } from "./ConversationAvatar";
-import { FileTypeIcon } from "./FileTypeIcon";
+import { ConversationNicknameDialog } from "./ConversationNicknameDialog";
+import {
+  FileTypeIcon,
+  fileExtension,
+  resolveFileVisualKind,
+  type FileVisualKind,
+} from "./FileTypeIcon";
+import { ClassroomIcon } from "./SidebarNavIcons";
 import "./ConversationInfoPanel.css";
 
 const muteOptions: readonly {
@@ -103,6 +122,43 @@ const tabLabels: Record<SharedContentTab, TranslationKey> = {
   links: "conversationInfo.tabLinks",
   media: "conversationInfo.tabMedia",
 };
+
+/** One honest line when a tab has nothing (no illustration, no button). */
+const emptyLines: Record<SharedContentTab, TranslationKey> = {
+  files: "conversationInfo.emptyFilesLine",
+  links: "conversationInfo.emptyLinksLine",
+  media: "conversationInfo.emptyMediaLine",
+};
+
+/** Shown while older pages load because the server says items exist. */
+const loadingOlderLines: Record<SharedContentTab, TranslationKey> = {
+  files: "conversationInfo.loadingOlderFiles",
+  links: "conversationInfo.loadingOlderLinks",
+  media: "conversationInfo.loadingOlderMedia",
+};
+
+/**
+ * Coloured file artwork for the common kinds on the panel's white tiles
+ * (served from `public/images/file-types`); other kinds keep the shared
+ * Lucide file glyph.
+ */
+const FILE_TILE_IMAGES: Partial<Record<FileVisualKind, string>> = {
+  excel: "/images/file-types/xls.svg",
+  image: "/images/file-types/png.svg",
+  pdf: "/images/file-types/pdf.svg",
+  word: "/images/file-types/doc.svg",
+};
+
+function fileTileImage(
+  fileName: string,
+  mediaType?: string | null,
+): string | null {
+  const extension = fileExtension(fileName);
+  if (extension === "html" || extension === "htm") {
+    return "/images/file-types/html.svg";
+  }
+  return FILE_TILE_IMAGES[resolveFileVisualKind(fileName, mediaType)] ?? null;
+}
 
 const classStatusLabels: Record<
   NonNullable<Conversation["class_status"]>,
@@ -285,11 +341,19 @@ export function ConversationInfoPanel({
   const [announcement, setAnnouncement] = useState("");
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [nicknameOpen, setNicknameOpen] = useState(false);
   const tabRefs = useRef(new Map<SharedContentTab, HTMLButtonElement>());
   const muteTile = useRef<HTMLButtonElement | null>(null);
+  const nicknameTile = useRef<HTMLButtonElement | null>(null);
   const muteMenu = useMenuAfterClose();
+  const updateNickname = useUpdateConversationNickname(
+    tenantID,
+    conversation.id,
+  );
   const titleID = `${id}-title`;
   const tabPanelID = `${id}-tabpanel`;
+  const detailsID = `${id}-details`;
 
   const [cache] = useState(() => createAttachmentObjectURLCache());
   useEffect(() => () => cache.revokeAll(), [cache]);
@@ -343,6 +407,10 @@ export function ConversationInfoPanel({
   const selectedItems = images.filter((item) => selected.has(item.key));
 
   /* ---------- Derived conversation facts ---------- */
+  // MSG-NICKNAME-01: the viewer's private nickname replaces the name here;
+  // the member's own name stays visible under it.
+  const displayTitle = conversationDisplayTitle(conversation);
+  const originalTitle = conversationOriginalTitle(conversation);
   const readOnly =
     conversation.class_status === "archived" ||
     conversation.viewer_access.can_post_messages !== true;
@@ -389,7 +457,7 @@ export function ConversationInfoPanel({
   if (conversation.kind === "class") {
     if (conversation.class_status) {
       detailRows.push({
-        icon: <GraduationCap />,
+        icon: <ClassroomIcon />,
         key: "class-status",
         label: t("conversationInfo.rowClassStatus"),
         tone: "neutral",
@@ -493,6 +561,22 @@ export function ConversationInfoPanel({
   /** Mute and unmute swap the tile, so focus follows the new one. */
   const focusMuteTile = () => {
     window.requestAnimationFrame(() => muteTile.current?.focus());
+  };
+
+  const closeNicknameDialog = () => {
+    setNicknameOpen(false);
+    window.requestAnimationFrame(() => nicknameTile.current?.focus());
+  };
+
+  /** Rejects with the API error so the dialog can explain it. */
+  const saveNickname = async (nickname: string | null) => {
+    const saved = await updateNickname.mutateAsync(nickname);
+    closeNicknameDialog();
+    setAnnouncement(
+      saved.viewer_nickname
+        ? t("conversationInfo.nicknameSaved", { name: saved.viewer_nickname })
+        : t("conversationInfo.nicknameCleared"),
+    );
   };
 
   const toggleSelected = (key: string) => {
@@ -639,24 +723,6 @@ export function ConversationInfoPanel({
     return null;
   };
 
-  const emptyCopy: Record<
-    SharedContentTab,
-    { hint: TranslationKey; title: TranslationKey }
-  > = {
-    files: {
-      hint: "conversationInfo.emptyFilesHint",
-      title: "conversationInfo.emptyFilesTitle",
-    },
-    links: {
-      hint: "conversationInfo.emptyLinksHint",
-      title: "conversationInfo.emptyLinksTitle",
-    },
-    media: {
-      hint: "conversationInfo.emptyMediaHint",
-      title: "conversationInfo.emptyMediaTitle",
-    },
-  };
-
   const renderMedia = () =>
     groupByMonth(images, language).map((group) => {
       const headingID = `${id}-media-${group.key}`;
@@ -713,7 +779,7 @@ export function ConversationInfoPanel({
                   onClick={() => onShowMessage(item.messageID)}
                   type="button"
                 >
-                  <FileTypeIcon
+                  <FileTile
                     fileName={item.attachment.display_name}
                     mediaType={item.attachment.media_type}
                   />
@@ -787,8 +853,26 @@ export function ConversationInfoPanel({
       : tab === "files"
         ? files.length
         : links.length;
-  // Older pages can only add items when the server count says there are any.
-  const mayHaveOlder = shared.hasMore && counts[tab] !== 0;
+  // Older pages can only add items while the server count says some are
+  // still missing (links have no count: they may always have more).
+  const tabCount = counts[tab];
+  const mayHaveOlder =
+    shared.hasMore && (tabCount === null || loadedCount < tabCount);
+  // The server's exact count (photos, files) says older pages hold items, so
+  // the panel fetches them itself instead of showing an empty tab. Links have
+  // no server count and keep the manual "Load more".
+  const loadingOlder =
+    shared.status === "ready" &&
+    loadedCount === 0 &&
+    mayHaveOlder &&
+    tabCount !== null &&
+    !shared.loadMoreFailed;
+  const { loadMore } = shared;
+  useEffect(() => {
+    // `loadMore` ignores calls while a page is in flight, so this asks for
+    // the next page only once the previous one has arrived.
+    if (loadingOlder) loadMore();
+  }, [loadingOlder, loadMore]);
 
   return (
     <aside
@@ -859,7 +943,12 @@ export function ConversationInfoPanel({
               </span>
             )}
           </span>
-          <h3 className="conversation-info__name">{conversation.title}</h3>
+          <h3 className="conversation-info__name">{displayTitle}</h3>
+          {originalTitle && (
+            <p className="conversation-info__original">
+              {t("conversationInfo.originalName", { name: originalTitle })}
+            </p>
+          )}
           <p
             className="conversation-info__status"
             data-online={online || undefined}
@@ -875,7 +964,7 @@ export function ConversationInfoPanel({
         >
           {muted ? (
             <button
-              className="conversation-info__tile"
+              className="conversation-info__action"
               data-active="true"
               onClick={() => {
                 onUnmute();
@@ -884,19 +973,27 @@ export function ConversationInfoPanel({
               ref={muteTile}
               type="button"
             >
-              <BellOff aria-hidden="true" />
-              <span>{t("conversationInfo.actionUnmute")}</span>
+              <ActionCircle>
+                <BellOff />
+              </ActionCircle>
+              <span className="conversation-info__action-label">
+                {t("conversationInfo.actionUnmute")}
+              </span>
             </button>
           ) : (
             <Menu>
               <MenuTrigger asChild>
                 <button
-                  className="conversation-info__tile"
+                  className="conversation-info__action"
                   ref={muteTile}
                   type="button"
                 >
-                  <Bell aria-hidden="true" />
-                  <span>{t("conversationInfo.actionMute")}</span>
+                  <ActionCircle>
+                    <BellRing />
+                  </ActionCircle>
+                  <span className="conversation-info__action-label">
+                    {t("conversationInfo.actionMute")}
+                  </span>
                 </button>
               </MenuTrigger>
               <MenuContent
@@ -922,17 +1019,13 @@ export function ConversationInfoPanel({
             </Menu>
           )}
           <button
-            className="conversation-info__tile"
+            className="conversation-info__action"
             data-active={pinned || undefined}
             onClick={onTogglePin}
             type="button"
           >
-            {pinned ? (
-              <PinOff aria-hidden="true" />
-            ) : (
-              <Pin aria-hidden="true" />
-            )}
-            <span>
+            <ActionCircle>{pinned ? <PinOff /> : <Pin />}</ActionCircle>
+            <span className="conversation-info__action-label">
               {t(
                 pinned
                   ? "conversationInfo.actionUnpin"
@@ -940,19 +1033,108 @@ export function ConversationInfoPanel({
               )}
             </span>
           </button>
+          {conversation.kind === "direct" && (
+            <button
+              aria-haspopup="dialog"
+              className="conversation-info__action"
+              onClick={() => setNicknameOpen(true)}
+              ref={nicknameTile}
+              type="button"
+            >
+              <ActionCircle>
+                <TextInitial />
+              </ActionCircle>
+              <span className="conversation-info__action-label">
+                {t("conversationInfo.actionNickname")}
+              </span>
+            </button>
+          )}
           {classPath && (
-            <Link className="conversation-info__tile" to={classPath}>
-              <GraduationCap aria-hidden="true" />
-              <span>{t("conversationInfo.actionClass")}</span>
+            <Link className="conversation-info__action" to={classPath}>
+              <ActionCircle>
+                <ClassroomIcon />
+              </ActionCircle>
+              <span className="conversation-info__action-label">
+                {t("conversationInfo.actionClass")}
+              </span>
             </Link>
           )}
           {roomPath && (
-            <Link className="conversation-info__tile" to={roomPath}>
-              <Video aria-hidden="true" />
-              <span>{t("conversationInfo.actionRoom")}</span>
+            <Link className="conversation-info__action" to={roomPath}>
+              <ActionCircle>
+                <Video />
+              </ActionCircle>
+              <span className="conversation-info__action-label">
+                {t("conversationInfo.actionRoom")}
+              </span>
             </Link>
           )}
         </div>
+
+        {detailRows.length > 0 && (
+          <section
+            aria-label={t("conversationInfo.detailsLabel")}
+            className="conversation-info__details"
+          >
+            <button
+              aria-controls={detailsID}
+              aria-expanded={detailsOpen}
+              className="conversation-info__details-toggle"
+              onClick={() => setDetailsOpen((open) => !open)}
+              type="button"
+            >
+              <ChevronDown aria-hidden="true" />
+              {t("conversationInfo.detailsToggle")}
+            </button>
+            <ul
+              className="conversation-info__rows"
+              hidden={!detailsOpen}
+              id={detailsID}
+            >
+              {detailRows.map((row) => {
+                const body = (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="conversation-info__row-icon"
+                      data-tone={row.tone}
+                    >
+                      {row.icon}
+                    </span>
+                    <span className="conversation-info__row-text">
+                      <span className="conversation-info__row-value">
+                        {row.value}
+                      </span>
+                      <span className="conversation-info__row-label">
+                        {row.label}
+                      </span>
+                    </span>
+                    {row.to && (
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="conversation-info__row-chevron"
+                      />
+                    )}
+                  </>
+                );
+                return (
+                  <li key={row.key}>
+                    {row.to ? (
+                      <Link
+                        className="conversation-info__row conversation-info__row--link"
+                        to={row.to}
+                      >
+                        {body}
+                      </Link>
+                    ) : (
+                      <div className="conversation-info__row">{body}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         <section
           aria-label={t("conversationInfo.tabsLabel")}
@@ -1016,15 +1198,25 @@ export function ConversationInfoPanel({
               )}
             {stateView ??
               (loadedCount === 0 ? (
-                <InfoState
-                  description={t(
-                    mayHaveOlder
-                      ? "conversationInfo.emptyMoreHint"
-                      : emptyCopy[tab].hint,
+                <p
+                  aria-busy={loadingOlder || undefined}
+                  className="conversation-info__empty"
+                  role="status"
+                >
+                  {loadingOlder && (
+                    <RefreshCw
+                      aria-hidden="true"
+                      className="conversation-info__spin"
+                    />
                   )}
-                  title={t(emptyCopy[tab].title)}
-                  tone="empty"
-                />
+                  {t(
+                    loadingOlder
+                      ? loadingOlderLines[tab]
+                      : mayHaveOlder
+                        ? "conversationInfo.emptyMoreHint"
+                        : emptyLines[tab],
+                  )}
+                </p>
               ) : tab === "media" ? (
                 renderMedia()
               ) : tab === "files" ? (
@@ -1033,7 +1225,7 @@ export function ConversationInfoPanel({
                 renderLinks()
               ))}
 
-            {shared.status === "ready" && shared.hasMore && (
+            {shared.status === "ready" && mayHaveOlder && !loadingOlder && (
               <div className="conversation-info__more">
                 {shared.loadMoreFailed && (
                   <p className="conversation-info__inline-error" role="alert">
@@ -1059,85 +1251,30 @@ export function ConversationInfoPanel({
                       : "conversationInfo.loadMore",
                   )}
                 </button>
-                <p className="conversation-info__more-hint">
-                  {t("conversationInfo.loadedHint")}
-                </p>
+                {loadedCount > 0 && (
+                  <p className="conversation-info__more-hint">
+                    {t("conversationInfo.loadedHint")}
+                  </p>
+                )}
               </div>
             )}
           </div>
         </section>
-        <section
-          aria-label={t("conversationInfo.detailsLabel")}
-          className="conversation-info__card"
-        >
-          <ul className="conversation-info__rows">
-            {detailRows.map((row) => {
-              const body = (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="conversation-info__row-icon"
-                    data-tone={row.tone}
-                  >
-                    {row.icon}
-                  </span>
-                  <span className="conversation-info__row-text">
-                    <span className="conversation-info__row-value">
-                      {row.value}
-                    </span>
-                    <span className="conversation-info__row-label">
-                      {row.label}
-                    </span>
-                  </span>
-                  {row.to && (
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="conversation-info__row-chevron"
-                    />
-                  )}
-                </>
-              );
-              return (
-                <li key={row.key}>
-                  {row.to ? (
-                    <Link
-                      className="conversation-info__row conversation-info__row--link"
-                      to={row.to}
-                    >
-                      {body}
-                    </Link>
-                  ) : (
-                    <div className="conversation-info__row">{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
 
-        <section className="conversation-info__card">
+        <div className="conversation-info__danger-zone">
           <button
-            className="conversation-info__row conversation-info__row--danger"
+            aria-describedby={`${id}-delete-hint`}
+            className="conversation-info__delete"
             onClick={onDeleteHistory}
             type="button"
           >
-            <span
-              aria-hidden="true"
-              className="conversation-info__row-icon"
-              data-tone="red"
-            >
-              <Trash2 />
-            </span>
-            <span className="conversation-info__row-text">
-              <span className="conversation-info__row-value">
-                {t("conversations.menuDelete")}
-              </span>
-              <span className="conversation-info__row-label">
-                {t("conversationInfo.deleteHint")}
-              </span>
-            </span>
+            <Trash2 aria-hidden="true" />
+            {t("conversations.menuDelete")}
           </button>
-        </section>
+          <span className="visually-hidden" id={`${id}-delete-hint`}>
+            {t("conversationInfo.deleteHint")}
+          </span>
+        </div>
       </div>
 
       {downloadError && (
@@ -1197,7 +1334,44 @@ export function ConversationInfoPanel({
         onSelect={(key) => setViewerKey(key)}
         onShowInChat={onShowMessage}
       />
+
+      {nicknameOpen && (
+        <ConversationNicknameDialog
+          conversation={conversation}
+          onClose={closeNicknameDialog}
+          onSave={saveNickname}
+        />
+      )}
     </aside>
+  );
+}
+
+/** The 40px round icon of a quick action; the label under it names it. */
+function ActionCircle({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className="conversation-info__action-circle">
+      {children}
+    </span>
+  );
+}
+
+/** A file's 40px tile: coloured artwork when there is one, else the glyph. */
+function FileTile({
+  fileName,
+  mediaType,
+}: {
+  fileName: string;
+  mediaType?: string | null;
+}) {
+  const image = fileTileImage(fileName, mediaType);
+  return (
+    <span aria-hidden="true" className="conversation-info__file-tile">
+      {image ? (
+        <img alt="" decoding="async" height={28} src={image} width={28} />
+      ) : (
+        <FileTypeIcon fileName={fileName} mediaType={mediaType} size="sm" />
+      )}
+    </span>
   );
 }
 
@@ -1303,11 +1477,10 @@ function SharedLinkRow({
   onShowMessage: (messageID: string) => void;
 }) {
   const { t } = useI18n();
-  const letter = Array.from(item.host)[0]?.toLocaleUpperCase() ?? "#";
   return (
     <li className="conversation-info__link">
-      <span aria-hidden="true" className="conversation-info__link-tile">
-        {letter}
+      <span aria-hidden="true" className="conversation-info__file-tile">
+        <LinkGlyph />
       </span>
       <span className="conversation-info__link-text">
         <a
