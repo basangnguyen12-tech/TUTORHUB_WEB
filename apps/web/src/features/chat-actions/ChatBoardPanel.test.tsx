@@ -83,6 +83,32 @@ function renderBoard(
 describe("ChatBoardPanel (MSG-SYNC-03)", () => {
   afterEach(cleanup);
 
+  it("opens beside the conversation without dimming it", async () => {
+    const elsewhere = document.createElement("button");
+    const toolbarToggle = document.createElement("button");
+    toolbarToggle.setAttribute("data-chat-board-toggle", "");
+    document.body.append(elsewhere, toolbarToggle);
+    const { board, props } = renderBoard();
+
+    // Non-modal: no scrim over the page and not announced as modal.
+    expect(document.querySelector(".th-dialog-overlay")).toBeNull();
+    expect(board).not.toHaveAttribute("aria-modal", "true");
+
+    // Radix listens for outside presses from the next tick on, and settles a
+    // primary-button press on its click.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The toolbar's Board button toggles the panel itself.
+    fireEvent.pointerDown(toolbarToggle, { button: 0 });
+    fireEvent.click(toolbarToggle);
+    expect(props.onOpenChange).not.toHaveBeenCalled();
+    // A press anywhere else closes it.
+    fireEvent.pointerDown(elsewhere, { button: 0 });
+    fireEvent.click(elsewhere);
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    elsewhere.remove();
+    toolbarToggle.remove();
+  });
+
   it("separates the shared board from the viewer's own stars", () => {
     const onUnpin = vi.fn();
     const onCreatePoll = vi.fn();

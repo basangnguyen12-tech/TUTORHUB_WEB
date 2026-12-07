@@ -65,6 +65,11 @@
   background: var(--info-card);
 }
 
+/* Docked: no ✕ before the title, so it lines up with the panel content. */
+.conversation-info__header:not([data-closable]) {
+  padding: 0 16px;
+}
+
 .conversation-info__title {
   min-width: 0;
   flex: 1 1 auto;
@@ -390,6 +395,39 @@
   overflow: clip;
   border-radius: 18px;
   background: var(--info-card);
+}
+
+/* "Chọn ảnh" (was in the removed ⋮ menu): a quiet text button above the
+   photo grid. */
+.conversation-info__media-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 8px 0;
+}
+
+.conversation-info__select-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--info-accent-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.conversation-info__select-button:hover {
+  background: var(--info-accent-soft);
+}
+
+.conversation-info__select-button svg {
+  width: 16px;
+  height: 16px;
 }
 
 .conversation-info__group + .conversation-info__group {

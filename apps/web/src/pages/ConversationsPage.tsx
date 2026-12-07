@@ -46,9 +46,11 @@ import {
   RefreshCw,
   School,
   Search,
+  Video,
   X,
 } from "lucide-react";
 import {
+  Fragment,
   lazy,
   Suspense,
   useEffect,
@@ -73,6 +75,7 @@ import {
   filterConversations,
   isConversationDeletedFromList,
   partitionEndedRoomConversations,
+  groupEndedRoomsByClass,
   partitionPinnedConversations,
   roomSessionDate,
   useConversationPreferences,
@@ -182,6 +185,9 @@ function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
       : "conversations.directKind";
 }
 
+/** MSG-UX-SESSIONS-NEST-01: sessions shown under a class before "Show more". */
+const sessionPreviewLimit = 5;
+
 /** MSG-SYNC-01: light list refresh cadence while the tab is visible. */
 const CONVERSATION_LIST_REFRESH_MS = 15_000;
 
@@ -253,6 +259,16 @@ export function ConversationsPage() {
     item: Conversation;
     text: string;
   } | null>(null);
+  // MSG-UX-SESSIONS-NEST-01: a class's ended sessions fold under its row.
+  // `sessionGroupOpen` holds the viewer's own toggles (else a group opens
+  // only while it holds the open conversation); `fullSessionGroups` lists
+  // groups showing every session past the first few.
+  const [sessionGroupOpen, setSessionGroupOpen] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
+  const [fullSessionGroups, setFullSessionGroups] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const openedConversation = useRef<string | undefined>(undefined);
   const createTrigger = useRef<HTMLButtonElement | null>(null);
   const headerCreateButton = useRef<HTMLButtonElement>(null);
@@ -298,6 +314,25 @@ export function ConversationsPage() {
       },
     };
   }, [language]);
+  // MSG-UX-SESSIONS-NEST-01: a nested session row reads "Buổi 06/12 · 19:00"
+  // beside a date tile ("06" over "TH12" / "DEC").
+  const sessionTimeFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: language === "vi" ? "h23" : "h12",
+      }),
+    [language],
+  );
+  const sessionMonthFormatter = useMemo(
+    () => new Intl.DateTimeFormat("en-US", { month: "short" }),
+    [],
+  );
+  const sessionMonthLabel = (date: Date) =>
+    language === "vi"
+      ? `Th${date.getMonth() + 1}`
+      : sessionMonthFormatter.format(date);
 
   useEffect(() => {
     if (conversationId && conversation.isSuccess) {
@@ -392,6 +427,19 @@ export function ConversationsPage() {
     !searching && (filter === "all" || filter === "room")
       ? partitionEndedRoomConversations(otherItems)
       : { active: otherItems, ended: [] as Conversation[] };
+  // MSG-UX-SESSIONS-NEST-01: under "All" (no search) a class's ended
+  // sessions nest under its row; only rooms without a listed class keep
+  // the "Ended class rooms" section. The Rooms filter keeps that section.
+  const listedClassIDs = new Set<string>();
+  if (filter === "all" && !searching) {
+    for (const item of [...pinnedItems, ...activeItems]) {
+      if (item.kind === "class" && item.class_id) {
+        listedClassIDs.add(item.class_id);
+      }
+    }
+  }
+  const { byClass: sessionsByClass, rest: endedRoomRest } =
+    groupEndedRoomsByClass(endedRoomItems, listedClassIDs);
   const now = new Date();
 
   const openCreate = (event: MouseEvent<HTMLButtonElement>) => {
@@ -845,169 +893,335 @@ export function ConversationsPage() {
     // messages get Zalo's quiet third line ("🤣 Nguyễn Minh Anh"); they
     // never add to unread, never bold the row and never move it.
     const unseenReactions = item.unseen_reaction_count ?? 0;
+    const sessions =
+      item.kind === "class" && item.class_id
+        ? sessionsByClass.get(item.class_id)
+        : undefined;
     return (
-      <li
-        className="conversation-list__item"
-        data-muted={muted ? "true" : undefined}
-        data-pinned={pinned ? "true" : undefined}
-        key={item.id}
-      >
+      <Fragment key={item.id}>
+        <li
+          className="conversation-list__item"
+          data-muted={muted ? "true" : undefined}
+          data-pinned={pinned ? "true" : undefined}
+        >
+          <NavLink
+            className={({ isActive }) =>
+              `conversation-list__link${
+                isActive ? " conversation-list__link--active" : ""
+              }`
+            }
+            onClick={() => setShortcutsOpen(false)}
+            to={`/app/messages/${item.id}`}
+          >
+            <span className="conversation-list__avatar">
+              <ConversationAvatar
+                conversation={item}
+                coverTheme={
+                  item.class_id
+                    ? classroomPreferences.coverFor(item.class_id)
+                    : undefined
+                }
+              />
+              {online && (
+                <span
+                  aria-hidden="true"
+                  className="conversation-presence-dot"
+                />
+              )}
+            </span>
+            <span className="conversation-list__text">
+              <span className="conversation-list__line">
+                <strong className="conversation-list__title">
+                  {sessionDate ? (
+                    <>
+                      {t("conversations.roomSessionLabel", {
+                        date: sessionDayFormatter.format(sessionDate),
+                      })}
+                      <span
+                        aria-hidden="true"
+                        className="conversation-list__title-context"
+                      >
+                        {" · "}
+                      </span>
+                      <span className="conversation-list__title-context">
+                        {item.title}
+                      </span>
+                    </>
+                  ) : (
+                    item.title
+                  )}
+                  {online && (
+                    <span className="visually-hidden">
+                      {". "}
+                      {t("conversations.presenceOnline")}
+                    </span>
+                  )}
+                </strong>
+                <span className="conversation-list__meta">
+                  {muted && (
+                    <span className="conversation-list__status">
+                      <BellOff aria-hidden="true" />
+                      <span className="visually-hidden">
+                        {t("conversations.statusMuted")}
+                      </span>
+                    </span>
+                  )}
+                  <time
+                    className="conversation-list__time"
+                    dateTime={item.updated_at}
+                    title={formatter.format(new Date(item.updated_at))}
+                  >
+                    {compactConversationTime(item.updated_at, now, language)}
+                  </time>
+                </span>
+              </span>
+              <span className="conversation-list__line">
+                <span className="conversation-list__summary">
+                  {kindChip && (
+                    <span
+                      className="conversation-list__kind"
+                      data-kind={item.kind}
+                      data-live={roomState === "live" ? "true" : undefined}
+                    >
+                      {kindChip}
+                    </span>
+                  )}
+                  {roomState && (
+                    <span
+                      className="conversation-list__room-state"
+                      data-state={roomState}
+                    >
+                      {roomState === "live" && (
+                        <span
+                          aria-hidden="true"
+                          className="conversation-list__live-dot"
+                        />
+                      )}
+                      {t(
+                        roomState === "live"
+                          ? "conversations.roomLive"
+                          : roomState === "upcoming"
+                            ? "conversations.roomUpcoming"
+                            : "conversations.roomEnded",
+                      )}
+                    </span>
+                  )}
+                  {roomState && preview && (
+                    <span
+                      aria-hidden="true"
+                      className="conversation-list__separator"
+                    >
+                      ·
+                    </span>
+                  )}
+                  {(preview || !kindChip) && (
+                    <span className="conversation-list__preview">
+                      {kindChip && roomState && preview && (
+                        <span className="visually-hidden">, </span>
+                      )}
+                      {preview ?? kindLabel}
+                    </span>
+                  )}
+                </span>
+                {pinned && (
+                  <span className="conversation-list__pin-mark">
+                    <Pin aria-hidden="true" />
+                    <span className="visually-hidden">
+                      {t("conversations.statusPinned")}
+                    </span>
+                  </span>
+                )}
+                {item.unread_count > 0 && (
+                  <span
+                    className="conversation-list__unread"
+                    data-muted={muted ? "true" : undefined}
+                  >
+                    <span aria-hidden="true">{compactUnread}</span>
+                    <span className="visually-hidden">{unreadLabel}</span>
+                  </span>
+                )}
+                {markedOnly && (
+                  <span
+                    className="conversation-list__unread conversation-list__unread--dot"
+                    data-muted={muted ? "true" : undefined}
+                  >
+                    <span className="visually-hidden">
+                      {t("conversations.statusMarkedUnread")}
+                    </span>
+                  </span>
+                )}
+              </span>
+              {unseenReactions > 0 && (
+                <span className="conversation-list__line conversation-list__line--reaction">
+                  <ChatUnseenReactionLine
+                    actor={item.unseen_reaction_actor}
+                    count={unseenReactions}
+                    reactionKey={item.unseen_reaction_key}
+                  />
+                </span>
+              )}
+            </span>
+          </NavLink>
+          {renderRowMenu(item, pinned, muted)}
+        </li>
+        {sessions && sessions.length > 0 && renderClassSessions(item, sessions)}
+      </Fragment>
+    );
+  };
+
+  /** MSG-UX-SESSIONS-NEST-01: one ended session under its class row. */
+  const renderSessionRow = (session: Conversation, classTitle: string) => {
+    const date = roomSessionDate(session);
+    const label = date
+      ? `${t("conversations.roomSessionLabel", {
+          date: sessionDayFormatter.format(date),
+        })} · ${sessionTimeFormatter.format(date)}`
+      : session.title;
+    const muted = conversationPreferences.isMuted(session.id);
+    const markedOnly =
+      session.unread_count === 0 &&
+      !session.unread_count_capped &&
+      markedUnread.has(session.id);
+    return (
+      <li className="conversation-sessions__item" key={session.id}>
         <NavLink
           className={({ isActive }) =>
-            `conversation-list__link${
-              isActive ? " conversation-list__link--active" : ""
+            `conversation-sessions__link${
+              isActive ? " conversation-sessions__link--active" : ""
             }`
           }
           onClick={() => setShortcutsOpen(false)}
-          to={`/app/messages/${item.id}`}
+          to={`/app/messages/${session.id}`}
         >
-          <span className="conversation-list__avatar">
-            <ConversationAvatar
-              conversation={item}
-              coverTheme={
-                item.class_id
-                  ? classroomPreferences.coverFor(item.class_id)
-                  : undefined
-              }
-            />
-            {online && (
-              <span aria-hidden="true" className="conversation-presence-dot" />
+          <span aria-hidden="true" className="conversation-sessions__date">
+            {date && (
+              <>
+                <span className="conversation-sessions__day">
+                  {String(date.getDate()).padStart(2, "0")}
+                </span>
+                <span className="conversation-sessions__month">
+                  {sessionMonthLabel(date)}
+                </span>
+              </>
             )}
           </span>
-          <span className="conversation-list__text">
-            <span className="conversation-list__line">
-              <strong className="conversation-list__title">
-                {sessionDate ? (
-                  <>
-                    {t("conversations.roomSessionLabel", {
-                      date: sessionDayFormatter.format(sessionDate),
-                    })}
-                    <span
-                      aria-hidden="true"
-                      className="conversation-list__title-context"
-                    >
-                      {" · "}
-                    </span>
-                    <span className="conversation-list__title-context">
-                      {item.title}
-                    </span>
-                  </>
-                ) : (
-                  item.title
-                )}
-                {online && (
-                  <span className="visually-hidden">
-                    {". "}
-                    {t("conversations.presenceOnline")}
-                  </span>
-                )}
-              </strong>
-              <span className="conversation-list__meta">
-                {muted && (
-                  <span className="conversation-list__status">
-                    <BellOff aria-hidden="true" />
-                    <span className="visually-hidden">
-                      {t("conversations.statusMuted")}
-                    </span>
-                  </span>
-                )}
-                <time
-                  className="conversation-list__time"
-                  dateTime={item.updated_at}
-                  title={formatter.format(new Date(item.updated_at))}
-                >
-                  {compactConversationTime(item.updated_at, now, language)}
-                </time>
-              </span>
+          <span className="conversation-sessions__text">
+            <span className="conversation-sessions__title">
+              {label}
+              <span className="visually-hidden">{`, ${classTitle}`}</span>
             </span>
-            <span className="conversation-list__line">
-              <span className="conversation-list__summary">
-                {kindChip && (
-                  <span
-                    className="conversation-list__kind"
-                    data-kind={item.kind}
-                    data-live={roomState === "live" ? "true" : undefined}
-                  >
-                    {kindChip}
-                  </span>
-                )}
-                {roomState && (
-                  <span
-                    className="conversation-list__room-state"
-                    data-state={roomState}
-                  >
-                    {roomState === "live" && (
-                      <span
-                        aria-hidden="true"
-                        className="conversation-list__live-dot"
-                      />
-                    )}
-                    {t(
-                      roomState === "live"
-                        ? "conversations.roomLive"
-                        : roomState === "upcoming"
-                          ? "conversations.roomUpcoming"
-                          : "conversations.roomEnded",
-                    )}
-                  </span>
-                )}
-                {roomState && preview && (
-                  <span
-                    aria-hidden="true"
-                    className="conversation-list__separator"
-                  >
-                    ·
-                  </span>
-                )}
-                {(preview || !kindChip) && (
-                  <span className="conversation-list__preview">
-                    {kindChip && roomState && preview && (
-                      <span className="visually-hidden">, </span>
-                    )}
-                    {preview ?? kindLabel}
-                  </span>
-                )}
-              </span>
-              {pinned && (
-                <span className="conversation-list__pin-mark">
-                  <Pin aria-hidden="true" />
-                  <span className="visually-hidden">
-                    {t("conversations.statusPinned")}
-                  </span>
-                </span>
-              )}
-              {item.unread_count > 0 && (
-                <span
-                  className="conversation-list__unread"
-                  data-muted={muted ? "true" : undefined}
-                >
-                  <span aria-hidden="true">{compactUnread}</span>
-                  <span className="visually-hidden">{unreadLabel}</span>
-                </span>
-              )}
-              {markedOnly && (
-                <span
-                  className="conversation-list__unread conversation-list__unread--dot"
-                  data-muted={muted ? "true" : undefined}
-                >
-                  <span className="visually-hidden">
-                    {t("conversations.statusMarkedUnread")}
-                  </span>
-                </span>
-              )}
+            <span className="conversation-sessions__meta">
+              {t("conversations.roomEnded")}
             </span>
-            {unseenReactions > 0 && (
-              <span className="conversation-list__line conversation-list__line--reaction">
-                <ChatUnseenReactionLine
-                  actor={item.unseen_reaction_actor}
-                  count={unseenReactions}
-                  reactionKey={item.unseen_reaction_key}
-                />
-              </span>
-            )}
           </span>
+          {session.unread_count > 0 && (
+            <span
+              className="conversation-list__unread"
+              data-muted={muted ? "true" : undefined}
+            >
+              <span aria-hidden="true">
+                {session.unread_count_capped || session.unread_count > 99
+                  ? "99+"
+                  : session.unread_count}
+              </span>
+              <span className="visually-hidden">
+                {t("conversations.unreadBadge", {
+                  count: session.unread_count_capped
+                    ? "100+"
+                    : session.unread_count,
+                })}
+              </span>
+            </span>
+          )}
+          {markedOnly && (
+            <span
+              className="conversation-list__unread conversation-list__unread--dot"
+              data-muted={muted ? "true" : undefined}
+            >
+              <span className="visually-hidden">
+                {t("conversations.statusMarkedUnread")}
+              </span>
+            </span>
+          )}
         </NavLink>
-        {renderRowMenu(item, pinned, muted)}
+      </li>
+    );
+  };
+
+  /**
+   * MSG-UX-SESSIONS-NEST-01: "13 buổi đã kết thúc" under a class row. It is
+   * collapsed unless it holds the open conversation or the viewer opened
+   * it, and shows the newest few sessions before "Show more".
+   */
+  const renderClassSessions = (
+    classItem: Conversation,
+    sessions: readonly Conversation[],
+  ) => {
+    const groupID = `conversation-sessions-${classItem.id}`;
+    const activeIndex = sessions.findIndex(
+      (session) => session.id === conversationId,
+    );
+    const expanded = sessionGroupOpen.get(classItem.id) ?? activeIndex >= 0;
+    const showAll =
+      fullSessionGroups.has(classItem.id) || activeIndex >= sessionPreviewLimit;
+    const shown = showAll ? sessions : sessions.slice(0, sessionPreviewLimit);
+    const hiddenCount = sessions.length - shown.length;
+    const unread = sessions.filter(hasUnread).length;
+    return (
+      <li className="conversation-sessions">
+        <button
+          aria-controls={groupID}
+          aria-expanded={expanded}
+          className="conversation-sessions__toggle"
+          onClick={() =>
+            setSessionGroupOpen((current) =>
+              new Map(current).set(classItem.id, !expanded),
+            )
+          }
+          type="button"
+        >
+          <Video aria-hidden="true" />
+          <span className="conversation-sessions__label">
+            {t("conversations.classSessionsToggle", { count: sessions.length })}
+            <span className="visually-hidden">{`, ${classItem.title}`}</span>
+          </span>
+          {unread > 0 && (
+            <span className="conversation-sessions__unread">
+              <span aria-hidden="true">{unread}</span>
+              <span className="visually-hidden">
+                {t("conversations.classSessionsUnread", { count: unread })}
+              </span>
+            </span>
+          )}
+          <ChevronDown
+            aria-hidden="true"
+            className="conversation-sessions__chevron"
+          />
+        </button>
+        <ul
+          className="conversation-sessions__list"
+          hidden={!expanded}
+          id={groupID}
+        >
+          {shown.map((session) => renderSessionRow(session, classItem.title))}
+          {hiddenCount > 0 && (
+            <li>
+              <button
+                className="conversation-sessions__more"
+                onClick={() =>
+                  setFullSessionGroups((current) =>
+                    new Set(current).add(classItem.id),
+                  )
+                }
+                type="button"
+              >
+                {t("conversations.classSessionsShowMore", {
+                  count: hiddenCount,
+                })}
+              </button>
+            </li>
+          )}
+        </ul>
       </li>
     );
   };
@@ -1404,11 +1618,11 @@ export function ConversationsPage() {
                         t("conversations.chatsSection"),
                         activeItems,
                       )}
-                    {endedRoomItems.length > 0 &&
+                    {endedRoomRest.length > 0 &&
                       renderSection(
                         "endedRooms",
                         t("conversations.endedRoomsSection"),
-                        endedRoomItems,
+                        endedRoomRest,
                       )}
                   </>
                 ) : (
@@ -1418,11 +1632,11 @@ export function ConversationsPage() {
                         {[...pinnedItems, ...activeItems].map(renderRow)}
                       </ul>
                     )}
-                    {endedRoomItems.length > 0 &&
+                    {endedRoomRest.length > 0 &&
                       renderSection(
                         "endedRooms",
                         t("conversations.endedRoomsSection"),
-                        endedRoomItems,
+                        endedRoomRest,
                       )}
                   </>
                 )}
@@ -1974,6 +2188,7 @@ function ConversationDetail({
       {infoOpen && (
         <ConversationInfoPanel
           actorID={actorID}
+          closable={!infoPanel.docked}
           conversation={item}
           coverTheme={item.class_id ? coverFor(item.class_id) : undefined}
           headingRef={infoHeading}
@@ -1984,10 +2199,6 @@ function ConversationDetail({
           onClose={() => closeInfo()}
           onDeleteHistory={() => onDeleteHistory(item)}
           onMute={(duration) => onMute(item.id, duration)}
-          onSearch={() => {
-            revealThread();
-            threadControls.current?.openSearch();
-          }}
           onShowMessage={(messageID) => {
             revealThread();
             threadControls.current?.showMessage(messageID);

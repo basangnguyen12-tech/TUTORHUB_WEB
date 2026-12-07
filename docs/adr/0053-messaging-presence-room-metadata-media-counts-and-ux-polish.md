@@ -1,6 +1,6 @@
 # ADR 0053: Messaging Privacy-Safe Presence, Room Session Metadata, Viewer Media Counts, and Thread UX Polish
 
-- Status: Accepted (implemented in `MSG-UX-POLISH-01`; finalized specs in §5)
+- **Status**: Accepted (implemented in `MSG-UX-POLISH-01`, refined in `MSG-UX-POLISH-02`; finalized specs in §5–§6)
 - Date: 2026-12-07
 - Scope: `MSG-UX-POLISH-01` (Full-stack: `openapi/tutorhub.yaml`, `@tutorhub/api-client`, `services/core-api` + migration `000073`, and `apps/web` Messages UI)
 - Extends:
@@ -109,6 +109,17 @@ These values are what shipped; where they differ from the proposal above, this s
 - **Time**: every message keeps a `<time dateTime title>`; it is visible only under the last message of an author group (visually hidden on earlier ones so assistive technology still hears it).
 - **Search**: the thread toolbar Search stays; the panel's Search tile became the `⋮` menu item "Tìm trong hội thoại".
 - **Jumbo emoji**: `data-jumbo="1"` (44 px) for a single emoji, `"2-3"` (34 px) for two or three; jumbo, sticker, poll, embed and Lavie-share bubbles set `data-docked` and dock the star/edited/reaction chips on their bottom edge.
+
+## 6. Follow-up UX Refinements (`MSG-UX-POLISH-02`)
+
+Supersedes the matching `MSG-UX-POLISH-01` UI choices where noted below (no backend, SQL, or OpenAPI contract changes):
+
+- **Ended class sessions nested under their class row (`Option A`)**: Under the `Tất cả` (`all`) filter without a search query, ended and cancelled `room` conversations whose parent `class` conversation is present in the loaded list fold directly beneath that class row (`N buổi đã kết thúc`, collapsed by default with unread badge, auto-expanded when the open conversation belongs to that group, showing a `dd/MM` date tile + `"Buổi dd/MM · HH:mm"` for the 5 newest sessions plus `"Xem thêm N buổi"`). Standalone ended rooms without a listed class (e.g. instant study meetings) continue to use the `"Phòng học đã kết thúc"` section.
+- **`ConversationInfoPanel` header & inline photo selection**:
+  - Removed the `⋮` overflow menu: `"Hiển thị trạng thái hoạt động"` lives in the conversation list header's `"Tùy chọn Tin nhắn"` (`⋯`) menu; `"Tìm trong hội thoại"` stays on the thread toolbar; class/room links and `"Xóa cuộc trò chuyện"` remain in the panel body; and `"Chọn ảnh"` moves to an inline quiet button inside the `Ảnh` tab when photos are present.
+  - Hid the `✕` close button **only when docked** (`>= 1280px`, `closable={!infoPanel.docked}`), where the adjacent thread header `PanelRight` toggle remains visible; kept `✕` on `< 1280px` slide-over and mobile overlay modes where the panel covers that toggle.
+- **Non-modal `ChatBoardPanel`**: Switched `Drawer` to `modal={false}` (no dimming backdrop scrim, keeping the conversation thread beside it visible and usable). Clicking the thread toolbar `Bảng tin` button toggles the panel closed; `Escape`, `‹`, and outside pointer clicks dismiss it while child dialogs opened from the Board (new poll, voter sheet) keep it open (`onFocusOutside` prevented).
+- **Composer/card iconography & search copy**: Adopted `IdCardIcon` (Lucide `id-card`, ISC) for Contact Card and reused `ClassroomIcon` for Instant Study Class across composer tools and `MessageEmbedCard`; shortened the list search placeholder to `"Tìm kiếm"`.
 
 ## Consequences
 

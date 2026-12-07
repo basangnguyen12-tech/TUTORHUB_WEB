@@ -1,5 +1,5 @@
 import { Button } from "@tutorhub/ui";
-import { ArrowRight, Contact, Presentation, UserX } from "lucide-react";
+import { ArrowRight, UserX } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -12,6 +12,8 @@ import { useCreateDirectConversation } from "../../app/conversations";
 import { useI18n } from "../../app/i18n";
 import { MediaSpaceNotReadyError } from "../../app/mediaSpaces";
 import { ChatStickerView } from "../../features/media/ChatExpressionPicker";
+import { IdCardIcon } from "../ConversationToolIcons";
+import { ClassroomIcon } from "../SidebarNavIcons";
 import {
   cardErrorKey,
   formatCountdown,
@@ -84,7 +86,7 @@ function ContactCardView({
         className="conversation-card conversation-card--muted"
       >
         <span className="conversation-card__eyebrow">
-          <Contact aria-hidden="true" />
+          <IdCardIcon />
           {t("conversations.contactCardEyebrow")}
         </span>
         <p className="conversation-card__person">
@@ -102,7 +104,7 @@ function ContactCardView({
       className="conversation-card"
     >
       <span className="conversation-card__eyebrow">
-        <Contact aria-hidden="true" />
+        <IdCardIcon />
         {t("conversations.contactCardEyebrow")}
       </span>
       <p className="conversation-card__person">
@@ -231,7 +233,7 @@ function InstantClassView({
       }
     >
       <span className="conversation-card__eyebrow">
-        <Presentation aria-hidden="true" />
+        <ClassroomIcon />
         {t("conversations.instantClassEyebrow")}
       </span>
       <strong className="conversation-card__title">{embed.title}</strong>

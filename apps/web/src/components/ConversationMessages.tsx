@@ -33,13 +33,11 @@ import {
   ChevronRight,
   ChevronUp,
   ClipboardList,
-  Contact,
   Forward,
   History,
   Lock,
   MessageCircle,
   PenLine,
-  Presentation,
   RefreshCw,
   Reply,
   RotateCcw,
@@ -192,6 +190,8 @@ import {
   type ChatAttachmentKind,
 } from "../features/media/classroomChatMedia";
 import { ConversationAvatar, PersonAvatar } from "./ConversationAvatar";
+import { IdCardIcon } from "./ConversationToolIcons";
+import { ClassroomIcon } from "./SidebarNavIcons";
 import {
   contentKindExcerpt,
   contentKindPlaceholderKey,
@@ -1972,6 +1972,12 @@ export function ConversationMessages({
     setBoardOpen(true);
   };
 
+  /** The toolbar button opens the Board, and closes it when it is open. */
+  const toggleBoard = () => {
+    if (boardOpen) setBoardOpen(false);
+    else openBoard();
+  };
+
   const openDetails = (messageID: string) => {
     detailsReturn.current =
       document.activeElement instanceof HTMLElement
@@ -2249,10 +2255,11 @@ export function ConversationMessages({
         aria-expanded={boardOpen}
         aria-haspopup="dialog"
         className="conversation-thread-tools__button"
+        data-chat-board-toggle=""
         data-tooltip={t("chatActions.openBoard")}
         disabled={initialError}
         label={t("chatActions.openBoard")}
-        onClick={openBoard}
+        onClick={toggleBoard}
         ref={boardButton}
         size="sm"
         variant="quiet"
@@ -3488,7 +3495,7 @@ export function ConversationMessages({
                 onClick={() => openCardDialog("contact")}
                 type="button"
               >
-                <Contact aria-hidden="true" />
+                <IdCardIcon />
               </button>
               {canShareInstantClass && (
                 <button
@@ -3499,7 +3506,7 @@ export function ConversationMessages({
                   onClick={() => openCardDialog("class")}
                   type="button"
                 >
-                  <Presentation aria-hidden="true" />
+                  <ClassroomIcon />
                 </button>
               )}
               {canCreatePolls && (

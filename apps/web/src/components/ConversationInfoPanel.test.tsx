@@ -146,7 +146,6 @@ type Callbacks = Pick<
   | "onClose"
   | "onDeleteHistory"
   | "onMute"
-  | "onSearch"
   | "onShowMessage"
   | "onTogglePin"
   | "onUnmute"
@@ -157,7 +156,6 @@ function callbacks() {
     onClose: vi.fn<() => void>(),
     onDeleteHistory: vi.fn<() => void>(),
     onMute: vi.fn<(duration: ConversationMuteDuration) => void>(),
-    onSearch: vi.fn<() => void>(),
     onShowMessage: vi.fn<(messageID: string) => void>(),
     onTogglePin: vi.fn<() => void>(),
     onUnmute: vi.fn<() => void>(),
@@ -166,6 +164,7 @@ function callbacks() {
 
 function renderPanel(
   options: {
+    closable?: boolean;
     conversation?: Conversation;
     fetchMock?: ReturnType<typeof vi.fn>;
     muted?: boolean;
@@ -206,6 +205,7 @@ function renderPanel(
         <MemoryRouter>
           <ConversationInfoPanel
             actorID={teacherID}
+            closable={options.closable}
             conversation={options.conversation ?? directConversation}
             id="conversation-info-panel"
             muted={options.muted ?? false}
@@ -283,22 +283,15 @@ describe("ConversationInfoPanel", () => {
       ).toBeTruthy();
     });
 
-    // Search lives in ⋮, not in the quick actions.
+    // Search stays in the thread header: no Search tile and no ⋮ menu.
     expect(
       within(actions).queryByRole("button", { name: "Search" }),
     ).toBeNull();
+    expect(
+      within(panel).queryByRole("button", { name: "Conversation options" }),
+    ).toBeNull();
     fireEvent.click(within(actions).getByRole("button", { name: "Pin" }));
     expect(handlers.onTogglePin).toHaveBeenCalledTimes(1);
-    const more = within(panel).getByRole("button", {
-      name: "Conversation options",
-    });
-    act(() => more.focus());
-    fireEvent.keyDown(more, { key: "Enter" });
-    const menu = await screen.findByRole("menu");
-    fireEvent.click(
-      within(menu).getByRole("menuitem", { name: "Search in conversation" }),
-    );
-    await waitFor(() => expect(handlers.onSearch).toHaveBeenCalledTimes(1));
     fireEvent.click(deleteRow);
     expect(handlers.onDeleteHistory).toHaveBeenCalledTimes(1);
   });
@@ -407,19 +400,11 @@ describe("ConversationInfoPanel", () => {
 
   it("selects photos, shows the count and leaves select mode with Escape", async () => {
     renderPanel({ pages: [page(sharedMessages)] });
-    const options = screen.getByRole("button", {
-      name: "Conversation options",
-    });
-    act(() => options.focus());
-    fireEvent.keyDown(options, { key: "Enter" });
-    fireEvent.click(
-      within(await screen.findByRole("menu")).getByRole("menuitem", {
-        name: "Select photos",
-      }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
-    );
+    // "Select photos" sits on the Photos tab (there is no ⋮ menu).
+    fireEvent.click(screen.getByRole("button", { name: "Select photos" }));
+    expect(
+      screen.queryByRole("button", { name: "Select photos" }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByRole("heading", { name: "0 selected" })).toBeVisible();
     const first = screen.getByRole("button", {
@@ -580,32 +565,12 @@ describe("ConversationInfoPanel", () => {
     expect(screen.getByText("Direct chat · Read only")).toBeInTheDocument();
   });
 
-  it("shows the peer's presence and turns sharing off from the options menu", async () => {
-    const requests: { method: string; path: string; body: string }[] = [];
-    const fetchMock = vi.fn(async (request: Request) => {
-      const url = new URL(request.url);
-      requests.push({
-        body: request.method === "GET" ? "" : await request.clone().text(),
-        method: request.method,
-        path: url.pathname,
-      });
-      if (url.pathname.endsWith("/auth/csrf")) {
-        return jsonResponse({ csrf_token: "csrf-presence" });
-      }
-      if (url.pathname.endsWith("/conversations/presence")) {
-        return jsonResponse({
-          heartbeat_after_ms: 60000,
-          share_presence: false,
-        });
-      }
-      return jsonResponse(page([]));
-    });
-    const { queryClient } = renderPanel({
+  it("shows the peer's presence; the sharing switch lives in Messages options", () => {
+    renderPanel({
       conversation: {
         ...directConversation,
         peer_presence: { status: "online" },
       },
-      fetchMock,
       pages: [page([])],
     });
 
@@ -616,41 +581,31 @@ describe("ConversationInfoPanel", () => {
     expect(
       panel.querySelector(".conversation-info__presence-dot"),
     ).not.toBeNull();
-
-    const more = within(panel).getByRole("button", {
-      name: "Conversation options",
-    });
-    act(() => more.focus());
-    fireEvent.keyDown(more, { key: "Enter" });
-    const menu = await screen.findByRole("menu");
-    const toggle = within(menu).getByRole("menuitemcheckbox", {
-      name: "Show activity status",
-    });
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(toggle);
-
-    await waitFor(() =>
-      expect(requests.find((entry) => entry.method === "PUT")).toBeDefined(),
-    );
-    const put = requests.find((entry) => entry.method === "PUT")!;
-    expect(put.path).toBe("/api/v1/conversations/presence");
-    expect(JSON.parse(put.body)).toEqual({ share_presence: false });
-    await waitFor(() =>
-      expect(
-        queryClient.getQueryData([
-          ...conversationQueryKeys.tenant(tenantID),
-          "presence",
-        ]),
-      ).toEqual({ heartbeat_after_ms: 60000, share_presence: false }),
-    );
+    expect(within(panel).queryByText("Show activity status")).toBeNull();
   });
 
-  it("keeps the presence switch out of group conversations", async () => {
-    renderPanel({ conversation: classConversation, pages: [page([])] });
-    const more = screen.getByRole("button", { name: "Conversation options" });
-    act(() => more.focus());
-    fireEvent.keyDown(more, { key: "Enter" });
-    const menu = await screen.findByRole("menu");
-    expect(within(menu).queryByRole("menuitemcheckbox")).toBeNull();
+  it("hides ✕ while docked beside the thread and keeps it when covering it", () => {
+    const docked = renderPanel({ closable: false, pages: [page([])] });
+    const panel = screen.getByRole("complementary", {
+      name: "Conversation info",
+    });
+    expect(
+      within(panel).queryByRole("button", { name: "Close conversation info" }),
+    ).toBeNull();
+    expect(
+      within(panel).getByRole("heading", { name: "Conversation info" }),
+    ).toBeVisible();
+    // Escape still closes a docked panel.
+    fireEvent.keyDown(within(panel).getByRole("button", { name: "Pin" }), {
+      key: "Escape",
+    });
+    expect(docked.handlers.onClose).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const overlay = renderPanel({ pages: [page([])] });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Close conversation info" }),
+    );
+    expect(overlay.handlers.onClose).toHaveBeenCalledTimes(1);
   });
 });

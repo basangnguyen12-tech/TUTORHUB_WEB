@@ -10,6 +10,7 @@ import {
   emptyConversationPreferences,
   filterConversations,
   foldSearchText,
+  groupEndedRoomsByClass,
   isConversationDeletedFromList,
   isConversationMuted,
   isConversationSectionCollapsed,
@@ -563,6 +564,39 @@ describe("ended room section (MSG-UX-POLISH-01)", () => {
     expect(
       isEndedRoomConversation({ kind: "class", media_space_status: "ended" }),
     ).toBe(false);
+  });
+
+  it("nests ended rooms under a listed class, newest session first (MSG-UX-SESSIONS-NEST-01)", () => {
+    const ended = (
+      id: string,
+      classID: string | undefined,
+      sessionAt: string | undefined,
+    ) => ({
+      class_id: classID,
+      created_at: "2026-11-01T00:00:00Z",
+      id,
+      room_session_at: sessionAt,
+    });
+    const items = [
+      ended("old", "class-a", "2026-12-01T12:00:00Z"),
+      ended("instant", undefined, undefined),
+      ended("new", "class-a", "2026-12-06T12:00:00Z"),
+      ended("unlisted", "class-b", "2026-12-05T12:00:00Z"),
+      ended("fallback", "class-a", undefined),
+    ];
+    const { byClass, rest } = groupEndedRoomsByClass(
+      items,
+      new Set(["class-a"]),
+    );
+    expect(byClass.get("class-a")?.map((item) => item.id)).toEqual([
+      "new",
+      "old",
+      "fallback",
+    ]);
+    expect(byClass.has("class-b")).toBe(false);
+    expect(rest.map((item) => item.id)).toEqual(["instant", "unlisted"]);
+    // Nothing listed: every room stays in the ended section.
+    expect(groupEndedRoomsByClass(items, new Set()).rest).toHaveLength(5);
   });
 
   it("labels a room with its session start, else its creation time", () => {

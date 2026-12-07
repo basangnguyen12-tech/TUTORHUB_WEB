@@ -425,6 +425,89 @@ describe("ConversationsPage", () => {
     localStorage.clear();
   });
 
+  it("nests a class's ended sessions under its row (MSG-UX-SESSIONS-NEST-01)", async () => {
+    const session = (day: number): Conversation => ({
+      ...endedRoomConversation,
+      class_id: activeClassID,
+      id: `5a0e0000-0000-4000-8000-0000000000${String(day).padStart(2, "0")}`,
+      media_space_id: `6b1f0000-0000-4000-8000-0000000000${String(day).padStart(2, "0")}`,
+      room_ended_at: `2026-12-${String(day).padStart(2, "0")}T13:30:00Z`,
+      room_session_at: `2026-12-${String(day).padStart(2, "0")}T12:00:00Z`,
+      title: "Đại số tuyến tính",
+      updated_at: `2026-12-${String(day).padStart(2, "0")}T13:00:00Z`,
+    });
+    const sessions = [1, 2, 3, 4, 5, 6].map(session);
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/api/v1/auth/csrf")) {
+        return Promise.resolve(jsonResponse({ csrf_token: "nest-csrf" }));
+      }
+      if (path.endsWith("/api/v1/conversations/presence")) {
+        return Promise.resolve(
+          jsonResponse({ heartbeat_after_ms: 60000, share_presence: true }),
+        );
+      }
+      return Promise.resolve(
+        listResponse([
+          directConversation,
+          activeClassConversation,
+          ...sessions,
+          // A room without a class keeps the "Ended class rooms" section.
+          endedRoomConversation,
+        ]),
+      );
+    });
+
+    renderPage("/app/messages", fetchMock);
+
+    const toggle = await screen.findByRole("button", {
+      name: /^6 buổi đã kết thúc/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const group = document.getElementById(
+      toggle.getAttribute("aria-controls") ?? "",
+    ) as HTMLElement;
+    expect(group).not.toBeVisible();
+    // The group sits right under its class row.
+    const classRow = screen
+      .getByText("Đại số tuyến tính")
+      .closest("li") as HTMLElement;
+    expect(classRow.nextElementSibling).toContainElement(toggle);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(group).toBeVisible();
+    // Newest first, five before "Show more", each with its date and time.
+    const links = within(group).getAllByRole("link");
+    expect(links).toHaveLength(5);
+    expect(links[0]).toHaveAccessibleName(
+      /^Buổi 06\/12 · \d{2}:\d{2}, Đại số tuyến tính/,
+    );
+    expect(links[0]).toHaveAttribute(
+      "href",
+      `/app/messages/${sessions[5]!.id}`,
+    );
+    fireEvent.click(
+      within(group).getByRole("button", { name: "Xem thêm 1 buổi" }),
+    );
+    expect(within(group).getAllByRole("link")).toHaveLength(6);
+
+    // Only the classless room is left in the ended section.
+    const ended = screen.getByRole("button", {
+      name: /^Phòng học đã kết thúc/,
+    });
+    expect(ended).toHaveTextContent("1");
+
+    // Search lists every match flat, without the nested group.
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Tìm cuộc trò chuyện" }),
+      { target: { value: "dai so" } },
+    );
+    expect(
+      screen.queryByRole("button", { name: /buổi đã kết thúc/ }),
+    ).toBeNull();
+  });
+
   it("beats presence while open and turns sharing off from Messages options (MSG-UX-POLISH-01)", async () => {
     const presenceRequests: { body: string; method: string }[] = [];
     const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
@@ -905,6 +988,8 @@ describe("ConversationsPage", () => {
       id: "0b7c2d1e-3f4a-4b5c-8d6e-7f8091a2b3c4",
       class_id: activeClassID,
       media_space_id: "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918",
+      // Still open: an ended session would fold under its class row.
+      media_space_status: "open",
       title: "Phòng học Đại số",
     };
     localStorage.setItem(
@@ -1163,33 +1248,19 @@ describe("ConversationsPage", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Hủy" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    // MSG-UX-POLISH-01: search stays in the header and the ⋮ menu; the
-    // panel has no Search tile. Narrow layouts: the overlay gives way to
-    // the thread's search field.
+    // Search stays in the thread header, and the panel has neither a
+    // Search tile nor a ⋮ menu.
     expect(
       within(panel).queryByRole("button", { name: "Tìm" }),
     ).not.toBeInTheDocument();
-    const options = within(panel).getByRole("button", {
-      name: "Tùy chọn hội thoại",
-    });
-    act(() => options.focus());
-    fireEvent.keyDown(options, { key: "Enter" });
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Tìm trong hội thoại" }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
-    );
     expect(
-      await screen.findByRole("search", { name: "Tìm trong tin nhắn đã tải" }),
-    ).toBeInTheDocument();
+      within(panel).queryByRole("button", { name: "Tùy chọn hội thoại" }),
+    ).not.toBeInTheDocument();
 
-    fireEvent.click(toggle);
-    const reopened = await screen.findByRole("complementary", {
-      name: "Thông tin hội thoại",
-    });
+    // Not docked (this test viewport): the panel covers the toggle, so ✕
+    // stays and hands focus back to the toggle.
     fireEvent.click(
-      within(reopened).getByRole("button", {
+      within(panel).getByRole("button", {
         name: "Đóng thông tin hội thoại",
       }),
     );

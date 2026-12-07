@@ -157,6 +157,8 @@ export function ChatBoardPanel({
   const tab = tabs.some((item) => item.value === chosenTab) ? chosenTab : "all";
   const [starsOpen, setStarsOpen] = useState(true);
   const jumpTarget = useRef<string | null>(null);
+  /** Closed by a click elsewhere: focus stays where the viewer clicked. */
+  const dismissedOutside = useRef(false);
   const baseID = useId();
   const sharedTitleID = `${baseID}-shared`;
   const privateTitleID = `${baseID}-private`;
@@ -297,20 +299,41 @@ export function ChatBoardPanel({
         : 0;
 
   return (
-    <Drawer onOpenChange={onOpenChange} open={open}>
+    // Non-modal side panel: no dimming scrim, the conversation beside it
+    // stays visible and usable. Escape, ‹ and a click outside still close it.
+    <Drawer modal={false} onOpenChange={onOpenChange} open={open}>
       <DrawerContent
         className="conversations-dialog chat-board"
         hideClose
         onCloseAutoFocus={(event) => {
           const target = jumpTarget.current;
+          const outside = dismissedOutside.current;
           jumpTarget.current = null;
+          dismissedOutside.current = false;
           if (target) {
             event.preventDefault();
             onViewOriginal(target);
+          } else if (outside) {
+            event.preventDefault();
           } else if (returnFocus) {
             event.preventDefault();
             returnFocus();
           }
+        }}
+        // Focus moving into a dialog opened from the Board (new poll,
+        // voters) or tabbing out must not close it; only a click does.
+        onFocusOutside={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => {
+          const target = event.target;
+          // The toolbar's Board button toggles the panel itself.
+          if (
+            target instanceof Element &&
+            target.closest("[data-chat-board-toggle]")
+          ) {
+            event.preventDefault();
+            return;
+          }
+          dismissedOutside.current = true;
         }}
         side="right"
       >

@@ -822,6 +822,37 @@ export function roomSessionDate(
   return null;
 }
 
+/**
+ * MSG-UX-SESSIONS-NEST-01: ended and cancelled rooms of a class whose own
+ * conversation is listed nest under that class row, newest session first.
+ * The rest (instant classes and other rooms without a class, or a class on
+ * a page not loaded yet) stay in "Ended class rooms", in list order.
+ */
+export function groupEndedRoomsByClass<
+  T extends Pick<Conversation, "class_id" | "created_at" | "room_session_at">,
+>(
+  ended: readonly T[],
+  listedClassIDs: ReadonlySet<string>,
+): { byClass: Map<string, T[]>; rest: T[] } {
+  const byClass = new Map<string, T[]>();
+  const rest: T[] = [];
+  for (const item of ended) {
+    const classID = item.class_id;
+    if (!classID || !listedClassIDs.has(classID)) {
+      rest.push(item);
+      continue;
+    }
+    const group = byClass.get(classID);
+    if (group) group.push(item);
+    else byClass.set(classID, [item]);
+  }
+  const sessionTime = (item: T) => roomSessionDate(item)?.getTime() ?? 0;
+  for (const group of byClass.values()) {
+    group.sort((left, right) => sessionTime(right) - sessionTime(left));
+  }
+  return { byClass, rest };
+}
+
 const dayMilliseconds = 24 * 60 * 60 * 1000;
 
 function startOfLocalDay(value: Date) {

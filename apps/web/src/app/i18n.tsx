@@ -666,6 +666,9 @@ const messages = {
     "conversations.roomUpcoming": "Sắp diễn ra",
     "conversations.roomEnded": "Đã kết thúc",
     "conversations.endedRoomsSection": "Phòng học đã kết thúc",
+    "conversations.classSessionsToggle": "{count} buổi đã kết thúc",
+    "conversations.classSessionsUnread": "{count} buổi có tin chưa đọc",
+    "conversations.classSessionsShowMore": "Xem thêm {count} buổi",
     "conversations.readOnlyDescription":
       "Lịch sử được giữ lại nhưng phiên hiện tại không thể gửi tin nhắn mới.",
     "conversations.corePlaceholderTitle": "Cuộc trò chuyện đã sẵn sàng",
@@ -735,7 +738,7 @@ const messages = {
     "conversations.headerDescription":
       "Trò chuyện trực tiếp, trao đổi lớp và phòng học trong workspace hiện tại.",
     "conversations.searchLabel": "Tìm cuộc trò chuyện",
-    "conversations.searchPlaceholder": "Tìm",
+    "conversations.searchPlaceholder": "Tìm kiếm",
     "conversations.searchClear": "Xóa tìm kiếm",
     "conversations.shortcutsTitle": "Lối tắt",
     "conversations.shortcutDirect": "Nhắn tin trực tiếp bằng email",
@@ -6680,6 +6683,10 @@ const messages = {
     "conversations.roomUpcoming": "Upcoming",
     "conversations.roomEnded": "Ended",
     "conversations.endedRoomsSection": "Ended class rooms",
+    "conversations.classSessionsToggle": "Ended sessions: {count}",
+    "conversations.classSessionsUnread":
+      "Sessions with unread messages: {count}",
+    "conversations.classSessionsShowMore": "Show {count} more",
     "conversations.readOnlyDescription":
       "History remains available, but this session cannot post new messages.",
     "conversations.corePlaceholderTitle": "Conversation ready",

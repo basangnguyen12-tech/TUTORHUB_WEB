@@ -16,10 +16,8 @@ import {
   DialogContent,
   DialogTitle,
   Menu,
-  MenuCheckboxItem,
   MenuContent,
   MenuItem,
-  MenuSeparator,
   MenuTrigger,
 } from "@tutorhub/ui";
 import {
@@ -32,7 +30,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  EllipsisVertical,
   FolderOpen,
   GraduationCap,
   ImageOff,
@@ -41,7 +38,6 @@ import {
   Pin,
   PinOff,
   RefreshCw,
-  Search,
   ShieldX,
   SquareCheck,
   Trash2,
@@ -76,12 +72,7 @@ import {
 import type { ConversationMuteDuration } from "../app/conversationPreferences";
 import { fetchConversationAttachmentBlob } from "../app/conversations";
 import { useI18n, type TranslationKey } from "../app/i18n";
-import {
-  isPeerOnline,
-  peerPresenceLine,
-  useConversationPresenceSettings,
-  useUpdateConversationPresence,
-} from "../app/presence";
+import { isPeerOnline, peerPresenceLine } from "../app/presence";
 import { useMenuAfterClose } from "../features/chat-actions/useMenuAfterClose";
 import {
   attachmentCacheKey,
@@ -144,6 +135,11 @@ type LoadAttachment = (attachment: MessageAttachment) => Promise<string>;
 
 export interface ConversationInfoPanelProps {
   actorID: string;
+  /**
+   * Shows ✕ in the header. Off while the panel is docked beside the thread,
+   * whose header toggle closes it; on when the panel covers that toggle.
+   */
+  closable?: boolean;
   conversation: Conversation;
   coverTheme?: ClassCoverTheme;
   /** The panel title; focused when the panel is opened from its toggle. */
@@ -155,7 +151,6 @@ export interface ConversationInfoPanelProps {
   onClose: () => void;
   onDeleteHistory: () => void;
   onMute: (duration: ConversationMuteDuration) => void;
-  onSearch: () => void;
   onShowMessage: (messageID: string) => void;
   onTogglePin: () => void;
   onUnmute: () => void;
@@ -255,6 +250,7 @@ function useAttachmentURL(
 
 export function ConversationInfoPanel({
   actorID,
+  closable = true,
   conversation,
   coverTheme,
   headingRef,
@@ -264,7 +260,6 @@ export function ConversationInfoPanel({
   onClose,
   onDeleteHistory,
   onMute,
-  onSearch,
   onShowMessage,
   onTogglePin,
   onUnmute,
@@ -288,7 +283,6 @@ export function ConversationInfoPanel({
   const [downloading, setDownloading] = useState(false);
   const tabRefs = useRef(new Map<SharedContentTab, HTMLButtonElement>());
   const muteTile = useRef<HTMLButtonElement | null>(null);
-  const optionsMenu = useMenuAfterClose();
   const muteMenu = useMenuAfterClose();
   const titleID = `${id}-title`;
   const tabPanelID = `${id}-tabpanel`;
@@ -337,8 +331,6 @@ export function ConversationInfoPanel({
     conversation.id,
     `${images.length}:${files.length}`,
   );
-  const presenceSettings = useConversationPresenceSettings(tenantID);
-  const updatePresence = useUpdateConversationPresence(tenantID);
   const viewerIndex =
     viewerKey === null
       ? -1
@@ -802,19 +794,26 @@ export function ConversationInfoPanel({
       id={id}
       onKeyDown={onPanelKeyDown}
     >
-      <header className="conversation-info__header">
-        <button
-          aria-label={t(
-            selecting
-              ? "conversationInfo.cancelSelect"
-              : "conversationInfo.close",
-          )}
-          className="conversation-info__icon-button"
-          onClick={selecting ? stopSelecting : onClose}
-          type="button"
-        >
-          <X aria-hidden="true" />
-        </button>
+      <header
+        className="conversation-info__header"
+        data-closable={closable || undefined}
+      >
+        {/* The thread header's panel toggle closes a docked panel; ✕ is only
+          needed where the panel covers that toggle (overlay, phones). */}
+        {closable && (
+          <button
+            aria-label={t(
+              selecting
+                ? "conversationInfo.cancelSelect"
+                : "conversationInfo.close",
+            )}
+            className="conversation-info__icon-button"
+            onClick={selecting ? stopSelecting : onClose}
+            type="button"
+          >
+            <X aria-hidden="true" />
+          </button>
+        )}
         <h2
           className="conversation-info__title"
           id={titleID}
@@ -827,83 +826,9 @@ export function ConversationInfoPanel({
               })
             : t("conversationInfo.title")}
         </h2>
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              aria-label={t("conversationInfo.moreOptions")}
-              className="conversation-info__icon-button"
-              type="button"
-            >
-              <EllipsisVertical aria-hidden="true" />
-            </button>
-          </MenuTrigger>
-          <MenuContent
-            align="end"
-            className="conversation-row-menu conversation-info-menu"
-            onCloseAutoFocus={optionsMenu.onCloseAutoFocus}
-          >
-            <MenuItem
-              disabled={images.length === 0 || selecting}
-              onSelect={startSelecting}
-            >
-              <SquareCheck aria-hidden="true" />
-              {t("conversationInfo.menuSelect")}
-            </MenuItem>
-            <MenuItem
-              onSelect={() =>
-                // The thread's search field takes focus, not ⋮.
-                optionsMenu.schedule(() => {
-                  onSearch();
-                  return true;
-                })
-              }
-            >
-              <Search aria-hidden="true" />
-              {t("conversationInfo.menuSearch")}
-            </MenuItem>
-            {conversation.kind === "direct" && (
-              <MenuCheckboxItem
-                checked={presenceSettings?.share_presence ?? true}
-                onCheckedChange={(checked) =>
-                  updatePresence.mutate(checked === true)
-                }
-              >
-                {t("conversations.presenceShare")}
-              </MenuCheckboxItem>
-            )}
-            {classPath && (
-              <MenuItem asChild>
-                <Link to={classPath}>
-                  <GraduationCap aria-hidden="true" />
-                  {t("conversations.openClass")}
-                </Link>
-              </MenuItem>
-            )}
-            {roomPath && (
-              <MenuItem asChild>
-                <Link to={roomPath}>
-                  <Video aria-hidden="true" />
-                  {t("conversations.openRoom")}
-                </Link>
-              </MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuItem
-              // The dialog opens once the menu has handed focus back to ⋮,
-              // so Cancel returns focus there.
-              onSelect={() =>
-                optionsMenu.schedule(() => {
-                  window.setTimeout(onDeleteHistory, 0);
-                  return false;
-                })
-              }
-              tone="danger"
-            >
-              <Trash2 aria-hidden="true" />
-              {t("conversations.menuDelete")}
-            </MenuItem>
-          </MenuContent>
-        </Menu>
+        {/* No ⋮ menu: search sits in the thread header, activity status in
+          the list's Messages options, class/room links and delete in the
+          panel body, and photo selection on the Photos tab. */}
       </header>
 
       <div className="conversation-info__scroller scroll-autohide">
@@ -928,11 +853,6 @@ export function ConversationInfoPanel({
           >
             {statusLine.filter(Boolean).join(" · ")}
           </p>
-          {updatePresence.isError && (
-            <p className="conversation-info__inline-error" role="alert">
-              {t("conversations.presenceShareError")}
-            </p>
-          )}
         </section>
 
         <div
@@ -1066,6 +986,21 @@ export function ConversationInfoPanel({
             id={tabPanelID}
             role="tabpanel"
           >
+            {!stateView &&
+              tab === "media" &&
+              images.length > 0 &&
+              !selecting && (
+                <div className="conversation-info__media-tools">
+                  <button
+                    className="conversation-info__select-button"
+                    onClick={startSelecting}
+                    type="button"
+                  >
+                    <SquareCheck aria-hidden="true" />
+                    {t("conversationInfo.menuSelect")}
+                  </button>
+                </div>
+              )}
             {stateView ??
               (loadedCount === 0 ? (
                 <InfoState
