@@ -417,9 +417,9 @@ func p402MediaACLExpectations() []mediaACLExpectation {
 		{
 			relation: "tutorhub.media_spaces",
 			selectColumns: []string{
-				"class_id", "create_idempotency_key", "create_request_fingerprint",
-				"created_at", "created_by", "id", "lobby_enabled", "locked",
-				"source_class_session_id", "source_kind", "source_occurrence_key",
+				"cancelled_at", "class_id", "create_idempotency_key", "create_request_fingerprint",
+				"created_at", "created_by", "ended_at", "id", "lobby_enabled", "locked",
+				"opened_at", "source_class_session_id", "source_kind", "source_occurrence_key",
 				"source_series_id", "source_study_meeting_id", "status", "tenant_id",
 				"updated_at", "version",
 			},

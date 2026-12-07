@@ -1344,6 +1344,11 @@ GRANT UPDATE (last_active_at, share_presence, updated_at)
 ON TABLE tutorhub.member_presence
 TO tutorhub_runtime;
 
+-- MSG-UX-POLISH-01 room_session_at / room_ended_at & room document retention:
+GRANT SELECT (opened_at, ended_at, cancelled_at)
+ON TABLE tutorhub.media_spaces
+TO tutorhub_runtime;
+
 COMMIT;
 ```
 
@@ -2143,6 +2148,11 @@ GRANT SELECT, INSERT ON TABLE tutorhub.member_presence TO tutorhub_runtime;
 
 GRANT UPDATE (last_active_at, share_presence, updated_at)
 ON TABLE tutorhub.member_presence
+TO tutorhub_runtime;
+
+-- MSG-UX-POLISH-01 room_session_at / room_ended_at & room document retention:
+GRANT SELECT (opened_at, ended_at, cancelled_at)
+ON TABLE tutorhub.media_spaces
 TO tutorhub_runtime;
 
 COMMIT;
