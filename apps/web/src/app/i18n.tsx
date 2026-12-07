@@ -653,6 +653,8 @@ const messages = {
     "conversations.presenceOnline": "Đang hoạt động",
     "conversations.presenceMinutesAgo": "Hoạt động {count} phút trước",
     "conversations.presenceHoursAgo": "Hoạt động {count} giờ trước",
+    "conversations.presenceBadgeMinutes": "{count} phút",
+    "conversations.presenceBadgeHours": "{count} giờ",
     "conversations.presenceShare": "Hiển thị trạng thái hoạt động",
     "conversations.presenceShareHint":
       "Khi tắt, bạn cũng không thấy trạng thái hoạt động của người khác.",
@@ -6670,6 +6672,8 @@ const messages = {
     "conversations.presenceOnline": "Active now",
     "conversations.presenceMinutesAgo": "Active {count} min ago",
     "conversations.presenceHoursAgo": "Active {count} h ago",
+    "conversations.presenceBadgeMinutes": "{count}m",
+    "conversations.presenceBadgeHours": "{count}h",
     "conversations.presenceShare": "Show activity status",
     "conversations.presenceShareHint":
       "When off, you won't see other people's activity status either.",

@@ -95,6 +95,7 @@ import {
 import { useI18n, type TranslationKey } from "../app/i18n";
 import {
   isPeerOnline,
+  peerPresenceBadge,
   peerPresenceLine,
   useConversationPresenceHeartbeat,
   useConversationPresenceSettings,
@@ -882,6 +883,12 @@ export function ConversationsPage() {
               ? "ended"
               : null;
     const online = isPeerOnline(item);
+    // Messenger-style: a peer active recently gets a small green time pill
+    // on the avatar instead of the dot ("15 phút", "1 giờ").
+    const recentBadge = peerPresenceBadge(item);
+    const recentLine = recentBadge
+      ? peerPresenceLine(item.peer_presence)
+      : null;
     const unreadLabel = t("conversations.unreadBadge", {
       count: item.unread_count_capped ? "100+" : item.unread_count,
     });
@@ -928,6 +935,14 @@ export function ConversationsPage() {
                   className="conversation-presence-dot"
                 />
               )}
+              {recentBadge && (
+                <span
+                  aria-hidden="true"
+                  className="conversation-presence-badge"
+                >
+                  {t(recentBadge.key, recentBadge.values)}
+                </span>
+              )}
             </span>
             <span className="conversation-list__text">
               <span className="conversation-list__line">
@@ -954,6 +969,12 @@ export function ConversationsPage() {
                     <span className="visually-hidden">
                       {". "}
                       {t("conversations.presenceOnline")}
+                    </span>
+                  )}
+                  {recentLine && (
+                    <span className="visually-hidden">
+                      {". "}
+                      {t(recentLine.key, recentLine.values)}
                     </span>
                   )}
                 </strong>
@@ -2019,6 +2040,7 @@ function ConversationDetail({
   // MSG-UX-POLISH-01 (ADR-0053 §1): the real status line, in priority
   // order: read only, the peer's presence, then what the conversation is.
   const online = isPeerOnline(item);
+  const recentBadge = peerPresenceBadge(item);
   const presence =
     item.kind === "direct" ? peerPresenceLine(item.peer_presence) : null;
   const status: { state: string; text: string } = readOnly
@@ -2083,6 +2105,13 @@ function ConversationDetail({
             />
             {online && (
               <span aria-hidden="true" className="conversation-presence-dot" />
+            )}
+            {/* Messenger-style recent-activity pill; the status line below
+              the name says the same in words. */}
+            {recentBadge && (
+              <span aria-hidden="true" className="conversation-presence-badge">
+                {t(recentBadge.key, recentBadge.values)}
+              </span>
             )}
           </span>
           <div className="conversation-detail-panel__identity">

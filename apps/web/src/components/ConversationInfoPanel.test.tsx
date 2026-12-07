@@ -581,7 +581,29 @@ describe("ConversationInfoPanel", () => {
     expect(
       panel.querySelector(".conversation-info__presence-dot"),
     ).not.toBeNull();
+    expect(
+      panel.querySelector(".conversation-info__presence-badge"),
+    ).toBeNull();
     expect(within(panel).queryByText("Show activity status")).toBeNull();
+  });
+
+  it("puts a Messenger-style time pill on the avatar of a recently active peer", () => {
+    renderPanel({
+      conversation: {
+        ...directConversation,
+        peer_presence: { inactive_minutes: 60, status: "recent" },
+      },
+      pages: [page([])],
+    });
+
+    const panel = screen.getByRole("complementary", {
+      name: "Conversation info",
+    });
+    expect(within(panel).getByText("Active 1 h ago")).toBeInTheDocument();
+    expect(panel.querySelector(".conversation-info__presence-dot")).toBeNull();
+    const badge = panel.querySelector(".conversation-info__presence-badge");
+    expect(badge).toHaveTextContent("1h");
+    expect(badge).toHaveAttribute("aria-hidden", "true");
   });
 
   it("hides ✕ while docked beside the thread and keeps it when covering it", () => {

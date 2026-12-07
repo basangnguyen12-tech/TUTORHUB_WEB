@@ -5,6 +5,7 @@ import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   isPeerOnline,
+  peerPresenceBadge,
   peerPresenceLine,
   presenceFailureAction,
   presenceHeartbeatDelay,
@@ -129,6 +130,64 @@ describe("peer presence projection", () => {
     expect(peerPresenceLine({ status: "offline" })).toBeNull();
     expect(peerPresenceLine({ status: "hidden" })).toBeNull();
     expect(peerPresenceLine(undefined)).toBeNull();
+  });
+
+  it("badges only a recently active direct peer, in the line's coarse time", () => {
+    expect(
+      peerPresenceBadge({
+        kind: "direct",
+        peer_presence: { inactive_minutes: 15, status: "recent" },
+      }),
+    ).toEqual({
+      key: "conversations.presenceBadgeMinutes",
+      values: { count: 15 },
+    });
+    expect(
+      peerPresenceBadge({
+        kind: "direct",
+        peer_presence: { inactive_minutes: 60, status: "recent" },
+      }),
+    ).toEqual({
+      key: "conversations.presenceBadgeHours",
+      values: { count: 1 },
+    });
+    expect(
+      peerPresenceBadge({
+        kind: "direct",
+        peer_presence: { inactive_minutes: 5000, status: "recent" },
+      }),
+    ).toEqual({
+      key: "conversations.presenceBadgeHours",
+      values: { count: 23 },
+    });
+    // Online keeps the dot; nothing to badge without a real recent time.
+    expect(
+      peerPresenceBadge({
+        kind: "direct",
+        peer_presence: { status: "online" },
+      }),
+    ).toBeNull();
+    expect(
+      peerPresenceBadge({
+        kind: "direct",
+        peer_presence: { status: "recent" },
+      }),
+    ).toBeNull();
+    expect(
+      peerPresenceBadge({
+        kind: "direct",
+        peer_presence: { status: "offline" },
+      }),
+    ).toBeNull();
+    expect(
+      peerPresenceBadge({ kind: "direct", peer_presence: undefined }),
+    ).toBeNull();
+    expect(
+      peerPresenceBadge({
+        kind: "class",
+        peer_presence: { inactive_minutes: 15, status: "recent" },
+      }),
+    ).toBeNull();
   });
 });
 

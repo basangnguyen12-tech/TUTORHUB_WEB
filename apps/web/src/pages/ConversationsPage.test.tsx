@@ -1083,6 +1083,8 @@ describe("ConversationsPage", () => {
     const row = screen.getByRole("link", { name: /TutorHub Student/ });
     expect(row.querySelector(".conversation-presence-dot")).not.toBeNull();
     expect(row).toHaveAccessibleName(/Đang hoạt động/);
+    // Online gets the dot, never the recent-activity pill.
+    expect(document.querySelector(".conversation-presence-badge")).toBeNull();
     // The welcome block uses the large size of the same avatar.
     await waitFor(() =>
       expect(
@@ -1184,6 +1186,21 @@ describe("ConversationsPage", () => {
     expect(header?.textContent).not.toContain("Trực tiếp");
     expect(header?.textContent).not.toContain("Đang hoạt động");
     expect(header?.querySelector(".conversation-presence-dot")).toBeNull();
+    // Messenger-style: the avatar carries a green "15 phút" pill instead,
+    // hidden from assistive technology (the status line says it in words).
+    const headerBadge = header?.querySelector(
+      ".conversation-detail-panel__avatar .conversation-presence-badge",
+    );
+    expect(headerBadge).toHaveTextContent("15 phút");
+    expect(headerBadge).toHaveAttribute("aria-hidden", "true");
+    // The list row gets the same pill and says the full line in words.
+    const row = screen.getByRole("link", { name: /TutorHub Student/ });
+    expect(
+      row.querySelector(
+        ".conversation-list__avatar .conversation-presence-badge",
+      ),
+    ).toHaveTextContent("15 phút");
+    expect(row).toHaveAccessibleName(/Hoạt động 15 phút trước/);
     expect(
       screen.queryByRole("list", { name: "Thành viên" }),
     ).not.toBeInTheDocument();

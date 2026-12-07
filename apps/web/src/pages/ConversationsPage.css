@@ -961,6 +961,18 @@
   height: 42px;
 }
 
+.conversation-list__link:hover
+  :is(.conversation-presence-dot, .conversation-presence-badge) {
+  border-color: var(--msg-hover);
+}
+
+.conversation-list__link--active
+  :is(.conversation-presence-dot, .conversation-presence-badge),
+.conversation-list__link--active:hover
+  :is(.conversation-presence-dot, .conversation-presence-badge) {
+  border-color: var(--msg-active);
+}
+
 .conversation-list__avatar .conversation-presence-dot {
   right: 0;
   bottom: 0;
@@ -1492,12 +1504,21 @@
   height: 18px;
 }
 
+/* Messenger-style: a full-width light hairline closes the top block. When a
+   class/room tab strip follows, the line moves under that strip instead so
+   the block keeps a single divider. */
 .conversation-detail-panel__header {
   display: flex;
   min-height: 64px;
   align-items: center;
   gap: 12px;
-  padding: 12px 20px 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--neutral-line);
+}
+
+.conversation-detail-panel__header:has(+ .conversation-subbar) {
+  padding-bottom: 8px;
+  border-bottom: 0;
 }
 
 .conversation-detail-panel__identity {
@@ -1544,6 +1565,26 @@
   border: 2px solid var(--msg-surface);
   border-radius: 50%;
   background: var(--msg-green-dot);
+}
+
+/* Messenger-style recent-activity pill ("15 phút", "1 giờ") on the same
+   corner, while the peer is not online. It repeats the status line, so it
+   stays aria-hidden. Contrast: #166534 on #dcece2 5.8:1 (light); #86efac on
+   the dark tint 8.3:1+. */
+.conversation-presence-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 0 4px;
+  border: 2px solid var(--msg-surface);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--msg-green) 15%, var(--msg-surface));
+  color: var(--msg-green-hover);
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 13px;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .conversation-detail-panel__meta {
@@ -1602,8 +1643,8 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 6px 16px;
-  margin: 0 20px;
-  border-bottom: 1px solid var(--msg-line);
+  padding: 0 20px;
+  border-bottom: 1px solid var(--neutral-line);
 }
 
 .conversation-subbar__nav {
@@ -3278,11 +3319,15 @@
 
   .conversation-detail-panel__header {
     gap: 8px;
-    padding: 10px 12px 6px;
+    padding: 8px 12px;
+  }
+
+  .conversation-detail-panel__header:has(+ .conversation-subbar) {
+    padding-bottom: 6px;
   }
 
   .conversation-subbar {
-    margin: 0 12px;
+    padding: 0 12px;
   }
 
   .conversation-messages__scroller {
@@ -3498,6 +3543,12 @@
     border: 1px solid Canvas;
     background: Highlight;
     forced-color-adjust: none;
+  }
+
+  .conversation-presence-badge {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
 
   .conversation-avatar__badge {

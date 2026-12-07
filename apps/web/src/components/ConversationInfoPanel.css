@@ -65,9 +65,12 @@
   background: var(--info-card);
 }
 
-/* Docked: no ✕ before the title, so it lines up with the panel content. */
+/* Docked: no ✕ before the title, so it lines up with the panel content and
+   its bottom hairline aligns flush with the 64px thread header beside it. */
 .conversation-info__header:not([data-closable]) {
+  height: 64px;
   padding: 0 16px;
+  border-bottom-color: var(--neutral-line, var(--info-line));
 }
 
 .conversation-info__title {
@@ -153,6 +156,28 @@
   border: 3px solid var(--info-plane);
   border-radius: 50%;
   background: var(--msg-green-dot, #16a34a);
+}
+
+/* Messenger-style recent-activity pill ("1 giờ"), only while the peer is
+   not online; the status line under the name says the same in words. */
+.conversation-info__presence-badge {
+  position: absolute;
+  right: -6px;
+  bottom: 0;
+  padding: 0 7px;
+  border: 3px solid var(--info-plane);
+  border-radius: 999px;
+  background: color-mix(
+    in srgb,
+    var(--msg-green, #15803d) 15%,
+    var(--info-card)
+  );
+  color: var(--msg-green-hover, #166534);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .conversation-info__avatar .conversation-avatar--lg {
@@ -1253,5 +1278,11 @@
 
   .conversation-media-viewer__thumb[aria-current="true"] {
     border-color: Highlight;
+  }
+
+  .conversation-info__presence-badge {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
 }

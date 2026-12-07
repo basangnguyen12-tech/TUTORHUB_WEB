@@ -110,7 +110,7 @@ These values are what shipped; where they differ from the proposal above, this s
 - **Search**: the thread toolbar Search stays; the panel's Search tile became the `⋮` menu item "Tìm trong hội thoại".
 - **Jumbo emoji**: `data-jumbo="1"` (44 px) for a single emoji, `"2-3"` (34 px) for two or three; jumbo, sticker, poll, embed and Lavie-share bubbles set `data-docked` and dock the star/edited/reaction chips on their bottom edge.
 
-## 6. Follow-up UX Refinements (`MSG-UX-POLISH-02`)
+## 6. Follow-up UX Refinements (`MSG-UX-POLISH-02` & `MSG-UX-POLISH-03`)
 
 Supersedes the matching `MSG-UX-POLISH-01` UI choices where noted below (no backend, SQL, or OpenAPI contract changes):
 
@@ -120,6 +120,9 @@ Supersedes the matching `MSG-UX-POLISH-01` UI choices where noted below (no back
   - Hid the `✕` close button **only when docked** (`>= 1280px`, `closable={!infoPanel.docked}`), where the adjacent thread header `PanelRight` toggle remains visible; kept `✕` on `< 1280px` slide-over and mobile overlay modes where the panel covers that toggle.
 - **Non-modal `ChatBoardPanel`**: Switched `Drawer` to `modal={false}` (no dimming backdrop scrim, keeping the conversation thread beside it visible and usable). Clicking the thread toolbar `Bảng tin` button toggles the panel closed; `Escape`, `‹`, and outside pointer clicks dismiss it while child dialogs opened from the Board (new poll, voter sheet) keep it open (`onFocusOutside` prevented).
 - **Composer/card iconography & search copy**: Adopted `IdCardIcon` (Lucide `id-card`, ISC) for Contact Card and reused `ClassroomIcon` for Instant Study Class across composer tools and `MessageEmbedCard`; shortened the list search placeholder to `"Tìm kiếm"`.
+- **Messenger-style header hairline & recent-activity avatar pill (`MSG-UX-POLISH-03`)**:
+  - Added a full-width `1px solid var(--neutral-line)` bottom divider on `.conversation-detail-panel__header` (with docked `.conversation-info__header:not([data-closable])` aligned at `64px`). When `.conversation-subbar` follows on class/room threads, `:has(+ .conversation-subbar)` suppresses the header border and shifts the full-width `--neutral-line` divider under `.conversation-subbar` so the top block keeps a single hairline.
+  - Added `peerPresenceBadge()` for `direct` chats with `peer_presence.status === "recent"`, rendering a compact green duration pill (`"{count} phút"` / `"{count} giờ"` in `vi`; `"{count}m"` / `"{count}h"` in `en`, reusing `peerPresenceLine`'s coarsened buckets) on the avatar corner across list rows, thread header, and `ConversationInfoPanel` (`aria-hidden="true"` on the visual pill, visually-hidden status line appended to list row accessible names; online peers keep the green dot only).
 
 ## Consequences
 

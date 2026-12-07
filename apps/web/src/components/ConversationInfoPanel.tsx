@@ -72,7 +72,11 @@ import {
 import type { ConversationMuteDuration } from "../app/conversationPreferences";
 import { fetchConversationAttachmentBlob } from "../app/conversations";
 import { useI18n, type TranslationKey } from "../app/i18n";
-import { isPeerOnline, peerPresenceLine } from "../app/presence";
+import {
+  isPeerOnline,
+  peerPresenceBadge,
+  peerPresenceLine,
+} from "../app/presence";
 import { useMenuAfterClose } from "../features/chat-actions/useMenuAfterClose";
 import {
   attachmentCacheKey,
@@ -353,6 +357,7 @@ export function ConversationInfoPanel({
       ? `/app/media/spaces/${conversation.media_space_id}/prejoin`
       : null;
   const online = isPeerOnline(conversation);
+  const recentBadge = peerPresenceBadge(conversation);
   const presence =
     conversation.kind === "direct"
       ? peerPresenceLine(conversation.peer_presence)
@@ -844,6 +849,14 @@ export function ConversationInfoPanel({
                 aria-hidden="true"
                 className="conversation-info__presence-dot"
               />
+            )}
+            {recentBadge && (
+              <span
+                aria-hidden="true"
+                className="conversation-info__presence-badge"
+              >
+                {t(recentBadge.key, recentBadge.values)}
+              </span>
             )}
           </span>
           <h3 className="conversation-info__name">{conversation.title}</h3>

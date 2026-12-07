@@ -299,3 +299,29 @@ export function peerPresenceLine(
     values: { count: Math.min(23, Math.floor(minutes / 60)) },
   };
 }
+
+/**
+ * Messenger-style avatar badge for a direct peer who was active recently:
+ * the same coarse time as the status line, shortened ("15 phút", "1 giờ").
+ * `null` while the peer is online (the green dot shows instead) and whenever
+ * the status line itself is hidden.
+ */
+export function peerPresenceBadge(
+  conversation: Pick<Conversation, "kind" | "peer_presence">,
+): PresenceLine | null {
+  if (
+    conversation.kind !== "direct" ||
+    conversation.peer_presence?.status !== "recent"
+  ) {
+    return null;
+  }
+  const line = peerPresenceLine(conversation.peer_presence);
+  if (!line) return null;
+  return {
+    key:
+      line.key === "conversations.presenceHoursAgo"
+        ? "conversations.presenceBadgeHours"
+        : "conversations.presenceBadgeMinutes",
+    values: line.values,
+  };
+}
