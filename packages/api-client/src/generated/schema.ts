@@ -2035,7 +2035,10 @@ export type paths = {
       readonly path?: never;
       readonly cookie?: never;
     };
-    /** Return one conversation visible to the authenticated user */
+    /**
+     * Return one conversation visible to the authenticated user
+     * @description The detail projection adds shared_media_counts (MSG-UX-POLISH-01, ADR-0053 §3), which the list never carries. after_sequence is the viewer's local delete-history watermark; counts then cover only messages with a higher sequence.
+     */
     readonly get: operations["getConversation"];
     readonly put?: never;
     readonly post?: never;
@@ -2452,6 +2455,30 @@ export type paths = {
      * @description The server derives the exact participant pair from the authenticated actor and either the normalized target member email or (MSG-COMPOSER-TOOLS-01) an active contact-card message the actor can read; exactly one target field is accepted. A card the actor cannot read is concealed as 404. Clients cannot submit a participant array or a raw user identifier.
      */
     readonly post: operations["createDirectConversation"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/v1/conversations/presence": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Turn the viewer's activity status sharing on or off
+     * @description MSG-UX-POLISH-01 (ADR-0053 §1). Sharing is on by default. Turning it off stops recording the viewer's activity and makes every direct peer read as hidden to the viewer (reciprocity, like "show activity status" in common messengers); turning it on records activity immediately. Shares the presence rate limit (30 per actor per minute, 429 with Retry-After).
+     */
+    readonly put: operations["updateConversationPresence"];
+    /**
+     * Record the viewer's foreground activity (presence heartbeat)
+     * @description MSG-UX-POLISH-01 (ADR-0053 §1). Web clients call it while Messages is open on a visible tab, every heartbeat_after_ms (60 seconds), and right after the tab becomes visible again. The server stores one activity time per member and writes it at most once a minute and only while the member shares presence; the body may be absent or an empty object and never carries a client-chosen time. The response is the viewer's own configuration only. Requires an active member session where conversations are enabled (otherwise 403 feature_disabled). More than 30 presence requests per actor per minute return 429 with Retry-After. Never writes audit_events, outbox_events or logs.
+     */
+    readonly post: operations["recordConversationPresence"];
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -6999,11 +7026,30 @@ export type components = {
        * @description Present only for a room conversation; opaque LiveKit and participant identifiers are never exposed here.
        */
       readonly media_space_id?: string;
+      /**
+       * @description MSG-UX-POLISH-01 (ADR-0053 §2). Present only on room conversations; what the room was opened for.
+       * @enum {string}
+       */
+      readonly media_space_source_kind?: "class_session" | "study_meeting";
       readonly media_space_status?: components["schemas"]["MediaSpaceStatus"];
       /** @description ADR-0042 room host posting switch; always true for direct and class conversations. */
       readonly participant_chat_enabled?: boolean;
       /** @description The two direct participants. Class and room conversations return an empty array so this projection cannot bypass roster visibility policy. */
       readonly participants: readonly components["schemas"]["ConversationParticipant"][];
+      /** @description MSG-UX-POLISH-01 (ADR-0053 §1). Present only on direct conversations (list and detail) while the other member's membership and user account are both active (ADR-0040). A coarse status only; a raw activity time is never exposed. */
+      readonly peer_presence?: components["schemas"]["ConversationPeerPresence"];
+      /**
+       * Format: date-time
+       * @description MSG-UX-POLISH-01 (ADR-0053 §2). Present only on room conversations whose media_space_status is ended (end time) or cancelled (cancellation time).
+       */
+      readonly room_ended_at?: string;
+      /**
+       * Format: date-time
+       * @description MSG-UX-POLISH-01 (ADR-0053 §2). Present only on room conversations. The scheduled start of the class session or study meeting the room belongs to; falls back to when the room opened (or was created) when no schedule exists.
+       */
+      readonly room_session_at?: string;
+      /** @description MSG-UX-POLISH-01 (ADR-0053 §3). Present only on GET /conversations/{conversation_id}; never on list or mutation responses. */
+      readonly shared_media_counts?: components["schemas"]["ConversationSharedMediaCounts"];
       readonly title: string;
       /** @description Bounded count of unread active messages authored by other participants. */
       readonly unread_count: number;
@@ -7086,6 +7132,13 @@ export type components = {
       /** Format: uuid */
       readonly user_id: string;
     };
+    /** @description Coarse, reciprocal activity status of the other direct member. online means activity within the last 3 minutes; recent within 24 hours (with inactive_minutes); offline is older or unknown activity; hidden means the viewer or the peer does not share presence. */
+    readonly ConversationPeerPresence: {
+      /** @description Present only with status recent. Rounded down to 5, 10, 15 or 30 minutes, then to whole hours expressed in minutes (60 to 1380). */
+      readonly inactive_minutes?: number;
+      /** @enum {string} */
+      readonly status: "online" | "recent" | "offline" | "hidden";
+    };
     readonly ConversationPinsPage: {
       readonly items: readonly components["schemas"]["PinnedMessageItem"][];
     };
@@ -7102,6 +7155,23 @@ export type components = {
     readonly ConversationPollsPage: {
       readonly items: readonly components["schemas"]["ConversationPollItem"][];
       readonly next_cursor?: string;
+    };
+    /** @description The viewer's own presence configuration; never another member's activity. */
+    readonly ConversationPresenceState: {
+      /**
+       * Format: int64
+       * @description Server-tunable foreground heartbeat cadence in milliseconds.
+       */
+      readonly heartbeat_after_ms: number;
+      /** @description Whether the viewer shares their activity status (default true). */
+      readonly share_presence: boolean;
+    };
+    /** @description Exact counts of attached photos (images) and other files (files) on active messages the viewer has not hidden. */
+    readonly ConversationSharedMediaCounts: {
+      /** Format: int64 */
+      readonly files: number;
+      /** Format: int64 */
+      readonly images: number;
     };
     readonly ConversationViewerAccess: {
       /** @description MSG-SYNC-03 (D3/D4). True when the viewer may send a poll embed. Every member that can post in a class or room conversation (it follows the room posting switch); always false in direct conversations. Always sent by servers implementing MSG-SYNC-03. */
@@ -10114,6 +10184,8 @@ export type components = {
        */
       readonly method: "totp";
     };
+    /** @description An empty object (the body may also be omitted). */
+    readonly RecordConversationPresenceRequest: Record<string, never>;
     readonly RecoverMediaSpaceRequest: {
       /** Format: uuid */
       readonly expected_room_instance_id: string;
@@ -10894,6 +10966,9 @@ export type components = {
       readonly language?: components["schemas"]["CodeLanguage"];
       readonly title?: string;
     };
+    readonly UpdateConversationPresenceRequest: {
+      readonly share_presence: boolean;
+    };
     /** @description MSG-SYNC-04. At least one of starred or hidden; starred true with hidden true is rejected. hidden true also clears the star. */
     readonly UpdateConversationViewerMarksRequest: {
       readonly hidden?: boolean;
@@ -11257,6 +11332,16 @@ export type components = {
     /** @description The request conflicts with the current resource state or version */
     readonly ConflictResponse: {
       headers: {
+        readonly [name: string]: unknown;
+      };
+      content: {
+        readonly "application/problem+json": components["schemas"]["Problem"];
+      };
+    };
+    /** @description The actor presence rate limit (30 per minute) was reached */
+    readonly ConversationPresenceRateLimitedResponse: {
+      headers: {
+        readonly "Retry-After": number;
         readonly [name: string]: unknown;
       };
       content: {
@@ -15565,7 +15650,10 @@ export interface operations {
   };
   readonly getConversation: {
     readonly parameters: {
-      readonly query?: never;
+      readonly query?: {
+        /** @description Count shared photos and files only on messages above this sequence (default 0). A negative or non-integer value returns 400 conversation_invalid. */
+        readonly after_sequence?: number;
+      };
       readonly header: {
         /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
         readonly "X-TutorHub-Expected-Tenant-ID": string;
@@ -16576,6 +16664,78 @@ export interface operations {
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
       readonly 429: components["responses"]["ProblemResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly updateConversationPresence: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["UpdateConversationPresenceRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description The viewer's updated presence configuration */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ConversationPresenceState"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 429: components["responses"]["ConversationPresenceRateLimitedResponse"];
+      readonly 503: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly recordConversationPresence: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": components["parameters"]["ConversationCSRFToken"];
+        /** @description Client cache-scope assertion; authorization still comes only from the server-side active session. */
+        readonly "X-TutorHub-Expected-Tenant-ID": components["parameters"]["ConversationExpectedTenantID"];
+      };
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody?: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["RecordConversationPresenceRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description The viewer's own presence configuration */
+      readonly 200: {
+        headers: {
+          readonly "Cache-Control"?: "no-store";
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ConversationPresenceState"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 409: components["responses"]["ConflictResponse"];
+      readonly 429: components["responses"]["ConversationPresenceRateLimitedResponse"];
       readonly 503: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };

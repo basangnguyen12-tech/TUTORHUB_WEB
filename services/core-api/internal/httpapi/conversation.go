@@ -59,6 +59,11 @@ const (
 	conversationStickerPacksSegment = "sticker-packs"
 	conversationStickerPacksPath    = "/api/v1/conversations/" + conversationStickerPacksSegment
 	stickerPacksCacheControl        = "private, max-age=300"
+	// MSG-UX-POLISH-01 (ADR-0053 §1): POST (heartbeat) and PUT (sharing
+	// switch) /api/v1/conversations/presence, also a literal first segment.
+	conversationPresenceSegment = "presence"
+	conversationPresencePath    = "/api/v1/conversations/" + conversationPresenceSegment
+	maximumPresenceBodySize     = 1024
 	// ADR-0042 room chat moderation and attachments.
 	conversationRoomSettingsPattern      = "/api/v1/conversations/{conversation_id}/room-settings"
 	conversationAttachmentsPattern       = "/api/v1/conversations/{conversation_id}/attachments"
@@ -211,6 +216,10 @@ func parseMessageEmbed(request *messageEmbedRequest) (*conversation.MessageEmbed
 	}
 }
 
+type presenceSettingsRequest struct {
+	SharePresence *bool `json:"share_presence"`
+}
+
 type roomSettingsRequest struct {
 	ParticipantChatEnabled *bool `json:"participant_chat_enabled"`
 }
@@ -321,8 +330,12 @@ func (handlers conversationHandlers) collection(w http.ResponseWriter, r *http.R
 }
 
 func (handlers conversationHandlers) resource(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("conversation_id") == conversationStickerPacksSegment {
+	switch r.PathValue("conversation_id") {
+	case conversationStickerPacksSegment:
 		handlers.stickerPacks(w, r)
+		return
+	case conversationPresenceSegment:
+		handlers.presence(w, r)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -346,12 +359,65 @@ func (handlers conversationHandlers) resource(w http.ResponseWriter, r *http.Req
 		handlers.writeProblem(w, r, conversation.ErrNotFound)
 		return
 	}
-	item, err := handlers.service.Get(r.Context(), access, conversationID)
+	input, err := parseConversationGetInput(r)
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	item, err := handlers.service.Get(r.Context(), access, conversationID, input)
 	if err != nil {
 		handlers.writeProblem(w, r, err)
 		return
 	}
 	writeJSON(handlers.logger, w, http.StatusOK, item)
+}
+
+// presence serves the viewer's own activity presence (ADR-0053 §1): POST
+// is the foreground heartbeat and PUT turns sharing on or off. Both are
+// CSRF-protected mutations and only ever return the viewer's own settings.
+func (handlers conversationHandlers) presence(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "POST, PUT")
+		writeProblem(w, r, http.StatusMethodNotAllowed, "Method not allowed", "Conversation presence supports POST and PUT requests.")
+		return
+	}
+	if !handlers.available(w, r) {
+		return
+	}
+	principal, ok := handlers.csrfPrincipal(w, r)
+	if !ok {
+		return
+	}
+	access, ok := handlers.access(w, r, principal)
+	if !ok {
+		return
+	}
+	var (
+		state conversation.PresenceState
+		err   error
+	)
+	if r.Method == http.MethodPost {
+		if decodeErr := decodeOptionalEmptyJSONObject(w, r, maximumPresenceBodySize); decodeErr != nil {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		state, err = handlers.service.RecordPresence(r.Context(), access)
+	} else {
+		var request presenceSettingsRequest
+		if decodeErr := decodeJSONRequest(w, r, &request, maximumPresenceBodySize); decodeErr != nil ||
+			request.SharePresence == nil {
+			handlers.writeProblem(w, r, conversation.ErrInvalidInput)
+			return
+		}
+		state, err = handlers.service.UpdatePresence(
+			r.Context(), access, conversation.PresenceSettingsInput{SharePresence: *request.SharePresence},
+		)
+	}
+	if err != nil {
+		handlers.writeProblem(w, r, err)
+		return
+	}
+	writeJSON(handlers.logger, w, http.StatusOK, state)
 }
 
 // stickerPacks serves the embedded sticker catalog (ADR-0047 §4). The body
@@ -1251,6 +1317,21 @@ func parseMessageReactionListInput(r *http.Request) (conversation.ListReactionsI
 		input.Limit = limit
 	}
 	return input, nil
+}
+
+// parseConversationGetInput reads the optional after_sequence watermark
+// (the viewer's local "delete chat history" boundary) for shared media
+// counts.
+func parseConversationGetInput(r *http.Request) (conversation.GetInput, error) {
+	query := r.URL.Query()
+	if _, present := query["after_sequence"]; !present {
+		return conversation.GetInput{}, nil
+	}
+	afterSequence, err := strconv.ParseInt(strings.TrimSpace(query.Get("after_sequence")), 10, 64)
+	if err != nil || afterSequence < 0 {
+		return conversation.GetInput{}, conversation.ErrInvalidInput
+	}
+	return conversation.GetInput{AfterSequence: afterSequence}, nil
 }
 
 func parseConversationChangesInput(r *http.Request) (conversation.ChangesInput, error) {

@@ -21,8 +21,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
  */
 export const CONVERSATION_PREFERENCES_PREFIX = "tutorhub.conversation-prefs:";
 
-export const conversationListSections = ["favorites", "chats"] as const;
+export const conversationListSections = [
+  "favorites",
+  "chats",
+  "endedRooms",
+] as const;
 export type ConversationListSection = (typeof conversationListSections)[number];
+
+/**
+ * MSG-UX-POLISH-01 (ADR-0053 §2): sections that start collapsed. Their
+ * state is stored inverted (`expanded`), so the default still writes
+ * nothing.
+ */
+export const defaultCollapsedConversationSections = [
+  "endedRooms",
+] as const satisfies readonly ConversationListSection[];
 
 /** Until when notifications stay off: epoch milliseconds or "forever". */
 export type ConversationMute = number | "forever";
@@ -49,6 +62,8 @@ export interface ConversationPreferences {
   /** Pinned conversation IDs, most recently pinned first. */
   readonly pinned: readonly string[];
   readonly collapsed: readonly ConversationListSection[];
+  /** Default-collapsed sections the viewer opened. */
+  readonly expanded: readonly ConversationListSection[];
   readonly muted: Readonly<Record<string, ConversationMute>>;
   readonly markedUnread: readonly string[];
   readonly deleted: Readonly<Record<string, ConversationDeletion>>;
@@ -58,6 +73,7 @@ export const emptyConversationPreferences: ConversationPreferences =
   Object.freeze({
     pinned: Object.freeze([]) as readonly string[],
     collapsed: Object.freeze([]) as readonly ConversationListSection[],
+    expanded: Object.freeze([]) as readonly ConversationListSection[],
     muted: Object.freeze({}) as Readonly<Record<string, ConversationMute>>,
     markedUnread: Object.freeze([]) as readonly string[],
     deleted: Object.freeze({}) as Readonly<
@@ -75,6 +91,22 @@ const maxTimedMute = 25 * hourMilliseconds;
 
 function isListSection(value: unknown): value is ConversationListSection {
   return conversationListSections.some((section) => section === value);
+}
+
+function isDefaultCollapsed(section: ConversationListSection): boolean {
+  return defaultCollapsedConversationSections.some(
+    (candidate) => candidate === section,
+  );
+}
+
+/** Whether a list section is folded, honoring default-collapsed sections. */
+export function isConversationSectionCollapsed(
+  preferences: Pick<ConversationPreferences, "collapsed" | "expanded">,
+  section: ConversationListSection,
+): boolean {
+  return isDefaultCollapsed(section)
+    ? !preferences.expanded.includes(section)
+    : preferences.collapsed.includes(section);
 }
 
 function isConversationID(value: unknown): value is string {
@@ -177,6 +209,7 @@ export function parseConversationPreferences(
   const record = recordOf(value) as {
     pinned?: unknown;
     collapsed?: unknown;
+    expanded?: unknown;
     muted?: unknown;
     markedUnread?: unknown;
     deleted?: unknown;
@@ -188,7 +221,18 @@ export function parseConversationPreferences(
     ? [...new Set(record.pinned.filter(isConversationID))].slice(0, maxPinned)
     : [];
   const collapsed = Array.isArray(record.collapsed)
-    ? [...new Set(record.collapsed.filter(isListSection))]
+    ? [
+        ...new Set(
+          record.collapsed
+            .filter(isListSection)
+            .filter((section) => !isDefaultCollapsed(section)),
+        ),
+      ]
+    : [];
+  const expanded = Array.isArray(record.expanded)
+    ? [...new Set(record.expanded.filter(isListSection))].filter(
+        isDefaultCollapsed,
+      )
     : [];
   const markedUnread = Array.isArray(record.markedUnread)
     ? [...new Set(record.markedUnread.filter(isConversationID))].slice(
@@ -199,6 +243,7 @@ export function parseConversationPreferences(
   return {
     pinned,
     collapsed,
+    expanded,
     muted: parseMuted(record.muted, now),
     markedUnread,
     deleted: parseDeleted(record.deleted),
@@ -209,6 +254,7 @@ function isDefaultState(preferences: ConversationPreferences) {
   return (
     preferences.pinned.length === 0 &&
     preferences.collapsed.length === 0 &&
+    preferences.expanded.length === 0 &&
     Object.keys(preferences.muted).length === 0 &&
     preferences.markedUnread.length === 0 &&
     Object.keys(preferences.deleted).length === 0
@@ -274,6 +320,9 @@ export function writeConversationPreferences(
         JSON.stringify({
           pinned: current.pinned,
           collapsed: current.collapsed,
+          ...(current.expanded.length > 0
+            ? { expanded: current.expanded }
+            : {}),
           ...(Object.keys(current.muted).length > 0
             ? { muted: current.muted }
             : {}),
@@ -308,6 +357,12 @@ export function toggleCollapsedSection(
   preferences: ConversationPreferences,
   section: ConversationListSection,
 ): ConversationPreferences {
+  if (isDefaultCollapsed(section)) {
+    const expanded = preferences.expanded.includes(section)
+      ? preferences.expanded.filter((value) => value !== section)
+      : [...preferences.expanded, section];
+    return { ...preferences, expanded };
+  }
   const collapsed = preferences.collapsed.includes(section)
     ? preferences.collapsed.filter((value) => value !== section)
     : [...preferences.collapsed, section];
@@ -579,7 +634,7 @@ export function useConversationPreferences(
           deleteConversationHistory(current, conversationID, lastSequence),
         ),
       isCollapsed: (section: ConversationListSection) =>
-        preferences.collapsed.includes(section),
+        isConversationSectionCollapsed(preferences, section),
       isMarkedUnread: (conversationID: string) =>
         preferences.markedUnread.includes(conversationID),
       isMuted: (conversationID: string) =>
@@ -724,6 +779,47 @@ export function partitionPinnedConversations<T extends { id: string }>(
     (left, right) => (rank.get(left.id) ?? 0) - (rank.get(right.id) ?? 0),
   );
   return { pinned: pinnedItems, others };
+}
+
+/**
+ * MSG-UX-POLISH-01 (ADR-0053 §2): a room conversation whose session ended
+ * or was cancelled. Scheduled and open rooms stay in the main list.
+ */
+export function isEndedRoomConversation(
+  conversation: Pick<Conversation, "kind" | "media_space_status">,
+): boolean {
+  return (
+    conversation.kind === "room" &&
+    (conversation.media_space_status === "ended" ||
+      conversation.media_space_status === "cancelled")
+  );
+}
+
+/** Splits ended rooms off, keeping the list order inside both groups. */
+export function partitionEndedRoomConversations<
+  T extends Pick<Conversation, "kind" | "media_space_status">,
+>(items: readonly T[]): { active: T[]; ended: T[] } {
+  const active: T[] = [];
+  const ended: T[] = [];
+  for (const item of items) {
+    (isEndedRoomConversation(item) ? ended : active).push(item);
+  }
+  return { active, ended };
+}
+
+/**
+ * The date a room row is labeled with ("Buổi dd/MM"): the scheduled start
+ * of its session, else when the conversation was created.
+ */
+export function roomSessionDate(
+  conversation: Pick<Conversation, "created_at" | "room_session_at">,
+): Date | null {
+  for (const value of [conversation.room_session_at, conversation.created_at]) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (Number.isFinite(date.getTime())) return date;
+  }
+  return null;
 }
 
 const dayMilliseconds = 24 * 60 * 60 * 1000;

@@ -5402,10 +5402,94 @@ paths:
           $ref: "#/components/responses/ProblemResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/conversations/presence:
+    post:
+      operationId: recordConversationPresence
+      summary: Record the viewer's foreground activity (presence heartbeat)
+      description: MSG-UX-POLISH-01 (ADR-0053 §1). Web clients call it while Messages is open on a visible tab, every heartbeat_after_ms (60 seconds), and right after the tab becomes visible again. The server stores one activity time per member and writes it at most once a minute and only while the member shares presence; the body may be absent or an empty object and never carries a client-chosen time. The response is the viewer's own configuration only. Requires an active member session where conversations are enabled (otherwise 403 feature_disabled). More than 30 presence requests per actor per minute return 429 with Retry-After. Never writes audit_events, outbox_events or logs.
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordConversationPresenceRequest"
+      responses:
+        "200":
+          description: The viewer's own presence configuration
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPresenceState"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "429":
+          $ref: "#/components/responses/ConversationPresenceRateLimitedResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+    put:
+      operationId: updateConversationPresence
+      summary: Turn the viewer's activity status sharing on or off
+      description: MSG-UX-POLISH-01 (ADR-0053 §1). Sharing is on by default. Turning it off stops recording the viewer's activity and makes every direct peer read as hidden to the viewer (reciprocity, like "show activity status" in common messengers); turning it on records activity immediately. Shares the presence rate limit (30 per actor per minute, 429 with Retry-After).
+      security:
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationCSRFToken"
+        - $ref: "#/components/parameters/ConversationExpectedTenantID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConversationPresenceRequest"
+      responses:
+        "200":
+          description: The viewer's updated presence configuration
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPresenceState"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+        "429":
+          $ref: "#/components/responses/ConversationPresenceRateLimitedResponse"
+        "503":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/conversations/{conversation_id}:
     get:
       operationId: getConversation
       summary: Return one conversation visible to the authenticated user
+      description: The detail projection adds shared_media_counts (MSG-UX-POLISH-01, ADR-0053 §3), which the list never carries. after_sequence is the viewer's local delete-history watermark; counts then cover only messages with a higher sequence.
       security:
         - SessionCookie: []
       parameters:
@@ -5415,6 +5499,14 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: after_sequence
+          in: query
+          required: false
+          description: Count shared photos and files only on messages above this sequence (default 0). A negative or non-integer value returns 400 conversation_invalid.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
         - name: X-TutorHub-Expected-Tenant-ID
           in: header
           required: true
@@ -13961,6 +14053,18 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    ConversationPresenceRateLimitedResponse:
+      description: The actor presence rate limit (30 per minute) was reached
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
     LavieMode: { type: string, enum: [tutor, solve, deep] }
     LavieModelAlias: { type: string, enum: [fast, standard, deep] }
@@ -18112,12 +18216,85 @@ components:
           allOf:
             - $ref: "#/components/schemas/MessageAuthor"
           description: MSG-SYNC-05C. The member who sent unseen_reaction_key, for the "<emoji> <name>" line. Present only with unseen_reaction_key and only while that member's membership and user account are both active (ADR-0040); a client shows the reaction without a name otherwise. Never the viewer.
+        peer_presence:
+          allOf:
+            - $ref: "#/components/schemas/ConversationPeerPresence"
+          description: MSG-UX-POLISH-01 (ADR-0053 §1). Present only on direct conversations (list and detail) while the other member's membership and user account are both active (ADR-0040). A coarse status only; a raw activity time is never exposed.
+        media_space_source_kind:
+          type: string
+          enum: [class_session, study_meeting]
+          description: MSG-UX-POLISH-01 (ADR-0053 §2). Present only on room conversations; what the room was opened for.
+        room_session_at:
+          type: string
+          format: date-time
+          description: MSG-UX-POLISH-01 (ADR-0053 §2). Present only on room conversations. The scheduled start of the class session or study meeting the room belongs to; falls back to when the room opened (or was created) when no schedule exists.
+        room_ended_at:
+          type: string
+          format: date-time
+          description: MSG-UX-POLISH-01 (ADR-0053 §2). Present only on room conversations whose media_space_status is ended (end time) or cancelled (cancellation time).
+        shared_media_counts:
+          allOf:
+            - $ref: "#/components/schemas/ConversationSharedMediaCounts"
+          description: MSG-UX-POLISH-01 (ADR-0053 §3). Present only on GET /conversations/{conversation_id}; never on list or mutation responses.
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+    ConversationPeerPresence:
+      type: object
+      additionalProperties: false
+      required: [status]
+      description: Coarse, reciprocal activity status of the other direct member. online means activity within the last 3 minutes; recent within 24 hours (with inactive_minutes); offline is older or unknown activity; hidden means the viewer or the peer does not share presence.
+      properties:
+        status:
+          type: string
+          enum: [online, recent, offline, hidden]
+        inactive_minutes:
+          type: integer
+          minimum: 5
+          maximum: 1380
+          description: Present only with status recent. Rounded down to 5, 10, 15 or 30 minutes, then to whole hours expressed in minutes (60 to 1380).
+    ConversationSharedMediaCounts:
+      type: object
+      additionalProperties: false
+      required: [images, files]
+      description: Exact counts of attached photos (images) and other files (files) on active messages the viewer has not hidden.
+      properties:
+        images:
+          type: integer
+          format: int64
+          minimum: 0
+        files:
+          type: integer
+          format: int64
+          minimum: 0
+    ConversationPresenceState:
+      type: object
+      additionalProperties: false
+      required: [share_presence, heartbeat_after_ms]
+      description: The viewer's own presence configuration; never another member's activity.
+      properties:
+        share_presence:
+          type: boolean
+          description: Whether the viewer shares their activity status (default true).
+        heartbeat_after_ms:
+          type: integer
+          format: int64
+          minimum: 1000
+          description: Server-tunable foreground heartbeat cadence in milliseconds.
+    RecordConversationPresenceRequest:
+      type: object
+      additionalProperties: false
+      description: An empty object (the body may also be omitted).
+    UpdateConversationPresenceRequest:
+      type: object
+      additionalProperties: false
+      required: [share_presence]
+      properties:
+        share_presence:
+          type: boolean
     ConversationLastMessage:
       type: object
       additionalProperties: false

@@ -1,10 +1,10 @@
 /**
  * MSG-INFO-PANEL-01: Telegram-style conversation info column for Messages.
  *
- * Hero (avatar, name, status) → quick action tiles → detail card built only
- * from real conversation data → "delete" card → shared Photos / Files /
+ * Hero (avatar, name, status) → quick action tiles → shared Photos / Files /
  * Links with sticky tabs and month headers, a select mode for photos and a
- * full-screen photo viewer. Shared content comes from the thread's own
+ * full-screen photo viewer → detail card built only from real conversation
+ * data → "delete" card last (MSG-UX-POLISH-01, ADR-0053 §3). Shared content comes from the thread's own
  * message cache (see app/conversationInfo.ts); attachment bytes are loaded
  * through the authenticated content endpoint into revocable object URLs
  * that never outlive the panel.
@@ -16,6 +16,7 @@ import {
   DialogContent,
   DialogTitle,
   Menu,
+  MenuCheckboxItem,
   MenuContent,
   MenuItem,
   MenuSeparator,
@@ -41,7 +42,6 @@ import {
   PinOff,
   RefreshCw,
   Search,
-  ShieldCheck,
   ShieldX,
   SquareCheck,
   Trash2,
@@ -65,7 +65,9 @@ import type { ClassCoverTheme } from "../app/classroomPreferences";
 import {
   groupByMonth,
   sharedContentTabs,
+  sharedTabCounts,
   useConversationSharedContent,
+  useRefreshSharedMediaCounts,
   type SharedAttachmentItem,
   type SharedContentTab,
   type SharedItemSource,
@@ -74,6 +76,12 @@ import {
 import type { ConversationMuteDuration } from "../app/conversationPreferences";
 import { fetchConversationAttachmentBlob } from "../app/conversations";
 import { useI18n, type TranslationKey } from "../app/i18n";
+import {
+  isPeerOnline,
+  peerPresenceLine,
+  useConversationPresenceSettings,
+  useUpdateConversationPresence,
+} from "../app/presence";
 import { useMenuAfterClose } from "../features/chat-actions/useMenuAfterClose";
 import {
   attachmentCacheKey,
@@ -120,8 +128,8 @@ const roomStatusLabels: Record<
   scheduled: "conversationInfo.roomStatusScheduled",
 };
 
-type RowTone =
-  "blue" | "indigo" | "teal" | "orange" | "gray" | "slate" | "green" | "red";
+/** MSG-UX-POLISH-01: detail rows use one neutral tile; only delete is red. */
+type RowTone = "neutral" | "red";
 
 interface DetailRow {
   icon: ReactNode;
@@ -317,11 +325,20 @@ export function ConversationInfoPanel({
     source.authorID === actorID ? t("conversationInfo.you") : source.authorName;
 
   const { images, files, links } = shared.content;
-  const counts: Record<SharedContentTab, number> = {
-    files: files.length,
-    links: links.length,
-    media: images.length,
-  };
+  // MSG-UX-POLISH-01 (ADR-0053 §3): exact photo and file counts from the
+  // server; links only once every page is loaded. Never "N+".
+  const counts = sharedTabCounts(
+    conversation.shared_media_counts,
+    shared.content,
+    shared.hasMore,
+  );
+  useRefreshSharedMediaCounts(
+    tenantID,
+    conversation.id,
+    `${images.length}:${files.length}`,
+  );
+  const presenceSettings = useConversationPresenceSettings(tenantID);
+  const updatePresence = useUpdateConversationPresence(tenantID);
   const viewerIndex =
     viewerKey === null
       ? -1
@@ -343,6 +360,11 @@ export function ConversationInfoPanel({
     conversation.media_space_status === "open"
       ? `/app/media/spaces/${conversation.media_space_id}/prejoin`
       : null;
+  const online = isPeerOnline(conversation);
+  const presence =
+    conversation.kind === "direct"
+      ? peerPresenceLine(conversation.peer_presence)
+      : null;
   const statusLine =
     conversation.kind === "class"
       ? [
@@ -358,10 +380,13 @@ export function ConversationInfoPanel({
               ? t(roomStatusLabels[conversation.media_space_status])
               : "",
           ]
-        : [
-            t("conversationInfo.kindDirect"),
-            readOnly ? t("conversations.readOnly") : "",
-          ];
+        : readOnly
+          ? [t("conversationInfo.kindDirect"), t("conversations.readOnly")]
+          : [
+              presence
+                ? t(presence.key, presence.values)
+                : t("conversationInfo.kindDirect"),
+            ];
 
   const detailRows: DetailRow[] = [];
   if (conversation.kind === "class") {
@@ -370,7 +395,7 @@ export function ConversationInfoPanel({
         icon: <GraduationCap />,
         key: "class-status",
         label: t("conversationInfo.rowClassStatus"),
-        tone: "blue",
+        tone: "neutral",
         value: t(classStatusLabels[conversation.class_status]),
       });
     }
@@ -381,7 +406,7 @@ export function ConversationInfoPanel({
           key: "sessions",
           label: t("conversationInfo.rowOpensInClass"),
           to: `${classPath}?tab=sessions`,
-          tone: "indigo",
+          tone: "neutral",
           value: t("conversationInfo.rowSessions"),
         },
         {
@@ -389,7 +414,7 @@ export function ConversationInfoPanel({
           key: "materials",
           label: t("conversationInfo.rowOpensInClass"),
           to: `${classPath}?tab=materials`,
-          tone: "teal",
+          tone: "neutral",
           value: t("conversationInfo.rowMaterials"),
         },
         {
@@ -397,7 +422,7 @@ export function ConversationInfoPanel({
           key: "members",
           label: t("conversationInfo.rowOpensInClass"),
           to: `${classPath}?tab=members`,
-          tone: "orange",
+          tone: "neutral",
           value: t("conversationInfo.rowClassMembers"),
         },
       );
@@ -408,7 +433,7 @@ export function ConversationInfoPanel({
         icon: <Video />,
         key: "room-status",
         label: t("conversationInfo.rowRoomStatus"),
-        tone: "blue",
+        tone: "neutral",
         value: t(roomStatusLabels[conversation.media_space_status]),
       });
     }
@@ -418,54 +443,32 @@ export function ConversationInfoPanel({
         key: "join",
         label: t("conversationInfo.rowJoinRoomHint"),
         to: roomPath,
-        tone: "green",
+        tone: "neutral",
         value: t("conversationInfo.rowJoinRoom"),
       });
     }
-  } else {
-    const others = conversation.participants.filter(
-      (participant) => participant.user_id !== actorID,
-    );
-    const names = (others.length > 0 ? others : conversation.participants)
-      .map((participant) => participant.display_name)
-      .filter(Boolean);
-    if (names.length > 0) {
-      detailRows.push({
-        icon: <Users />,
-        key: "participants",
-        label: t("conversationInfo.rowMembers"),
-        tone: "orange",
-        value: names.join(", "),
-      });
-    }
   }
+  // A direct chat's members are the header itself: no "Members" row.
   const createdDay = formatDay(conversation.created_at);
   if (createdDay) {
     detailRows.push({
       icon: <CalendarClock />,
       key: "created",
       label: t("conversationInfo.rowCreated"),
-      tone: "gray",
+      tone: "neutral",
       value: createdDay,
     });
   }
-  detailRows.push(
-    readOnly
-      ? {
-          icon: <Lock />,
-          key: "access",
-          label: t("conversationInfo.rowAccess"),
-          tone: "slate",
-          value: t("conversationInfo.accessReadOnly"),
-        }
-      : {
-          icon: <ShieldCheck />,
-          key: "access",
-          label: t("conversationInfo.rowAccess"),
-          tone: "green",
-          value: t("conversationInfo.accessCanPost"),
-        },
-  );
+  // Being able to post is the normal case; only read-only is worth a row.
+  if (readOnly) {
+    detailRows.push({
+      icon: <Lock />,
+      key: "access",
+      label: t("conversationInfo.rowAccess"),
+      tone: "neutral",
+      value: t("conversationInfo.accessReadOnly"),
+    });
+  }
 
   /* ---------- Actions ---------- */
   const download = async (attachment: MessageAttachment) => {
@@ -780,7 +783,15 @@ export function ConversationInfoPanel({
     });
 
   const stateView = renderState();
-  const visibleCount = counts[tab];
+  // The empty state follows what is loaded; the badge follows the server.
+  const loadedCount =
+    tab === "media"
+      ? images.length
+      : tab === "files"
+        ? files.length
+        : links.length;
+  // Older pages can only add items when the server count says there are any.
+  const mayHaveOlder = shared.hasMore && counts[tab] !== 0;
 
   return (
     <aside
@@ -850,6 +861,16 @@ export function ConversationInfoPanel({
               <Search aria-hidden="true" />
               {t("conversationInfo.menuSearch")}
             </MenuItem>
+            {conversation.kind === "direct" && (
+              <MenuCheckboxItem
+                checked={presenceSettings?.share_presence ?? true}
+                onCheckedChange={(checked) =>
+                  updatePresence.mutate(checked === true)
+                }
+              >
+                {t("conversations.presenceShare")}
+              </MenuCheckboxItem>
+            )}
             {classPath && (
               <MenuItem asChild>
                 <Link to={classPath}>
@@ -893,11 +914,25 @@ export function ConversationInfoPanel({
               coverTheme={conversation.class_id ? coverTheme : undefined}
               size="lg"
             />
+            {online && (
+              <span
+                aria-hidden="true"
+                className="conversation-info__presence-dot"
+              />
+            )}
           </span>
           <h3 className="conversation-info__name">{conversation.title}</h3>
-          <p className="conversation-info__status">
+          <p
+            className="conversation-info__status"
+            data-online={online || undefined}
+          >
             {statusLine.filter(Boolean).join(" · ")}
           </p>
+          {updatePresence.isError && (
+            <p className="conversation-info__inline-error" role="alert">
+              {t("conversations.presenceShareError")}
+            </p>
+          )}
         </section>
 
         <div
@@ -972,14 +1007,6 @@ export function ConversationInfoPanel({
               )}
             </span>
           </button>
-          <button
-            className="conversation-info__tile"
-            onClick={onSearch}
-            type="button"
-          >
-            <Search aria-hidden="true" />
-            <span>{t("conversationInfo.actionSearch")}</span>
-          </button>
           {classPath && (
             <Link className="conversation-info__tile" to={classPath}>
               <GraduationCap aria-hidden="true" />
@@ -994,6 +1021,103 @@ export function ConversationInfoPanel({
           )}
         </div>
 
+        <section
+          aria-label={t("conversationInfo.tabsLabel")}
+          className="conversation-info__shared"
+        >
+          <div className="conversation-info__tabbar">
+            <div
+              aria-label={t("conversationInfo.tabsLabel")}
+              className="conversation-info__tabs"
+              onKeyDown={onTabKeyDown}
+              role="tablist"
+            >
+              {sharedContentTabs.map((value) => (
+                <button
+                  aria-controls={tabPanelID}
+                  aria-selected={tab === value}
+                  className="conversation-info__tab"
+                  id={`${id}-tab-${value}`}
+                  key={value}
+                  onClick={() => selectTab(value)}
+                  ref={(element) => {
+                    if (element) tabRefs.current.set(value, element);
+                    else tabRefs.current.delete(value);
+                  }}
+                  role="tab"
+                  tabIndex={tab === value ? 0 : -1}
+                  type="button"
+                >
+                  {t(tabLabels[value])}
+                  {shared.status === "ready" && (counts[value] ?? 0) > 0 && (
+                    <span className="conversation-info__tab-count">
+                      {counts[value]}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            aria-labelledby={`${id}-tab-${tab}`}
+            className="conversation-info__content"
+            data-tab={tab}
+            id={tabPanelID}
+            role="tabpanel"
+          >
+            {stateView ??
+              (loadedCount === 0 ? (
+                <InfoState
+                  description={t(
+                    mayHaveOlder
+                      ? "conversationInfo.emptyMoreHint"
+                      : emptyCopy[tab].hint,
+                  )}
+                  title={t(emptyCopy[tab].title)}
+                  tone="empty"
+                />
+              ) : tab === "media" ? (
+                renderMedia()
+              ) : tab === "files" ? (
+                renderFiles()
+              ) : (
+                renderLinks()
+              ))}
+
+            {shared.status === "ready" && shared.hasMore && (
+              <div className="conversation-info__more">
+                {shared.loadMoreFailed && (
+                  <p className="conversation-info__inline-error" role="alert">
+                    {t("conversationInfo.loadMoreFailed")}
+                  </p>
+                )}
+                <button
+                  aria-busy={shared.loadingMore || undefined}
+                  className="conversation-info__more-button"
+                  disabled={shared.loadingMore}
+                  onClick={shared.loadMore}
+                  type="button"
+                >
+                  {shared.loadingMore ? (
+                    <RefreshCw
+                      aria-hidden="true"
+                      className="conversation-info__spin"
+                    />
+                  ) : null}
+                  {t(
+                    shared.loadingMore
+                      ? "conversationInfo.loadingMore"
+                      : "conversationInfo.loadMore",
+                  )}
+                </button>
+                <p className="conversation-info__more-hint">
+                  {t("conversationInfo.loadedHint")}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
         <section
           aria-label={t("conversationInfo.detailsLabel")}
           className="conversation-info__card"
@@ -1065,105 +1189,6 @@ export function ConversationInfoPanel({
               </span>
             </span>
           </button>
-        </section>
-
-        <section
-          aria-label={t("conversationInfo.tabsLabel")}
-          className="conversation-info__shared"
-        >
-          <div className="conversation-info__tabbar">
-            <div
-              aria-label={t("conversationInfo.tabsLabel")}
-              className="conversation-info__tabs"
-              onKeyDown={onTabKeyDown}
-              role="tablist"
-            >
-              {sharedContentTabs.map((value) => (
-                <button
-                  aria-controls={tabPanelID}
-                  aria-selected={tab === value}
-                  className="conversation-info__tab"
-                  id={`${id}-tab-${value}`}
-                  key={value}
-                  onClick={() => selectTab(value)}
-                  ref={(element) => {
-                    if (element) tabRefs.current.set(value, element);
-                    else tabRefs.current.delete(value);
-                  }}
-                  role="tab"
-                  tabIndex={tab === value ? 0 : -1}
-                  type="button"
-                >
-                  {t(tabLabels[value])}
-                  {shared.status === "ready" && counts[value] > 0 && (
-                    <span className="conversation-info__tab-count">
-                      {counts[value]}
-                      {shared.hasMore ? "+" : ""}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div
-            aria-labelledby={`${id}-tab-${tab}`}
-            className="conversation-info__content"
-            data-tab={tab}
-            id={tabPanelID}
-            role="tabpanel"
-          >
-            {stateView ??
-              (visibleCount === 0 ? (
-                <InfoState
-                  description={t(
-                    shared.hasMore
-                      ? "conversationInfo.emptyMoreHint"
-                      : emptyCopy[tab].hint,
-                  )}
-                  title={t(emptyCopy[tab].title)}
-                  tone="empty"
-                />
-              ) : tab === "media" ? (
-                renderMedia()
-              ) : tab === "files" ? (
-                renderFiles()
-              ) : (
-                renderLinks()
-              ))}
-
-            {shared.status === "ready" && shared.hasMore && (
-              <div className="conversation-info__more">
-                {shared.loadMoreFailed && (
-                  <p className="conversation-info__inline-error" role="alert">
-                    {t("conversationInfo.loadMoreFailed")}
-                  </p>
-                )}
-                <button
-                  aria-busy={shared.loadingMore || undefined}
-                  className="conversation-info__more-button"
-                  disabled={shared.loadingMore}
-                  onClick={shared.loadMore}
-                  type="button"
-                >
-                  {shared.loadingMore ? (
-                    <RefreshCw
-                      aria-hidden="true"
-                      className="conversation-info__spin"
-                    />
-                  ) : null}
-                  {t(
-                    shared.loadingMore
-                      ? "conversationInfo.loadingMore"
-                      : "conversationInfo.loadMore",
-                  )}
-                </button>
-                <p className="conversation-info__more-hint">
-                  {t("conversationInfo.loadedHint")}
-                </p>
-              </div>
-            )}
-          </div>
         </section>
       </div>
 

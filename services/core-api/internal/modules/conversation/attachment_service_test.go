@@ -375,17 +375,17 @@ func TestServiceDecoratesUploadCapabilityForWritableConversations(t *testing.T) 
 		ViewerAccess: ViewerAccess{CanPostMessages: true},
 	}}
 	withStorage, _ := NewService(repository, WithAttachmentStorage(AttachmentStorage{AllowInline: true}))
-	item, err := withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New())
+	item, err := withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New(), GetInput{})
 	if err != nil || !item.ViewerAccess.CanUploadAttachments {
 		t.Fatalf("writable room with storage => %+v %v", item.ViewerAccess, err)
 	}
 	withoutStorage, _ := NewService(repository)
-	item, _ = withoutStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New())
+	item, _ = withoutStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New(), GetInput{})
 	if item.ViewerAccess.CanUploadAttachments {
 		t.Fatal("upload capability must fail closed without storage")
 	}
 	repository.get.ViewerAccess.CanPostMessages = false
-	item, _ = withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New())
+	item, _ = withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New(), GetInput{})
 	if item.ViewerAccess.CanUploadAttachments {
 		t.Fatal("read-only room must not allow uploads")
 	}
@@ -393,16 +393,16 @@ func TestServiceDecoratesUploadCapabilityForWritableConversations(t *testing.T) 
 	// conversations accept attachments from members who may post.
 	for _, kind := range []Kind{KindDirect, KindClass} {
 		repository.get = Conversation{Kind: kind, ViewerAccess: ViewerAccess{CanPostMessages: true}}
-		item, _ = withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New())
+		item, _ = withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New(), GetInput{})
 		if !item.ViewerAccess.CanUploadAttachments {
 			t.Fatalf("writable %s conversation must allow uploads", kind)
 		}
-		item, _ = withoutStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New())
+		item, _ = withoutStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New(), GetInput{})
 		if item.ViewerAccess.CanUploadAttachments {
 			t.Fatalf("%s upload capability must fail closed without storage", kind)
 		}
 		repository.get.ViewerAccess.CanPostMessages = false
-		item, _ = withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New())
+		item, _ = withStorage.Get(context.Background(), testAccess(uuid.New()), uuid.New(), GetInput{})
 		if item.ViewerAccess.CanUploadAttachments {
 			t.Fatalf("read-only %s conversation must not allow uploads", kind)
 		}

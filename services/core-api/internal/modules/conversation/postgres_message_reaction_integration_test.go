@@ -51,7 +51,7 @@ VALUES ($1, $2, $3, 'student', 'active', $4, now())`,
 		t.Fatalf("create class conversation: %v", err)
 	}
 	class := classResult.Conversation
-	if view, err := service.Get(ctx, student, class.ID); err != nil || !view.ViewerAccess.CanReactMessages {
+	if view, err := service.Get(ctx, student, class.ID, GetInput{}); err != nil || !view.ViewerAccess.CanReactMessages {
 		t.Fatalf("student view=%+v err=%v, want can_react_messages", view.ViewerAccess, err)
 	}
 	sent, err := service.SendMessage(ctx, owner, class.ID, SendMessageInput{

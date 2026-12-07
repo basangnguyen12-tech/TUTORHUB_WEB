@@ -12,12 +12,16 @@ import {
   foldSearchText,
   isConversationDeletedFromList,
   isConversationMuted,
+  isConversationSectionCollapsed,
+  isEndedRoomConversation,
   maxConversationPreferenceEntries,
   nextConversationMuteExpiry,
   openConversationPreferences,
   parseConversationPreferences,
+  partitionEndedRoomConversations,
   partitionPinnedConversations,
   readConversationPreferences,
+  roomSessionDate,
   setConversationMarkedUnread,
   setConversationMute,
   toggleCollapsedSection,
@@ -89,6 +93,8 @@ describe("conversation preferences (MSG-CLASSIN-TEAMS-01)", () => {
     ).toEqual({
       pinned: [firstID, secondID],
       collapsed: ["favorites", "chats"],
+      // MSG-UX-POLISH-01: older JSON has no expanded sections.
+      expanded: [],
       // MSG-TEAMS-CODE-ZALO-MENU-01: older JSON reads back with empty maps.
       muted: {},
       markedUnread: [],
@@ -480,5 +486,95 @@ describe("Zalo row options (MSG-TEAMS-CODE-ZALO-MENU-01)", () => {
     expect(result.current.isMarkedUnread(secondID)).toBe(true);
     act(() => result.current.opened(secondID));
     expect(result.current.isMarkedUnread(secondID)).toBe(false);
+  });
+});
+
+describe("ended room section (MSG-UX-POLISH-01)", () => {
+  const key = conversationPreferencesKey(tenantID, userID);
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("starts collapsed, stores only the opened state and drops bad values", () => {
+    expect(
+      isConversationSectionCollapsed(
+        emptyConversationPreferences,
+        "endedRooms",
+      ),
+    ).toBe(true);
+    expect(
+      isConversationSectionCollapsed(emptyConversationPreferences, "chats"),
+    ).toBe(false);
+
+    const opened = toggleCollapsedSection(
+      emptyConversationPreferences,
+      "endedRooms",
+    );
+    expect(opened.expanded).toEqual(["endedRooms"]);
+    expect(opened.collapsed).toEqual([]);
+    expect(isConversationSectionCollapsed(opened, "endedRooms")).toBe(false);
+    writeConversationPreferences(localStorage, key, opened);
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual({
+      pinned: [],
+      collapsed: [],
+      expanded: ["endedRooms"],
+    });
+    expect(readConversationPreferences(localStorage, key)).toEqual(opened);
+
+    // Folding it again is the default state: the key goes away.
+    writeConversationPreferences(
+      localStorage,
+      key,
+      toggleCollapsedSection(opened, "endedRooms"),
+    );
+    expect(localStorage.getItem(key)).toBeNull();
+
+    expect(
+      parseConversationPreferences(
+        JSON.stringify({
+          pinned: [],
+          collapsed: ["endedRooms", "chats"],
+          expanded: ["favorites", "endedRooms", "endedRooms", "bogus"],
+        }),
+      ),
+    ).toMatchObject({ collapsed: ["chats"], expanded: ["endedRooms"] });
+  });
+
+  it("splits ended and cancelled rooms off in list order", () => {
+    const room = (
+      id: string,
+      status: Conversation["media_space_status"],
+    ): Conversation => ({
+      ...conversation(id, "room", `Phòng ${id}`),
+      media_space_status: status,
+    });
+    const items = [
+      room("a", "open"),
+      room("b", "ended"),
+      conversation("c", "class", "Lớp"),
+      room("d", "cancelled"),
+      room("e", "scheduled"),
+      conversation("f", "direct", "Lan"),
+    ];
+    const { active, ended } = partitionEndedRoomConversations(items);
+    expect(active.map((item) => item.id)).toEqual(["a", "c", "e", "f"]);
+    expect(ended.map((item) => item.id)).toEqual(["b", "d"]);
+    expect(
+      isEndedRoomConversation({ kind: "class", media_space_status: "ended" }),
+    ).toBe(false);
+  });
+
+  it("labels a room with its session start, else its creation time", () => {
+    expect(
+      roomSessionDate({
+        created_at: "2026-12-01T01:00:00Z",
+        room_session_at: "2026-12-05T12:30:00Z",
+      })?.toISOString(),
+    ).toBe("2026-12-05T12:30:00.000Z");
+    expect(
+      roomSessionDate({ created_at: "2026-12-01T01:00:00Z" })?.toISOString(),
+    ).toBe("2026-12-01T01:00:00.000Z");
+    expect(roomSessionDate({ created_at: "not a date" })).toBeNull();
   });
 });

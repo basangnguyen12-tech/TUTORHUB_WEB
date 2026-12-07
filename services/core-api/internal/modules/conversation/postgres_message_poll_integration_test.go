@@ -51,11 +51,11 @@ VALUES ($1, $2, $3, 'student', 'active', $4, now())`,
 		t.Fatalf("create class conversation: %v", err)
 	}
 	class := classResult.Conversation
-	ownerView, err := service.Get(ctx, owner, class.ID)
+	ownerView, err := service.Get(ctx, owner, class.ID, GetInput{})
 	if err != nil || !ownerView.ViewerAccess.CanCreatePolls || !ownerView.ViewerAccess.CanPinMessages {
 		t.Fatalf("owner view=%+v err=%v", ownerView.ViewerAccess, err)
 	}
-	studentView, err := service.Get(ctx, student, class.ID)
+	studentView, err := service.Get(ctx, student, class.ID, GetInput{})
 	if err != nil || !studentView.ViewerAccess.CanCreatePolls || studentView.ViewerAccess.CanPinMessages {
 		t.Fatalf("student view=%+v err=%v, want polls without pins (D3/D5)", studentView.ViewerAccess, err)
 	}

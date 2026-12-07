@@ -8,7 +8,7 @@ import (
 
 type Repository interface {
 	List(context.Context, AccessContext, ListInput, listCursor) ([]Conversation, bool, error)
-	Get(context.Context, AccessContext, uuid.UUID) (Conversation, error)
+	Get(context.Context, AccessContext, uuid.UUID, GetInput) (Conversation, error)
 	CreateDirect(context.Context, AccessContext, string) (CreateResult, error)
 	CreateDirectFromContactCard(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
 	CreateClass(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
@@ -44,4 +44,9 @@ type Repository interface {
 	CreateAttachment(context.Context, AccessContext, uuid.UUID, attachmentRecord) (MessageAttachment, bool, []string, error)
 	ReadAttachment(context.Context, AccessContext, uuid.UUID, uuid.UUID) (storedAttachment, error)
 	AuthorizeStickerCatalog(context.Context, AccessContext) error
+	// MSG-UX-POLISH-01 (ADR-0053 §1) presence: the foreground heartbeat, the
+	// sharing switch and the best-effort send/read piggyback.
+	RecordPresence(context.Context, AccessContext) (PresenceState, error)
+	UpdatePresence(context.Context, AccessContext, bool) (PresenceState, error)
+	TouchPresence(context.Context, AccessContext) error
 }

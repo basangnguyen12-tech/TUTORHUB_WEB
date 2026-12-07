@@ -55,7 +55,7 @@ func TestPostgresComposerAttachmentsContactCardsAndInstantClassShares(t *testing
 	// Attachments now work in direct and class conversations.
 	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([]byte{9}, 32)...)
 	for _, target := range []Conversation{direct, class} {
-		projected, err := service.Get(ctx, student, target.ID)
+		projected, err := service.Get(ctx, student, target.ID, GetInput{})
 		if err != nil || !projected.ViewerAccess.CanUploadAttachments {
 			t.Fatalf("%s upload capability=%+v err=%v", target.Kind, projected.ViewerAccess, err)
 		}

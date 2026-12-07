@@ -7,7 +7,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   addConversationPollOption,
   APIRequestError,
@@ -94,7 +94,14 @@ import {
 
 export const conversationPageSize = 25;
 export const conversationMessagePageSize = 50;
-const conversationCSRFMutationScope = { id: "conversation-csrf-mutation" };
+/**
+ * Every Messages mutation rotates the CSRF cookie first, so they share one
+ * TanStack mutation scope and run one at a time (MSG-UX-POLISH-01 presence
+ * included).
+ */
+export const conversationCSRFMutationScope = {
+  id: "conversation-csrf-mutation",
+};
 
 function getApiBaseUrl() {
   return import.meta.env.VITE_API_BASE_URL ?? "/api";
@@ -249,11 +256,40 @@ export interface ConversationLiveOptions {
   refetchOnMount?: boolean;
 }
 
+export interface ConversationDetailOptions extends ConversationLiveOptions {
+  /**
+   * MSG-UX-POLISH-01: the viewer's local delete-history watermark; shared
+   * media counts only cover messages above it.
+   */
+  afterSequence?: number;
+}
+
 export function useConversation(
   tenantID: string | undefined,
   conversationID: string | undefined,
-  options: ConversationLiveOptions = {},
+  options: ConversationDetailOptions = {},
 ) {
+  const queryClient = useQueryClient();
+  const afterSequence = Math.max(0, options.afterSequence ?? 0);
+  // The watermark is not part of the cache key (every detail writer shares
+  // that key); a new watermark of the same conversation refetches instead.
+  const watermark = useRef({ afterSequence, conversationID });
+  useEffect(() => {
+    const previous = watermark.current;
+    watermark.current = { afterSequence, conversationID };
+    if (
+      !tenantID ||
+      !conversationID ||
+      previous.conversationID !== conversationID ||
+      previous.afterSequence === afterSequence
+    ) {
+      return;
+    }
+    void queryClient.invalidateQueries({
+      exact: true,
+      queryKey: conversationQueryKeys.detail(tenantID, conversationID),
+    });
+  }, [afterSequence, conversationID, queryClient, tenantID]);
   return useQuery({
     queryKey: conversationQueryKeys.detail(
       tenantID ?? "inactive",
@@ -261,6 +297,7 @@ export function useConversation(
     ),
     queryFn: ({ signal }) =>
       getConversation(tenantID ?? "", conversationID ?? "", {
+        afterSequence,
         baseUrl: getApiBaseUrl(),
         signal,
       }),

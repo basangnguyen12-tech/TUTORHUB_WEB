@@ -4,6 +4,8 @@ import {
   collectSharedContent,
   extractMessageLinks,
   groupByMonth,
+  sharedTabCounts,
+  type SharedContent,
 } from "./conversationInfo";
 
 const conversationID = "c82ef7ee-0a1b-4e99-b9d5-3ae20858a82e";
@@ -183,5 +185,41 @@ describe("groupByMonth", () => {
     expect(groups[0]?.label.charAt(0)).toBe("T");
     expect(groups[0]?.label).toContain("12");
     expect(groupByMonth(items, "en")[1]?.label).toBe("November 2026");
+  });
+});
+
+describe("sharedTabCounts", () => {
+  // Only the lengths matter here.
+  const content = {
+    files: [{}, {}],
+    images: [{}, {}, {}],
+    links: [{}],
+  } as unknown as SharedContent;
+
+  it("prefers the exact server counts for photos and files", () => {
+    expect(sharedTabCounts({ files: 40, images: 120 }, content, true)).toEqual({
+      files: 40,
+      links: null,
+      media: 120,
+    });
+    expect(sharedTabCounts({ files: 0, images: 0 }, content, false)).toEqual({
+      files: 0,
+      links: 1,
+      media: 0,
+    });
+  });
+
+  it("counts loaded items only once every page is loaded", () => {
+    expect(sharedTabCounts(undefined, content, false)).toEqual({
+      files: 2,
+      links: 1,
+      media: 3,
+    });
+    // Never a partial "N+": unknown until the history is complete.
+    expect(sharedTabCounts(undefined, content, true)).toEqual({
+      files: null,
+      links: null,
+      media: null,
+    });
   });
 });

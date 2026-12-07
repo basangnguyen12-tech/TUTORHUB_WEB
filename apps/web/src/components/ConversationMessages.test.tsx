@@ -763,7 +763,7 @@ describe("ConversationMessages", () => {
       );
     });
 
-    renderMessages(fetchMock);
+    const queryClient = renderMessages(fetchMock);
 
     expect(
       await screen.findByText("Private cached message"),
@@ -771,7 +771,13 @@ describe("ConversationMessages", () => {
     expect(
       screen.getByRole("textbox", { name: "New message" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh messages" }));
+    // MSG-UX-POLISH-01 removed the manual Refresh button: the thread
+    // refetches on its own (focus, polling, realtime invalidations).
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: conversationQueryKeys.messages(tenantID, conversationID),
+      });
+    });
 
     expect(
       await screen.findByText("This session can no longer read this history."),
@@ -826,6 +832,86 @@ describe("ConversationMessages", () => {
     expect(screen.getByText("Second line", { exact: true })).toHaveClass(
       "conversation-message__content",
     );
+  });
+
+  it("closes each author group with one time and keeps the hover bar beside the bubble", async () => {
+    const first = message(1, "First line");
+    const second = message(2, "Second line");
+    const reply = message(3, "Teacher reply", { own: true });
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(jsonResponse(page([reply, second, first]))),
+      );
+
+    renderMessages(fetchMock);
+
+    const history = await screen.findByRole("list", {
+      name: "Persistent message history",
+    });
+    const items = within(history).getAllByRole("listitem");
+    const times = items.map((item) =>
+      item.querySelector("time.conversation-message__time"),
+    );
+    // Every message keeps a machine-readable time for assistive technology;
+    // only the last message of each author group shows it.
+    times.forEach((time, index) => {
+      expect(time).not.toBeNull();
+      expect(time).toHaveAttribute(
+        "dateTime",
+        [first, second, reply][index]!.created_at,
+      );
+      expect(time?.getAttribute("title")).toBeTruthy();
+    });
+    expect(times[0]).toHaveClass("visually-hidden");
+    expect(times[1]).not.toHaveClass("visually-hidden");
+    expect(times[2]).not.toHaveClass("visually-hidden");
+    // The action bar sits inside the bubble wrap, next to the bubble.
+    items.forEach((item) => {
+      const actions = item.querySelector(".conversation-message__actions");
+      expect(actions?.parentElement).toHaveClass(
+        "conversation-message__bubble-wrap",
+      );
+    });
+    // MSG-UX-POLISH-01: no manual refresh; Board explains itself on hover.
+    expect(
+      screen.queryByRole("button", { name: "Refresh messages" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Board" })).toHaveAttribute(
+      "data-tooltip",
+      "Board",
+    );
+  });
+
+  it("draws one to three emoji alone as a jumbo message", async () => {
+    const single = message(1, "👍");
+    const triple = message(2, "😀 🎉 👍");
+    const four = message(3, "😀😀😀😀");
+    const mixed = message(4, "Hi 👋");
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(jsonResponse(page([mixed, four, triple, single]))),
+      );
+
+    renderMessages(fetchMock);
+
+    const history = await screen.findByRole("list", {
+      name: "Persistent message history",
+    });
+    const bubbles = within(history)
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector(".conversation-message__bubble"));
+    expect(bubbles.map((bubble) => bubble?.getAttribute("data-jumbo"))).toEqual(
+      ["1", "2-3", null, null],
+    );
+    // Jumbo emoji dock their chips on the bubble's bottom edge.
+    expect(
+      bubbles[0]?.closest(".conversation-message__bubble-wrap"),
+    ).toHaveAttribute("data-docked", "true");
+    expect(
+      bubbles[3]?.closest(".conversation-message__bubble-wrap"),
+    ).not.toHaveAttribute("data-docked");
   });
 
   it("replies by ID without a quote prefix and jumps to the original from the quote", async () => {

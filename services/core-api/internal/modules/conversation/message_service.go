@@ -140,7 +140,13 @@ func (service *Service) SendMessage(
 	}
 	input.Content = content
 	input.AttachmentIDs = attachmentIDs
-	return service.repository.SendMessage(ctx, access, conversationID, input)
+	result, err := service.repository.SendMessage(ctx, access, conversationID, input)
+	if err != nil {
+		return MessageMutationResult{}, err
+	}
+	// MSG-UX-POLISH-01: sending counts as activity (throttled, best effort).
+	service.touchPresence(ctx, access)
+	return result, nil
 }
 
 // validMessageEmbedInput requires exactly the identifier of the card kind.
@@ -289,7 +295,13 @@ func (service *Service) MarkRead(
 	if conversationID == uuid.Nil || messageID == uuid.Nil {
 		return MessageReadState{}, ErrNotFound
 	}
-	return service.repository.MarkRead(ctx, access, conversationID, messageID)
+	state, err := service.repository.MarkRead(ctx, access, conversationID, messageID)
+	if err != nil {
+		return MessageReadState{}, err
+	}
+	// MSG-UX-POLISH-01: reading counts as activity (throttled, best effort).
+	service.touchPresence(ctx, access)
+	return state, nil
 }
 
 // normalizeAttachmentIDs rejects nil, duplicate, or more than four IDs and

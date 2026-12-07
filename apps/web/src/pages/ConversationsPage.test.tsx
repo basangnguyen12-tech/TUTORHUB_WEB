@@ -307,6 +307,163 @@ describe("ConversationsPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("folds ended rooms into a collapsed, remembered section with session labels (MSG-UX-POLISH-01)", async () => {
+    const liveRoomID = "0b5c9a3e-7d21-4f6a-9e48-2c1d3b4a5f60";
+    const liveRoom: Conversation = {
+      ...endedRoomConversation,
+      id: liveRoomID,
+      media_space_id: "4f1e2d3c-5b6a-4798-8a9b-0c1d2e3f4a5b",
+      media_space_source_kind: "class_session",
+      media_space_status: "open",
+      room_session_at: "2026-12-05T05:00:00Z",
+      title: "Toán 10A",
+      updated_at: "2026-08-03T13:00:00Z",
+    };
+    const endedRoom: Conversation = {
+      ...endedRoomConversation,
+      room_ended_at: "2026-12-01T07:00:00Z",
+      room_session_at: "2026-12-01T05:00:00Z",
+    };
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/api/v1/auth/csrf")) {
+        return Promise.resolve(jsonResponse({ csrf_token: "rooms-csrf" }));
+      }
+      if (path.endsWith("/api/v1/conversations/presence")) {
+        return Promise.resolve(
+          jsonResponse({ heartbeat_after_ms: 60000, share_presence: true }),
+        );
+      }
+      return Promise.resolve(
+        listResponse([
+          directConversation,
+          activeClassConversation,
+          liveRoom,
+          endedRoom,
+        ]),
+      );
+    });
+
+    renderPage("/app/messages", fetchMock);
+
+    const liveTitle = await screen.findByText("Toán 10A");
+    const liveRow = liveTitle.closest("li") as HTMLElement;
+    // "Buổi dd/MM · <title>" plus a visible kind chip.
+    expect(
+      liveRow.querySelector(".conversation-list__title"),
+    ).toHaveTextContent(/^Buổi \d{2}\/\d{2} · Toán 10A/);
+    expect(liveRow.querySelector(".conversation-list__kind")).toHaveTextContent(
+      "Phòng học",
+    );
+    const classRow = screen
+      .getByText("Đại số tuyến tính")
+      .closest("li") as HTMLElement;
+    expect(
+      classRow.querySelector(".conversation-list__kind"),
+    ).toHaveTextContent("Lớp");
+    expect(
+      screen
+        .getByText("TutorHub Student")
+        .closest("li")
+        ?.querySelector(".conversation-list__kind"),
+    ).toBeNull();
+
+    // Ended rooms start collapsed, with a count and a controlled list.
+    const toggle = screen.getByRole("button", {
+      name: /^Phòng học đã kết thúc/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("1");
+    const endedList = document.getElementById(
+      toggle.getAttribute("aria-controls") ?? "",
+    );
+    expect(endedList).not.toBeNull();
+    expect(endedList).not.toBeVisible();
+    expect(
+      within(endedList as HTMLElement).getByText("Phòng ôn tập Toán"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(endedList).toBeVisible();
+    expect(
+      JSON.parse(localStorage.getItem(preferencesKey) ?? "{}"),
+    ).toMatchObject({ expanded: ["endedRooms"] });
+
+    // Search still finds an ended room, outside the folded section.
+    fireEvent.click(toggle);
+    const search = screen.getByRole("searchbox", {
+      name: "Tìm cuộc trò chuyện",
+    });
+    fireEvent.change(search, { target: { value: "on tap" } });
+    expect(screen.getByText("Phòng ôn tập Toán")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /^Phòng học đã kết thúc/ }),
+    ).toBeNull();
+  });
+
+  it("remembers an expanded ended-rooms section across visits (MSG-UX-POLISH-01)", async () => {
+    localStorage.setItem(
+      preferencesKey,
+      JSON.stringify({ collapsed: [], expanded: ["endedRooms"], pinned: [] }),
+    );
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(
+          listResponse([directConversation, endedRoomConversation]),
+        ),
+      );
+
+    renderPage("/app/messages", fetchMock);
+
+    const toggle = await screen.findByRole("button", {
+      name: /^Phòng học đã kết thúc/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Phòng ôn tập Toán")).toBeVisible();
+    localStorage.clear();
+  });
+
+  it("beats presence while open and turns sharing off from Messages options (MSG-UX-POLISH-01)", async () => {
+    const presenceRequests: { body: string; method: string }[] = [];
+    const fetchMock = vi.fn().mockImplementation(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/api/v1/auth/csrf")) {
+        return jsonResponse({ csrf_token: "presence-csrf" });
+      }
+      if (path.endsWith("/api/v1/conversations/presence")) {
+        const body = request.method === "PUT" ? await request.text() : "";
+        presenceRequests.push({ body, method: request.method });
+        return jsonResponse({
+          heartbeat_after_ms: 60000,
+          share_presence: request.method === "PUT" ? false : true,
+        });
+      }
+      return listResponse([directConversation]);
+    });
+
+    renderPage("/app/messages", fetchMock);
+
+    await waitFor(() =>
+      expect(presenceRequests.map((entry) => entry.method)).toEqual(["POST"]),
+    );
+    const options = screen.getByRole("button", { name: "Tùy chọn Tin nhắn" });
+    act(() => options.focus());
+    fireEvent.keyDown(options, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    const toggle = within(menu).getByRole("menuitemcheckbox", {
+      name: /Hiển thị trạng thái hoạt động/,
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(presenceRequests.at(-1)?.method).toBe("PUT"));
+    expect(JSON.parse(presenceRequests.at(-1)?.body ?? "{}")).toEqual({
+      share_presence: false,
+    });
+  });
+
   it("keeps history visible while feature controls disable creation", async () => {
     const base = availableTenantCapabilities(tenantID);
     const capabilities: TenantCapabilities = {
@@ -802,16 +959,20 @@ describe("ConversationsPage", () => {
     expect(document.querySelector(".conversation-list [data-tone]")).toBeNull();
   });
 
-  it("keeps the presence dot on the direct header avatar", async () => {
+  it("shows the presence dot only while the direct peer is online (MSG-UX-POLISH-01)", async () => {
+    const online: Conversation = {
+      ...directConversation,
+      peer_presence: { status: "online" },
+    };
     const fetchMock = vi.fn().mockImplementation((request: Request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith(`/api/v1/conversations/${directID}/messages`)) {
         return Promise.resolve(emptyMessagePageResponse());
       }
       if (path.endsWith(`/api/v1/conversations/${directID}`)) {
-        return Promise.resolve(jsonResponse(directConversation));
+        return Promise.resolve(jsonResponse(online));
       }
-      return Promise.resolve(listResponse());
+      return Promise.resolve(listResponse([online]));
     });
     renderPage(`/app/messages/${directID}`, fetchMock);
 
@@ -830,6 +991,13 @@ describe("ConversationsPage", () => {
         '.conversation-detail-panel__avatar .conversation-presence-dot[aria-hidden="true"]',
       ),
     ).not.toBeNull();
+    expect(
+      within(header).getByText("Đang hoạt động", { exact: true }),
+    ).toHaveAttribute("data-state", "online");
+    // The list row carries the same dot, and says it in words.
+    const row = screen.getByRole("link", { name: /TutorHub Student/ });
+    expect(row.querySelector(".conversation-presence-dot")).not.toBeNull();
+    expect(row).toHaveAccessibleName(/Đang hoạt động/);
     // The welcome block uses the large size of the same avatar.
     await waitFor(() =>
       expect(
@@ -893,17 +1061,21 @@ describe("ConversationsPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows a Zalo-style presence line without member chips and pins from the header", async () => {
+  it("shows the real presence line, no fake dot and no header pin (MSG-UX-POLISH-01)", async () => {
+    const recent: Conversation = {
+      ...directConversation,
+      peer_presence: { inactive_minutes: 15, status: "recent" },
+    };
     const fetchMock = vi.fn().mockImplementation((request: Request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith(`/api/v1/conversations/${directID}/messages`)) {
         return Promise.resolve(emptyMessagePageResponse());
       }
       if (path.endsWith(`/api/v1/conversations/${directID}`)) {
-        return Promise.resolve(jsonResponse(directConversation));
+        return Promise.resolve(jsonResponse(recent));
       }
       if (path.endsWith("/api/v1/conversations")) {
-        return Promise.resolve(listResponse([directConversation]));
+        return Promise.resolve(listResponse([recent]));
       }
       return Promise.reject(new Error(`Unexpected request: ${request.url}`));
     });
@@ -917,30 +1089,28 @@ describe("ConversationsPage", () => {
     const header = heading.closest("header");
     expect(header).not.toBeNull();
     // Presence reads as a plain status line under the name; the kind label
-    // ("Trực tiếp") and the participant chips are gone from the header.
+    // ("Trực tiếp") and the participant chips are gone from the header. A
+    // peer who is not online right now gets no green dot.
     expect(
-      within(header as HTMLElement).getByText("Đang hoạt động", {
+      within(header as HTMLElement).getByText("Hoạt động 15 phút trước", {
         exact: true,
       }),
     ).toHaveClass("conversation-detail-panel__meta");
     expect(header?.textContent).not.toContain("Trực tiếp");
-    expect(header?.querySelector(".conversation-presence-dot")).not.toBeNull();
+    expect(header?.textContent).not.toContain("Đang hoạt động");
+    expect(header?.querySelector(".conversation-presence-dot")).toBeNull();
     expect(
       screen.queryByRole("list", { name: "Thành viên" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("TutorHub Teacher")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain("teacher@example.com");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ghim cuộc trò chuyện" }),
-    );
-    expect(localStorage.getItem(preferencesKey)).toContain(directID);
+    // Pinning lives in the info panel and the row menu, not the header; a
+    // direct chat has no one-tab sub-bar either.
     expect(
-      screen.getByRole("button", { name: "Bỏ ghim cuộc trò chuyện" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /^Đã ghim/ }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Ghim cuộc trò chuyện" }),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector(".conversation-subbar")).toBeNull();
   });
 
   it("opens the conversation info panel from the header and hands search to the thread (MSG-INFO-PANEL-01)", async () => {
@@ -993,8 +1163,20 @@ describe("ConversationsPage", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Hủy" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    // Narrow layouts: the overlay gives way to the thread's search field.
-    fireEvent.click(within(panel).getByRole("button", { name: "Tìm" }));
+    // MSG-UX-POLISH-01: search stays in the header and the ⋮ menu; the
+    // panel has no Search tile. Narrow layouts: the overlay gives way to
+    // the thread's search field.
+    expect(
+      within(panel).queryByRole("button", { name: "Tìm" }),
+    ).not.toBeInTheDocument();
+    const options = within(panel).getByRole("button", {
+      name: "Tùy chọn hội thoại",
+    });
+    act(() => options.focus());
+    fireEvent.keyDown(options, { key: "Enter" });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Tìm trong hội thoại" }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("complementary")).not.toBeInTheDocument(),
     );
@@ -1702,6 +1884,10 @@ describe("ConversationsPage", () => {
 
     const unnamed = await lineOf(/Cơ sở An toàn thông tin/);
     expect(unnamed.line).toHaveTextContent("😮Ai đó");
+    // MSG-UX-POLISH-01: the ended room waits in its folded section.
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Phòng học đã kết thúc/ }),
+    );
     const fallback = await lineOf(/Phòng ôn tập Toán/);
     expect(fallback.line).toHaveAttribute("data-reaction", "love");
     expect(fallback.line).toHaveTextContent("❤️Ai đó");
@@ -1835,6 +2021,13 @@ describe("MSG-TEAMS-CODE-ZALO-MENU-01 Zalo row menu", () => {
       const path = new URL(request.url).pathname;
       if (path.endsWith("/api/v1/auth/csrf")) {
         return jsonResponse({ csrf_token: "row-csrf" });
+      }
+      // MSG-UX-POLISH-01: the presence heartbeat is not a row action.
+      if (path.endsWith("/api/v1/conversations/presence")) {
+        return jsonResponse({
+          heartbeat_after_ms: 60000,
+          share_presence: true,
+        });
       }
       if (request.method === "POST") {
         const text = await request.text();
@@ -2036,7 +2229,7 @@ describe("MSG-TEAMS-CODE-ZALO-MENU-01 Zalo row menu", () => {
       unread_count_capped: false,
     };
     const api = listApi([withHistory, activeClassConversation]);
-    renderPage(`/app/messages/${directID}`, api.fetchMock);
+    const queryClient = renderPage(`/app/messages/${directID}`, api.fetchMock);
     await screen.findByRole("link", { name: /^TutorHub Student/ });
     await chooseRowAction("TutorHub Student", "Xóa cuộc trò chuyện");
     const dialog = await screen.findByRole("dialog", {
@@ -2096,7 +2289,16 @@ describe("MSG-TEAMS-CODE-ZALO-MENU-01 Zalo row menu", () => {
       { ...withHistory, last_message: lastMessage(8), unread_count: 1 },
       activeClassConversation,
     ];
-    fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+    // MSG-UX-POLISH-01: no Refresh button; the list's own refresh
+    // (MSG-SYNC-01 polling) brings it back.
+    expect(
+      screen.queryByRole("button", { name: "Làm mới" }),
+    ).not.toBeInTheDocument();
+    await act(() =>
+      queryClient.invalidateQueries({
+        queryKey: conversationQueryKeys.lists(tenantID),
+      }),
+    );
     expect(
       await screen.findByRole("link", { name: /^TutorHub Student/ }),
     ).toBeInTheDocument();

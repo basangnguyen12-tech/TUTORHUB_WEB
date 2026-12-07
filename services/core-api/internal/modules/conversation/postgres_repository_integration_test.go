@@ -166,6 +166,12 @@ SELECT
 			relation:      "tutorhub.conversation_reaction_reads",
 			updateColumns: []string{"seen_at", "updated_at"},
 		},
+		{
+			// MSG-UX-POLISH-01: throttled activity and the sharing switch;
+			// identity columns stay immutable after INSERT.
+			relation:      "tutorhub.member_presence",
+			updateColumns: []string{"last_active_at", "share_presence", "updated_at"},
+		},
 	} {
 		var selected, inserted, updated, deleted, truncated, referenced, triggered bool
 		var columnSelected, columnInserted, columnUpdated bool
@@ -202,6 +208,7 @@ SELECT
 		"message_reactions", "message_reaction_mutations",
 		"message_polls", "message_poll_options", "message_poll_votes", "message_pins",
 		"message_user_marks", "class_conversation_settings", "conversation_reaction_reads",
+		"member_presence",
 	}
 	var publicTableGrants, publicColumnGrants int
 	if err := migrationPool.QueryRow(ctx, `
@@ -330,7 +337,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_pins,
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
-    tutorhub.conversation_reaction_reads
+    tutorhub.conversation_reaction_reads,
+    tutorhub.member_presence
 FROM tutorhub_conversation_runtime_ci;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -350,7 +358,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_pins,
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
-    tutorhub.conversation_reaction_reads
+    tutorhub.conversation_reaction_reads,
+    tutorhub.member_presence
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -370,7 +379,8 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_pins,
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
-    tutorhub.conversation_reaction_reads
+    tutorhub.conversation_reaction_reads,
+    tutorhub.member_presence
 TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -428,6 +438,10 @@ TO tutorhub_conversation_runtime_ci;
 
 GRANT UPDATE (seen_at, updated_at)
 ON TABLE tutorhub.conversation_reaction_reads
+TO tutorhub_conversation_runtime_ci;
+
+GRANT UPDATE (last_active_at, share_presence, updated_at)
+ON TABLE tutorhub.member_presence
 TO tutorhub_conversation_runtime_ci;
 `); err != nil {
 		t.Fatalf("provision isolated CI conversation ACL role: %v", err)
@@ -759,10 +773,10 @@ SELECT
 		fixture.foreignOwnerID,
 		policy.OrganizationRoleTeacher,
 	)
-	if _, err := service.Get(ctx, foreignAccess, directID); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Get(ctx, foreignAccess, directID, GetInput{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign direct get error=%v, want concealed not found", err)
 	}
-	if _, err := service.Get(ctx, foreignAccess, classConversationID); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Get(ctx, foreignAccess, classConversationID, GetInput{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign class get error=%v, want concealed not found", err)
 	}
 
@@ -781,7 +795,7 @@ WHERE tenant_id = $1 AND class_id = $2 AND user_id = $3`,
 		t.Fatalf("suspend authoritative class enrollment: %v", err)
 	}
 	if _, err := service.Get(
-		ctx, studentAccess, classConversationID,
+		ctx, studentAccess, classConversationID, GetInput{},
 	); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("suspended class reader error=%v, want access denied", err)
 	}
@@ -812,7 +826,7 @@ WHERE tenant_id = $1 AND id = $2`,
 	); err != nil {
 		t.Fatalf("archive conversation class: %v", err)
 	}
-	archived, err := service.Get(ctx, studentAccess, classConversationID)
+	archived, err := service.Get(ctx, studentAccess, classConversationID, GetInput{})
 	if err != nil {
 		t.Fatalf("read archived class conversation history: %v", err)
 	}
@@ -836,7 +850,7 @@ VALUES ($1, 'conversations', false, $2, now(), now())`,
 	); err != nil {
 		t.Fatalf("disable conversations for integration tenant: %v", err)
 	}
-	if _, err := service.Get(ctx, ownerAccess, directID); err != nil {
+	if _, err := service.Get(ctx, ownerAccess, directID, GetInput{}); err != nil {
 		t.Fatalf("feature-off must preserve direct history read: %v", err)
 	}
 	page, err := service.List(ctx, ownerAccess, ListInput{})
@@ -1015,7 +1029,7 @@ SELECT
 	if roomRows != 1 || roomAudits != 1 {
 		t.Fatalf("room invariant rows=%d audits=%d", roomRows, roomAudits)
 	}
-	if _, err := service.Get(ctx, foreignAccess, roomConversationID); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Get(ctx, foreignAccess, roomConversationID, GetInput{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign room get error=%v, want concealed not found", err)
 	}
 
@@ -1071,7 +1085,7 @@ WHERE tenant_id = $1 AND id = $2`,
 	case <-time.After(5 * time.Second):
 		t.Fatal("P4-08 participant removal did not release blocked send")
 	}
-	studentHistory, err := service.Get(ctx, studentAccess, roomConversationID)
+	studentHistory, err := service.Get(ctx, studentAccess, roomConversationID, GetInput{})
 	if err != nil || studentHistory.ViewerAccess.CanPostMessages {
 		t.Fatalf("removed participant history=%+v error=%v", studentHistory, err)
 	}
@@ -1130,7 +1144,7 @@ WHERE tenant_id = $1 AND id = $2`,
 	if err := endTx.Commit(ctx); err != nil {
 		t.Fatalf("commit P4-08 room end: %v", err)
 	}
-	ended, err := service.Get(ctx, ownerAccess, roomConversationID)
+	ended, err := service.Get(ctx, ownerAccess, roomConversationID, GetInput{})
 	if err != nil || ended.MediaSpaceStatus == nil || *ended.MediaSpaceStatus != "ended" ||
 		ended.ViewerAccess.CanPostMessages {
 		t.Fatalf("ended room projection=%+v error=%v", ended, err)
@@ -1200,7 +1214,7 @@ WHERE tenant_id = $1 AND space_id = $2 AND user_id = $4`,
 	); err != nil {
 		t.Fatalf("revoke P4-08 study meeting member: %v", err)
 	}
-	if _, err := service.Get(ctx, studentAccess, roomConversationID); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Get(ctx, studentAccess, roomConversationID, GetInput{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoked study meeting history error=%v, want concealed not found", err)
 	}
 }

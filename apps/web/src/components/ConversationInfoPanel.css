@@ -20,13 +20,6 @@
   --info-danger: #b42318;
   --info-skeleton: #e6e9ee;
   --info-check: #2f7bf0;
-  --info-tone-blue: #2f7bf0;
-  --info-tone-indigo: #5b5bd6;
-  --info-tone-teal: #0e9384;
-  --info-tone-orange: #d9700b;
-  --info-tone-gray: #7b8594;
-  --info-tone-slate: #64748b;
-  --info-tone-green: #1f9a4a;
   --info-tone-red: #e5484d;
 
   position: relative;
@@ -140,8 +133,21 @@
 }
 
 .conversation-info__avatar {
+  position: relative;
   display: inline-grid;
   margin-bottom: 8px;
+}
+
+/* MSG-UX-POLISH-01: the real presence dot, only while the peer is online. */
+.conversation-info__presence-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--info-plane);
+  border-radius: 50%;
+  background: var(--msg-green-dot, #16a34a);
 }
 
 .conversation-info__avatar .conversation-avatar--lg {
@@ -269,6 +275,8 @@
   background: var(--info-hover);
 }
 
+/* MSG-UX-POLISH-01: one neutral tile for every detail row (the info is
+   the text, not the colour); only the delete row stays red. */
 .conversation-info__row-icon {
   display: inline-grid;
   width: 34px;
@@ -276,8 +284,8 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 10px;
-  background: var(--info-tone-gray);
-  color: #ffffff;
+  background: var(--info-pressed);
+  color: var(--info-muted);
 }
 
 .conversation-info__row-icon svg {
@@ -285,26 +293,9 @@
   height: 18px;
 }
 
-.conversation-info__row-icon[data-tone="blue"] {
-  background: var(--info-tone-blue);
-}
-.conversation-info__row-icon[data-tone="indigo"] {
-  background: var(--info-tone-indigo);
-}
-.conversation-info__row-icon[data-tone="teal"] {
-  background: var(--info-tone-teal);
-}
-.conversation-info__row-icon[data-tone="orange"] {
-  background: var(--info-tone-orange);
-}
-.conversation-info__row-icon[data-tone="slate"] {
-  background: var(--info-tone-slate);
-}
-.conversation-info__row-icon[data-tone="green"] {
-  background: var(--info-tone-green);
-}
 .conversation-info__row-icon[data-tone="red"] {
   background: var(--info-tone-red);
+  color: #ffffff;
 }
 
 .conversation-info__row-text {
@@ -392,7 +383,6 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: var(--font-weight-medium);
-  opacity: 0.85;
 }
 
 .conversation-info__content {

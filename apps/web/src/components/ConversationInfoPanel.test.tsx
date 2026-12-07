@@ -248,22 +248,58 @@ describe("ConversationInfoPanel", () => {
       within(panel).getByRole("heading", { name: "TutorHub Student" }),
     ).toBeInTheDocument();
     expect(within(panel).getByText("Direct chat")).toBeInTheDocument();
+    // No presence projection: no dot.
+    expect(panel.querySelector(".conversation-info__presence-dot")).toBeNull();
     const details = within(panel).getByRole("region", {
       name: "Conversation details",
     });
-    // The other participant only, the start date and the viewer's access.
-    expect(within(details).getByText("TutorHub Student")).toBeInTheDocument();
+    // MSG-UX-POLISH-01: the header already names a direct chat's members
+    // and posting is the normal case, so neither gets a row.
+    expect(within(details).queryByText("TutorHub Student")).toBeNull();
     expect(within(details).queryByText("TutorHub Teacher")).toBeNull();
     expect(within(details).getByText("Conversation started")).toBeVisible();
-    expect(within(details).getByText("Can send messages")).toBeVisible();
+    expect(within(details).queryByText("Your access")).toBeNull();
+    expect(within(details).queryByText("Can send messages")).toBeNull();
+    // Every row icon is neutral; only Delete is red.
+    expect(
+      [...details.querySelectorAll(".conversation-info__row-icon")].map(
+        (icon) => icon.getAttribute("data-tone"),
+      ),
+    ).toEqual(["neutral"]);
 
-    fireEvent.click(within(panel).getByRole("button", { name: "Pin" }));
+    // Profile → quick actions → shared media → details → delete, last.
+    const actions = within(panel).getByRole("group", { name: "Quick actions" });
+    const sharedContent = within(panel).getByRole("region", {
+      name: "Shared content",
+    });
+    const deleteRow = within(panel).getByRole("button", {
+      name: /Delete conversation/,
+    });
+    const order = [actions, sharedContent, details, deleteRow];
+    order.slice(1).forEach((node, index) => {
+      expect(
+        order[index]!.compareDocumentPosition(node) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    // Search lives in ⋮, not in the quick actions.
+    expect(
+      within(actions).queryByRole("button", { name: "Search" }),
+    ).toBeNull();
+    fireEvent.click(within(actions).getByRole("button", { name: "Pin" }));
     expect(handlers.onTogglePin).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(panel).getByRole("button", { name: "Search" }));
-    expect(handlers.onSearch).toHaveBeenCalledTimes(1);
+    const more = within(panel).getByRole("button", {
+      name: "Conversation options",
+    });
+    act(() => more.focus());
+    fireEvent.keyDown(more, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
     fireEvent.click(
-      within(panel).getByRole("button", { name: /Delete conversation/ }),
+      within(menu).getByRole("menuitem", { name: "Search in conversation" }),
     );
+    await waitFor(() => expect(handlers.onSearch).toHaveBeenCalledTimes(1));
+    fireEvent.click(deleteRow);
     expect(handlers.onDeleteHistory).toHaveBeenCalledTimes(1);
   });
 
@@ -515,5 +551,106 @@ describe("ConversationInfoPanel", () => {
       await screen.findByText("You can't view this content"),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("shows exact server counts and a read-only access row", () => {
+    renderPanel({
+      conversation: {
+        ...directConversation,
+        shared_media_counts: { files: 3, images: 12 },
+        viewer_access: { can_post_messages: false },
+      },
+      // More history to load: links stay uncounted until it is all here.
+      pages: [page(sharedMessages, "older")],
+    });
+
+    const tablist = screen.getByRole("tablist", { name: "Shared content" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Photos12",
+      "Files3",
+      "Links",
+    ]);
+    expect(tablist.textContent).not.toContain("+");
+    const details = screen.getByRole("region", {
+      name: "Conversation details",
+    });
+    expect(within(details).getByText("Your access")).toBeVisible();
+    expect(within(details).getByText("Read only")).toBeVisible();
+    expect(screen.getByText("Direct chat · Read only")).toBeInTheDocument();
+  });
+
+  it("shows the peer's presence and turns sharing off from the options menu", async () => {
+    const requests: { method: string; path: string; body: string }[] = [];
+    const fetchMock = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      requests.push({
+        body: request.method === "GET" ? "" : await request.clone().text(),
+        method: request.method,
+        path: url.pathname,
+      });
+      if (url.pathname.endsWith("/auth/csrf")) {
+        return jsonResponse({ csrf_token: "csrf-presence" });
+      }
+      if (url.pathname.endsWith("/conversations/presence")) {
+        return jsonResponse({
+          heartbeat_after_ms: 60000,
+          share_presence: false,
+        });
+      }
+      return jsonResponse(page([]));
+    });
+    const { queryClient } = renderPanel({
+      conversation: {
+        ...directConversation,
+        peer_presence: { status: "online" },
+      },
+      fetchMock,
+      pages: [page([])],
+    });
+
+    const panel = screen.getByRole("complementary", {
+      name: "Conversation info",
+    });
+    expect(within(panel).getByText("Active now")).toBeInTheDocument();
+    expect(
+      panel.querySelector(".conversation-info__presence-dot"),
+    ).not.toBeNull();
+
+    const more = within(panel).getByRole("button", {
+      name: "Conversation options",
+    });
+    act(() => more.focus());
+    fireEvent.keyDown(more, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    const toggle = within(menu).getByRole("menuitemcheckbox", {
+      name: "Show activity status",
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(requests.find((entry) => entry.method === "PUT")).toBeDefined(),
+    );
+    const put = requests.find((entry) => entry.method === "PUT")!;
+    expect(put.path).toBe("/api/v1/conversations/presence");
+    expect(JSON.parse(put.body)).toEqual({ share_presence: false });
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData([
+          ...conversationQueryKeys.tenant(tenantID),
+          "presence",
+        ]),
+      ).toEqual({ heartbeat_after_ms: 60000, share_presence: false }),
+    );
+  });
+
+  it("keeps the presence switch out of group conversations", async () => {
+    renderPanel({ conversation: classConversation, pages: [page([])] });
+    const more = screen.getByRole("button", { name: "Conversation options" });
+    act(() => more.focus());
+    fireEvent.keyDown(more, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitemcheckbox")).toBeNull();
   });
 });

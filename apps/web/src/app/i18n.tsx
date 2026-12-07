@@ -650,6 +650,22 @@ const messages = {
     "conversations.updatedLabel": "Cập nhật gần nhất",
     "conversations.readOnly": "Chỉ đọc",
     "conversations.ready": "Đang hoạt động",
+    "conversations.presenceOnline": "Đang hoạt động",
+    "conversations.presenceMinutesAgo": "Hoạt động {count} phút trước",
+    "conversations.presenceHoursAgo": "Hoạt động {count} giờ trước",
+    "conversations.presenceShare": "Hiển thị trạng thái hoạt động",
+    "conversations.presenceShareHint":
+      "Khi tắt, bạn cũng không thấy trạng thái hoạt động của người khác.",
+    "conversations.presenceShareError":
+      "Chưa thể lưu cài đặt trạng thái hoạt động. Hãy thử lại.",
+    "conversations.listOptions": "Tùy chọn Tin nhắn",
+    "conversations.kindChipClass": "Lớp",
+    "conversations.kindChipRoom": "Phòng học",
+    "conversations.roomSessionLabel": "Buổi {date}",
+    "conversations.roomLive": "Đang diễn ra",
+    "conversations.roomUpcoming": "Sắp diễn ra",
+    "conversations.roomEnded": "Đã kết thúc",
+    "conversations.endedRoomsSection": "Phòng học đã kết thúc",
     "conversations.readOnlyDescription":
       "Lịch sử được giữ lại nhưng phiên hiện tại không thể gửi tin nhắn mới.",
     "conversations.corePlaceholderTitle": "Cuộc trò chuyện đã sẵn sàng",
@@ -6648,6 +6664,22 @@ const messages = {
     "conversations.updatedLabel": "Last updated",
     "conversations.readOnly": "Read only",
     "conversations.ready": "Active",
+    "conversations.presenceOnline": "Active now",
+    "conversations.presenceMinutesAgo": "Active {count} min ago",
+    "conversations.presenceHoursAgo": "Active {count} h ago",
+    "conversations.presenceShare": "Show activity status",
+    "conversations.presenceShareHint":
+      "When off, you won't see other people's activity status either.",
+    "conversations.presenceShareError":
+      "Couldn't save your activity status setting. Try again.",
+    "conversations.listOptions": "Messages options",
+    "conversations.kindChipClass": "Class",
+    "conversations.kindChipRoom": "Room",
+    "conversations.roomSessionLabel": "Session {date}",
+    "conversations.roomLive": "Live now",
+    "conversations.roomUpcoming": "Upcoming",
+    "conversations.roomEnded": "Ended",
+    "conversations.endedRoomsSection": "Ended class rooms",
     "conversations.readOnlyDescription":
       "History remains available, but this session cannot post new messages.",
     "conversations.corePlaceholderTitle": "Conversation ready",
@@ -12051,7 +12083,7 @@ const messages = {
 
 export type TranslationKey = keyof (typeof messages)["vi"];
 
-type TranslationValues = Record<string, string | number>;
+export type TranslationValues = Record<string, string | number>;
 
 interface I18nContextValue {
   language: Language;

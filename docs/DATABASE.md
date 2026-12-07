@@ -7,7 +7,7 @@ thay đổi schema, migration hoặc repository phải đọc tài liệu này t
 
 - System of record: Neon PostgreSQL.
 - Schema ứng dụng: `tutorhub`.
-- Migration mới nhất trong source là `000072_lavie_memory_skills_mistakes`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
+- Migration mới nhất trong source là `000073_member_presence_and_conversation_ux`. Phần dưới ghi lại checkpoint lịch sử của P5-COLLAB-02 tại `000037_whiteboard_control_plane`:
   local schema/static/integration-tag compile PASS; Neon disposable/shared chưa forward. Shared
   staging vẫn ở `36 false`, media force-off và whiteboard production force-off. P4-01 đến P4-12 và
   Phase 4 đã `DONE`; P4-12 không thêm migration hoặc rollback.
@@ -181,6 +181,7 @@ ngoài UI thread ở các client native về sau.
 | `message_pins`                     | Ghim dùng chung tối đa 10 tin/hội thoại; bỏ ghim/thu hồi đặt `unpinned`, không `DELETE`                             |
 | `message_user_marks`               | Dấu cá nhân đa thiết bị (`starred`, `hidden` "Xóa chỉ ở phía tôi"); bỏ dấu = đặt `false`, không `DELETE`            |
 | `conversation_reaction_reads`      | Mốc đơn điệu "đã xem cảm xúc" của người xem theo hội thoại; chỉ báo cảm xúc chưa xem cho tác giả, không `DELETE`    |
+| `member_presence`                  | Mốc hoạt động gần nhất trong Tin nhắn + lựa chọn chia sẻ của thành viên; ghi tối đa 1 lần/phút, không `DELETE`      |
 | `lavie_threads`                    | Hội thoại riêng, con trỏ lá hiện tại, thời hạn giữ và version theo tenant/người dùng                                |
 | `lavie_messages`                   | Các nhánh hội thoại, checkpoint nội dung, idempotency, feedback và quyết toán theo lượt                             |
 | `lavie_usage_daily`                | Lượt, token, chi phí thực tế và giữ chỗ của thành viên theo ngày Việt Nam                                           |
@@ -1236,7 +1237,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_pins,
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
-    tutorhub.conversation_reaction_reads
+    tutorhub.conversation_reaction_reads,
+    tutorhub.member_presence
 FROM tutorhub_runtime;
 
 REVOKE ALL PRIVILEGES ON TABLE
@@ -1256,7 +1258,8 @@ REVOKE ALL PRIVILEGES ON TABLE
     tutorhub.message_pins,
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
-    tutorhub.conversation_reaction_reads
+    tutorhub.conversation_reaction_reads,
+    tutorhub.member_presence
 FROM PUBLIC;
 
 GRANT SELECT, INSERT ON TABLE
@@ -1276,7 +1279,8 @@ GRANT SELECT, INSERT ON TABLE
     tutorhub.message_pins,
     tutorhub.message_user_marks,
     tutorhub.class_conversation_settings,
-    tutorhub.conversation_reaction_reads
+    tutorhub.conversation_reaction_reads,
+    tutorhub.member_presence
 TO tutorhub_runtime;
 
 GRANT UPDATE (updated_at, activity_seq)
@@ -1334,6 +1338,10 @@ TO tutorhub_runtime;
 
 GRANT UPDATE (seen_at, updated_at)
 ON TABLE tutorhub.conversation_reaction_reads
+TO tutorhub_runtime;
+
+GRANT UPDATE (last_active_at, share_presence, updated_at)
+ON TABLE tutorhub.member_presence
 TO tutorhub_runtime;
 
 COMMIT;
@@ -2101,6 +2109,56 @@ Runtime có **0** quyền `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` hay tabl
 Rollback `000065.down` khóa hai bảng, chặn hạ cấp bằng `restrict_violation` nếu còn lớp `allow_member_pins = true` hoặc còn
 bất kỳ hàng `conversation_reaction_reads` nào, rồi gỡ `message_reactions_tapped_idx`, `messages_author_active_idx`,
 `conversation_reaction_reads`, `class_conversation_settings` theo thứ tự ngược.
+
+### MSG-UX-POLISH-01 — member presence (000073)
+
+Migration `000073_member_presence_and_conversation_ux` (ADR-0053 §1) thêm trạng thái hoạt động an toàn riêng tư cho
+hội thoại riêng:
+
+- `tutorhub.member_presence` — PK `(tenant_id, user_id)`; FK `member_presence_membership_fk` → `memberships (tenant_id,
+user_id) ON DELETE CASCADE`; `member_presence_time_order CHECK (last_active_at <= updated_at)`. Mỗi thành viên một
+  hàng: mốc hoạt động gần nhất trong Tin nhắn và lựa chọn `share_presence` (mặc định `true`).
+- Ghi có throttle ngay trong SQL: `INSERT ... ON CONFLICT DO UPDATE ... WHERE presence.share_presence AND
+presence.last_active_at < EXCLUDED.last_active_at - interval '60 seconds'`. Vì vậy mỗi thành viên bị ghi tối đa một
+  lần/phút dù heartbeat (`POST /api/v1/conversations/presence`), gửi tin hay đánh dấu đã đọc đến dồn dập. Câu lệnh chỉ
+  chèn cho membership `active` của user `active` và không ghi khi thành viên đã tắt chia sẻ (tối thiểu hóa dữ liệu).
+- Core API không bao giờ trả `last_active_at`. Hội thoại `direct` chỉ nhận `peer_presence.status`: `online` (≤ 180
+  giây), `recent` kèm `inactive_minutes` (< 24 giờ), `offline` hoặc `hidden`. Quy tắc đối ứng: người xem tắt chia sẻ
+  thì không thấy trạng thái của ai; người kia tắt thì người xem nhận `hidden`. Membership hoặc user không còn `active`
+  thì không có projection.
+- Ranh giới P4-08: không ghi `audit_events`, `outbox_events` và không log trạng thái hoạt động. Heartbeat và PUT dùng
+  chung giới hạn 30 yêu cầu/phút/actor (HTTP 429 + `Retry-After`). Phần ghi kèm khi gửi/đọc chạy trong transaction
+  ngắn riêng sau khi tin đã commit; lỗi bị bỏ qua để không làm hỏng hay chậm tin nhắn.
+
+Sau khi chạy forward `000073` bằng migration owner và trước khi triển khai Core API mới, cấp đúng quyền runtime (thay
+`tutorhub_runtime` bằng role thật; khối runtime chuẩn phía trên đã gồm bảng này):
+
+```sql
+BEGIN;
+
+REVOKE ALL PRIVILEGES ON TABLE tutorhub.member_presence FROM tutorhub_runtime;
+REVOKE ALL PRIVILEGES ON TABLE tutorhub.member_presence FROM PUBLIC;
+
+GRANT SELECT, INSERT ON TABLE tutorhub.member_presence TO tutorhub_runtime;
+
+GRANT UPDATE (last_active_at, share_presence, updated_at)
+ON TABLE tutorhub.member_presence
+TO tutorhub_runtime;
+
+COMMIT;
+```
+
+Runtime không có `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` hay `UPDATE` toàn bảng; hàng chỉ mất theo membership
+(`ON DELETE CASCADE`). Test ACL trong `postgres_repository_integration_test.go` khóa đúng tập quyền này.
+
+Rollout: áp dụng `000073.up` (chỉ tạo bảng mới, không khóa bảng hiện có, không backfill), cấp quyền như trên, rồi triển
+khai Core API trước Web. Web cũ bỏ qua các trường mới vì mọi trường mới trong contract đều tùy chọn. Core API mới chạy
+trên DB chưa có `000073` sẽ lỗi khi đọc danh sách hội thoại, nên migration phải đi trước binary.
+
+Rollback `000073 → 000072` khóa `member_presence` ở `SHARE ROW EXCLUSIVE`. Nếu còn thành viên đã tắt chia sẻ, migration
+trả `restrict_violation` (SQLSTATE `23001`), vì xóa lựa chọn đó sẽ âm thầm bật lại trạng thái hoạt động của họ khi bảng
+được tạo lại. Khi đủ điều kiện, migration xóa bảng (quyền mất theo bảng). Hạ binary về bản trước `000073` vẫn an toàn mà
+không cần hạ migration: bản cũ đơn giản bỏ qua bảng.
 
 ## Lavie AI, migration 000066
 

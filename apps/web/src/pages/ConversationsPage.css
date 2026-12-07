@@ -280,7 +280,7 @@
   background: var(--msg-tooltip-bg);
   box-shadow: 0 4px 12px rgb(15 23 42 / 0.18);
   color: var(--msg-tooltip-ink);
-  content: attr(data-tooltip);
+  content: attr(data-tooltip) / "";
   font-size: 11px;
   font-weight: var(--font-weight-semibold);
   line-height: 1.2;
@@ -691,6 +691,12 @@
   gap: 2px;
 }
 
+/* A collapsed section (Favorites, ended rooms) hides its rows: the grid
+   display above would otherwise override the hidden attribute. */
+.conversation-list[hidden] {
+  display: none;
+}
+
 .conversation-list__item {
   position: relative;
 }
@@ -778,6 +784,110 @@
   font-weight: var(--font-weight-semibold);
   line-height: 20px;
   text-align: center;
+}
+
+/* MSG-UX-POLISH-01 (ADR-0053 §1–2): the avatar carries the real presence
+   dot; class and room rows get a visible kind chip (text, never colour
+   alone) and room rows lead with "Buổi dd/MM" and their live state. */
+.conversation-list__avatar {
+  position: relative;
+  display: inline-flex;
+  width: 42px;
+  height: 42px;
+}
+
+.conversation-list__avatar .conversation-presence-dot {
+  right: 0;
+  bottom: 0;
+}
+
+.conversation-list__title-context {
+  color: var(--msg-muted);
+}
+
+.conversation-list__summary {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.conversation-list__summary .conversation-list__preview {
+  flex: 1 1 auto;
+}
+
+.conversation-list__kind {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid var(--msg-line);
+  border-radius: 5px;
+  background: var(--msg-fill);
+  color: var(--msg-muted);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.conversation-list__kind[data-kind="class"] {
+  border-color: color-mix(in srgb, var(--msg-active-ink) 18%, transparent);
+  background: var(--msg-active);
+  color: var(--msg-active-ink);
+}
+
+.conversation-list__kind[data-live="true"] {
+  border-color: color-mix(in srgb, var(--msg-green) 28%, transparent);
+  background: color-mix(in srgb, var(--msg-green) 12%, var(--msg-surface));
+  /* The stronger shade keeps 11px text at WCAG AA on the tinted chip in
+     both themes (darker in light, lighter in dark). */
+  color: var(--msg-green-hover);
+}
+
+.conversation-list__room-state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  color: var(--msg-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.conversation-list__room-state[data-state="live"] {
+  color: var(--msg-green);
+  font-weight: var(--font-weight-medium);
+}
+
+.conversation-list__live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--msg-green-dot);
+}
+
+.conversation-list__separator {
+  flex: 0 0 auto;
+  color: var(--msg-muted);
+  font-size: 12px;
+}
+
+/* The "Show activity status" switch in the Messages options menu. */
+.conversation-list-options {
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.conversation-presence-option {
+  display: grid;
+  gap: 2px;
+}
+
+.conversation-presence-option small {
+  color: var(--msg-muted);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 /* MSG-SYNC-05C (Zalo list line): "<emoji> <name>" under the preview — the
@@ -1571,16 +1681,39 @@
   height: 0;
 }
 
+/* MSG-UX-POLISH-01: the stack leaves room beside the bubble for the hover
+   bar (three 28px buttons), plus the avatar on incoming messages. */
 .conversation-message__stack {
   display: grid;
   min-width: 0;
-  max-width: min(78%, 42rem);
+  max-width: min(78%, 42rem, calc(100% - 140px));
   gap: 3px;
   justify-items: start;
 }
 
 .conversation-message--own .conversation-message__stack {
+  max-width: min(78%, 42rem, calc(100% - 104px));
   justify-items: end;
+}
+
+/* The viewer's own name is for screen readers only. */
+.conversation-message--own .conversation-message__meta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* MSG-UX-POLISH-01: the send time closes each author group, under its last
+   message (earlier ones keep it for screen readers only). */
+.conversation-message__time {
+  padding: 0 4px;
+  color: var(--msg-muted);
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .conversation-message__meta {
@@ -1739,17 +1872,56 @@
 }
 
 /* MSG-ACTIONS-ZALO-01 (Zalo ref 9bfdf9c3): separate small round buttons
-   beside the bubble on hover/focus — Reply, Edit, "…" (menu). */
+   beside the bubble on hover/focus — Reply, Edit, "…" (menu).
+   MSG-UX-POLISH-01: they hang off the bubble wrap, right beside the bubble
+   (left of an own bubble, right of an incoming one), centred on it. */
 .conversation-message__actions {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: calc(100% + 6px);
   display: flex;
-  flex: 0 0 auto;
-  align-self: flex-end;
   gap: 4px;
-  margin-bottom: 2px;
   padding: 0;
   opacity: 0;
   pointer-events: none;
+  transform: translateY(-50%);
   transition: opacity 120ms ease;
+}
+
+.conversation-message--own .conversation-message__actions {
+  right: calc(100% + 6px);
+  left: auto;
+}
+
+/* Centre on the bubble, not on the reaction chip's room below it. */
+.conversation-message__bubble-wrap:is(
+    [data-reactions="true"],
+    [data-docked="true"]:has(.conversation-message__footer)
+  )
+  > .conversation-message__actions {
+  top: calc(50% - 6px);
+}
+
+/* MSG-UX-POLISH-01 (D7): 1–3 emoji alone are drawn large without a bubble,
+   as in the classroom chat. */
+.conversation-message__bubble[data-jumbo],
+.conversation-message--own .conversation-message__bubble[data-jumbo] {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.conversation-message__bubble[data-jumbo] .conversation-message__content {
+  font-family: "TutorHub Noto Emoji", var(--font-family-sans);
+  font-size: 34px;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.conversation-message__bubble[data-jumbo="1"] .conversation-message__content {
+  font-size: 44px;
 }
 
 .conversation-message:is(:hover, :focus-within) .conversation-message__actions,
@@ -2962,7 +3134,11 @@
   }
 
   .conversation-message__stack {
-    max-width: 86%;
+    max-width: min(86%, calc(100% - 140px));
+  }
+
+  .conversation-message--own .conversation-message__stack {
+    max-width: min(86%, calc(100% - 104px));
   }
 }
 
@@ -2979,15 +3155,35 @@
     display: none;
   }
 
-  .conversation-message__actions {
-    position: absolute;
-    top: -12px;
-    right: 0;
-    z-index: 3;
+  /* No room beside the bubble: the bar floats over its top edge, from the
+     bubble's own side inward, so it never runs past the screen. */
+  .conversation-message__stack,
+  .conversation-message--own .conversation-message__stack {
+    max-width: 86%;
   }
 
-  .conversation-message__row {
-    position: relative;
+  .conversation-message__actions,
+  .conversation-message__bubble-wrap:is(
+      [data-reactions="true"],
+      [data-docked="true"]:has(.conversation-message__footer)
+    )
+    > .conversation-message__actions {
+    top: auto;
+    right: auto;
+    bottom: calc(100% + 2px);
+    left: 0;
+    transform: none;
+  }
+
+  .conversation-message--own .conversation-message__actions,
+  .conversation-message--own
+    .conversation-message__bubble-wrap:is(
+      [data-reactions="true"],
+      [data-docked="true"]:has(.conversation-message__footer)
+    )
+    > .conversation-message__actions {
+    right: 0;
+    left: auto;
   }
 
   /* iOS Safari zooms the whole page into any field under 16px. The mention

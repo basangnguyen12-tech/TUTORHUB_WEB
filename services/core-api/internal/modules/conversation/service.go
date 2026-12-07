@@ -19,6 +19,11 @@ type Service struct {
 	// reactionReads bounds unseen-reaction acknowledgements per actor
 	// (MSG-SYNC-05A).
 	reactionReads *actorRateLimiter
+	// presenceUpdates bounds heartbeats and sharing switches per actor;
+	// presenceTouches lets one send/read piggyback through per actor per
+	// minute (MSG-UX-POLISH-01).
+	presenceUpdates *actorRateLimiter
+	presenceTouches *actorRateLimiter
 }
 
 // ServiceOption configures optional conversation capabilities.
@@ -45,6 +50,10 @@ func NewService(repository Repository, options ...ServiceOption) (*Service, erro
 		reactionReads: newActorRateLimiter(
 			reactionReadRateLimit, reactionReadRateWindow, actorReactionReadRateQuota,
 		),
+		presenceUpdates: newActorRateLimiter(
+			presenceRateLimit, presenceRateWindow, actorPresenceRateQuota,
+		),
+		presenceTouches: newActorRateLimiter(1, presenceWriteInterval, actorPresenceRateQuota),
 	}
 	for _, option := range options {
 		if option != nil {
@@ -108,6 +117,7 @@ func (service *Service) Get(
 	ctx context.Context,
 	access AccessContext,
 	conversationID uuid.UUID,
+	input GetInput,
 ) (Conversation, error) {
 	if service == nil {
 		return Conversation{}, fmt.Errorf("get conversation: service is unavailable")
@@ -118,7 +128,10 @@ func (service *Service) Get(
 	if conversationID == uuid.Nil {
 		return Conversation{}, ErrNotFound
 	}
-	item, err := service.repository.Get(ctx, access, conversationID)
+	if input.AfterSequence < 0 {
+		return Conversation{}, ErrInvalidInput
+	}
+	item, err := service.repository.Get(ctx, access, conversationID, input)
 	if err != nil {
 		return Conversation{}, err
 	}

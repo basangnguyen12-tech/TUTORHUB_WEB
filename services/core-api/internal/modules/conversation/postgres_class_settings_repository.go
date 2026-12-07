@@ -192,7 +192,8 @@ WHERE settings.allow_member_pins IS DISTINCT FROM EXCLUDED.allow_member_pins`,
 
 // finishConversationProjections applies the per-page projections every
 // Conversation response shares: room chat controls, the class student-pin
-// switch and the viewer's unseen reactions. List, Get and UpdateClassSettings
+// switch, direct-chat peer presence (MSG-UX-POLISH-01) and the viewer's
+// unseen reactions. List, Get and UpdateClassSettings
 // also project the newest message preview (applyLastMessages).
 func (repository *PostgresRepository) finishConversationProjections(
 	ctx context.Context,
@@ -204,6 +205,9 @@ func (repository *PostgresRepository) finishConversationProjections(
 		return err
 	}
 	if err := applyClassConversationSettings(ctx, transaction, access, items); err != nil {
+		return err
+	}
+	if err := applyPeerPresence(ctx, transaction, access, items); err != nil {
 		return err
 	}
 	return applyUnseenReactions(ctx, transaction, access.TenantID, access.ActorID, items)

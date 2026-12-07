@@ -336,6 +336,24 @@ export type UpdateClassConversationSettingsRequest =
   components["schemas"]["UpdateClassConversationSettingsRequest"];
 export type MarkConversationReactionsReadResponse =
   components["schemas"]["MarkConversationReactionsReadResponse"];
+/** MSG-UX-POLISH-01 (ADR-0053): presence, room metadata, media counts. */
+export type ConversationPeerPresence =
+  components["schemas"]["ConversationPeerPresence"];
+export type ConversationPeerPresenceStatus = ConversationPeerPresence["status"];
+export type ConversationSharedMediaCounts =
+  components["schemas"]["ConversationSharedMediaCounts"];
+export type ConversationPresenceState =
+  components["schemas"]["ConversationPresenceState"];
+export type UpdateConversationPresenceRequest =
+  components["schemas"]["UpdateConversationPresenceRequest"];
+
+/**
+ * MSG-UX-POLISH-01: `afterSequence` is the viewer's local delete-history
+ * watermark; the detail's shared media counts only cover newer messages.
+ */
+export interface GetConversationOptions extends APIRequestOptions {
+  afterSequence?: number;
+}
 type UploadConversationAttachmentBody =
   components["schemas"]["UploadConversationAttachmentRequest"];
 
@@ -4323,15 +4341,24 @@ export async function listConversations(
 export async function getConversation(
   tenantID: string,
   conversationID: string,
-  options: APIRequestOptions = {},
+  options: GetConversationOptions = {},
 ): Promise<Conversation> {
   requireTenantScope(tenantID);
+  const afterSequence = options.afterSequence;
+  if (
+    afterSequence !== undefined &&
+    (!Number.isSafeInteger(afterSequence) || afterSequence < 0)
+  ) {
+    throw new TypeError("afterSequence must be a non-negative integer.");
+  }
   const { data, error, response } = await createTutorHubClient(options).GET(
     "/api/v1/conversations/{conversation_id}",
     {
       params: {
         path: { conversation_id: conversationID },
         header: { "X-TutorHub-Expected-Tenant-ID": tenantID },
+        // Omitted at 0 so the common request keeps its plain URL.
+        query: afterSequence ? { after_sequence: afterSequence } : undefined,
       },
       headers: { Accept: "application/json" },
       signal: options.signal,
@@ -5090,6 +5117,69 @@ export async function markConversationReactionsRead(
 
   return requireData<MarkConversationReactionsReadResponse>(
     data as MarkConversationReactionsReadResponse | undefined,
+    error,
+    response,
+  );
+}
+
+/**
+ * MSG-UX-POLISH-01 (ADR-0053 §1): the foreground presence heartbeat. The
+ * body is an empty object; the server picks the activity time, writes it at
+ * most once a minute and answers with the viewer's own settings only.
+ */
+export async function recordConversationPresence(
+  tenantID: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<ConversationPresenceState> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).POST(
+    "/api/v1/conversations/presence",
+    {
+      params: {
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: {},
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ConversationPresenceState>(
+    data as ConversationPresenceState | undefined,
+    error,
+    response,
+  );
+}
+
+/** MSG-UX-POLISH-01: turns the viewer's activity status sharing on or off. */
+export async function updateConversationPresence(
+  tenantID: string,
+  input: UpdateConversationPresenceRequest,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<ConversationPresenceState> {
+  requireTenantScope(tenantID);
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/conversations/presence",
+    {
+      params: {
+        header: {
+          "X-CSRF-Token": csrfToken,
+          "X-TutorHub-Expected-Tenant-ID": tenantID,
+        },
+      },
+      body: { share_presence: input.share_presence },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ConversationPresenceState>(
+    data as ConversationPresenceState | undefined,
     error,
     response,
   );

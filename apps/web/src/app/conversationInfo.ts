@@ -9,10 +9,19 @@
  * thread (tombstones, messages the viewer hid and messages under the
  * viewer's "delete chat history" watermark are left out).
  */
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   APIRequestError,
   type ActiveMessage,
+  type ConversationSharedMediaCounts,
   type Message,
   type MessageAttachment,
 } from "@tutorhub/api-client";
@@ -21,6 +30,7 @@ import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { linkifyChatText } from "../features/media/classroomChatMedia";
 import { safeConversationStorage } from "./conversationPreferences";
 import {
+  conversationQueryKeys,
   useConversationMessages,
   viewerHiddenMessageIDs,
 } from "./conversations";
@@ -273,6 +283,57 @@ export function useConversationSharedContent(
     retry: () => void messages.refetch(),
     status,
   };
+}
+
+/* ---------- MSG-UX-POLISH-01: exact tab counts ---------- */
+
+/**
+ * Tab counts (ADR-0053 §3): photos and files use the server's exact counts
+ * from the conversation detail; links have no server index, so their count
+ * shows only once every page is loaded. `null` hides the count (never
+ * "N+").
+ */
+export function sharedTabCounts(
+  serverCounts: ConversationSharedMediaCounts | undefined,
+  content: SharedContent,
+  hasMore: boolean,
+): Record<SharedContentTab, number | null> {
+  const loaded = (count: number) => (hasMore ? null : count);
+  return {
+    files: serverCounts ? serverCounts.files : loaded(content.files.length),
+    links: loaded(content.links.length),
+    media: serverCounts ? serverCounts.images : loaded(content.images.length),
+  };
+}
+
+/** Coalesces bursts (a page of history arriving, a photo album). */
+const sharedCountsRefreshDelayMs = 400;
+
+/**
+ * Keeps the detail's shared media counts current while the panel is open:
+ * once when it opens and again whenever the photos or files the thread
+ * shows change (new messages, recalls, hides). One light detail read each.
+ */
+export function useRefreshSharedMediaCounts(
+  tenantID: string,
+  conversationID: string,
+  signature: string,
+) {
+  const queryClient = useQueryClient();
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tenantID || !conversationID) return undefined;
+    const key = `${conversationID}|${signature}`;
+    if (seen.current === key) return undefined;
+    const timer = window.setTimeout(() => {
+      seen.current = key;
+      void queryClient.invalidateQueries({
+        exact: true,
+        queryKey: conversationQueryKeys.detail(tenantID, conversationID),
+      });
+    }, sharedCountsRefreshDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [conversationID, queryClient, signature, tenantID]);
 }
 
 /* ---------- Panel open state ---------- */

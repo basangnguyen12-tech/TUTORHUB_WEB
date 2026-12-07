@@ -313,12 +313,18 @@ function countEmojiClusters(text: string): number | null {
   return count;
 }
 
+/** Returns the emoji cluster count (1–3) for an emoji-only message, or null otherwise. */
+export function jumboEmojiClusterCount(text: string): 1 | 2 | 3 | null {
+  const compact = text.replace(/\s+/gu, "");
+  if (!compact || compact.length > 64) return null;
+  const count = countEmojiClusters(compact);
+  if (count === 1 || count === 2 || count === 3) return count;
+  return null;
+}
+
 /** True for a message of only 1–3 emoji (whitespace ignored). */
 export function isJumboEmoji(text: string): boolean {
-  const compact = text.replace(/\s+/gu, "");
-  if (!compact || compact.length > 64) return false;
-  const count = countEmojiClusters(compact);
-  return count !== null && count >= 1 && count <= 3;
+  return jumboEmojiClusterCount(text) !== null;
 }
 
 export type ChatTextPiece =

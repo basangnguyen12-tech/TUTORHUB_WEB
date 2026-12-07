@@ -84,7 +84,7 @@ func TestServiceNormalizesDirectTargetAndRejectsInvalidInputs(t *testing.T) {
 	}
 	invalidAccess := access
 	invalidAccess.MembershipActive = false
-	if _, err := service.Get(context.Background(), invalidAccess, uuid.New()); !errors.Is(err, ErrAccessDenied) {
+	if _, err := service.Get(context.Background(), invalidAccess, uuid.New(), GetInput{}); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("inactive access error = %v, want access denied", err)
 	}
 }
@@ -273,6 +273,9 @@ func TestMessageServiceListCursorScopeAndMonotonicReadInput(t *testing.T) {
 }
 
 type fakeRepository struct {
+	// MSG-UX-POLISH-01.
+	presence fakePresenceRepository
+	getInput GetInput
 	// MSG-SYNC-05A.
 	slice5 fakeSlice5Repository
 	// MSG-SYNC-04.
@@ -371,7 +374,9 @@ func (repository *fakeRepository) Get(
 	_ context.Context,
 	_ AccessContext,
 	_ uuid.UUID,
+	input GetInput,
 ) (Conversation, error) {
+	repository.getInput = input
 	return repository.get, repository.getError
 }
 

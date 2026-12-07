@@ -122,8 +122,22 @@ type Conversation struct {
 	// longer an active member.
 	UnseenReactionKey   *ReactionKey   `json:"unseen_reaction_key,omitempty"`
 	UnseenReactionActor *MessageAuthor `json:"unseen_reaction_actor,omitempty"`
-	CreatedAt           time.Time      `json:"created_at"`
-	UpdatedAt           time.Time      `json:"updated_at"`
+	// PeerPresence (MSG-UX-POLISH-01, ADR-0053 §1) is the coarse activity
+	// status of the other member of a direct conversation. It is absent on
+	// class and room conversations and whenever either member is no longer
+	// an active member with an active account (ADR-0040).
+	PeerPresence *PeerPresence `json:"peer_presence,omitempty"`
+	// MediaSpaceSourceKind, RoomSessionAt and RoomEndedAt (ADR-0053 §2) are
+	// present only on room conversations; RoomEndedAt only once the room
+	// ended or was cancelled.
+	MediaSpaceSourceKind *string    `json:"media_space_source_kind,omitempty"`
+	RoomSessionAt        *time.Time `json:"room_session_at,omitempty"`
+	RoomEndedAt          *time.Time `json:"room_ended_at,omitempty"`
+	// SharedMediaCounts (ADR-0053 §3) is computed only on single
+	// conversation detail reads, never on list pages.
+	SharedMediaCounts *SharedMediaCounts `json:"shared_media_counts,omitempty"`
+	CreatedAt         time.Time          `json:"created_at"`
+	UpdatedAt         time.Time          `json:"updated_at"`
 
 	// roomSourceModerator records durable source moderation authority found
 	// while projecting a room row; it is never serialized.
@@ -132,6 +146,10 @@ type Conversation struct {
 	// teachers and room moderators regardless of the archive/open state; it
 	// lets them see moderators-only poll voters. Never serialized.
 	messageModeratorRole bool
+	// directPeerID and directPeerActive name the other member of a direct
+	// conversation for the presence projection. Never serialized.
+	directPeerID     uuid.UUID
+	directPeerActive bool
 }
 
 type ListInput struct {
@@ -152,7 +170,7 @@ type CreateResult struct {
 
 type ServiceAPI interface {
 	List(context.Context, AccessContext, ListInput) (Page, error)
-	Get(context.Context, AccessContext, uuid.UUID) (Conversation, error)
+	Get(context.Context, AccessContext, uuid.UUID, GetInput) (Conversation, error)
 	CreateDirect(context.Context, AccessContext, string) (CreateResult, error)
 	CreateDirectFromContactCard(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
 	CreateClass(context.Context, AccessContext, uuid.UUID) (CreateResult, error)
@@ -184,4 +202,7 @@ type ServiceAPI interface {
 	UploadAttachment(context.Context, AccessContext, uuid.UUID, UploadAttachmentInput) (AttachmentUploadResult, error)
 	ReadAttachmentContent(context.Context, AccessContext, uuid.UUID, uuid.UUID) (AttachmentContent, error)
 	ListStickerPacks(context.Context, AccessContext) (StickerPacks, error)
+	// MSG-UX-POLISH-01 (ADR-0053 §1) direct-chat presence of the viewer.
+	RecordPresence(context.Context, AccessContext) (PresenceState, error)
+	UpdatePresence(context.Context, AccessContext, PresenceSettingsInput) (PresenceState, error)
 }

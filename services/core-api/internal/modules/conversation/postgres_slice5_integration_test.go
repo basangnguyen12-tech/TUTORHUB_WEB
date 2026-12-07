@@ -53,7 +53,7 @@ func TestPostgresClassPinSettingsAndUnseenReactions(t *testing.T) {
 		!class.ViewerAccess.CanPinMessages || class.UnseenReactionCount == nil || *class.UnseenReactionCount != 0 {
 		t.Fatalf("created class projection=%+v", class)
 	}
-	studentView, err := service.Get(ctx, student, class.ID)
+	studentView, err := service.Get(ctx, student, class.ID, GetInput{})
 	if err != nil || studentView.AllowMemberPins == nil || *studentView.AllowMemberPins ||
 		studentView.ViewerAccess.CanManagePinSettings || studentView.ViewerAccess.CanPinMessages {
 		t.Fatalf("student class projection=%+v err=%v", studentView.ViewerAccess, err)
@@ -146,7 +146,7 @@ WHERE tenant_id = $1 AND conversation_id = $2`, fixture.tenantID, class.ID,
 	if _, againUpdatedAt, _ := readSettings(); !againUpdatedAt.Equal(firstUpdatedAt) {
 		t.Fatalf("idempotent enable moved updated_at %s -> %s", firstUpdatedAt, againUpdatedAt)
 	}
-	studentView, err = service.Get(ctx, student, class.ID)
+	studentView, err = service.Get(ctx, student, class.ID, GetInput{})
 	if err != nil || !studentView.ViewerAccess.CanPinMessages || studentView.ViewerAccess.CanManagePinSettings ||
 		studentView.AllowMemberPins == nil || !*studentView.AllowMemberPins {
 		t.Fatalf("student projection with the switch=%+v err=%v", studentView.ViewerAccess, err)
@@ -194,7 +194,7 @@ WHERE tenant_id = $1 AND conversation_id = $2`, fixture.tenantID, class.ID,
 	}
 	unseenOf := func(access AccessContext) (int, *uuid.UUID) {
 		t.Helper()
-		item, err := service.Get(ctx, access, class.ID)
+		item, err := service.Get(ctx, access, class.ID, GetInput{})
 		if err != nil || item.UnseenReactionCount == nil {
 			t.Fatalf("get unseen=%+v err=%v", item.UnseenReactionCount, err)
 		}
@@ -216,7 +216,7 @@ WHERE tenant_id = $1 AND conversation_id = $2`, fixture.tenantID, class.ID,
 	}
 	latestOf := func(access AccessContext) (*ReactionKey, *MessageAuthor) {
 		t.Helper()
-		item, err := service.Get(ctx, access, class.ID)
+		item, err := service.Get(ctx, access, class.ID, GetInput{})
 		if err != nil {
 			t.Fatalf("get latest unseen reaction: %v", err)
 		}
@@ -347,7 +347,7 @@ WHERE tenant_id = $1 AND id = $2`, fixture.tenantID, fixture.classID,
 	if _, err := service.MarkReactionsRead(ctx, owner, class.ID); err != nil {
 		t.Fatalf("archived class acknowledge: %v", err)
 	}
-	archivedView, err := service.Get(ctx, owner, class.ID)
+	archivedView, err := service.Get(ctx, owner, class.ID, GetInput{})
 	if err != nil || archivedView.ViewerAccess.CanManagePinSettings || archivedView.ViewerAccess.CanPinMessages ||
 		archivedView.UnseenReactionCount == nil || *archivedView.UnseenReactionCount != 0 {
 		t.Fatalf("archived projection=%+v err=%v", archivedView, err)

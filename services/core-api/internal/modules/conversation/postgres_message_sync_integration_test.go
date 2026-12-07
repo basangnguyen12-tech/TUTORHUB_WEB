@@ -41,11 +41,11 @@ func TestPostgresMessageSyncReplyRecallModerationAndDelta(t *testing.T) {
 		t.Fatalf("create class conversation: %v", err)
 	}
 	class := classResult.Conversation
-	if ownerView, err := service.Get(ctx, owner, class.ID); err != nil ||
+	if ownerView, err := service.Get(ctx, owner, class.ID, GetInput{}); err != nil ||
 		!ownerView.ViewerAccess.CanModerateMessages {
 		t.Fatalf("class owner view=%+v err=%v, want can_moderate_messages", ownerView.ViewerAccess, err)
 	}
-	if studentView, err := service.Get(ctx, student, class.ID); err != nil ||
+	if studentView, err := service.Get(ctx, student, class.ID, GetInput{}); err != nil ||
 		studentView.ViewerAccess.CanModerateMessages {
 		t.Fatalf("student view=%+v err=%v, want no moderation", studentView.ViewerAccess, err)
 	}
@@ -204,7 +204,7 @@ WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
 	}); !errors.Is(err, ErrModerationForbidden) {
 		t.Fatalf("direct removal error=%v", err)
 	}
-	if directView, err := service.Get(ctx, owner, direct.ID); err != nil || directView.ViewerAccess.CanModerateMessages {
+	if directView, err := service.Get(ctx, owner, direct.ID, GetInput{}); err != nil || directView.ViewerAccess.CanModerateMessages {
 		t.Fatalf("direct moderation view=%+v err=%v", directView.ViewerAccess, err)
 	}
 
@@ -222,7 +222,7 @@ WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
 		t.Fatal("a non-member must not read conversation changes")
 	}
 	latest := send(owner, class.ID, "Tin mới nhất", nil)
-	view, err := service.Get(ctx, student, class.ID)
+	view, err := service.Get(ctx, student, class.ID, GetInput{})
 	if err != nil || view.LastMessage == nil || view.LastMessage.MessageID != latest.ID ||
 		view.LastMessage.Excerpt == nil || *view.LastMessage.Excerpt != "Tin mới nhất" ||
 		view.ActivitySeq != latest.ChangeSeq {

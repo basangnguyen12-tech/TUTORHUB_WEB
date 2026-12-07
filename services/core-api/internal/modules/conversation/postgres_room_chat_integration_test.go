@@ -49,7 +49,7 @@ func TestPostgresRoomChatModerationAndAttachmentLifecycle(t *testing.T) {
 		!room.ViewerAccess.CanPostMessages || !room.ViewerAccess.CanUploadAttachments {
 		t.Fatalf("owner room projection=%+v", room)
 	}
-	studentRoom, err := service.Get(ctx, student, room.ID)
+	studentRoom, err := service.Get(ctx, student, room.ID, GetInput{})
 	if err != nil || studentRoom.ViewerAccess.CanModerateChat || !studentRoom.ViewerAccess.CanPostMessages {
 		t.Fatalf("student room projection=%+v err=%v", studentRoom.ViewerAccess, err)
 	}
@@ -66,7 +66,7 @@ func TestPostgresRoomChatModerationAndAttachmentLifecycle(t *testing.T) {
 	if err != nil || paused.ParticipantChatEnabled || !paused.ViewerAccess.CanPostMessages {
 		t.Fatalf("pause room chat=%+v err=%v", paused, err)
 	}
-	studentRoom, err = service.Get(ctx, student, room.ID)
+	studentRoom, err = service.Get(ctx, student, room.ID, GetInput{})
 	if err != nil || studentRoom.ParticipantChatEnabled || studentRoom.ViewerAccess.CanPostMessages ||
 		studentRoom.ViewerAccess.CanUploadAttachments {
 		t.Fatalf("paused student projection=%+v err=%v", studentRoom, err)

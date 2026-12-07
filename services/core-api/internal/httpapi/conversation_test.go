@@ -456,14 +456,22 @@ type fakeConversationService struct {
 
 	cardDirectSourceMessageID uuid.UUID
 
-	page                      conversation.Page
-	listError                 error
-	listCalls                 int
-	listAccess                conversation.AccessContext
-	listInput                 conversation.ListInput
-	getResult                 conversation.Conversation
-	getError                  error
-	getCalls                  int
+	page       conversation.Page
+	listError  error
+	listCalls  int
+	listAccess conversation.AccessContext
+	listInput  conversation.ListInput
+	getResult  conversation.Conversation
+	getError   error
+	getCalls   int
+	getInput   conversation.GetInput
+	// MSG-UX-POLISH-01.
+	presenceState             conversation.PresenceState
+	presenceError             error
+	presenceAccess            conversation.AccessContext
+	presenceInput             conversation.PresenceSettingsInput
+	presenceRecords           int
+	presenceUpdates           int
 	directResult              conversation.CreateResult
 	directError               error
 	directCalls               int
@@ -611,9 +619,31 @@ func (service *fakeConversationService) Get(
 	_ context.Context,
 	_ conversation.AccessContext,
 	_ uuid.UUID,
+	input conversation.GetInput,
 ) (conversation.Conversation, error) {
 	service.getCalls++
+	service.getInput = input
 	return service.getResult, service.getError
+}
+
+func (service *fakeConversationService) RecordPresence(
+	_ context.Context,
+	access conversation.AccessContext,
+) (conversation.PresenceState, error) {
+	service.presenceRecords++
+	service.presenceAccess = access
+	return service.presenceState, service.presenceError
+}
+
+func (service *fakeConversationService) UpdatePresence(
+	_ context.Context,
+	access conversation.AccessContext,
+	input conversation.PresenceSettingsInput,
+) (conversation.PresenceState, error) {
+	service.presenceUpdates++
+	service.presenceAccess = access
+	service.presenceInput = input
+	return service.presenceState, service.presenceError
 }
 
 func (service *fakeConversationService) CreateDirect(
@@ -1499,5 +1529,175 @@ func TestConversationStickerHandlersParseStickerEmbeds(t *testing.T) {
 		failed := httptest.NewRecorder()
 		handler.ServeHTTP(failed, conversationAuthenticatedMutationRequest(http.MethodPost, path, sendSticker, tenantID))
 		assertConversationProblem(t, failed, test.status, test.code)
+	}
+}
+
+func TestConversationPresenceHandlersRequireCSRFAndReturnOnlyOwnSettings(t *testing.T) {
+	t.Parallel()
+	tenantID := uuid.New()
+	service := &fakeConversationService{
+		presenceState: conversation.PresenceState{SharePresence: true, HeartbeatAfterMS: 60000},
+	}
+	handler := conversationTestHandler(classIdentityService(tenantID, uuid.New(), nil), service)
+
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		missingCSRF := httptest.NewRequest(method, conversationPresencePath, strings.NewReader(`{"share_presence":true}`))
+		missingCSRF.Header.Set("Content-Type", "application/json")
+		missingCSRF.Header.Set(conversationTenantHeader, tenantID.String())
+		addSessionCookie(missingCSRF)
+		missingResponse := httptest.NewRecorder()
+		handler.ServeHTTP(missingResponse, missingCSRF)
+		if missingResponse.Code != http.StatusForbidden ||
+			service.presenceRecords != 0 || service.presenceUpdates != 0 {
+			t.Fatalf("%s without CSRF status=%d records=%d updates=%d",
+				method, missingResponse.Code, service.presenceRecords, service.presenceUpdates)
+		}
+	}
+
+	heartbeat := httptest.NewRecorder()
+	handler.ServeHTTP(heartbeat, conversationAuthenticatedMutationRequest(
+		http.MethodPost, conversationPresencePath, "", tenantID,
+	))
+	if heartbeat.Code != http.StatusOK || service.presenceRecords != 1 ||
+		service.presenceAccess.TenantID != tenantID {
+		t.Fatalf("heartbeat status=%d records=%d access=%+v body=%s",
+			heartbeat.Code, service.presenceRecords, service.presenceAccess, heartbeat.Body.String())
+	}
+	assertConversationHeaders(t, heartbeat)
+	var state map[string]any
+	if err := json.Unmarshal(heartbeat.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	if len(state) != 2 || state["share_presence"] != true || state["heartbeat_after_ms"] != float64(60000) {
+		t.Fatalf("heartbeat must expose only the viewer's own settings: %#v", state)
+	}
+
+	emptyObject := httptest.NewRecorder()
+	handler.ServeHTTP(emptyObject, conversationAuthenticatedMutationRequest(
+		http.MethodPost, conversationPresencePath, `{}`, tenantID,
+	))
+	if emptyObject.Code != http.StatusOK || service.presenceRecords != 2 {
+		t.Fatalf("empty heartbeat body status=%d records=%d", emptyObject.Code, service.presenceRecords)
+	}
+	unknownField := httptest.NewRecorder()
+	handler.ServeHTTP(unknownField, conversationAuthenticatedMutationRequest(
+		http.MethodPost, conversationPresencePath, `{"last_active_at":"2026-01-01T00:00:00Z"}`, tenantID,
+	))
+	assertConversationProblem(t, unknownField, http.StatusBadRequest, "conversation_invalid")
+	if service.presenceRecords != 2 {
+		t.Fatal("a heartbeat must not accept a client-chosen activity time")
+	}
+
+	service.presenceState = conversation.PresenceState{SharePresence: false, HeartbeatAfterMS: 60000}
+	update := httptest.NewRecorder()
+	handler.ServeHTTP(update, conversationAuthenticatedMutationRequest(
+		http.MethodPut, conversationPresencePath, `{"share_presence":false}`, tenantID,
+	))
+	if update.Code != http.StatusOK || service.presenceUpdates != 1 || service.presenceInput.SharePresence {
+		t.Fatalf("update status=%d updates=%d input=%+v body=%s",
+			update.Code, service.presenceUpdates, service.presenceInput, update.Body.String())
+	}
+	if !strings.Contains(update.Body.String(), `"share_presence":false`) {
+		t.Fatalf("update body=%s", update.Body.String())
+	}
+
+	for _, body := range []string{`{}`, `{"share_presence":"yes"}`, `{"share_presence":null}`, ``} {
+		invalid := httptest.NewRecorder()
+		handler.ServeHTTP(invalid, conversationAuthenticatedMutationRequest(
+			http.MethodPut, conversationPresencePath, body, tenantID,
+		))
+		assertConversationProblem(t, invalid, http.StatusBadRequest, "conversation_invalid")
+	}
+	if service.presenceUpdates != 1 {
+		t.Fatalf("invalid updates reached the service: %d", service.presenceUpdates)
+	}
+
+	service.presenceError = &featurecontrol.QuotaExceededError{
+		Quota: "actor_presence_updates_per_minute", Limit: 30, Used: 30, RetryAfter: 2 * time.Second,
+	}
+	limited := httptest.NewRecorder()
+	handler.ServeHTTP(limited, conversationAuthenticatedMutationRequest(
+		http.MethodPost, conversationPresencePath, "", tenantID,
+	))
+	assertConversationProblem(t, limited, http.StatusTooManyRequests, "quota_exceeded")
+	if limited.Header().Get("Retry-After") != "2" {
+		t.Fatalf("Retry-After=%q, want 2", limited.Header().Get("Retry-After"))
+	}
+	service.presenceError = &featurecontrol.FeatureDisabledError{Feature: featurecontrol.FeatureConversations}
+	disabled := httptest.NewRecorder()
+	handler.ServeHTTP(disabled, conversationAuthenticatedMutationRequest(
+		http.MethodPut, conversationPresencePath, `{"share_presence":true}`, tenantID,
+	))
+	assertConversationProblem(t, disabled, http.StatusForbidden, "feature_disabled")
+	service.presenceError = conversation.ErrAccessDenied
+	denied := httptest.NewRecorder()
+	handler.ServeHTTP(denied, conversationAuthenticatedMutationRequest(
+		http.MethodPost, conversationPresencePath, "", tenantID,
+	))
+	assertConversationProblem(t, denied, http.StatusForbidden, "conversation_forbidden")
+
+	get := httptest.NewRequest(http.MethodGet, conversationPresencePath, nil)
+	get.Header.Set(conversationTenantHeader, tenantID.String())
+	addSessionCookie(get)
+	getResponse := httptest.NewRecorder()
+	handler.ServeHTTP(getResponse, get)
+	if getResponse.Code != http.StatusMethodNotAllowed || getResponse.Header().Get("Allow") != "POST, PUT" {
+		t.Fatalf("GET presence status=%d allow=%q", getResponse.Code, getResponse.Header().Get("Allow"))
+	}
+	if service.getCalls != 0 {
+		t.Fatal("the presence segment must never be read as a conversation id")
+	}
+}
+
+func TestConversationDetailHandlerParsesSharedMediaWatermark(t *testing.T) {
+	t.Parallel()
+	tenantID := uuid.New()
+	conversationID := uuid.New()
+	service := &fakeConversationService{
+		getResult: conversation.Conversation{
+			ID: conversationID, Kind: conversation.KindDirect, Title: "Lan",
+			Participants:      []conversation.Participant{},
+			PeerPresence:      &conversation.PeerPresence{Status: conversation.PresenceOnline},
+			SharedMediaCounts: &conversation.SharedMediaCounts{Images: 4, Files: 2},
+			CreatedAt:         conversationTestTime, UpdatedAt: conversationTestTime,
+		},
+	}
+	handler := conversationTestHandler(classIdentityService(tenantID, uuid.New(), nil), service)
+	request := func(query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/conversations/"+conversationID.String()+query, nil)
+		r.Header.Set(conversationTenantHeader, tenantID.String())
+		addSessionCookie(r)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, r)
+		return response
+	}
+
+	plain := request("")
+	if plain.Code != http.StatusOK || service.getInput.AfterSequence != 0 {
+		t.Fatalf("plain detail status=%d input=%+v", plain.Code, service.getInput)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(plain.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	presence, _ := body["peer_presence"].(map[string]any)
+	counts, _ := body["shared_media_counts"].(map[string]any)
+	if presence["status"] != "online" || counts["images"] != float64(4) || counts["files"] != float64(2) {
+		t.Fatalf("unexpected detail projection: %#v", body)
+	}
+	if _, leaked := presence["last_active_at"]; leaked {
+		t.Fatal("presence must never expose a raw activity time")
+	}
+
+	watermarked := request("?after_sequence=42")
+	if watermarked.Code != http.StatusOK || service.getInput.AfterSequence != 42 {
+		t.Fatalf("watermark status=%d input=%+v", watermarked.Code, service.getInput)
+	}
+	calls := service.getCalls
+	for _, query := range []string{"?after_sequence=", "?after_sequence=-1", "?after_sequence=abc", "?after_sequence=1.5"} {
+		assertConversationProblem(t, request(query), http.StatusBadRequest, "conversation_invalid")
+	}
+	if service.getCalls != calls {
+		t.Fatal("invalid watermarks reached the service")
 	}
 }

@@ -72,7 +72,10 @@
 }
 
 .conversation-message__bubble-wrap[data-reactions="true"]
-  > .conversation-message__bubble:not(.conversation-message__bubble--sticker) {
+  > .conversation-message__bubble:not(
+    .conversation-message__bubble--sticker,
+    .conversation-message__bubble--docked
+  ) {
   min-width: 96px;
 }
 
@@ -306,6 +309,32 @@
 .conversation-message__star {
   display: inline-flex;
   color: var(--chat-star);
+}
+
+/* MSG-UX-POLISH-01 (9a): a borderless card, poll, sticker or jumbo emoji
+   docks its star/edited marks as a chip on its bottom edge (start side;
+   the reaction chip keeps the end side), instead of a line floating below. */
+.conversation-message__bubble--docked {
+  position: relative;
+}
+
+.conversation-message__bubble-wrap[data-docked="true"]:has(
+    > .conversation-message__bubble > .conversation-message__footer
+  ) {
+  padding-bottom: 12px;
+}
+
+.conversation-message__bubble--docked > .conversation-message__footer {
+  position: absolute;
+  z-index: 2;
+  bottom: -11px;
+  left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--msg-line);
+  border-radius: 999px;
+  background: var(--msg-surface);
+  box-shadow: var(--msg-shadow);
+  line-height: 16px;
 }
 
 .conversation-message__star svg {

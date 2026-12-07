@@ -19,6 +19,7 @@ import {
   ForbiddenState,
   IconButton,
   Menu,
+  MenuCheckboxItem,
   MenuContent,
   MenuItem,
   MenuRadioGroup,
@@ -42,7 +43,6 @@ import {
   MoreHorizontal,
   PanelRight,
   Pin,
-  PinOff,
   RefreshCw,
   School,
   Search,
@@ -72,7 +72,9 @@ import {
   conversationFilters,
   filterConversations,
   isConversationDeletedFromList,
+  partitionEndedRoomConversations,
   partitionPinnedConversations,
+  roomSessionDate,
   useConversationPreferences,
   type ConversationFilter,
   type ConversationListSection,
@@ -88,6 +90,13 @@ import {
   useMarkConversationListRead,
 } from "../app/conversations";
 import { useI18n, type TranslationKey } from "../app/i18n";
+import {
+  isPeerOnline,
+  peerPresenceLine,
+  useConversationPresenceHeartbeat,
+  useConversationPresenceSettings,
+  useUpdateConversationPresence,
+} from "../app/presence";
 import { useSession } from "../app/session";
 import {
   useTenantCapabilities,
@@ -201,7 +210,6 @@ export function ConversationsPage() {
   const conversations = useConversations(tenantID, true, {
     refetchInterval: CONVERSATION_LIST_REFRESH_MS,
   });
-  const conversation = useConversation(tenantID, conversationId);
   const capabilities = useTenantCapabilities(tenantID, Boolean(tenantID));
   const createAvailability = conversationCreationAvailability(capabilities);
   const createDirect = useCreateDirectConversation(tenantID);
@@ -209,6 +217,20 @@ export function ConversationsPage() {
     tenantID,
     actorID || undefined,
   );
+  // MSG-UX-POLISH-01: the detail's shared media counts skip history the
+  // viewer deleted on their side.
+  const hiddenThroughSequence = conversationId
+    ? conversationPreferences.deletionOf(conversationId)?.lastSequence
+    : undefined;
+  const conversation = useConversation(tenantID, conversationId, {
+    afterSequence: hiddenThroughSequence,
+  });
+  // MSG-UX-POLISH-01 (ADR-0053 §1): foreground presence while Messages is
+  // visible, and the viewer's "Show activity status" switch.
+  useConversationPresenceHeartbeat(tenantID);
+  const presenceSettings = useConversationPresenceSettings(tenantID);
+  const updatePresence = useUpdateConversationPresence(tenantID);
+  const sharePresence = presenceSettings?.share_presence ?? true;
   const classroomPreferences = useClassroomPreferences(
     tenantID,
     actorID || undefined,
@@ -254,6 +276,28 @@ export function ConversationsPage() {
       }),
     [language],
   );
+  // MSG-UX-POLISH-01: "Buổi dd/MM" on room rows; English spells the month
+  // ("Session Dec 5") so the day and month cannot be swapped.
+  const sessionDayFormatter = useMemo(() => {
+    if (language !== "vi") {
+      return new Intl.DateTimeFormat("en-US", {
+        day: "numeric",
+        month: "short",
+      });
+    }
+    const parts = new Intl.DateTimeFormat("vi-VN", {
+      day: "2-digit",
+      month: "2-digit",
+    });
+    return {
+      format: (value: Date) => {
+        const pieces = parts.formatToParts(value);
+        const part = (type: Intl.DateTimeFormatPartTypes) =>
+          pieces.find((piece) => piece.type === type)?.value ?? "";
+        return `${part("day")}/${part("month")}`;
+      },
+    };
+  }, [language]);
 
   useEffect(() => {
     if (conversationId && conversation.isSuccess) {
@@ -342,6 +386,12 @@ export function ConversationsPage() {
       conversationPreferences.preferences.pinned,
     );
   const grouped = filter === "all" && !searching && pinnedItems.length > 0;
+  // MSG-UX-POLISH-01 (ADR-0053 §2): ended and cancelled rooms that are not
+  // pinned fold into "Ended class rooms"; search and Unread list every match.
+  const { active: activeItems, ended: endedRoomItems } =
+    !searching && (filter === "all" || filter === "room")
+      ? partitionEndedRoomConversations(otherItems)
+      : { active: otherItems, ended: [] as Conversation[] };
   const now = new Date();
 
   const openCreate = (event: MouseEvent<HTMLButtonElement>) => {
@@ -763,6 +813,27 @@ export function ConversationsPage() {
       markedUnread.has(item.id);
     const preview = previewFor(item);
     const kindLabel = t(kindLabelKey(item.kind));
+    // MSG-UX-POLISH-01: a visible kind chip on class and room rows, and
+    // "Buổi dd/MM" plus the live state on room rows.
+    const kindChip =
+      item.kind === "class"
+        ? t("conversations.kindChipClass")
+        : item.kind === "room"
+          ? t("conversations.kindChipRoom")
+          : null;
+    const sessionDate = item.kind === "room" ? roomSessionDate(item) : null;
+    const roomState =
+      item.kind !== "room"
+        ? null
+        : item.media_space_status === "open"
+          ? "live"
+          : item.media_space_status === "scheduled"
+            ? "upcoming"
+            : item.media_space_status === "ended" ||
+                item.media_space_status === "cancelled"
+              ? "ended"
+              : null;
+    const online = isPeerOnline(item);
     const unreadLabel = t("conversations.unreadBadge", {
       count: item.unread_count_capped ? "100+" : item.unread_count,
     });
@@ -790,17 +861,47 @@ export function ConversationsPage() {
           onClick={() => setShortcutsOpen(false)}
           to={`/app/messages/${item.id}`}
         >
-          <ConversationAvatar
-            conversation={item}
-            coverTheme={
-              item.class_id
-                ? classroomPreferences.coverFor(item.class_id)
-                : undefined
-            }
-          />
+          <span className="conversation-list__avatar">
+            <ConversationAvatar
+              conversation={item}
+              coverTheme={
+                item.class_id
+                  ? classroomPreferences.coverFor(item.class_id)
+                  : undefined
+              }
+            />
+            {online && (
+              <span aria-hidden="true" className="conversation-presence-dot" />
+            )}
+          </span>
           <span className="conversation-list__text">
             <span className="conversation-list__line">
-              <strong className="conversation-list__title">{item.title}</strong>
+              <strong className="conversation-list__title">
+                {sessionDate ? (
+                  <>
+                    {t("conversations.roomSessionLabel", {
+                      date: sessionDayFormatter.format(sessionDate),
+                    })}
+                    <span
+                      aria-hidden="true"
+                      className="conversation-list__title-context"
+                    >
+                      {" · "}
+                    </span>
+                    <span className="conversation-list__title-context">
+                      {item.title}
+                    </span>
+                  </>
+                ) : (
+                  item.title
+                )}
+                {online && (
+                  <span className="visually-hidden">
+                    {". "}
+                    {t("conversations.presenceOnline")}
+                  </span>
+                )}
+              </strong>
               <span className="conversation-list__meta">
                 {muted && (
                   <span className="conversation-list__status">
@@ -820,14 +921,51 @@ export function ConversationsPage() {
               </span>
             </span>
             <span className="conversation-list__line">
-              <span className="conversation-list__preview">
-                {preview ? (
-                  <>
-                    <span className="visually-hidden">{kindLabel}. </span>
-                    {preview}
-                  </>
-                ) : (
-                  kindLabel
+              <span className="conversation-list__summary">
+                {kindChip && (
+                  <span
+                    className="conversation-list__kind"
+                    data-kind={item.kind}
+                    data-live={roomState === "live" ? "true" : undefined}
+                  >
+                    {kindChip}
+                  </span>
+                )}
+                {roomState && (
+                  <span
+                    className="conversation-list__room-state"
+                    data-state={roomState}
+                  >
+                    {roomState === "live" && (
+                      <span
+                        aria-hidden="true"
+                        className="conversation-list__live-dot"
+                      />
+                    )}
+                    {t(
+                      roomState === "live"
+                        ? "conversations.roomLive"
+                        : roomState === "upcoming"
+                          ? "conversations.roomUpcoming"
+                          : "conversations.roomEnded",
+                    )}
+                  </span>
+                )}
+                {roomState && preview && (
+                  <span
+                    aria-hidden="true"
+                    className="conversation-list__separator"
+                  >
+                    ·
+                  </span>
+                )}
+                {(preview || !kindChip) && (
+                  <span className="conversation-list__preview">
+                    {kindChip && roomState && preview && (
+                      <span className="visually-hidden">, </span>
+                    )}
+                    {preview ?? kindLabel}
+                  </span>
                 )}
               </span>
               {pinned && (
@@ -960,19 +1098,38 @@ export function ConversationsPage() {
               {t("conversations.headerDescription")}
             </p>
             <div className="conversations-page__header-actions">
-              <IconButton
-                className="conversations-page__icon-action"
-                label={t("conversations.refresh")}
-                loading={
-                  conversations.isRefetching &&
-                  !conversations.isFetchingNextPage
-                }
-                onClick={() => void conversations.refetch()}
-                size="sm"
-                variant="quiet"
-              >
-                <RefreshCw />
-              </IconButton>
+              {/* MSG-UX-POLISH-01: the list refreshes on its own (MSG-SYNC-01),
+                  so the header keeps Messages options instead of Refresh. */}
+              <Menu>
+                <MenuTrigger asChild>
+                  <IconButton
+                    className="conversations-page__icon-action"
+                    data-tooltip={t("conversations.listOptions")}
+                    label={t("conversations.listOptions")}
+                    size="sm"
+                    variant="quiet"
+                  >
+                    <MoreHorizontal />
+                  </IconButton>
+                </MenuTrigger>
+                <MenuContent
+                  align="end"
+                  className="conversation-row-menu conversation-list-options"
+                >
+                  <MenuCheckboxItem
+                    checked={sharePresence}
+                    disabled={!tenantID}
+                    onCheckedChange={(checked) =>
+                      updatePresence.mutate(checked === true)
+                    }
+                  >
+                    <span className="conversation-presence-option">
+                      <span>{t("conversations.presenceShare")}</span>
+                      <small>{t("conversations.presenceShareHint")}</small>
+                    </span>
+                  </MenuCheckboxItem>
+                </MenuContent>
+              </Menu>
               <IconButton
                 className="conversations-page__icon-action"
                 disabled={!createAvailability.available}
@@ -991,6 +1148,23 @@ export function ConversationsPage() {
             <p className="conversations-page__feedback" role="status">
               {t("conversations.created", { title: createdTitle })}
             </p>
+          )}
+
+          {updatePresence.isError && (
+            <div className="conversations-page__inline-error" role="alert">
+              <span>{t("conversations.presenceShareError")}</span>
+              <Button
+                onClick={() => {
+                  if (updatePresence.variables !== undefined) {
+                    updatePresence.mutate(updatePresence.variables);
+                  }
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            </div>
           )}
 
           {/* MSG-TEAMS-CODE-ZALO-MENU-01: row menu results for screen readers. */}
@@ -1224,17 +1398,33 @@ export function ConversationsPage() {
                       t("conversations.favoritesSection"),
                       pinnedItems,
                     )}
-                    {otherItems.length > 0 &&
+                    {activeItems.length > 0 &&
                       renderSection(
                         "chats",
                         t("conversations.chatsSection"),
-                        otherItems,
+                        activeItems,
+                      )}
+                    {endedRoomItems.length > 0 &&
+                      renderSection(
+                        "endedRooms",
+                        t("conversations.endedRoomsSection"),
+                        endedRoomItems,
                       )}
                   </>
                 ) : (
-                  <ul className="conversation-list">
-                    {[...pinnedItems, ...otherItems].map(renderRow)}
-                  </ul>
+                  <>
+                    {pinnedItems.length + activeItems.length > 0 && (
+                      <ul className="conversation-list">
+                        {[...pinnedItems, ...activeItems].map(renderRow)}
+                      </ul>
+                    )}
+                    {endedRoomItems.length > 0 &&
+                      renderSection(
+                        "endedRooms",
+                        t("conversations.endedRoomsSection"),
+                        endedRoomItems,
+                      )}
+                  </>
                 )}
               </>
             )}
@@ -1288,11 +1478,7 @@ export function ConversationsPage() {
             capabilities.isError ? undefined : capabilities.data?.features
           }
           formatter={formatter}
-          hiddenThroughSequence={
-            conversationId
-              ? conversationPreferences.deletionOf(conversationId)?.lastSequence
-              : undefined
-          }
+          hiddenThroughSequence={hiddenThroughSequence}
           isMuted={conversationPreferences.isMuted}
           isPinned={conversationPreferences.isPinned}
           onDeleteHistory={(item) => {
@@ -1616,6 +1802,32 @@ function ConversationDetail({
       ? `/app/media/spaces/${item.media_space_id}/prejoin`
       : null;
   const infoOpen = infoPanel.open;
+  // MSG-UX-POLISH-01 (ADR-0053 §1): the real status line, in priority
+  // order: read only, the peer's presence, then what the conversation is.
+  const online = isPeerOnline(item);
+  const presence =
+    item.kind === "direct" ? peerPresenceLine(item.peer_presence) : null;
+  const status: { state: string; text: string } = readOnly
+    ? { state: "read-only", text: t("conversations.readOnly") }
+    : presence
+      ? {
+          state: online ? "online" : "recent",
+          text: t(presence.key, presence.values),
+        }
+      : item.kind === "direct"
+        ? { state: "direct", text: t("conversationInfo.kindDirect") }
+        : item.kind === "class"
+          ? { state: "class", text: t("conversationInfo.kindClass") }
+          : {
+              state: "room",
+              text: t(
+                item.media_space_status === "open"
+                  ? "conversations.roomLive"
+                  : item.media_space_status === "scheduled"
+                    ? "conversations.roomUpcoming"
+                    : "conversations.roomEnded",
+              ),
+            };
 
   const openInfo = () => {
     infoPanel.setOpen(true);
@@ -1655,7 +1867,7 @@ function ConversationDetail({
               coverTheme={item.class_id ? coverFor(item.class_id) : undefined}
               size="sm"
             />
-            {item.kind === "direct" && !readOnly && (
+            {online && (
               <span aria-hidden="true" className="conversation-presence-dot" />
             )}
           </span>
@@ -1669,9 +1881,9 @@ function ConversationDetail({
             </h2>
             <p
               className="conversation-detail-panel__meta"
-              data-state={readOnly ? "read-only" : "active"}
+              data-state={status.state}
             >
-              {t(readOnly ? "conversations.readOnly" : "conversations.ready")}
+              {status.text}
             </p>
           </div>
           <div className="conversation-detail-panel__actions">
@@ -1692,24 +1904,6 @@ function ConversationDetail({
               ref={setToolsTarget}
             />
             <IconButton
-              className="conversation-thread-tools__button"
-              data-tooltip={t(
-                pinned
-                  ? "conversations.unpinCurrent"
-                  : "conversations.pinCurrent",
-              )}
-              label={t(
-                pinned
-                  ? "conversations.unpinCurrent"
-                  : "conversations.pinCurrent",
-              )}
-              onClick={() => onTogglePin(item.id)}
-              size="sm"
-              variant="quiet"
-            >
-              {pinned ? <PinOff /> : <Pin />}
-            </IconButton>
-            <IconButton
               aria-controls={infoOpen ? "conversation-info-panel" : undefined}
               aria-expanded={infoOpen}
               className="conversation-thread-tools__button conversation-info-toggle"
@@ -1726,37 +1920,40 @@ function ConversationDetail({
           </div>
         </header>
 
-        <div className="conversation-subbar">
-          <nav
-            aria-label={t("conversations.detailNavLabel")}
-            className="conversation-subbar__nav"
-          >
-            <span aria-current="page" className="conversation-subbar__tab">
-              {t("conversations.chatTab")}
-            </span>
-            {classPath && (
-              <>
-                <Link className="conversation-subbar__link" to={classPath}>
-                  {t("conversations.openClass")}
+        {/* MSG-UX-POLISH-01: a direct chat has no other tab to offer. */}
+        {(classPath || roomPath) && (
+          <div className="conversation-subbar">
+            <nav
+              aria-label={t("conversations.detailNavLabel")}
+              className="conversation-subbar__nav"
+            >
+              <span aria-current="page" className="conversation-subbar__tab">
+                {t("conversations.chatTab")}
+              </span>
+              {classPath && (
+                <>
+                  <Link className="conversation-subbar__link" to={classPath}>
+                    {t("conversations.openClass")}
+                    <ArrowUpRight aria-hidden="true" />
+                  </Link>
+                  <Link
+                    className="conversation-subbar__link"
+                    to={`${classPath}?tab=materials`}
+                  >
+                    {t("conversations.openMaterials")}
+                    <ArrowUpRight aria-hidden="true" />
+                  </Link>
+                </>
+              )}
+              {roomPath && (
+                <Link className="conversation-subbar__link" to={roomPath}>
+                  {t("conversations.openRoom")}
                   <ArrowUpRight aria-hidden="true" />
                 </Link>
-                <Link
-                  className="conversation-subbar__link"
-                  to={`${classPath}?tab=materials`}
-                >
-                  {t("conversations.openMaterials")}
-                  <ArrowUpRight aria-hidden="true" />
-                </Link>
-              </>
-            )}
-            {roomPath && (
-              <Link className="conversation-subbar__link" to={roomPath}>
-                {t("conversations.openRoom")}
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
-            )}
-          </nav>
-        </div>
+              )}
+            </nav>
+          </div>
+        )}
 
         <ConversationMessages
           actorID={actorID}

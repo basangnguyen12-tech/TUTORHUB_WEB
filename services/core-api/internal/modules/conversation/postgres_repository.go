@@ -230,6 +230,7 @@ func (repository *PostgresRepository) Get(
 	ctx context.Context,
 	access AccessContext,
 	conversationID uuid.UUID,
+	input GetInput,
 ) (Conversation, error) {
 	queryContext, cancel := context.WithTimeout(ctx, repository.queryTimeout)
 	defer cancel()
@@ -260,6 +261,12 @@ func (repository *PostgresRepository) Get(
 		return Conversation{}, err
 	}
 	if err := applyLastMessages(queryContext, transaction, access, items); err != nil {
+		return Conversation{}, err
+	}
+	// ADR-0053 §3: exact viewer-scoped media counts on detail reads only.
+	if err := applySharedMediaCounts(
+		queryContext, transaction, access, &items[0], input.AfterSequence,
+	); err != nil {
 		return Conversation{}, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {
@@ -1041,6 +1048,8 @@ type conversationRow struct {
 	MediaMemberState     sql.NullString
 	MediaParticipantLive bool
 	ActivitySeq          int64
+	RoomSessionAt        *time.Time
+	RoomEndedAt          *time.Time
 }
 
 const conversationSelect = `SELECT
@@ -1112,7 +1121,19 @@ const conversationSelect = `SELECT
               'admitted', 'joining', 'connected', 'reconnecting'
           )
     ),
-    conversation.activity_seq
+    conversation.activity_seq,
+    -- MSG-UX-POLISH-01 (ADR-0053 §2): the room's canonical session time and
+    -- when it ended or was cancelled.
+    CASE WHEN conversation.kind = 'room' THEN COALESCE(
+        room_session.starts_at,
+        study_meeting.starts_at,
+        room_space.opened_at,
+        room_space.created_at
+    ) END,
+    CASE
+        WHEN conversation.kind = 'room' AND room_space.status = 'ended' THEN room_space.ended_at
+        WHEN conversation.kind = 'room' AND room_space.status = 'cancelled' THEN room_space.cancelled_at
+    END
 FROM tutorhub.conversations AS conversation
 LEFT JOIN tutorhub.media_spaces AS room_space
   ON room_space.tenant_id = conversation.tenant_id
@@ -1127,6 +1148,10 @@ LEFT JOIN tutorhub.class_enrollments AS actor_enrollment
 LEFT JOIN tutorhub.study_meetings AS study_meeting
   ON study_meeting.tenant_id = conversation.tenant_id
  AND study_meeting.id = room_space.source_study_meeting_id
+LEFT JOIN tutorhub.class_sessions AS room_session
+  ON room_session.tenant_id = conversation.tenant_id
+ AND room_session.class_id = room_space.class_id
+ AND room_session.id = room_space.source_class_session_id
 LEFT JOIN tutorhub.media_space_members AS room_member
   ON room_member.tenant_id = conversation.tenant_id
  AND room_member.space_id = conversation.media_space_id
@@ -1211,7 +1236,19 @@ const conversationGetSelect = `SELECT
               'admitted', 'joining', 'connected', 'reconnecting'
           )
     ),
-    conversation.activity_seq
+    conversation.activity_seq,
+    -- MSG-UX-POLISH-01 (ADR-0053 §2): the room's canonical session time and
+    -- when it ended or was cancelled.
+    CASE WHEN conversation.kind = 'room' THEN COALESCE(
+        room_session.starts_at,
+        study_meeting.starts_at,
+        room_space.opened_at,
+        room_space.created_at
+    ) END,
+    CASE
+        WHEN conversation.kind = 'room' AND room_space.status = 'ended' THEN room_space.ended_at
+        WHEN conversation.kind = 'room' AND room_space.status = 'cancelled' THEN room_space.cancelled_at
+    END
 FROM tutorhub.conversations AS conversation
 LEFT JOIN tutorhub.media_spaces AS room_space
   ON room_space.tenant_id = conversation.tenant_id
@@ -1226,6 +1263,10 @@ LEFT JOIN tutorhub.class_enrollments AS actor_enrollment
 LEFT JOIN tutorhub.study_meetings AS study_meeting
   ON study_meeting.tenant_id = conversation.tenant_id
  AND study_meeting.id = room_space.source_study_meeting_id
+LEFT JOIN tutorhub.class_sessions AS room_session
+  ON room_session.tenant_id = conversation.tenant_id
+ AND room_session.class_id = room_space.class_id
+ AND room_session.id = room_space.source_class_session_id
 LEFT JOIN tutorhub.media_space_members AS room_member
   ON room_member.tenant_id = conversation.tenant_id
  AND room_member.space_id = conversation.media_space_id
@@ -1285,6 +1326,8 @@ func scanConversationRow(row rowScanner) (conversationRow, error) {
 		&item.MediaMemberState,
 		&item.MediaParticipantLive,
 		&item.ActivitySeq,
+		&item.RoomSessionAt,
+		&item.RoomEndedAt,
 	)
 	return item, err
 }
@@ -1319,8 +1362,12 @@ func (repository *PostgresRepository) project(
 		}
 		if access.ActorID == row.DirectLowID.UUID {
 			item.Title = row.HighDisplayName.String
+			item.directPeerID = row.DirectHighID.UUID
+			item.directPeerActive = row.LowActive && row.HighActive
 		} else {
 			item.Title = row.LowDisplayName.String
+			item.directPeerID = row.DirectLowID.UUID
+			item.directPeerActive = row.LowActive && row.HighActive
 		}
 		item.ViewerAccess.CanPostMessages = row.LowActive && row.HighActive &&
 			repository.authorizer.Authorize(policy.Input{
@@ -1436,6 +1483,14 @@ func (repository *PostgresRepository) project(
 		item.MediaSpaceID = &mediaSpaceID
 		item.MediaSpaceStatus = &mediaSpaceStatus
 		item.Title = row.MediaTitle.String
+		// ADR-0053 §2: occurrence rooms read as class sessions to clients.
+		sourceKind := "class_session"
+		if row.MediaSourceKind.String == "study_meeting" {
+			sourceKind = "study_meeting"
+		}
+		item.MediaSpaceSourceKind = &sourceKind
+		item.RoomSessionAt = utcTime(row.RoomSessionAt)
+		item.RoomEndedAt = utcTime(row.RoomEndedAt)
 		item.ViewerAccess.CanPostMessages = roomSourceWritable &&
 			mediaSpaceStatus == "open" && row.MediaParticipantLive
 	default:
@@ -1479,6 +1534,15 @@ func appendCreatedAudit(
 		return fmt.Errorf("append conversation creation audit: %w", err)
 	}
 	return nil
+}
+
+// utcTime copies a nullable timestamp in UTC.
+func utcTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	utc := value.UTC()
+	return &utc
 }
 
 func rollback(transaction pgx.Tx) {

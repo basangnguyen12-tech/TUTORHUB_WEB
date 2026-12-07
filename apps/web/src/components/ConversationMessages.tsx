@@ -186,6 +186,7 @@ import {
   checkChatFile,
   createClientID,
   formatAttachmentSize,
+  jumboEmojiClusterCount,
   prepareChatImage,
   splitChatMentions,
   type ChatAttachmentKind,
@@ -2234,6 +2235,7 @@ export function ConversationMessages({
         aria-controls={searchOpen ? searchID : undefined}
         aria-expanded={searchOpen}
         className="conversation-thread-tools__button"
+        data-tooltip={t("conversations.messagesSearchOpen")}
         disabled={initialError}
         label={t("conversations.messagesSearchOpen")}
         onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
@@ -2247,6 +2249,7 @@ export function ConversationMessages({
         aria-expanded={boardOpen}
         aria-haspopup="dialog"
         className="conversation-thread-tools__button"
+        data-tooltip={t("chatActions.openBoard")}
         disabled={initialError}
         label={t("chatActions.openBoard")}
         onClick={openBoard}
@@ -2255,16 +2258,6 @@ export function ConversationMessages({
         variant="quiet"
       >
         <ClipboardList />
-      </IconButton>
-      <IconButton
-        className="conversation-thread-tools__button"
-        label={t("conversations.messagesRefresh")}
-        loading={messages.isRefetching && !messages.isFetchingNextPage}
-        onClick={() => void messages.refetch()}
-        size="sm"
-        variant="quiet"
-      >
-        <RefreshCw />
       </IconButton>
     </div>
   );
@@ -2572,6 +2565,28 @@ export function ConversationMessages({
                   replyView?.kind === "active"
                     ? replyView.messageID
                     : legacyOriginal;
+                // MSG-UX-POLISH-01 (D7): 1–3 emoji and nothing else read as
+                // borderless jumbo emoji, like the classroom chat.
+                const jumboClusters =
+                  active !== null &&
+                  !hasPoll &&
+                  !active.embed &&
+                  !active.lavie_share &&
+                  !active.reply_to &&
+                  !parsed?.quote &&
+                  !active.attachments?.length
+                    ? jumboEmojiClusterCount(body)
+                    : null;
+                const jumbo = jumboClusters !== null;
+                // MSG-UX-POLISH-01 (9a): borderless cards, stickers, polls
+                // and jumbo emoji dock the star/edited and reaction chips
+                // on their bottom edge instead of floating them below.
+                const docked =
+                  active !== null &&
+                  (jumbo ||
+                    hasPoll ||
+                    Boolean(active.embed) ||
+                    Boolean(active.lavie_share));
                 return (
                   <li
                     className={cx(
@@ -2640,6 +2655,8 @@ export function ConversationMessages({
                         <PersonAvatar className="conversation-message__avatar" />
                       )}
                       <div className="conversation-message__stack">
+                        {/* MSG-UX-POLISH-01: the author's name opens an
+                            incoming group; the time closes it (below). */}
                         <div
                           className={cx(
                             "conversation-message__meta",
@@ -2647,15 +2664,10 @@ export function ConversationMessages({
                           )}
                         >
                           <strong>{message.author.display_name}</strong>
-                          <time
-                            dateTime={message.created_at}
-                            title={formatter.format(created)}
-                          >
-                            {timeFormatter.format(created)}
-                          </time>
                         </div>
                         <div
                           className="conversation-message__bubble-wrap"
+                          data-docked={docked ? "true" : undefined}
                           data-reactions={
                             reactions.total > 0 ? "true" : undefined
                           }
@@ -2666,7 +2678,15 @@ export function ConversationMessages({
                               active?.embed?.kind === "sticker" &&
                                 "conversation-message__bubble--sticker",
                               hasPoll && "conversation-message__bubble--poll",
+                              docked && "conversation-message__bubble--docked",
                             )}
+                            data-jumbo={
+                              jumboClusters === null
+                                ? undefined
+                                : jumboClusters === 1
+                                  ? "1"
+                                  : "2-3"
+                            }
                             data-reply-jump={
                               replyJumpTarget && !selectMode
                                 ? "true"
@@ -2829,7 +2849,93 @@ export function ConversationMessages({
                             ) : (
                               <ChatReactionBadge summary={reactions} />
                             ))}
+                          {/* MSG-UX-POLISH-01: the hover bar hangs off the
+                              bubble's inner edge, not the far row end. */}
+                          {!active && !selectMode && (
+                            // MSG-SYNC-04: a recalled or removed message can be
+                            // deleted for the viewer too.
+                            <div
+                              aria-label={t("conversations.messageActions", {
+                                name: message.author.display_name,
+                              })}
+                              className="conversation-message__actions"
+                              role="group"
+                            >
+                              <MessageActionButton
+                                danger
+                                label={t("chatActions.deleteForMe")}
+                                onClick={() => hideForMe([message.id])}
+                              >
+                                <Trash2 />
+                              </MessageActionButton>
+                            </div>
+                          )}
+                          {active && !selectMode && (
+                            <div
+                              aria-label={t("conversations.messageActions", {
+                                name: message.author.display_name,
+                              })}
+                              className="conversation-message__actions"
+                              role="group"
+                            >
+                              {canReply && (
+                                <MessageActionButton
+                                  label={t("conversations.reply")}
+                                  onClick={() => startReply(active)}
+                                >
+                                  <Reply />
+                                </MessageActionButton>
+                              )}
+                              {canForward && (
+                                <MessageActionButton
+                                  label={t("chatActions.forward")}
+                                  onClick={(trigger) =>
+                                    startForward(active, trigger)
+                                  }
+                                >
+                                  <Forward />
+                                </MessageActionButton>
+                              )}
+                              <ChatMessageMoreMenu
+                                actions={{
+                                  onAskLavie: lavieQuotable
+                                    ? () => askLavie(active, body)
+                                    : undefined,
+                                  onCopy: copyText
+                                    ? () => void copyMessage(copyText)
+                                    : undefined,
+                                  onDetails: () => openDetails(message.id),
+                                  onHide: () => hideForMe([message.id]),
+                                  onRecall:
+                                    removalKind && !confirming
+                                      ? (trigger) => askDelete(active, trigger)
+                                      : undefined,
+                                  recallKind: removalKind ?? undefined,
+                                  onRecreatePoll: recreateDraft
+                                    ? () => openPollDialog(recreateDraft)
+                                    : undefined,
+                                  onSelectMany: () => startSelect(message.id),
+                                  onTogglePin: canPinMessages
+                                    ? () => togglePin(message.id)
+                                    : undefined,
+                                  onToggleStar: () => toggleStar(message.id),
+                                }}
+                                pinned={pinned}
+                                starred={starred}
+                              />
+                            </div>
+                          )}
                         </div>
+                        <time
+                          className={cx(
+                            "conversation-message__time",
+                            row.continued && "visually-hidden",
+                          )}
+                          dateTime={message.created_at}
+                          title={formatter.format(created)}
+                        >
+                          {timeFormatter.format(created)}
+                        </time>
                         {active && rowError?.messageID === message.id && (
                           <p
                             className="conversation-message__error"
@@ -2884,80 +2990,6 @@ export function ConversationMessages({
                           </div>
                         )}
                       </div>
-                      {!active && !selectMode && (
-                        // MSG-SYNC-04: a recalled or removed message can be
-                        // deleted for the viewer too.
-                        <div
-                          aria-label={t("conversations.messageActions", {
-                            name: message.author.display_name,
-                          })}
-                          className="conversation-message__actions"
-                          role="group"
-                        >
-                          <MessageActionButton
-                            danger
-                            label={t("chatActions.deleteForMe")}
-                            onClick={() => hideForMe([message.id])}
-                          >
-                            <Trash2 />
-                          </MessageActionButton>
-                        </div>
-                      )}
-                      {active && !selectMode && (
-                        <div
-                          aria-label={t("conversations.messageActions", {
-                            name: message.author.display_name,
-                          })}
-                          className="conversation-message__actions"
-                          role="group"
-                        >
-                          {canReply && (
-                            <MessageActionButton
-                              label={t("conversations.reply")}
-                              onClick={() => startReply(active)}
-                            >
-                              <Reply />
-                            </MessageActionButton>
-                          )}
-                          {canForward && (
-                            <MessageActionButton
-                              label={t("chatActions.forward")}
-                              onClick={(trigger) =>
-                                startForward(active, trigger)
-                              }
-                            >
-                              <Forward />
-                            </MessageActionButton>
-                          )}
-                          <ChatMessageMoreMenu
-                            actions={{
-                              onAskLavie: lavieQuotable
-                                ? () => askLavie(active, body)
-                                : undefined,
-                              onCopy: copyText
-                                ? () => void copyMessage(copyText)
-                                : undefined,
-                              onDetails: () => openDetails(message.id),
-                              onHide: () => hideForMe([message.id]),
-                              onRecall:
-                                removalKind && !confirming
-                                  ? (trigger) => askDelete(active, trigger)
-                                  : undefined,
-                              recallKind: removalKind ?? undefined,
-                              onRecreatePoll: recreateDraft
-                                ? () => openPollDialog(recreateDraft)
-                                : undefined,
-                              onSelectMany: () => startSelect(message.id),
-                              onTogglePin: canPinMessages
-                                ? () => togglePin(message.id)
-                                : undefined,
-                              onToggleStar: () => toggleStar(message.id),
-                            }}
-                            pinned={pinned}
-                            starred={starred}
-                          />
-                        </div>
-                      )}
                     </div>
                   </li>
                 );
