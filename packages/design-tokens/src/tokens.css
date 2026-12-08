@@ -50,6 +50,18 @@
   --control-height-md: 40px;
   --control-height-lg: 48px;
 
+  /* Icon glyph sizes (line icons such as lucide-react). Theme-independent,
+     so they live here only. Four steps; illustrative art of 24px and up
+     (empty/error states, file artwork, avatars) stays outside the scale.
+     xs: meta, badges, chips, inline with 11-12px text.
+     sm: inline with 13-14px text: rows, menu items, small (32px) buttons.
+     md: default: navigation, toolbars, quick actions.
+     lg: prominent controls such as the composer send key. */
+  --icon-size-xs: 14px;
+  --icon-size-sm: 16px;
+  --icon-size-md: 18px;
+  --icon-size-lg: 20px;
+
   /* Semantic color */
   --color-canvas: #f6f7f9;
   --color-surface: #ffffff;

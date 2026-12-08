@@ -1346,7 +1346,7 @@ export function ConversationInfoPanel({
   );
 }
 
-/** The 40px round icon of a quick action; the label under it names it. */
+/** The 36px round icon of a quick action; the label under it names it. */
 function ActionCircle({ children }: { children: ReactNode }) {
   return (
     <span aria-hidden="true" className="conversation-info__action-circle">

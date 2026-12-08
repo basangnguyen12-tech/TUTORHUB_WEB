@@ -270,7 +270,8 @@ textarea:focus-visible {
 /* NAV-SIDEBAR-SAAS-03: neutral zinc palette from the approved design
    (light; the dark set applies wherever `data-theme="dark"` wraps it). */
 .app-sidebar {
-  --app-sidebar-width: 17rem;
+  /* 240px: the width narrow screens already used, now on every desktop. */
+  --app-sidebar-width: 15rem;
   --app-sidebar-bg: #f7f7f8;
   --app-sidebar-line: #e6e6ea;
   --app-sidebar-card: #ffffff;
@@ -1361,11 +1362,24 @@ textarea:focus-visible {
     justify-items: center;
   }
 
+  /* The rail keeps icons closer than the labelled list: 34px keys on a
+     36px pitch and a tighter gap between groups (was 38px / 40px). */
+  .app-sidebar--collapsed .app-navigation {
+    gap: 10px;
+  }
+
   .app-sidebar--collapsed .app-navigation__link,
   .app-sidebar--collapsed .app-sidebar__utility-button {
     width: 44px;
+    min-height: 34px;
+    height: 34px;
     justify-content: center;
     padding: 0;
+  }
+
+  /* Same place on the icon as on the old 38px key. */
+  .app-sidebar--collapsed .app-navigation__dot {
+    top: 5px;
   }
 
   .app-sidebar--collapsed .app-navigation__item--group,
@@ -1381,6 +1395,7 @@ textarea:focus-visible {
 
   .app-sidebar--collapsed .app-sidebar__search {
     width: 44px;
+    height: 34px;
     align-self: center;
     justify-content: center;
     padding: 0;
@@ -1396,7 +1411,7 @@ textarea:focus-visible {
   .app-sidebar--collapsed .app-navigation__group[role="group"]::before {
     width: 24px;
     height: 1px;
-    margin: 2px 0 8px;
+    margin: 2px 0 6px;
     justify-self: center;
     background: var(--app-sidebar-line);
     content: "";
@@ -4949,10 +4964,6 @@ textarea:focus-visible {
 }
 
 @media (max-width: 900px) {
-  .app-sidebar:not(.app-sidebar--collapsed) {
-    --app-sidebar-width: 15rem;
-  }
-
   .app-topbar,
   .connectivity-notice,
   .page-content {

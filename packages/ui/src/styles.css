@@ -141,10 +141,35 @@
   justify-content: center;
 }
 
-.th-button__icon svg,
-.th-icon-button__icon svg {
+.th-button__icon svg {
   width: 1.1em;
   height: 1.1em;
+  stroke-width: 2;
+}
+
+/*
+ * ICON-SIZE-SCALE-01: an IconButton draws its glyph on the icon scale by
+ * button size (sm 32px -> 16px, md 40px -> 18px, lg 48px -> 20px) instead of
+ * 1.1em of its hidden label's font size (13.2 / 15.4 / 17.6px).
+ * A surface that needs another step sets --th-icon-button-icon-size on the
+ * button or on a container, e.g. a 32px toolbar key that sits beside the 18px
+ * navigation icons uses var(--icon-size-md).
+ */
+.th-icon-button {
+  --th-icon-button-glyph: var(--icon-size-md);
+}
+
+.th-icon-button.th-button--sm {
+  --th-icon-button-glyph: var(--icon-size-sm);
+}
+
+.th-icon-button.th-button--lg {
+  --th-icon-button-glyph: var(--icon-size-lg);
+}
+
+.th-icon-button__icon svg {
+  width: var(--th-icon-button-icon-size, var(--th-icon-button-glyph));
+  height: var(--th-icon-button-icon-size, var(--th-icon-button-glyph));
   stroke-width: 2;
 }
 
@@ -164,6 +189,12 @@
   width: 1em;
   height: 1em;
   animation: th-spin 700ms linear infinite;
+}
+
+/* A loading IconButton keeps its glyph size instead of shrinking to 1em. */
+.th-icon-button .th-button__spinner {
+  width: var(--th-icon-button-icon-size, var(--th-icon-button-glyph));
+  height: var(--th-icon-button-icon-size, var(--th-icon-button-glyph));
 }
 
 .th-icon-button {

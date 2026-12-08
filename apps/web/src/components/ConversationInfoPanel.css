@@ -3,7 +3,7 @@
  * into sections the Zalo way: each block (profile + quick actions, details,
  * shared photos / files / links, delete) is its own surface-coloured
  * section, and an 8px grey gutter (the panel plane) runs between them.
- * Inside a section: round 40px quick actions on grey tiles, a collapsible
+ * Inside a section: round 36px quick actions on grey tiles, a collapsible
  * details list under a section title, underline tabs, flat file and link
  * rows on grey 40px tiles and a plain delete row.
  * Contrast (WCAG 2.1 AA, light, on the #ffffff section): ink #1c222b 15.9:1,
@@ -131,9 +131,11 @@
   color: var(--info-ink);
 }
 
+/* Icon scale (ADR-0055): matched to the page around the panel (sidebar and
+   toolbar md 18px, inline row glyphs sm 16px, viewer/selectbar keys lg 20px). */
 .conversation-info__icon-button svg {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 /* ---------- Scrolling body ---------- */
@@ -287,8 +289,8 @@
 
 .conversation-info__action-circle {
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border-radius: 50%;
   background: var(--info-tile);
@@ -315,8 +317,8 @@
 }
 
 .conversation-info__action-circle svg {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 .conversation-info__action-label {
@@ -361,8 +363,8 @@
 }
 
 .conversation-info__details-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: 0 0 auto;
   color: var(--info-muted);
   transition: transform 120ms ease;
@@ -419,8 +421,8 @@
 }
 
 .conversation-info__row-icon svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-info__row-text {
@@ -535,8 +537,8 @@
 }
 
 .conversation-info__select-button svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-info__month {
@@ -708,8 +710,8 @@
 }
 
 .conversation-info__file-tile > svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 .conversation-info__file-tile .file-type-icon.file-type-icon--sm {
@@ -784,8 +786,8 @@
 }
 
 .conversation-info__round-button svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 /* ---------- Loading, empty, error, forbidden ---------- */
@@ -861,8 +863,8 @@
 }
 
 .conversation-info__empty svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: 0 0 auto;
 }
 
@@ -947,8 +949,8 @@
 
 .conversation-info__state-button svg,
 .conversation-info__more-button svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-info__more {
@@ -1009,8 +1011,8 @@
 }
 
 .conversation-info__delete svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: 0 0 auto;
 }
 
@@ -1059,8 +1061,8 @@
 }
 
 .conversation-info__selectbar svg {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
 }
 
 .conversation-info__toast {
@@ -1100,14 +1102,14 @@
 }
 
 .conversation-info__toast svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 /* Menu items carry an icon in this panel's menus. */
 .conversation-info-menu .th-menu-item svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: 0 0 auto;
 }
 
@@ -1245,8 +1247,8 @@
 
 .conversation-media-viewer__text-button svg,
 .conversation-media-viewer__icon-button svg {
-  width: 19px;
-  height: 19px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
 }
 
 .conversation-media-viewer__stage {
@@ -1341,8 +1343,8 @@
 }
 
 .conversation-media-viewer__error button svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-media-viewer__strip {

@@ -44,3 +44,4 @@
 
 - Users gain 100% visual and functional parity with the SaaS sidebar specification (`TutorHub – Sidebar SaaS mới.html`) across expanded, collapsed icon-rail, mobile drawer, light, dark, `forced-colors`, and `prefers-reduced-motion` modes.
 - Bundle budgets (`entryRawBytes <= 786,432 B`, `workspaceIncrementalGzipBytes <= 92,160 B`) remain protected by lazy-loading `WorkspaceCommandDialog` and `SidebarHelpDialog` on demand.
+- **Follow-up dimension refinement ([ADR-0055](0055-ui-icon-size-token-scale-and-compact-sidebar-dimensions.md))**: Expanded desktop sidebar width is standardized at `240px` (`15rem`, previously `272px` / `17rem`) across all desktop viewports, and collapsed rail keys (`>= 681px`) use a tighter `34px` height on a `36px` pitch (`10px` group gap) for denser vertical rhythm.

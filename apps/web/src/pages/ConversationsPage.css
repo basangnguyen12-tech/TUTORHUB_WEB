@@ -234,8 +234,12 @@
   gap: 4px;
 }
 
+/* ICON-SIZE-SCALE-01: the list and thread headers are toolbars, so their
+   32px keys draw the 18px toolbar glyph that matches the sidebar icons
+   (a small IconButton defaults to 16px). */
 .conversations-page .conversations-page__icon-action,
 .conversations-page .conversation-thread-tools__button {
+  --th-icon-button-icon-size: var(--icon-size-md);
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -326,8 +330,8 @@
 .conversation-search__icon {
   position: absolute;
   left: 16px;
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   color: var(--neutral-muted);
   pointer-events: none;
 }
@@ -401,8 +405,8 @@
 }
 
 .conversation-search__clear svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 @media (forced-colors: active) {
@@ -486,8 +490,8 @@
 }
 
 .conversation-shortcut__icon svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 .conversation-shortcut__arrow {
@@ -585,8 +589,8 @@
 
 .conversation-filter--category svg {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
   transition: transform 140ms ease;
 }
 
@@ -666,8 +670,8 @@
 }
 
 .conversation-section__toggle svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
   transition: transform 140ms ease;
 }
 
@@ -729,8 +733,8 @@
 }
 
 .conversation-sessions__toggle > svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: none;
 }
 
@@ -1136,8 +1140,8 @@
 }
 
 .conversation-list__more svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-list__more:hover,
@@ -1175,8 +1179,8 @@
 
 .conversation-list__status svg,
 .conversation-list__pin-mark svg {
-  width: 13px;
-  height: 13px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 .conversation-list__pin-mark {
@@ -1500,8 +1504,8 @@
 }
 
 .conversation-detail-panel__back svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 /* Messenger-style: a full-width light hairline closes the top block. When a
@@ -1632,8 +1636,8 @@
 }
 
 .conversation-cta svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 /* Sub-bar: Chat | Vào lớp học ↗ (ref-02) + members */
@@ -1680,8 +1684,8 @@
 }
 
 .conversation-subbar__link svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 /* ---------- Thread ---------- */
@@ -1729,8 +1733,8 @@
 .conversation-thread-search__icon {
   position: absolute;
   left: 16px;
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   color: var(--neutral-muted);
 }
 
@@ -1791,8 +1795,8 @@
 }
 
 .conversation-thread-search__close svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 @media (forced-colors: active) {
@@ -2165,8 +2169,8 @@
 }
 
 .conversation-message__action svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-message__confirm {
@@ -2330,8 +2334,8 @@
 }
 
 .conversation-welcome__icon svg {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 .conversation-welcome__text {
@@ -2361,7 +2365,7 @@
   display: grid;
   flex: 0 0 auto;
   gap: 6px;
-  margin: 4px 20px 16px;
+  margin: 4px 20px 8px;
   padding: 10px 12px 8px;
   border: 1px solid var(--msg-control);
   border-radius: 16px;
@@ -2414,8 +2418,8 @@
 }
 
 .conversation-composer__reply > svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   color: var(--msg-muted);
 }
 
@@ -2451,8 +2455,8 @@
 }
 
 .conversation-composer__chip-close svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 .conversation-composer__staged {
@@ -2545,10 +2549,12 @@
   color: var(--msg-ink);
 }
 
+/* ICON-SIZE-SCALE-01: the composer tools are a toolbar (18px, as in the
+   thread header); the send key is the one prominent control (20px). */
 .conversations-page .conversation-composer .classroom-chat-tool svg,
 .conversation-composer__tool svg {
-  width: 19px;
-  height: 19px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 .conversations-page .conversation-composer .classroom-chat-tool:disabled,
@@ -2568,8 +2574,8 @@
 }
 
 .conversation-composer__success svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 /* Round green send key: grey while empty, ClassIn green once ready. */
@@ -2616,8 +2622,8 @@
   .conversation-composer
   .conversation-composer__send
   :is(svg, .th-button__icon) {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
   margin: 0;
 }
 
@@ -2627,7 +2633,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 10px;
-  margin: 4px 20px 16px;
+  margin: 4px 20px 8px;
   padding: 14px 16px;
   border: 1px solid var(--msg-line);
   border-radius: 16px;
@@ -2636,8 +2642,8 @@
 }
 
 .conversation-composer-locked svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: 0 0 auto;
 }
 
@@ -2680,10 +2686,10 @@
 
 .conversations-page .conversation-composer .classroom-chat-emoji__search-icon {
   position: absolute;
-  top: 19.5px;
+  top: 19px;
   left: 21px;
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   color: var(--msg-muted);
   pointer-events: none;
 }
@@ -2730,8 +2736,8 @@
 }
 
 .conversations-page .conversation-composer .classroom-chat-emoji__clear svg {
-  width: 13px;
-  height: 13px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
 }
 
 .conversations-page .conversation-composer .classroom-chat-emoji__stream {
@@ -2898,8 +2904,8 @@
 }
 
 .conversations-page .conversation-composer .classroom-chat-emoji__tab svg {
-  width: 19px;
-  height: 19px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 .conversations-page .conversation-composer .classroom-chat-emoji__tab::after {
@@ -2941,8 +2947,8 @@
   .conversation-composer
   .classroom-chat-emoji__nav-arrow
   svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversations-page
@@ -3015,8 +3021,8 @@
 }
 
 .conversations-dialog__icon svg {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
 }
 
 .conversations-dialog .th-dialog-title {
@@ -3197,14 +3203,14 @@
 }
 
 .lavie-pinned__icon svg {
-  width: 17px;
-  height: 17px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
 }
 
 /* The full-colour Lavie mark reads better a little larger than a line icon. */
 .lavie-pinned__icon .lavie-mark {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
 }
 
 .lavie-pinned__text {
@@ -3340,7 +3346,7 @@
 
   .conversation-composer,
   .conversation-composer-locked {
-    margin: 4px 12px 12px;
+    margin: 4px 12px 6px;
   }
 
   .conversation-message__stack {
@@ -3588,8 +3594,8 @@
 
 .conversation-composer-menu .th-menu-item > svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
   margin-top: 1px;
   color: var(--msg-muted);
 }
@@ -3739,8 +3745,8 @@
 
 .conversation-card__eyebrow svg,
 .conversation-card__muted-icon {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
   flex: none;
 }
 
@@ -3805,8 +3811,8 @@
 }
 
 .conversation-card__join svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversation-card__note,
@@ -3891,8 +3897,8 @@
 }
 
 .conversation-card__muted-avatar svg {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
 }
 
 .conversation-card--contact .conversation-card__error {
@@ -3903,8 +3909,8 @@
 }
 
 .conversation-card--contact .conversation-card__error svg {
-  width: 14px;
-  height: 14px;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
   flex: none;
   margin-top: 2px;
 }
@@ -3944,8 +3950,8 @@
 }
 
 .conversation-card__footer-action svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: none;
 }
 
@@ -4015,8 +4021,8 @@
 }
 
 .composer-card-dialog__search svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: none;
   color: var(--neutral-muted);
 }
@@ -4060,8 +4066,8 @@
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
-  -webkit-mask: var(--card-clear-icon) center / 14px no-repeat;
-  mask: var(--card-clear-icon) center / 14px no-repeat;
+  -webkit-mask: var(--card-clear-icon) center / var(--icon-size-xs) no-repeat;
+  mask: var(--card-clear-icon) center / var(--icon-size-xs) no-repeat;
   --card-clear-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
 }
 
@@ -4423,8 +4429,8 @@
 }
 
 .chat-sticker-message--unavailable svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: 0 0 auto;
 }
 
@@ -4650,8 +4656,8 @@
 }
 
 .conversations-page .conversation-composer .chat-sticker__pack svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversations-page
@@ -4679,8 +4685,8 @@
 }
 
 .conversations-page .conversation-composer .chat-sticker__credits svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .conversations-page .conversation-composer .chat-sticker__credits:hover {
