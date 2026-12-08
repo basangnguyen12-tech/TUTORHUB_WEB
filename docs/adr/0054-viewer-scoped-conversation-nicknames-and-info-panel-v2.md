@@ -1,4 +1,4 @@
-# ADR-0054: Viewer-Scoped Private Direct-Conversation Nicknames (`000074`), Flat Info Panel v2, and Contact Card States
+# ADR-0054: Viewer-Scoped Private Direct-Conversation Nicknames (`000074`), Sectioned Info Panel v2 (`MSG-INFO-SECTIONS-01`), and Contact Card States
 
 - **Status**: Accepted
 - **Date**: 2026-12-07
@@ -10,7 +10,7 @@
 Following `MSG-UX-POLISH-01..03` ([ADR-0053](0053-messaging-presence-room-metadata-media-counts-and-ux-polish.md)), three functional and UX improvements were approved for `/app/messages`:
 
 1. **Viewer-private nicknames ("Biệt danh") for direct (`1-1`) conversations**: Teachers and students frequently manage dozens of direct chats where formal account names are harder to scan than a personal label (e.g., `"Minh Anh (Toán 9A)"` or `"Phụ huynh bé Bảo"`). Unlike Messenger group nicknames (which notify both sides and alter shared state), TutorHub requires a **strictly viewer-private** nickname per `(tenant_id, conversation_id, viewer_user_id)` that syncs across the viewer's own devices without ever leaking to the other participant, audit logs, or outbox events.
-2. **Flat-plane `ConversationInfoPanel` v2 & automatic older-media pagination**: Aligning the info column with the approved flat grey design canvas — circular quick-action buttons, a collapsible `"Chi tiết"` block placed above underline-style `Ảnh / Tệp / Liên kết` tabs, white file tiles with colored format icons (`pdf`, `doc`, `xls`, `png`, `html`), single-line empty states, and automatic pagination of older message pages when `shared_media_counts` shows unloaded photos or files exist.
+2. **Zalo-sectioned `ConversationInfoPanel` v2 (`MSG-INFO-SECTIONS-01`) & automatic older-media pagination**: Organizing the info column into distinct surface-colored sections (`#ffffff` light / `#181e26` dark) separated by `8px` grey grooves (`--info-plane`) — circular quick-action buttons, a titled collapsible `"Chi tiết"` block (chevron on the right) placed above underline-style `Ảnh / Tệp / Liên kết` tabs that stretch to fill spare height so `"Xóa cuộc trò chuyện"` sits flush at the bottom, `40px` file tiles with colored format icons (`pdf`, `doc`, `xls`, `png`, `html`), refined `2px` inset photo-selection rings with outside keyboard focus, single-line empty states, and automatic pagination of older message pages when `shared_media_counts` shows unloaded photos or files exist.
 3. **Contact Card (`MessageEmbedCard`) clarity**: Replacing ambiguous action states on shared contact cards with a full-width `"Nhắn tin"` footer action, an explicit `"Bạn"` badge on the viewer's own card, `"Thử lại"` on transient network errors vs hiding the action on terminal authorization/feature/member-removed errors, and a `UserX` avatar placeholder for unavailable members.
 
 ## Decision
@@ -35,12 +35,13 @@ Following `MSG-UX-POLISH-01..03` ([ADR-0053](0053-messaging-presence-room-metada
   - Client-side search (`conversationSearchText`) matches both `viewer_nickname` and canonical `title` (diacritic-insensitive).
   - Author names rendered above individual message bubbles inside a thread remain the sender's canonical display name.
 
-### 2. Flat-Plane `ConversationInfoPanel` v2 & Auto-Loading Shared Media
+### 2. Zalo-Sectioned `ConversationInfoPanel` v2 (`MSG-INFO-SECTIONS-01`) & Auto-Loading Shared Media
 
-- **Layout & Visual Hierarchy**:
-  - Unified flat grey plane (`--info-plane`) divided by hairlines instead of nested card boxes.
-  - Circular quick-action buttons: `BellRing` / `BellOff` (`Tắt tiếng` / `Bật tiếng`), `Pin` / `PinOff`, `Biệt danh` (`TextInitial`, direct chats only, opening `ConversationNicknameDialog`), and `ClassroomIcon` / `Video` for class/room navigation.
-  - Collapsible `"Chi tiết"` section positioned above shared content; shared content uses underline tabs (`Ảnh`, `Tệp`, `Liên kết`), white file tiles with colored format badges (`/images/file-types/{pdf,doc,xls,png,html}.svg` + Lucide fallback), single-line empty copy, and a quiet red `"Xóa cuộc trò chuyện"` row at the bottom.
+- **Layout & Visual Hierarchy** (supersedes the single-grey-plane hairline layout of `MSG-UX-POLISH-01` / [ADR-0053](0053-messaging-presence-room-metadata-media-counts-and-ux-polish.md) §3):
+  - White/surface section blocks (`--info-section`: header, hero + quick actions, `"Chi tiết"`, `"Ảnh / Tệp / Liên kết"`, `"Xóa cuộc trò chuyện"`) separated by `8px` `--info-plane` horizontal grooves (`border-top: 8px solid var(--info-plane)` over a `--info-section` scroller background so vertical scrollbar tracks never leave a grey strip along the right edge, degrading to `1px solid CanvasText` in `forced-colors`).
+  - The shared-content section (`flex-grow: 1`) expands to absorb spare vertical space on short conversations so the `"Xóa cuộc trò chuyện"` section docks flush at the bottom without trailing dead grey space.
+  - Circular `40px` quick-action buttons on `--info-tile` circles: `BellRing` / `BellOff` (`Tắt tiếng` / `Bật tiếng`), `Pin` / `PinOff`, `Biệt danh` (`TextInitial`, direct chats only, opening `ConversationNicknameDialog`), and `ClassroomIcon` / `Video` for class/room navigation.
+  - Titled collapsible `"Chi tiết"` section (right-aligned caret) positioned above shared content; shared content uses underline tabs (`Ảnh`, `Tệp`, `Liên kết`), `40px` `--info-tile` file tiles with colored format badges (`/images/file-types/{pdf,doc,xls,png,html}.svg` + Lucide fallback), `2px` inset photo-selection ring with `scale(0.9)` inner rounded image and outside `:focus-visible` ring, single-line empty copy, and a quiet red `"Xóa cuộc trò chuyện"` row in the final section.
 - **Bounded Auto-Pagination**:
   - When viewing `Ảnh` or `Tệp` and `conversation.shared_media_counts` reports a non-zero server total while currently loaded message pages yield fewer items and `hasNextPage` is true, the panel automatically triggers `fetchNextPage` sequentially until matching items appear or history ends. `Liên kết` (which has no server pre-count) retains the explicit `"Tải thêm"` button.
 

@@ -6,11 +6,11 @@
  * collapsible "Details" list built only from real conversation data →
  * shared Photos / Files / Links with underline tabs, month headers, a select
  * mode for photos and a full-screen photo viewer → "delete" last
- * (MSG-UX-POLISH-01, ADR-0053 §3). The surface is one flat grey plane split
- * by hairlines, like the conversation list. Shared content comes from the
- * thread's own message cache (see app/conversationInfo.ts); attachment bytes
- * are loaded through the authenticated content endpoint into revocable
- * object URLs that never outlive the panel.
+ * (MSG-UX-POLISH-01, ADR-0053 §3). Each block is its own section on an 8px
+ * grey gutter, the Zalo way (MSG-INFO-SECTIONS-01). Shared content comes
+ * from the thread's own message cache (see app/conversationInfo.ts);
+ * attachment bytes are loaded through the authenticated content endpoint
+ * into revocable object URLs that never outlive the panel.
  */
 import type { Conversation, MessageAttachment } from "@tutorhub/api-client";
 import {

@@ -1,22 +1,29 @@
 /*
- * MSG-INFO-PANEL-01: conversation info column, in the conversation list's
- * flat look: one grey plane split by hairlines, round 40px quick actions, a
- * collapsible details list, underline tabs, flat file and link rows on
- * white 40px tiles and a plain delete row.
- * Contrast (WCAG 2.1 AA, light, on the #f1f3f6 plane): ink #1c222b 14.4:1,
- * muted #5f6875 5.1:1, selected tab #124d80 7.9:1, danger #b42318 5.9:1;
- * active action #124d80 on #dce9f5 7.1:1; muted on the #e6e9ed hover 4.6:1.
+ * MSG-INFO-PANEL-01 / MSG-INFO-SECTIONS-01: conversation info column, split
+ * into sections the Zalo way: each block (profile + quick actions, details,
+ * shared photos / files / links, delete) is its own surface-coloured
+ * section, and an 8px grey gutter (the panel plane) runs between them.
+ * Inside a section: round 40px quick actions on grey tiles, a collapsible
+ * details list under a section title, underline tabs, flat file and link
+ * rows on grey 40px tiles and a plain delete row.
+ * Contrast (WCAG 2.1 AA, light, on the #ffffff section): ink #1c222b 15.9:1,
+ * muted #5f6875 5.6:1, selected tab #124d80 8.7:1, danger #b42318 6.5:1;
+ * active action #124d80 on #dce9f5 7.1:1; muted on the #f2f4f7 hover 5.1:1
+ * and on the #eef1f4 tile 5.0:1.
  */
 
 .conversation-info {
-  --info-plane: #f1f3f6;
-  --info-tile: #ffffff;
+  /* The gutter between sections (and below the last one). */
+  --info-plane: #ebeef2;
+  --info-section: var(--msg-surface, #ffffff);
+  --info-tile: #eef1f4;
+  --info-tile-hover: #e3e7ec;
   --info-card: #ffffff;
-  --info-line: #e3e7ec;
+  --info-line: #e6e9ee;
   --info-ink: var(--msg-ink, #1c222b);
   --info-muted: var(--msg-muted, #5f6875);
-  --info-hover: #e6e9ed;
-  --info-pressed: #dfe3e8;
+  --info-hover: #f2f4f7;
+  --info-pressed: #dde2e8;
   --info-accent-soft: #dce9f5;
   --info-accent-soft-hover: #cfe1f1;
   --info-accent-ink: #124d80;
@@ -35,18 +42,20 @@
   flex: 0 0 auto;
   flex-direction: column;
   border-left: 1px solid var(--info-line);
-  background: var(--info-plane);
+  background: var(--info-section);
   color: var(--info-ink);
   font-size: 14px;
 }
 
 [data-theme="dark"] .conversation-info {
-  --info-plane: #0f141a;
-  --info-tile: #1a212b;
+  --info-plane: #0b0f14;
+  --info-section: var(--msg-surface, #181e26);
+  --info-tile: #232b36;
+  --info-tile-hover: #2b3442;
   --info-card: #1a212b;
   --info-line: #2a3340;
-  --info-hover: #222a35;
-  --info-pressed: #2a3340;
+  --info-hover: #1f2630;
+  --info-pressed: #313b4a;
   --info-accent-soft: #19364e;
   --info-accent-soft-hover: #1f4160;
   --info-accent-ink: #cfe5ff;
@@ -72,6 +81,7 @@
   gap: 4px;
   padding: 0 8px;
   border-bottom: 1px solid var(--info-line);
+  background: var(--info-section);
 }
 
 /* Docked: no ✕ before the title, so it lines up with the panel content and
@@ -127,17 +137,43 @@
 }
 
 /* ---------- Scrolling body ---------- */
+/* A column of sections: the shared-content section grows into any spare
+   height, so a short panel ends on the delete section flush with the
+   bottom edge instead of an empty grey strip. */
 .conversation-info__scroller {
+  display: flex;
   min-height: 0;
   flex: 1 1 auto;
-  padding: 0 0 16px;
+  flex-direction: column;
+  padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
+.conversation-info__scroller > * {
+  flex-shrink: 0;
+}
+
 .conversation-info[data-selecting] .conversation-info__scroller {
   padding-bottom: 84px;
+}
+
+/* ---------- Sections on the gutter ---------- */
+/* The profile (hero + quick actions) is the first section; every later
+   section starts after an 8px gutter of the panel plane. */
+.conversation-info__hero,
+.conversation-info__actions,
+.conversation-info__details,
+.conversation-info__shared,
+.conversation-info__danger-zone {
+  background: var(--info-section);
+}
+
+.conversation-info__details,
+.conversation-info__shared,
+.conversation-info__danger-zone {
+  border-top: 8px solid var(--info-plane);
 }
 
 .conversation-info__hero {
@@ -170,7 +206,7 @@
   bottom: 2px;
   width: 18px;
   height: 18px;
-  border: 3px solid var(--info-plane);
+  border: 3px solid var(--info-section);
   border-radius: 50%;
   background: var(--msg-green-dot, #16a34a);
 }
@@ -182,12 +218,12 @@
   bottom: -6px;
   left: 50%;
   padding: 0 7px;
-  border: 3px solid var(--info-plane);
+  border: 3px solid var(--info-section);
   border-radius: 999px;
   background: color-mix(
     in srgb,
     var(--msg-green, #15803d) 15%,
-    var(--info-tile)
+    var(--info-section)
   );
   color: var(--msg-green-hover, #166534);
   font-size: 11px;
@@ -261,7 +297,7 @@
 }
 
 .conversation-info__action:hover .conversation-info__action-circle {
-  background: var(--info-hover);
+  background: var(--info-tile-hover);
 }
 
 .conversation-info__action:active .conversation-info__action-circle {
@@ -293,26 +329,29 @@
   white-space: nowrap;
 }
 
-/* ---------- Details: a collapsible list of flat rows ---------- */
+/* ---------- Details: a titled, collapsible list of flat rows ---------- */
 .conversation-info__details {
-  padding: 8px;
-  border-top: 1px solid var(--info-line);
+  padding: 4px 6px 8px;
 }
 
+/* A section title in the Zalo way: the name on the left, the caret on the
+   right (row-reverse keeps the chevron first in the DOM). */
 .conversation-info__details-toggle {
   display: flex;
   width: 100%;
-  min-height: 30px;
+  min-height: 44px;
+  flex-direction: row-reverse;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--info-muted);
+  color: var(--info-ink);
   cursor: pointer;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: var(--font-weight-semibold);
   text-align: left;
 }
@@ -322,9 +361,10 @@
 }
 
 .conversation-info__details-toggle svg {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
+  color: var(--info-muted);
   transition: transform 120ms ease;
 }
 
@@ -411,8 +451,8 @@
 
 /* ---------- Shared content ---------- */
 .conversation-info__shared {
+  flex-grow: 1;
   padding-bottom: 8px;
-  border-top: 1px solid var(--info-line);
 }
 
 .conversation-info__tabbar {
@@ -420,7 +460,7 @@
   z-index: 2;
   top: 0;
   padding-top: 6px;
-  background: var(--info-plane);
+  background: var(--info-section);
 }
 
 .conversation-info__tabs {
@@ -506,7 +546,7 @@
   top: 41px;
   margin: 0;
   padding: 12px 16px 8px;
-  background: var(--info-plane);
+  background: var(--info-section);
   color: var(--info-muted);
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
@@ -553,18 +593,24 @@
   opacity: 0.92;
 }
 
+/* The keyboard ring sits just outside the tile (in the 4px grid gap), so it
+   never doubles up with the selection ring. */
 .conversation-info__thumb:focus-visible {
   z-index: 1;
-  outline-offset: -3px;
+  outline-offset: 1px;
+}
+
+/* MSG-INFO-SECTIONS-01: a slim selection in the Photos-app way: a 2px
+   accent ring on the tile edge, a thin gap in the section colour, and the
+   photo eased inside it with softer corners (no thick double frame). */
+.conversation-info__thumb[data-selected] {
+  background: var(--info-section);
+  box-shadow: inset 0 0 0 2px var(--info-check);
 }
 
 .conversation-info__thumb[data-selected] img {
-  transform: scale(0.88);
-  border-radius: 6px;
-}
-
-.conversation-info__thumb[data-selected] {
-  box-shadow: inset 0 0 0 3px var(--info-check);
+  border-radius: 3px;
+  transform: scale(0.9);
 }
 
 .conversation-info__thumb-error {
@@ -578,17 +624,18 @@
 
 .conversation-info__check {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
   display: inline-grid;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   place-items: center;
-  border: 2px solid #ffffff;
+  border: 1.5px solid #ffffff;
   border-radius: 50%;
-  background: rgb(12 16 22 / 0.28);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  background: rgb(12 16 22 / 0.24);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
   color: #ffffff;
+  transition: background-color 120ms ease;
 }
 
 .conversation-info__thumb[data-selected] .conversation-info__check {
@@ -596,8 +643,8 @@
 }
 
 .conversation-info__check svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   stroke-width: 3;
 }
 
@@ -642,7 +689,7 @@
   text-align: left;
 }
 
-/* A white 40px tile with the file's artwork (or the link glyph). */
+/* A grey 40px tile with the file's artwork (or the link glyph). */
 .conversation-info__file-tile {
   display: grid;
   width: 40px;
@@ -880,7 +927,7 @@
   padding: 0 14px;
   border: 1px solid var(--info-outline);
   border-radius: 8px;
-  background: var(--info-tile);
+  background: var(--info-section);
   color: var(--info-ink);
   cursor: pointer;
   font: inherit;
@@ -934,15 +981,15 @@
   }
 }
 
-/* ---------- Delete: a plain red row, last ---------- */
+/* ---------- Delete: a plain red row in the last section ---------- */
 .conversation-info__danger-zone {
-  padding: 8px;
-  border-top: 1px solid var(--info-line);
+  padding: 6px;
 }
 
 .conversation-info__delete {
   display: flex;
   width: 100%;
+  min-height: 44px;
   align-items: center;
   gap: 12px;
   padding: 10px;
@@ -1374,6 +1421,7 @@
   }
 
   .conversation-info__thumb img,
+  .conversation-info__check,
   .conversation-info__action-circle,
   .conversation-info__details-toggle svg {
     transition: none;
@@ -1388,6 +1436,13 @@
     border: 1px solid CanvasText;
   }
 
+  /* The grey gutters vanish in forced colours: a rule keeps the split. */
+  .conversation-info__details,
+  .conversation-info__shared,
+  .conversation-info__danger-zone {
+    border-top: 1px solid CanvasText;
+  }
+
   .conversation-info__tab[aria-selected="true"] {
     box-shadow: inset 0 -2px 0 Highlight;
   }
@@ -1397,8 +1452,8 @@
   }
 
   .conversation-info__thumb[data-selected] {
-    outline: 3px solid Highlight;
-    outline-offset: -3px;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 
   .conversation-media-viewer__thumb[aria-current="true"] {
