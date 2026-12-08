@@ -75,6 +75,20 @@ export const classSessionQueryKeys = {
     ] as const,
 };
 
+/**
+ * The class detail session window: from the start of yesterday (UTC) for 93
+ * days. The Sessions tab and the rail's next-session card both use it, so
+ * they share one cached list query.
+ */
+export function classSessionListWindow(nowMS: number) {
+  const start = new Date(nowMS);
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - 1);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 93);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
 function shouldRetrySessionQuery(failureCount: number, error: Error) {
   return (
     failureCount < 1 &&

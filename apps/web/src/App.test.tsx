@@ -1300,8 +1300,7 @@ describe("web shell", () => {
     expect(screen.getByText("NET201")).toBeInTheDocument();
     expect(
       await screen.findByText("Đang hoạt động", {
-        selector:
-          '.classroom-detail__identity .class-status[data-status="active"]',
+        selector: '.classroom-detail__meta .class-status[data-status="active"]',
       }),
     ).toBeInTheDocument();
     const activateRequest = fetchMock.mock.calls

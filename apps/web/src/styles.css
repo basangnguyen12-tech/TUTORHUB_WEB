@@ -3885,15 +3885,6 @@ textarea:focus-visible {
   font-size: 13px;
 }
 
-.classroom-detail__identity code {
-  width: fit-content;
-  color: var(--color-accent);
-  font-family: var(--font-family-mono);
-  font-size: 11px;
-  font-weight: var(--font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
 .class-status {
   display: inline-flex;
   width: fit-content;
@@ -4013,13 +4004,6 @@ textarea:focus-visible {
 .classroom-detail__header {
   max-width: 850px;
   padding-bottom: 38px;
-}
-
-.classroom-detail__identity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
 }
 
 .classroom-detail__heading > p {

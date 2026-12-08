@@ -106,7 +106,6 @@ function jsonResponse(body: unknown) {
 function renderPanel(
   fetchMock: ReturnType<typeof vi.fn>,
   mediaRoomsEnabled = false,
-  onOpenMaterials?: () => void,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -123,7 +122,6 @@ function renderPanel(
             <ClassSessionPanel
               classroom={classroom}
               mediaRoomsEnabled={mediaRoomsEnabled}
-              onOpenMaterials={onOpenMaterials}
               schedulingAvailability={availableOperation}
             />
           </MemoryRouter>
@@ -227,7 +225,7 @@ describe("ClassSessionPanel", () => {
     ).toBeVisible();
   });
 
-  it("filters, reorders and offers the ClassIn shortcut cards", async () => {
+  it("filters, reorders and groups the sessions by day", async () => {
     const ended: ClassSession = {
       ...classSession,
       id: "2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091",
@@ -248,8 +246,7 @@ describe("ClassSessionPanel", () => {
       }
       return Promise.reject(new Error(`Unexpected request: ${request.url}`));
     });
-    const onOpenMaterials = vi.fn();
-    renderPanel(fetchMock, false, onOpenMaterials);
+    renderPanel(fetchMock);
 
     await screen.findByRole("heading", { name: classSession.title });
     const titles = () =>
@@ -258,6 +255,11 @@ describe("ClassSessionPanel", () => {
         .map((card) => within(card).getByRole("heading").textContent);
     expect(titles()).toEqual([ended.title, classSession.title]);
     expect(screen.getByText("90 min")).toBeInTheDocument();
+    // Both July sessions sit in one past-day group with a day tile each.
+    const earlier = screen.getByRole("region", { name: "Earlier" });
+    expect(within(earlier).getAllByRole("article")).toHaveLength(2);
+    expect(document.querySelectorAll(".class-session-date")).toHaveLength(2);
+    expect(screen.queryByRole("list", { name: "Class shortcuts" })).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -277,16 +279,7 @@ describe("ClassSessionPanel", () => {
     );
     expect(titles()).toEqual([classSession.title]);
 
-    const shortcuts = screen.getByRole("list", { name: "Class shortcuts" });
-    fireEvent.click(
-      within(shortcuts).getByRole("button", { name: /^Open class materials/ }),
-    );
-    expect(onOpenMaterials).toHaveBeenCalledTimes(1);
-    fireEvent.click(
-      within(shortcuts).getByRole("button", {
-        name: /^Schedule a new session/,
-      }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Schedule session" }));
     expect(
       await screen.findByRole("dialog", { name: "Schedule a session" }),
     ).toBeInTheDocument();

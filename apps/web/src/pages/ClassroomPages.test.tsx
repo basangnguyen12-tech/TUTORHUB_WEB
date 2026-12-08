@@ -1036,7 +1036,7 @@ describe("ClassroomPages P2-04", () => {
     ).toBeInTheDocument();
     expect(
       document.querySelector(
-        '.classroom-detail__identity .class-status[data-status="active"]',
+        '.classroom-detail__meta .class-status[data-status="active"]',
       ),
     ).not.toBeNull();
     expect(
@@ -1777,7 +1777,7 @@ describe("ClassroomPages CLASS-CLASSIN-UI-01", () => {
     ).toBeEnabled();
   });
 
-  it("renders the three-column class detail with a right rail and no to-do list", async () => {
+  it("renders the cleaned-up three-column class detail with a right rail and no to-do list", async () => {
     const fetchMock = vi.fn().mockImplementation((request: Request) => {
       const path = pathOf(request);
       if (path.endsWith(`/api/v1/classes/${classID}`)) {
@@ -1790,9 +1790,19 @@ describe("ClassroomPages CLASS-CLASSIN-UI-01", () => {
     });
     renderClassRoute(`/app/classrooms/${classID}`, fetchMock);
 
-    expect(
-      await screen.findByRole("heading", { level: 1, name: classroom.title }),
-    ).toBeInTheDocument();
+    const title = await screen.findByRole("heading", {
+      level: 1,
+      name: classroom.title,
+    });
+    // The class title, code and status are shown once, in the stage header.
+    expect(screen.getAllByText(classroom.title)).toHaveLength(1);
+    const meta = within(title.closest("header") as HTMLElement).getByRole(
+      "list",
+      { name: "Thông tin lớp" },
+    );
+    expect(within(meta).getByText(classroom.code)).toBeInTheDocument();
+    expect(within(meta).getByText("Asia/Ho_Chi_Minh")).toBeInTheDocument();
+    expect(screen.getAllByText(classroom.code)).toHaveLength(1);
     const rail = screen.getByRole("complementary", {
       name: "Thông tin nhanh của lớp",
     });
@@ -1800,11 +1810,26 @@ describe("ClassroomPages CLASS-CLASSIN-UI-01", () => {
       within(rail)
         .getAllByRole("heading")
         .map((heading) => heading.textContent),
-    ).toEqual(["Thành viên", "Thông tin lớp", "Trao đổi lớp học"]);
-    expect(within(rail).getByText(classroom.code)).toBeInTheDocument();
+    ).toEqual(["Thành viên", "Buổi học tiếp theo", "Trao đổi lớp học"]);
+    expect(
+      await within(rail).findByText("Chưa có buổi học sắp tới."),
+    ).toBeInTheDocument();
+    expect(
+      within(rail).getByRole("link", { name: "Mở trang Lịch" }),
+    ).toHaveAttribute("href", "/app/calendar");
     expect(
       within(rail).getByRole("button", { name: "Mở trao đổi lớp" }),
     ).toBeInTheDocument();
+    // The Sessions tab and the rail read one shared session list query.
+    expect(
+      requestsOf(fetchMock).filter(
+        (request) =>
+          pathOf(request).endsWith("/sessions") &&
+          new URL(request.url).searchParams
+            .get("range_start")
+            ?.endsWith("T00:00:00.000Z"),
+      ),
+    ).toHaveLength(1);
     expect(screen.queryByText(/to-?do/i)).toBeNull();
     expect(
       requestsOf(fetchMock).some((request) =>
@@ -1812,12 +1837,12 @@ describe("ClassroomPages CLASS-CLASSIN-UI-01", () => {
       ),
     ).toBe(false);
 
+    // One scheduling entry point: the empty state, no duplicate shortcuts.
     expect(
-      screen.getByRole("button", { name: /^Lên lịch buổi học mới/ }),
-    ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: /^Mở kho tài liệu lớp/ }),
-    );
+      await screen.findAllByRole("button", { name: "Lên lịch buổi học" }),
+    ).toHaveLength(1);
+    expect(screen.queryByRole("list", { name: "Lối tắt của lớp" })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Tài liệu" }));
     await waitFor(() =>
       expect(screen.getByTestId("location")).toHaveTextContent(
         "?tab=materials",
@@ -1857,10 +1882,13 @@ describe("ClassroomPages CLASS-CLASSIN-UI-01", () => {
     expect(
       within(rail).queryByRole("button", { name: "Mời thành viên vào lớp" }),
     ).toBeNull();
-    // Learners get the calendar shortcut instead of the schedule card.
+    // Learners reach their calendar from the rail's next-session card.
     expect(
-      screen.getByRole("link", { name: /^Xem lịch học của bạn/ }),
+      within(rail).getByRole("link", { name: "Mở trang Lịch" }),
     ).toHaveAttribute("href", "/app/calendar");
+    expect(
+      screen.queryByRole("button", { name: "Lên lịch buổi học" }),
+    ).toBeNull();
     expect(
       requestsOf(fetchMock).some((request) =>
         pathOf(request).endsWith("/roster"),

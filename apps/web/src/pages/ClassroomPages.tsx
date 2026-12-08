@@ -31,6 +31,7 @@ import {
   Copy,
   Ellipsis,
   FolderOpen,
+  Globe,
   ImagePlus,
   Pin,
   PinOff,
@@ -83,6 +84,10 @@ import {
   type ClassCoverTheme,
 } from "../app/classroomPreferences";
 import { useClassRoster } from "../app/classRoster";
+import {
+  classSessionListWindow,
+  useClassSessionList,
+} from "../app/classSessions";
 import { useI18n, type TranslationKey } from "../app/i18n";
 import { useSession } from "../app/session";
 import {
@@ -100,7 +105,16 @@ import { ClassJoinDialog } from "../components/ClassJoinDialog";
 import { ClassManagementPanel } from "../components/ClassManagementPanel";
 import { ClassroomQuickLaunchAction } from "../components/ClassroomQuickLaunchAction";
 import { ClassRosterPanel } from "../components/ClassRosterPanel";
-import { ClassSessionPanel } from "../components/ClassSessionPanel";
+import {
+  ClassSessionDateTile,
+  ClassSessionPanel,
+} from "../components/ClassSessionPanel";
+import {
+  civilDayIndex,
+  createAgendaFormatters,
+  dateTileParts,
+  sessionTimeText,
+} from "../components/classSessionAgenda";
 import { LavieMark } from "../components/LavieMark";
 import { MediaSpaceLaunchAction } from "../components/MediaSpaceLaunchAction";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
@@ -869,31 +883,15 @@ export function ClassroomDetailPage() {
 
   return (
     <article className="page-content classroom-page classroom-detail">
-      <div className="classroom-detail__topbar">
-        <Link className="classroom-back-link" to="/app/classrooms">
-          {t("classroom.backToList")}
-        </Link>
-      </div>
-
       <Tabs
         className="classroom-tabs classroom-detail__layout"
         onValueChange={changeTab}
         value={activeTab}
       >
         <nav className="classroom-detail__nav">
-          <div className="classroom-detail__identity">
-            <ClassCoverArt
-              className="classroom-detail__identity-cover"
-              theme={cover}
-            />
-            <div>
-              <p className="classroom-detail__identity-title">
-                {classroom.title}
-              </p>
-              <code>{classroom.code}</code>
-              <ClassStatus status={classroom.status} />
-            </div>
-          </div>
+          <Link className="classroom-back-link" to="/app/classrooms">
+            {t("classroom.backToList")}
+          </Link>
           <TabsList
             aria-label={t("classroom.tabsLabel")}
             className="classroom-tabs__list"
@@ -934,6 +932,7 @@ export function ClassroomDetailPage() {
             <div className="classroom-detail__heading-row">
               <div className="classroom-detail__heading">
                 <h1>{classroom.title}</h1>
+                <ClassHeaderMeta classroom={classroom} />
                 {classroom.description && <p>{classroom.description}</p>}
               </div>
               <div className="classroom-detail__actions">
@@ -990,7 +989,6 @@ export function ClassroomDetailPage() {
             <ClassSessionPanel
               classroom={classroom}
               mediaRoomsEnabled={mediaRoomsEnabled === true}
-              onOpenMaterials={() => changeTab("materials")}
               schedulingAvailability={schedulingAvailability}
             />
           </TabsContent>
@@ -1078,7 +1076,7 @@ export function ClassroomDetailPage() {
             onOpenMembers={() => changeTab("members")}
             ownerLabel={ownerLabel}
           />
-          <ClassInfoRail classroom={classroom} ownerLabel={ownerLabel} />
+          <ClassNextSessionRail classroom={classroom} />
           <div className="classroom-rail-card classroom-rail-chat">
             <ClassConversationAction classID={classroom.id} />
           </div>
@@ -1252,15 +1250,9 @@ function ClassMembersRail({
   );
 }
 
-function ClassInfoRail({
-  classroom,
-  ownerLabel,
-}: {
-  classroom: ClassroomClass;
-  ownerLabel: string;
-}) {
+/** One line under the class title: status, copyable code and time zone. */
+function ClassHeaderMeta({ classroom }: { classroom: ClassroomClass }) {
   const { t } = useI18n();
-  const headingID = useId();
   const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(
     null,
   );
@@ -1278,42 +1270,37 @@ function ClassInfoRail({
   };
 
   return (
-    <section aria-labelledby={headingID} className="classroom-rail-card">
-      <div className="classroom-rail-card__head">
-        <h2 id={headingID}>{t("classroom.railInfo")}</h2>
-      </div>
-      <dl className="classroom-rail-facts">
-        <div>
-          <dt>{t("classroom.railCode")}</dt>
-          <dd>
-            <code>{classroom.code}</code>
-            <IconButton
-              className="classin-icon-button"
-              label={t("classroom.copyCode")}
-              onClick={() => void copyCode()}
-              size="sm"
-            >
-              <Copy />
-            </IconButton>
-          </dd>
-        </div>
-        <div>
-          <dt>{t("classroom.timezoneLabel")}</dt>
-          <dd>{classroom.timezone}</dd>
-        </div>
-        <div>
-          <dt>{t("classroom.railStatus")}</dt>
-          <dd>
-            <ClassStatus status={classroom.status} />
-          </dd>
-        </div>
-        <div>
-          <dt>{t("classroom.ownerLabel")}</dt>
-          <dd>{ownerLabel}</dd>
-        </div>
-      </dl>
+    <>
+      <ul
+        aria-label={t("classroom.railInfo")}
+        className="classroom-detail__meta"
+      >
+        <li>
+          <ClassStatus status={classroom.status} />
+        </li>
+        <li className="classroom-detail__meta-code">
+          <span>{t("classroom.railCode")}</span>
+          <code>{classroom.code}</code>
+          <IconButton
+            className="classin-icon-button"
+            label={t("classroom.copyCode")}
+            onClick={() => void copyCode()}
+            size="sm"
+            title={t("classroom.copyCode")}
+          >
+            <Copy />
+          </IconButton>
+        </li>
+        <li title={t("classroom.timezoneLabel")}>
+          <Globe aria-hidden="true" />
+          <span className="visually-hidden">
+            {t("classroom.timezoneLabel")}:{" "}
+          </span>
+          {classroom.timezone}
+        </li>
+      </ul>
       {copyStatus && (
-        <p className="classroom-rail-card__note" role="status">
+        <p className="classroom-detail__meta-note" role="status">
           {t(
             copyStatus === "copied"
               ? "classroom.codeCopied"
@@ -1321,6 +1308,133 @@ function ClassInfoRail({
           )}
         </p>
       )}
+    </>
+  );
+}
+
+/**
+ * The rail's next open session. It reads the same cached list query as the
+ * Sessions tab (shared window), so it adds no request of its own there.
+ */
+function ClassNextSessionRail({ classroom }: { classroom: ClassroomClass }) {
+  const { language, t } = useI18n();
+  const headingID = useId();
+  const session = useSession();
+  const tenantID = session.currentUser?.active_tenant?.id;
+  const viewerTimezone =
+    session.currentUser?.user.timezone || classroom.timezone;
+  const locale = language === "vi" ? "vi-VN" : "en-US";
+  const [nowMS] = useState(() => Date.now());
+  const range = useMemo(() => classSessionListWindow(nowMS), [nowMS]);
+  const sessionsQuery = useClassSessionList(
+    tenantID,
+    classroom.id,
+    range.start,
+    range.end,
+  );
+  const formatters = useMemo(
+    () => createAgendaFormatters(locale, viewerTimezone),
+    [locale, viewerTimezone],
+  );
+  const next = useMemo(
+    () =>
+      (sessionsQuery.data?.pages ?? [])
+        .flatMap((page) => page.items)
+        .filter(
+          (item) =>
+            (item.status === "scheduled" || item.status === "live") &&
+            Date.parse(item.ends_at) > nowMS,
+        )
+        .sort(
+          (left, right) =>
+            Date.parse(left.starts_at) - Date.parse(right.starts_at),
+        )[0],
+    [nowMS, sessionsQuery.data?.pages],
+  );
+  const concealed = shouldConcealTenantScopedData(sessionsQuery.error);
+
+  let body;
+  if (sessionsQuery.isPending) {
+    body = (
+      <SkeletonGroup
+        className="classroom-rail-next__loading"
+        label={t("classSession.loading")}
+      >
+        <Skeleton height={48} />
+      </SkeletonGroup>
+    );
+  } else if (next) {
+    const startsAtMS = Date.parse(next.starts_at);
+    const day = civilDayIndex(startsAtMS, formatters);
+    const today = civilDayIndex(nowMS, formatters);
+    const dayLabel =
+      day === today
+        ? t("classSession.groupToday")
+        : day === today + 1
+          ? t("classSession.groupTomorrow")
+          : formatters.weekdayDate.format(new Date(startsAtMS));
+    body = (
+      <div className="classroom-rail-next" data-status={next.status}>
+        <ClassSessionDateTile
+          parts={dateTileParts(startsAtMS, formatters)}
+          status={next.status}
+        />
+        <div className="classroom-rail-next__body">
+          <strong>{next.title}</strong>
+          <time dateTime={next.starts_at}>
+            {dayLabel} ·{" "}
+            {sessionTimeText(next.starts_at, next.ends_at, formatters)}
+          </time>
+          {next.status === "live" && (
+            <span className="classroom-rail-next__live">
+              {t("classSession.live")}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  } else if (sessionsQuery.isError) {
+    body = (
+      <div className="classroom-rail-card__error">
+        <p className="classroom-rail-card__note">
+          {t("classroom.railNextSessionError")}
+        </p>
+        {!concealed && (
+          <Button
+            leadingIcon={<RotateCw />}
+            onClick={() => void sessionsQuery.refetch()}
+            size="sm"
+            variant="quiet"
+          >
+            {t("state.retry")}
+          </Button>
+        )}
+      </div>
+    );
+  } else {
+    body = (
+      <p className="classroom-rail-card__note">
+        {t("classroom.railNextSessionEmpty")}
+      </p>
+    );
+  }
+
+  return (
+    <section aria-labelledby={headingID} className="classroom-rail-card">
+      <div className="classroom-rail-card__head">
+        <h2 id={headingID}>{t("classroom.railNextSession")}</h2>
+        <Link
+          aria-label={t("classroom.railOpenCalendar")}
+          className="th-button th-icon-button th-button--quiet th-button--sm classin-icon-button"
+          title={t("classroom.railOpenCalendar")}
+          to="/app/calendar"
+        >
+          <span aria-hidden="true" className="th-icon-button__icon">
+            <ChevronRight />
+          </span>
+        </Link>
+      </div>
+      {body}
     </section>
   );
 }

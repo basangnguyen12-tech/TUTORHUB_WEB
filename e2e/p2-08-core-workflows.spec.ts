@@ -922,7 +922,7 @@ test("P2-12 closes admin, instructor, and learner workflows through the real UI"
         .click();
       await expect(
         teacherPage.locator(
-          '.classroom-detail__identity .class-status[data-status="archived"]',
+          '.classroom-detail__meta .class-status[data-status="archived"]',
         ),
       ).toBeVisible();
       await teacherPage.getByRole("tab", { name: "Members" }).click();

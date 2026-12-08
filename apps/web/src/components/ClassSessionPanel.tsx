@@ -27,16 +27,18 @@ import {
 import {
   ArrowUpDown,
   CalendarClock,
-  CalendarPlus,
-  FolderOpen,
   Pencil,
   Plus,
   RotateCw,
-  Video,
   X,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+import {
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   civilInputFromInstant,
   isOrderedSessionRange,
@@ -44,6 +46,7 @@ import {
   type OverlapChoice,
 } from "../app/classSessionTime";
 import {
+  classSessionListWindow,
   useCancelClassSession,
   useClassSessionList,
   useCreateClassSession,
@@ -53,13 +56,22 @@ import { useI18n, type TranslationKey } from "../app/i18n";
 import type { TenantOperationAvailability } from "../app/tenantCapabilities";
 import { shouldConcealTenantScopedData } from "../app/tenantDataAccess";
 import { useSession } from "../app/session";
+import {
+  civilDayIndex,
+  createAgendaFormatters,
+  dateTileParts,
+  groupAgenda,
+  monthTitleDate,
+  sessionTimeText,
+  type AgendaBucket,
+  type AgendaFormatters,
+  type DateTileParts,
+} from "./classSessionAgenda";
 import { MediaSpaceLaunchAction } from "./MediaSpaceLaunchAction";
 
 interface ClassSessionPanelProps {
   classroom: ClassroomClass;
   mediaRoomsEnabled?: boolean;
-  /** Shows the ClassIn-style shortcut cards (ref-08) when provided. */
-  onOpenMaterials?: () => void;
   schedulingAvailability: TenantOperationAvailability;
 }
 
@@ -80,14 +92,6 @@ function matchesSessionFilter(session: ClassSession, filter: SessionFilter) {
   return true;
 }
 
-const rangeWindow = () => {
-  const start = new Date();
-  start.setUTCDate(start.getUTCDate() - 1);
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 92);
-  return { start: start.toISOString(), end: end.toISOString() };
-};
-
 function sessionErrorKey(error: Error | null): TranslationKey {
   if (error instanceof APIRequestError && error.status === 403) {
     return "classSession.mutationForbidden";
@@ -104,33 +108,70 @@ function sessionErrorKey(error: Error | null): TranslationKey {
   return "classSession.formError";
 }
 
-function formatSessionRange(
+/** The session in its own class time zone, when that differs from the viewer's. */
+function classTimeText(
   session: ClassSession,
   viewerTimezone: string,
   locale: string,
 ) {
-  const viewerFormatter = new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: viewerTimezone,
-  });
+  if (session.timezone === viewerTimezone) {
+    return undefined;
+  }
   const classFormatter = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: session.timezone,
   });
-  const viewer = `${viewerFormatter.format(new Date(session.starts_at))} – ${viewerFormatter.format(new Date(session.ends_at))}`;
-  const classTime =
-    session.timezone === viewerTimezone
-      ? undefined
-      : `${classFormatter.format(new Date(session.starts_at))} – ${classFormatter.format(new Date(session.ends_at))}`;
-  return { classTime, viewer };
+  return `${classFormatter.format(new Date(session.starts_at))} – ${classFormatter.format(new Date(session.ends_at))}`;
+}
+
+const bucketLabelKeys = {
+  nextWeek: "classSession.groupNextWeek",
+  past: "classSession.groupPast",
+  thisWeek: "classSession.groupThisWeek",
+  today: "classSession.groupToday",
+  tomorrow: "classSession.groupTomorrow",
+} as const satisfies Record<
+  Exclude<AgendaBucket["kind"], "month">,
+  TranslationKey
+>;
+
+function agendaBucketLabel(
+  bucket: AgendaBucket,
+  formatters: AgendaFormatters,
+  t: (key: TranslationKey) => string,
+) {
+  if (bucket.kind !== "month") {
+    return t(bucketLabelKeys[bucket.kind]);
+  }
+  // "tháng 1 năm 2027" reads as a heading once its first letter is upper.
+  const title = formatters.monthTitle.format(monthTitleDate(bucket));
+  return title.charAt(0).toLocaleUpperCase() + title.slice(1);
+}
+
+/** Calendar-page style day tile: weekday over the day of month. */
+export function ClassSessionDateTile({
+  parts,
+  status,
+}: {
+  parts: DateTileParts;
+  status?: ClassSession["status"];
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="class-session-date"
+      data-status={status}
+    >
+      <span className="class-session-date__weekday">{parts.weekday}</span>
+      <span className="class-session-date__day">{parts.day}</span>
+    </span>
+  );
 }
 
 export function ClassSessionPanel({
   classroom,
   mediaRoomsEnabled = false,
-  onOpenMaterials,
   schedulingAvailability,
 }: ClassSessionPanelProps) {
   const { language, t } = useI18n();
@@ -139,7 +180,13 @@ export function ClassSessionPanel({
   const viewerTimezone =
     session.currentUser?.user.timezone || classroom.timezone;
   const locale = language === "vi" ? "vi-VN" : "en-US";
-  const range = useMemo(() => rangeWindow(), []);
+  const [nowMS] = useState(() => Date.now());
+  const range = useMemo(() => classSessionListWindow(nowMS), [nowMS]);
+  const formatters = useMemo(
+    () => createAgendaFormatters(locale, viewerTimezone),
+    [locale, viewerTimezone],
+  );
+  const groupIDPrefix = useId();
   const sessionsQuery = useClassSessionList(
     tenantID,
     classroom.id,
@@ -174,16 +221,146 @@ export function ClassSessionPanel({
     );
     return newestFirst ? sorted.reverse() : sorted;
   }, [filter, items, newestFirst]);
+  const groups = useMemo(() => {
+    const today = civilDayIndex(nowMS, formatters);
+    return groupAgenda(
+      visibleItems,
+      (item) => civilDayIndex(Date.parse(item.starts_at), formatters),
+      today,
+    );
+  }, [formatters, nowMS, visibleItems]);
 
   const canSchedule =
     schedulingAvailability.available &&
     classroom.viewer_access.can_schedule_sessions;
   const concealed = shouldConcealTenantScopedData(sessionsQuery.error);
   const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+  const showEmpty =
+    !sessionsQuery.isPending &&
+    !concealed &&
+    !sessionsQuery.isError &&
+    items.length === 0;
 
   const openCreate = () => {
     setEditing(null);
     setFormOpen(true);
+  };
+
+  const renderSession = (item: ClassSession) => {
+    const startsAtMS = Date.parse(item.starts_at);
+    const classTime = classTimeText(item, viewerTimezone, locale);
+    const editable =
+      canSchedule &&
+      item.status === "scheduled" &&
+      item.viewer_access.can_update;
+    const cancellable =
+      canSchedule &&
+      item.status === "scheduled" &&
+      item.viewer_access.can_cancel;
+    const canOpenMedia =
+      mediaRoomsEnabled &&
+      classroom.status === "active" &&
+      (item.status === "scheduled" || item.status === "live");
+    const canStartMedia = item.viewer_access.can_update;
+    const minutes = Math.max(
+      0,
+      Math.round((Date.parse(item.ends_at) - startsAtMS) / 60_000),
+    );
+    return (
+      <article
+        className="class-session-card"
+        data-status={item.status}
+        key={item.id}
+      >
+        <ClassSessionDateTile
+          parts={dateTileParts(startsAtMS, formatters)}
+          status={item.status}
+        />
+        <div className="class-session-card__body">
+          <h4>{item.title}</h4>
+          <p className="class-session-card__meta">
+            <time
+              dateTime={item.starts_at}
+              title={t("classSession.viewerTime")}
+            >
+              <span className="visually-hidden">
+                {formatters.fullDate.format(new Date(startsAtMS))},{" "}
+              </span>
+              {sessionTimeText(item.starts_at, item.ends_at, formatters)}
+            </time>
+            <span>{t("classSession.durationMinutes", { minutes })}</span>
+            {item.status !== "scheduled" && (
+              <StatusBadge
+                tone={
+                  item.status === "cancelled"
+                    ? "danger"
+                    : item.status === "ended"
+                      ? "neutral"
+                      : "success"
+                }
+              >
+                {item.status === "cancelled"
+                  ? t("classSession.cancelled")
+                  : item.status === "live"
+                    ? t("classSession.live")
+                    : t("classSession.ended")}
+              </StatusBadge>
+            )}
+          </p>
+          {classTime && (
+            <small className="class-session-card__class-time">
+              {t("classSession.classTime", { timezone: item.timezone })}:{" "}
+              {classTime}
+            </small>
+          )}
+          {item.description && (
+            <p className="class-session-card__description">
+              {item.description}
+            </p>
+          )}
+        </div>
+        {(canOpenMedia ||
+          ((editable || cancellable) && item.status === "scheduled")) && (
+          <div className="class-session-card__actions">
+            {canOpenMedia && (
+              <MediaSpaceLaunchAction
+                canStart={canStartMedia}
+                source={{
+                  class_session_id: item.id,
+                  kind: "class_session",
+                }}
+                tenantID={tenantID}
+              />
+            )}
+            {editable && (
+              <IconButton
+                className="classin-icon-button"
+                label={t("classSession.editAction")}
+                onClick={() => {
+                  setEditing(item);
+                  setFormOpen(true);
+                }}
+                size="sm"
+                title={t("classSession.editAction")}
+              >
+                <Pencil />
+              </IconButton>
+            )}
+            {cancellable && (
+              <IconButton
+                className="classin-icon-button class-session-card__cancel"
+                label={t("classSession.cancelAction")}
+                onClick={() => setCancelTarget(item)}
+                size="sm"
+                title={t("classSession.cancelAction")}
+              >
+                <X />
+              </IconButton>
+            )}
+          </div>
+        )}
+      </article>
+    );
   };
 
   return (
@@ -216,86 +393,38 @@ export function ClassSessionPanel({
           ))}
         </div>
         <div className="class-session-panel__tools">
-          <IconButton
-            className="classin-icon-button"
-            label={
-              newestFirst
-                ? t("classSession.sortNewest")
-                : t("classSession.sortOldest")
-            }
-            onClick={() => setNewestFirst((current) => !current)}
-            size="sm"
-          >
-            <ArrowUpDown />
-          </IconButton>
-          {canSchedule && (
+          {items.length > 1 && (
+            <IconButton
+              className="classin-icon-button"
+              label={
+                newestFirst
+                  ? t("classSession.sortNewest")
+                  : t("classSession.sortOldest")
+              }
+              onClick={() => setNewestFirst((current) => !current)}
+              size="sm"
+              title={
+                newestFirst
+                  ? t("classSession.sortNewest")
+                  : t("classSession.sortOldest")
+              }
+            >
+              <ArrowUpDown />
+            </IconButton>
+          )}
+          {canSchedule && !showEmpty && (
             <Button
-              className="classin-cta"
+              className="classin-secondary-pill"
               leadingIcon={<Plus />}
               onClick={openCreate}
               size="sm"
+              variant="secondary"
             >
               {t("classSession.scheduleAction")}
             </Button>
           )}
         </div>
       </div>
-
-      {onOpenMaterials && classroom.status === "active" && (
-        <ul
-          aria-label={t("classSession.quickActionsLabel")}
-          className="class-quick-cards"
-        >
-          <li>
-            {canSchedule ? (
-              <button
-                className="class-quick-card"
-                data-tone="ice"
-                onClick={openCreate}
-                type="button"
-              >
-                <span aria-hidden="true" className="class-quick-card__icon">
-                  <CalendarPlus />
-                </span>
-                <span className="class-quick-card__text">
-                  <strong>{t("classSession.quickScheduleTitle")}</strong>
-                  <span>{t("classSession.quickScheduleDescription")}</span>
-                </span>
-              </button>
-            ) : (
-              <Link
-                className="class-quick-card"
-                data-tone="ice"
-                to="/app/calendar"
-              >
-                <span aria-hidden="true" className="class-quick-card__icon">
-                  <CalendarClock />
-                </span>
-                <span className="class-quick-card__text">
-                  <strong>{t("classSession.quickCalendarTitle")}</strong>
-                  <span>{t("classSession.quickCalendarDescription")}</span>
-                </span>
-              </Link>
-            )}
-          </li>
-          <li>
-            <button
-              className="class-quick-card"
-              data-tone="lilac"
-              onClick={onOpenMaterials}
-              type="button"
-            >
-              <span aria-hidden="true" className="class-quick-card__icon">
-                <FolderOpen />
-              </span>
-              <span className="class-quick-card__text">
-                <strong>{t("classSession.quickMaterialsTitle")}</strong>
-                <span>{t("classSession.quickMaterialsDescription")}</span>
-              </span>
-            </button>
-          </li>
-        </ul>
-      )}
 
       {sessionsQuery.isPending && (
         <SkeletonGroup
@@ -374,22 +503,25 @@ export function ClassSessionPanel({
           />
         )}
 
-      {!sessionsQuery.isPending &&
-        !concealed &&
-        !sessionsQuery.isError &&
-        items.length === 0 && (
-          <EmptyState
-            actions={
-              canSchedule ? (
-                <Button leadingIcon={<Plus />} onClick={openCreate}>
-                  {t("classSession.scheduleAction")}
-                </Button>
-              ) : undefined
-            }
-            description={t("classSession.emptyDescription")}
-            title={t("classSession.emptyTitle")}
-          />
-        )}
+      {showEmpty && (
+        <EmptyState
+          actions={
+            canSchedule ? (
+              <Button
+                className="classin-secondary-pill"
+                leadingIcon={<Plus />}
+                onClick={openCreate}
+                variant="secondary"
+              >
+                {t("classSession.scheduleAction")}
+              </Button>
+            ) : undefined
+          }
+          className="class-session-panel__empty"
+          description={t("classSession.emptyDescription")}
+          title={t("classSession.emptyTitle")}
+        />
+      )}
 
       {!concealed && items.length > 0 && visibleItems.length === 0 && (
         <p className="class-session-panel__filtered-empty" role="status">
@@ -398,108 +530,31 @@ export function ClassSessionPanel({
       )}
 
       {!concealed && visibleItems.length > 0 && (
-        <div className="class-session-list">
-          {visibleItems.map((item) => {
-            const rangeText = formatSessionRange(item, viewerTimezone, locale);
-            const editable = canSchedule && item.viewer_access.can_update;
-            const cancellable = canSchedule && item.viewer_access.can_cancel;
-            const canOpenMedia =
-              mediaRoomsEnabled &&
-              classroom.status === "active" &&
-              (item.status === "scheduled" || item.status === "live");
-            const canStartMedia = item.viewer_access.can_update;
-            const minutes = Math.max(
-              0,
-              Math.round(
-                (Date.parse(item.ends_at) - Date.parse(item.starts_at)) /
-                  60_000,
-              ),
-            );
+        <div className="class-session-agenda">
+          {groups.map((group) => {
+            const headingID = `${groupIDPrefix}-${group.key}`;
             return (
-              <article
-                className="class-session-card"
-                data-status={item.status}
-                key={item.id}
+              <section
+                aria-labelledby={headingID}
+                className="class-session-group"
+                data-bucket={group.bucket.kind}
+                key={group.key}
               >
-                <span aria-hidden="true" className="class-session-card__icon">
-                  {item.status === "live" ? <Video /> : <CalendarClock />}
-                </span>
-                <div className="class-session-card__body">
-                  <h3>{item.title}</h3>
-                  <p className="class-session-card__meta">
-                    <StatusBadge
-                      tone={
-                        item.status === "cancelled"
-                          ? "danger"
-                          : item.status === "ended"
-                            ? "neutral"
-                            : "success"
-                      }
-                    >
-                      {item.status === "cancelled"
-                        ? t("classSession.cancelled")
-                        : item.status === "live"
-                          ? t("classSession.live")
-                          : item.status === "ended"
-                            ? t("classSession.ended")
-                            : t("classSession.scheduled")}
-                    </StatusBadge>
-                    <time dateTime={item.starts_at}>{rangeText.viewer}</time>
-                    <span>
-                      {t("classSession.durationMinutes", { minutes })}
-                    </span>
-                    <small>{t("classSession.viewerTime")}</small>
-                  </p>
-                  {rangeText.classTime && (
-                    <small className="class-session-card__class-time">
-                      {t("classSession.classTime", {
-                        timezone: item.timezone,
-                      })}
-                      : {rangeText.classTime}
-                    </small>
-                  )}
-                  {item.description && <p>{item.description}</p>}
+                <div className="class-session-group__head">
+                  <h3 id={headingID}>
+                    {agendaBucketLabel(group.bucket, formatters, t)}
+                  </h3>
+                  <span
+                    aria-hidden="true"
+                    className="class-session-group__count"
+                  >
+                    {group.items.length}
+                  </span>
                 </div>
-                {(canOpenMedia ||
-                  ((editable || cancellable) &&
-                    item.status === "scheduled")) && (
-                  <div className="class-session-card__actions">
-                    {canOpenMedia && (
-                      <MediaSpaceLaunchAction
-                        canStart={canStartMedia}
-                        source={{
-                          class_session_id: item.id,
-                          kind: "class_session",
-                        }}
-                        tenantID={tenantID}
-                      />
-                    )}
-                    {editable && (
-                      <Button
-                        leadingIcon={<Pencil />}
-                        onClick={() => {
-                          setEditing(item);
-                          setFormOpen(true);
-                        }}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        {t("classSession.editAction")}
-                      </Button>
-                    )}
-                    {cancellable && (
-                      <Button
-                        leadingIcon={<X />}
-                        onClick={() => setCancelTarget(item)}
-                        size="sm"
-                        variant="danger"
-                      >
-                        {t("classSession.cancelAction")}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </article>
+                <div className="class-session-list">
+                  {group.items.map((item) => renderSession(item))}
+                </div>
+              </section>
             );
           })}
         </div>
