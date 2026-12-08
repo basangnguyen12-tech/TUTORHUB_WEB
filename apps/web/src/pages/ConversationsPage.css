@@ -3750,19 +3750,6 @@
   flex: none;
 }
 
-.conversation-card__person {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  margin: 0;
-  font-size: 14px;
-}
-
-.conversation-card__person strong {
-  overflow-wrap: anywhere;
-}
-
 .conversation-card__title {
   font-size: 15px;
   line-height: 1.35;
@@ -3829,82 +3816,177 @@
   color: var(--color-danger);
 }
 
-/* ---------- Contact card: person on top, one full-width action below ---------- */
+/* ---------- MSG-CONTACT-CARD-ID-01: the contact card is its icon ----------
+ * IdCardIcon (lucide id-card) is a 20x14 frame with rx 2, a head (r 3)
+ * whose shoulders (r 4) stand on the bottom edge at the left, and two short
+ * lines on the right. The card copies it: the same 10:7 frame and corner
+ * ratio, a line-weight border in place of a shadow, a head-and-shoulders
+ * bust standing on the bottom edge (shoulders 4/3 of the head, as in the
+ * icon) drawn white in the frame's ink line, and the label, name and action
+ * as the lines on the right.
+ * aspect-ratio is only a preferred size: the card is no scroll container
+ * (overflow: clip is not one), so a long name or an error still grows it
+ * instead of being clipped; the clip only trims the shoulders to the
+ * rounded bottom corner.
+ */
 .conversation-card--contact {
-  gap: 0;
+  /* Frame and bust share one ink line, as the icon's single stroke does
+     (near-black in light, near-white in dark). */
+  --contact-card-outline: var(--msg-ink);
+  /* The bust takes the thread's own surface: white in light, the darker
+     thread colour in dark, so it reads as cut out of the grey card. */
+  --contact-card-bust: var(--msg-surface);
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
   /* A fixed width: the bubble shrinks to its content, so a percentage
-     would let a short name narrow the card. */
-  width: 280px;
+     would let a short name narrow the card. 248px still fits a usual
+     three-word name ("Nguyễn Văn An") on one line at 15.5px Inter. */
+  width: 248px;
   max-width: 100%;
-  padding: 0;
-  overflow: hidden;
+  aspect-ratio: 10 / 7;
+  overflow: clip;
+  padding: 0 12px 0 14px;
+  border: 1.5px solid var(--contact-card-outline);
+  /* rx 2 on a 20-wide frame. */
+  border-radius: 24px;
+  /* The received-bubble grey, so the card stands off the white thread like
+     any other message. Text on it keeps AA: ink (14.5:1), muted #5f6875
+     (5.1:1) and danger #b4232c (5.9:1) on #f3f4f6. */
+  background: var(--msg-bubble);
+  box-shadow: none;
+  /* Anchors the corner icon. */
+  position: relative;
 }
 
-.conversation-card--contact .conversation-card__body {
-  display: grid;
-  gap: 12px;
-  padding: 12px 14px 14px;
+/* The id-card icon in the top-left corner, above the head, in the frame's
+   ink. At 20px its 1.8 stroke on the 24 grid draws 1.5px, the frame's own
+   line. Out of the grid flow, so it never moves the bust or the photo. */
+.conversation-card__corner-icon {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+  color: var(--contact-card-outline);
 }
 
-.conversation-card--contact .conversation-card__person {
-  gap: 12px;
+/* Unavailable: the same card, its frame and bust lines muted and
+   dashed. */
+.conversation-card--contact.conversation-card--muted {
+  --contact-card-outline: var(--msg-muted);
 }
 
-.conversation-card--contact .conversation-person-avatar {
-  width: 44px;
-  height: 44px;
-  flex: none;
+.conversation-card--contact.conversation-card--muted,
+.conversation-card--muted .conversation-card__head,
+.conversation-card--muted .conversation-card__shoulders {
+  border-style: dashed;
 }
 
-.conversation-card__person-text {
-  display: grid;
+/* The bust fills the column's height so the shoulders stand on the frame. */
+.conversation-card__photo {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   gap: 3px;
-  min-width: 0;
 }
 
-.conversation-card--contact .conversation-card__person strong {
-  font-size: 15px;
+.conversation-card__photo .conversation-person-avatar,
+.conversation-card__head {
+  width: 68px;
+  height: 68px;
+  flex: none;
+  border: 1.5px solid var(--contact-card-outline);
+  border-radius: 50%;
+  background: var(--contact-card-bust);
+  box-shadow: none;
+}
+
+/* The disc is the head: the default figure inside it would draw a second
+   person. A profile photo still fills it. */
+.conversation-card__photo
+  .user-avatar[data-avatar="default"]
+  .user-avatar__figure {
+  display: none;
+}
+
+/* Open at the bottom: the shoulders' line ends on the frame, as in the
+   icon. */
+.conversation-card__shoulders {
+  width: 90px;
+  height: 45px;
+  flex: none;
+  border: 1.5px solid var(--contact-card-outline);
+  border-bottom: 0;
+  border-radius: 45px 45px 0 0;
+  background: var(--contact-card-bust);
+}
+
+/* A profile photo already shows a head and shoulders, so it drops the drawn
+   body: one large circle, centred in the column. A photo that fails to load
+   falls back to the default avatar, and the drawn bust comes back with it. */
+.conversation-card__photo:has(> .user-avatar[data-avatar="photo"]) {
+  justify-content: center;
+}
+
+.conversation-card__photo .user-avatar[data-avatar="photo"] {
+  width: 88px;
+  height: 88px;
+}
+
+.conversation-card__photo:has(> .user-avatar[data-avatar="photo"])
+  > .conversation-card__shoulders {
+  display: none;
+}
+
+.conversation-card--contact .conversation-card__eyebrow {
+  font-size: 12px;
+}
+
+.conversation-card__details {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  justify-items: start;
+  padding: 14px 0;
+}
+
+.conversation-card__name {
+  margin: 0;
+  color: var(--msg-ink);
+  font-size: 15.5px;
   font-weight: var(--font-weight-semibold);
-  line-height: 1.35;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.conversation-card__name--muted {
+  color: var(--msg-muted);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
 }
 
 /* "Bạn" on the viewer's own card, which has no action. */
 .conversation-card__chip {
-  justify-self: start;
+  margin-top: 2px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--msg-fill);
+  /* White on the grey card. */
+  background: var(--msg-surface);
   color: var(--msg-muted);
   font-size: 11.5px;
   font-weight: var(--font-weight-medium);
-}
-
-.conversation-card__person--muted {
-  color: var(--msg-muted);
-  font-size: 13.5px;
-  font-weight: var(--font-weight-medium);
-}
-
-.conversation-card__muted-avatar {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--msg-muted) 12%, var(--msg-fill));
-  color: var(--msg-muted);
-}
-
-.conversation-card__muted-avatar svg {
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
 }
 
 .conversation-card--contact .conversation-card__error {
   display: flex;
   align-items: flex-start;
   gap: 6px;
+  margin-top: 2px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -3915,41 +3997,40 @@
   margin-top: 2px;
 }
 
-.conversation-card__footer {
-  border-top: 1px solid var(--msg-line);
-}
-
-.conversation-card__footer-action {
-  display: flex;
-  width: 100%;
-  height: 40px;
+/* The action is the card's last line: a compact white pill on the grey card,
+   not a footer bar. */
+.conversation-card__action {
+  display: inline-flex;
+  height: 32px;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 0 13px;
+  border: 1px solid var(--msg-line);
+  border-radius: 999px;
+  background: var(--msg-surface);
   color: var(--msg-ink);
   cursor: pointer;
   font: inherit;
   font-size: 13.5px;
   font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
 }
 
-.conversation-card__footer-action:hover {
-  background: var(--msg-hover, rgb(0 0 0 / 0.04));
+.conversation-card__action:hover {
+  background: color-mix(in srgb, var(--msg-ink) 8%, var(--msg-surface));
 }
 
-.conversation-card__footer-action:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--msg-focus, #185d98);
+.conversation-card__action:focus-visible {
+  outline: 2px solid var(--msg-focus, #185d98);
+  outline-offset: 2px;
 }
 
-.conversation-card__footer-action[aria-disabled="true"] {
+.conversation-card__action[aria-disabled="true"] {
   cursor: progress;
 }
 
-.conversation-card__footer-action svg {
+.conversation-card__action svg {
   width: var(--icon-size-sm);
   height: var(--icon-size-sm);
   flex: none;
@@ -4161,13 +4242,12 @@
   font-size: 13px;
 }
 
+/* MSG-CONTACT-CARD-ID-01: the preview is the sent card itself, which draws
+   its own frame, so the label and card sit bare, without a second box. */
 .composer-card-dialog__preview {
   display: grid;
   gap: 6px;
-  padding: 12px 14px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 16px;
-  background: var(--neutral-field);
+  justify-items: start;
 }
 
 .composer-card-dialog__preview-label {
@@ -4301,7 +4381,10 @@
 
 @media (forced-colors: active) {
   .conversation-card,
-  .composer-card-dialog__preview,
+  .conversation-card__photo .conversation-person-avatar,
+  .conversation-card__head,
+  .conversation-card__shoulders,
+  .conversation-card__action,
   .composer-duration span {
     border-color: CanvasText;
   }

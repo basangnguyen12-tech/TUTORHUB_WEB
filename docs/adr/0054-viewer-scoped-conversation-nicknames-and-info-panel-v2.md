@@ -45,10 +45,16 @@ Following `MSG-UX-POLISH-01..03` ([ADR-0053](0053-messaging-presence-room-metada
 - **Bounded Auto-Pagination**:
   - When viewing `Ảnh` or `Tệp` and `conversation.shared_media_counts` reports a non-zero server total while currently loaded message pages yield fewer items and `hasNextPage` is true, the panel automatically triggers `fetchNextPage` sequentially until matching items appear or history ends. `Liên kết` (which has no server pre-count) retains the explicit `"Tải thêm"` button.
 
-### 3. Contact Card (`MessageEmbedCard`) States
+### 3. Contact Card (`ContactCardFace` & `MessageEmbedCard`) States
 
-- Full-width footer button `"Nhắn tin"` (`MessageCircle`) on actionable peer cards; cards referencing `actorID` display a `"Bạn"` chip and omit the footer action.
-- Transient errors keep the footer action as `"Thử lại"`, whereas terminal errors (`403`, `404`, `503` / `feature_disabled`) surface an alert message and hide the action button. Unavailable member cards render a muted circular `UserX` placeholder.
+- **10:7 ID-Card Artwork (`MSG-CONTACT-CARD-ID-01`)**: Contact cards render via the shared `ContactCardFace` component (`248×174px`, `aspect-ratio: 10 / 7`, `border-radius: 24px`, `1.5px solid var(--contact-card-outline)`, `background: var(--msg-bubble)`), modeled directly after `IdCardIcon`:
+  - A `20px` (`--icon-size-lg`) `IdCardIcon` corner mark sits at the top-left corner above the bust.
+  - Left `90px` column draws a cut-out white/surface bust (`68px` circular head + `90×45px` rounded shoulders standing flush on the bottom card edge). If a real profile photo (`user-avatar[data-avatar="photo"]`) is supplied in a future API extension, CSS `:has()` automatically centers an `88px` circular photo and hides the drawn shoulders without changing OpenAPI/Core API in this slice.
+  - Right column stacks the `"Danh thiếp"` eyebrow, display name, and a compact white pill action `"Nhắn tin"` (`MessageCircleTextIcon`, `height: 32px`) on peer cards, or a `"Bạn"` chip on cards referencing `actorID` (with no action button).
+  - `"Gửi danh thiếp"` (`ContactCardDialog`) renders the exact same `ContactCardFace` inside `"Xem trước"` (without the outer secondary preview box or recipient action button) so senders preview the true thread card.
+- **Error & Unavailable Handling**:
+  - Transient errors keep the pill button as `"Thử lại"`, whereas terminal errors (`403`, `404`, `503` / `feature_disabled`) surface an inline alert message and hide the action button.
+  - Unavailable member cards (`avatar === null`) apply `.conversation-card--muted`, rendering the frame, empty head, and shoulders with a muted dashed border (`border-style: dashed`).
 
 ## Consequences
 

@@ -2128,11 +2128,21 @@ describe("ConversationMessages", () => {
         card.querySelector('.user-avatar[data-avatar="default"]'),
       ).not.toBeNull();
       expect(card).not.toHaveTextContent("NA");
+      // MSG-CONTACT-CARD-ID-01: the avatar is the head of a drawn bust.
       expect(
-        screen.getByRole("region", {
-          name: "This person is no longer available",
-        }),
-      ).not.toHaveTextContent("Message");
+        card.querySelector(
+          '.conversation-card__photo[aria-hidden="true"] .conversation-card__shoulders',
+        ),
+      ).not.toBeNull();
+      const unavailable = screen.getByRole("region", {
+        name: "This person is no longer available",
+      });
+      expect(unavailable).not.toHaveTextContent("Message");
+      // No avatar: an empty head, still standing on its shoulders.
+      expect(
+        unavailable.querySelector(".conversation-card__head"),
+      ).not.toBeNull();
+      expect(unavailable.querySelector(".user-avatar")).toBeNull();
       const own = screen.getByRole("region", {
         name: "Contact card for TutorHub Teacher",
       });
@@ -2309,6 +2319,16 @@ describe("ConversationMessages", () => {
       fireEvent.click(
         within(dialog).getByRole("radio", { name: /TutorHub Student/ }),
       );
+      // MSG-CONTACT-CARD-ID-01: the preview is the card the thread will show,
+      // without the recipients' action.
+      const preview = within(dialog).getByRole("region", {
+        name: /^Contact card for TutorHub Student/,
+      });
+      expect(preview).toHaveTextContent("Contact card");
+      expect(
+        preview.querySelector(".conversation-card__shoulders"),
+      ).not.toBeNull();
+      expect(within(preview).queryByRole("button")).not.toBeInTheDocument();
       fireEvent.click(send);
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),

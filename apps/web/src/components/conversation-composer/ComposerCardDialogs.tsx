@@ -26,10 +26,12 @@ import {
   contactCandidates,
   type InstantClassDuration,
 } from "./composerCards";
+import { ContactCardFace } from "./ContactCardFace";
 
 /**
  * MSG-COMPOSER-TOOLS-01: pick one contact, preview the card, send it. The
- * server re-checks that the contact is shareable.
+ * server re-checks that the contact is shareable. MSG-CONTACT-CARD-ID-01:
+ * the preview is the same card face the thread shows.
  */
 export function ContactCardDialog({
   actorID,
@@ -194,10 +196,13 @@ export function ContactCardDialog({
               <span className="composer-card-dialog__preview-label">
                 {t("conversations.contactCardPreviewLabel")}
               </span>
-              <p className="conversation-card__person">
-                {avatar(selected.name, selected.userID)}
-                <strong>{selected.name}</strong>
-              </p>
+              <ContactCardFace
+                avatar={avatar(selected.name, selected.userID)}
+                label={t("conversations.contactCardLabel", {
+                  name: selected.name,
+                })}
+                name={selected.name}
+              />
             </div>
           )}
           {error && (

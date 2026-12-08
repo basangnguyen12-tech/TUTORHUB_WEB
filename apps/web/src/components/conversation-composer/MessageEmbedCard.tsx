@@ -1,10 +1,4 @@
-import {
-  ArrowRight,
-  CircleAlert,
-  LoaderCircle,
-  MessageCircle,
-  UserX,
-} from "lucide-react";
+import { ArrowRight, CircleAlert, LoaderCircle } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -17,7 +11,7 @@ import { useCreateDirectConversation } from "../../app/conversations";
 import { useI18n } from "../../app/i18n";
 import { MediaSpaceNotReadyError } from "../../app/mediaSpaces";
 import { ChatStickerView } from "../../features/media/ChatExpressionPicker";
-import { IdCardIcon } from "../ConversationToolIcons";
+import { MessageCircleTextIcon } from "../ConversationToolIcons";
 import { ClassroomIcon } from "../SidebarNavIcons";
 import {
   cardErrorKey,
@@ -28,6 +22,7 @@ import {
   type InstantClassEmbed,
   type MessageEmbed,
 } from "./composerCards";
+import { ContactCardFace } from "./ContactCardFace";
 
 /**
  * MSG-COMPOSER-TOOLS-01: renders the server-resolved card of a message. The
@@ -85,27 +80,9 @@ function ContactCardView({
   const userID = embed.available ? embed.user_id : undefined;
 
   if (!name || !userID) {
+    const unavailable = t("conversations.contactCardUnavailable");
     return (
-      <section
-        aria-label={t("conversations.contactCardUnavailable")}
-        className="conversation-card conversation-card--contact conversation-card--muted"
-      >
-        <div className="conversation-card__body">
-          <span className="conversation-card__eyebrow">
-            <IdCardIcon />
-            {t("conversations.contactCardEyebrow")}
-          </span>
-          <p className="conversation-card__person conversation-card__person--muted">
-            <span
-              aria-hidden="true"
-              className="conversation-card__muted-avatar"
-            >
-              <UserX />
-            </span>
-            {t("conversations.contactCardUnavailable")}
-          </p>
-        </div>
-      </section>
+      <ContactCardFace avatar={null} label={unavailable} name={unavailable} />
     );
   }
 
@@ -127,63 +104,50 @@ function ContactCardView({
     );
   };
   return (
-    <section
-      aria-label={t("conversations.contactCardLabel", { name })}
-      className="conversation-card conversation-card--contact"
+    <ContactCardFace
+      avatar={avatar(name, userID)}
+      label={t("conversations.contactCardLabel", { name })}
+      name={name}
     >
-      <div className="conversation-card__body">
-        <span className="conversation-card__eyebrow">
-          <IdCardIcon />
-          {t("conversations.contactCardEyebrow")}
+      {self && (
+        <span className="conversation-card__chip">
+          {t("conversations.contactCardYou")}
         </span>
-        <div className="conversation-card__person">
-          {avatar(name, userID)}
-          <span className="conversation-card__person-text">
-            <strong>{name}</strong>
-            {self && (
-              <span className="conversation-card__chip">
-                {t("conversations.contactCardYou")}
-              </span>
+      )}
+      {error && (
+        <p className="conversation-card__error" role="alert">
+          <CircleAlert aria-hidden="true" />
+          {t(error)}
+        </p>
+      )}
+      {!self && !final && (
+        <button
+          aria-busy={opening || undefined}
+          aria-disabled={opening || undefined}
+          className="conversation-card__action"
+          onClick={open}
+          type="button"
+        >
+          {opening ? (
+            <LoaderCircle
+              aria-hidden="true"
+              className="conversation-card__spin"
+            />
+          ) : (
+            <MessageCircleTextIcon />
+          )}
+          <span>
+            {t(
+              opening
+                ? "conversations.contactCardOpening"
+                : error
+                  ? "conversations.contactCardRetry"
+                  : "conversations.contactCardMessage",
             )}
           </span>
-        </div>
-        {error && (
-          <p className="conversation-card__error" role="alert">
-            <CircleAlert aria-hidden="true" />
-            {t(error)}
-          </p>
-        )}
-      </div>
-      {!self && !final && (
-        <div className="conversation-card__footer">
-          <button
-            aria-busy={opening || undefined}
-            aria-disabled={opening || undefined}
-            className="conversation-card__footer-action"
-            onClick={open}
-            type="button"
-          >
-            {opening ? (
-              <LoaderCircle
-                aria-hidden="true"
-                className="conversation-card__spin"
-              />
-            ) : (
-              <MessageCircle aria-hidden="true" />
-            )}
-            <span>
-              {t(
-                opening
-                  ? "conversations.contactCardOpening"
-                  : error
-                    ? "conversations.contactCardRetry"
-                    : "conversations.contactCardMessage",
-              )}
-            </span>
-          </button>
-        </div>
+        </button>
       )}
-    </section>
+    </ContactCardFace>
   );
 }
 
