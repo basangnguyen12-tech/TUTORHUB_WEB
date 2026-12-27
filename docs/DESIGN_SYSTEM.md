@@ -66,6 +66,13 @@ có thêm outline/underline/icon hoặc text ink tối. Control boundary dẫn x
 non-text contrast 3:1; giá trị đề xuất hiện tại là `#838276` trên cream, không dùng
 `#8B8A7E` sát ngưỡng.
 
+### 3.2 Overview (`/app/home`) EdTech Bento direction (`HOME-BENTO-COLOR-01`)
+
+Trang Tổng quan (`/app/home`, `apps/web/src/pages/HomePage.css`) được phép áp dụng ngôn ngữ **EdTech Bento đa sắc có nghĩa** tách biệt với các form quản trị mật độ cao:
+
+- **5 sắc độ gắn nghĩa dữ liệu (`data-tone` → `--tone-{tint,strong,line,ink,fill,on}`)**: `sky` (Lịch & phiên học), `emerald` (Lớp học), `indigo` (Tin nhắn & workspace), `amber` (Thông báo), `rose` (Tệp học liệu). Component không gán cứng mã màu vật lý mà đọc qua `--tone-*` ở cả Light và `[data-theme="dark"]`, mọi cặp chữ/nền và biên focus bắt buộc đạt WCAG 2.2 AA (`>= 4.5:1` chữ thường, `>= 3:1` UI/focus) kèm hỗ trợ `forced-colors` và `prefers-reduced-motion`.
+- **Ngoại lệ bo góc & khung thẻ Bento**: Riêng bề mặt `/app/home` dùng bo góc mềm (`18–24px` cho Hero/thẻ lối tắt/khung Bento, `999px` cho thanh tìm kiếm pill & chip thông tin) và cho phép mô hình _khung thư mục màu bọc tờ nội dung trắng_ (`.home-card` bọc `.home-card__sheet`) để phân tách rõ 3 nhóm hoạt động mà không dùng đổ bóng nặng.
+
 ## 4. Token
 
 Feature chỉ dùng token semantic như `--color-text`, `--color-surface`,
