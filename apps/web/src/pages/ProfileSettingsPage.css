@@ -1,68 +1,1178 @@
-/* AUTH-03B: password card on /app/settings. */
+/*
+ * MGMT-UI-REDESIGN-01: account settings (`/app/settings`) and its cards.
+ *
+ * Same five hues as Home, each standing for one kind of thing on this page:
+ * sky is the system and signed-in devices, indigo the person, amber the ways
+ * to sign in, emerald protection that is on, rose settings themselves and
+ * whatever ends a session. Components read `--tone-*`, which `data-tone`
+ * binds. Every text and icon pair passes WCAG 2.2 AA in both themes; light
+ * amber is too pale to be a shape on its own, so it carries its dark `on` ink.
+ *
+ * The page splits on the screen's width; what is inside a card follows the
+ * card's own width.
+ */
 
+/* ---------- Palette ---------- */
+.profile-settings {
+  --ps-heading: #2a2266;
+  --ps-focus: #3f35b5;
+  --ps-sky-tint: #e4f3ff;
+  --ps-sky-strong: #d3eafe;
+  --ps-sky-line: #b9dcf8;
+  --ps-sky-ink: #0b5a96;
+  --ps-sky-fill: #1874c4;
+  --ps-sky-on: #ffffff;
+  --ps-indigo-tint: #eeedff;
+  --ps-indigo-strong: #e6e4ff;
+  --ps-indigo-line: #d0ccfb;
+  --ps-indigo-ink: #4338b8;
+  --ps-indigo-fill: #5a4fe0;
+  --ps-indigo-on: #ffffff;
+  --ps-amber-tint: #fff1d6;
+  --ps-amber-strong: #ffe7bb;
+  --ps-amber-line: #f3d594;
+  --ps-amber-ink: #874706;
+  --ps-amber-fill: #f5a623;
+  --ps-amber-on: #3a2102;
+  --ps-emerald-tint: #e2f6ed;
+  --ps-emerald-strong: #cfefdf;
+  --ps-emerald-line: #b0e0cb;
+  --ps-emerald-ink: #0a6748;
+  --ps-emerald-fill: #0a8059;
+  --ps-emerald-on: #ffffff;
+  --ps-rose-tint: #ffeaf0;
+  --ps-rose-strong: #ffdfe8;
+  --ps-rose-line: #f7c3d3;
+  --ps-rose-ink: #a31d4e;
+  --ps-rose-fill: #d3366b;
+  --ps-rose-on: #ffffff;
+  --ps-hero-line: #e6cfe9;
+  --ps-hero-mesh:
+    radial-gradient(42% 96% at 0% 0%, #ffd6e4 0%, transparent 72%),
+    radial-gradient(46% 100% at 100% 100%, #c9e8ff 0%, transparent 74%),
+    radial-gradient(40% 90% at 58% 0%, #e2dcff 0%, transparent 76%),
+    linear-gradient(104deg, #ffeaf0 0%, #eeedff 52%, #e4f3ff 100%);
+  --ps-hero-grid: rgb(163 29 78 / 7%);
+
+  container: settings / inline-size;
+}
+
+[data-theme="dark"] .profile-settings {
+  --ps-heading: #f3f1ff;
+  --ps-focus: #c6c1ff;
+  --ps-sky-tint: #122d45;
+  --ps-sky-strong: #193c5b;
+  --ps-sky-line: #265a80;
+  --ps-sky-ink: #97ceff;
+  --ps-sky-fill: #1d78c6;
+  --ps-sky-on: #ffffff;
+  --ps-indigo-tint: #24234b;
+  --ps-indigo-strong: #2d2c5e;
+  --ps-indigo-line: #444284;
+  --ps-indigo-ink: #c2bdff;
+  --ps-indigo-fill: #675eea;
+  --ps-indigo-on: #ffffff;
+  --ps-amber-tint: #40290d;
+  --ps-amber-strong: #503512;
+  --ps-amber-line: #7a5420;
+  --ps-amber-ink: #f8d08a;
+  --ps-amber-fill: #eda835;
+  --ps-amber-on: #2a1802;
+  --ps-emerald-tint: #0f3027;
+  --ps-emerald-strong: #153d32;
+  --ps-emerald-line: #226552;
+  --ps-emerald-ink: #83dfba;
+  --ps-emerald-fill: #10845e;
+  --ps-emerald-on: #ffffff;
+  --ps-rose-tint: #401d2c;
+  --ps-rose-strong: #51273a;
+  --ps-rose-line: #7a3b56;
+  --ps-rose-ink: #ffb3c8;
+  --ps-rose-fill: #c93d70;
+  --ps-rose-on: #ffffff;
+  --ps-hero-line: #57385f;
+  --ps-hero-mesh:
+    radial-gradient(42% 96% at 0% 0%, #6b2545 0%, transparent 72%),
+    radial-gradient(46% 100% at 100% 100%, #1d4468 0%, transparent 74%),
+    radial-gradient(42% 90% at 58% 0%, #372f7c 0%, transparent 76%),
+    linear-gradient(104deg, #401d2c 0%, #2a265c 52%, #122d45 100%);
+  --ps-hero-grid: rgb(255 179 200 / 7%);
+}
+
+.profile-settings [data-tone="sky"] {
+  --tone-tint: var(--ps-sky-tint);
+  --tone-strong: var(--ps-sky-strong);
+  --tone-line: var(--ps-sky-line);
+  --tone-ink: var(--ps-sky-ink);
+  --tone-fill: var(--ps-sky-fill);
+  --tone-on: var(--ps-sky-on);
+}
+
+.profile-settings [data-tone="indigo"] {
+  --tone-tint: var(--ps-indigo-tint);
+  --tone-strong: var(--ps-indigo-strong);
+  --tone-line: var(--ps-indigo-line);
+  --tone-ink: var(--ps-indigo-ink);
+  --tone-fill: var(--ps-indigo-fill);
+  --tone-on: var(--ps-indigo-on);
+}
+
+.profile-settings [data-tone="amber"] {
+  --tone-tint: var(--ps-amber-tint);
+  --tone-strong: var(--ps-amber-strong);
+  --tone-line: var(--ps-amber-line);
+  --tone-ink: var(--ps-amber-ink);
+  --tone-fill: var(--ps-amber-fill);
+  --tone-on: var(--ps-amber-on);
+}
+
+.profile-settings [data-tone="emerald"] {
+  --tone-tint: var(--ps-emerald-tint);
+  --tone-strong: var(--ps-emerald-strong);
+  --tone-line: var(--ps-emerald-line);
+  --tone-ink: var(--ps-emerald-ink);
+  --tone-fill: var(--ps-emerald-fill);
+  --tone-on: var(--ps-emerald-on);
+}
+
+.profile-settings [data-tone="rose"] {
+  --tone-tint: var(--ps-rose-tint);
+  --tone-strong: var(--ps-rose-strong);
+  --tone-line: var(--ps-rose-line);
+  --tone-ink: var(--ps-rose-ink);
+  --tone-fill: var(--ps-rose-fill);
+  --tone-on: var(--ps-rose-on);
+}
+
+.page-content.profile-settings {
+  padding-top: 28px;
+}
+
+/* ---------- Shared pieces ---------- */
+.profile-settings
+  :is(a, .th-button, .th-field__control, .th-select):focus-visible {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+}
+
+.profile-settings .status-badge {
+  min-height: 24px;
+  flex: none;
+  padding: 2px 10px 2px 9px;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.profile-settings .status-badge::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-right: 6px;
+}
+
+.ps-avatar {
+  display: inline-grid;
+  width: 76px;
+  height: 76px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: var(--tone-fill);
+  color: var(--tone-on);
+  font-size: 27px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.ps-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--tone-line);
+  border-radius: 999px;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+.ps-chip > svg {
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+  flex: none;
+}
+
+.ps-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Hero ---------- */
+.ps-hero {
+  position: relative;
+  display: grid;
+  gap: 18px 28px;
+  overflow: hidden;
+  padding: 20px;
+  border: 1px solid var(--ps-hero-line);
+  border-radius: 20px;
+  background: var(--ps-hero-mesh);
+}
+
+/* Exercise-book squares, as on Home, fading out before they reach the text. */
+.ps-hero::before {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--ps-hero-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ps-hero-grid) 1px, transparent 1px);
+  background-position: right 0 bottom 0;
+  background-size: 20px 20px;
+  content: "";
+  mask-image: linear-gradient(to left, #000000 12%, transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ps-hero__identity,
+.ps-posture {
+  position: relative;
+  min-width: 0;
+}
+
+.ps-hero__identity {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.ps-hero__avatar {
+  position: relative;
+  display: grid;
+  width: 84px;
+  height: 84px;
+  align-self: start;
+  place-items: center;
+}
+
+.ps-hero__avatar .ps-avatar {
+  width: 63px;
+  height: 63px;
+  font-size: 22px;
+}
+
+/* One arc per protection, clockwise from the top. */
+.ps-ring {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.ps-ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ps-heading) 20%, transparent);
+  stroke-linecap: round;
+  stroke-width: 5.5;
+}
+
+.ps-ring circle[data-on] {
+  stroke: var(--ps-emerald-fill);
+}
+
+[data-theme="dark"] .ps-ring circle[data-on] {
+  stroke: var(--ps-emerald-ink);
+}
+
+.ps-hero__text {
+  min-width: 0;
+}
+
+.ps-hero h1 {
+  margin: 6px 0 0;
+  color: var(--ps-heading);
+  font-size: 32px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.024em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+.ps-hero__account {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin: 4px 0 0;
+  color: var(--color-text);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.ps-hero__account > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ps-hero__account strong {
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ps-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ps-posture {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ps-hero-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.ps-posture > p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.ps-posture > p > strong {
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ps-posture > p > span {
+  flex: none;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ps-posture ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ps-posture li {
+  display: flex;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+.ps-posture li > svg {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  flex: none;
+}
+
+.ps-posture a {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.ps-posture a > svg {
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+  flex: none;
+}
+
+/* ---------- Jump rail (a pill bar until there is room beside the cards) ---------- */
+
+/* More links to the right fade out until the bar is scrolled to its end. */
+@property --ps-fade {
+  inherits: false;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
+@keyframes ps-fade {
+  from {
+    --ps-fade: 36px;
+  }
+
+  to {
+    --ps-fade: 0px;
+  }
+}
+
+.ps-rail {
+  position: sticky;
+  z-index: 3;
+  top: 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: 0 10px 24px -16px rgb(28 34 43 / 46%);
+}
+
+.ps-rail ul {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  overflow-x: auto;
+  padding: 4px;
+  border-radius: inherit;
+  animation: ps-fade linear both;
+  animation-timeline: scroll(self inline);
+  list-style: none;
+  mask-image: linear-gradient(to left, transparent, #000000 var(--ps-fade));
+  scrollbar-width: none;
+}
+
+/* The link of the section on screen matches `:target-current` below. The
+   browser looks the sections up once, so wait until they are all there. */
+.ps-rail ul[data-ready] {
+  scroll-target-group: auto;
+}
+
+.ps-rail a {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px 0 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.ps-rail__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--tone-ink);
+}
+
+.ps-rail__icon > svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+
+.ps-rail__count,
+.ps-rail__hint {
+  display: none;
+}
+
+.ps-rail a:any-link:hover {
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+}
+
+/* Browsers without scroll target groups drop this rule: every link then
+   simply looks the same. */
+.ps-rail a:target-current {
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+}
+
+.profile-settings .ps-rail a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A jump focuses its group (or a card's title) before it scrolls. Smooth
+   only then, so nothing else on the page scrolls differently. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.ps-group:focus) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Whatever takes focus or is jumped to stops clear of the pill bar. */
+html:has(.ps-rail) {
+  scroll-padding-top: 72px;
+}
+
+/* ---------- Groups and cards ---------- */
+.ps-content {
+  display: grid;
+  min-width: 0;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ps-group {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A landing spot, not a control: the scroll already shows where it is. */
+.ps-group:focus {
+  outline: none;
+}
+
+.ps-group__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--tone-ink);
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+
+.ps-group__label > svg {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  flex: none;
+}
+
+.ps-content > .th-skeleton-group {
+  gap: 14px;
+}
+
+.ps-content > .th-skeleton-group .th-skeleton {
+  border-radius: 16px;
+}
+
+.profile-panel {
+  min-width: 0;
+  border: 1px solid var(--tone-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+  container: ps-card / inline-size;
+}
+
+.profile-panel__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--tone-line);
+  border-radius: 15px 15px 0 0;
+  background: var(--tone-tint);
+}
+
+.profile-panel__heading > .profile-panel__icon + div {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.profile-panel__icon {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: var(--tone-fill);
+  color: var(--tone-on);
+}
+
+.profile-panel__icon > svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
+
+.profile-panel h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 17px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.008em;
+  line-height: 1.35;
+}
+
+/* Jumping to a title shows the top edge of its card too. */
+.profile-panel__heading h2 {
+  scroll-margin-top: 18px;
+}
+
+.profile-panel__heading p {
+  max-width: 74ch;
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Focus lands here after a card's own button is gone. */
+.profile-panel__heading h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.profile-panel__heading h2[tabindex="-1"]:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 2px;
+}
+
+.profile-panel__body {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px;
+}
+
+.profile-settings .th-state-view {
+  max-width: none;
+  align-items: center;
+  gap: 12px 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 14px;
+  border-radius: 12px;
+}
+
+.profile-settings .th-state-view h2 {
+  font-size: 15px;
+}
+
+.profile-settings .th-state-view__actions {
+  flex-direction: row;
+  grid-column: 2;
+}
+
+.profile-settings .th-state-view--error {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+  background: var(--color-danger-soft);
+}
+
+.profile-settings .th-state-view--error .th-state-view__icon {
+  background: var(--color-surface);
+}
+
+.ps-content > .th-state-view {
+  padding: 16px 18px;
+  border-radius: 16px;
+}
+
+/* ---------- Feedback ---------- */
+.profile-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.profile-feedback--success:not(:empty),
+.profile-feedback--error,
+.passkeys__notice:not(:empty) {
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.profile-feedback--success:not(:empty) {
+  border-color: color-mix(in srgb, var(--color-success) 34%, transparent);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.profile-feedback--error {
+  border-color: color-mix(in srgb, var(--color-danger) 34%, transparent);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.profile-feedback--error > span {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.passkeys__notice:not(:empty) {
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+}
+
+/* Always mounted so screen readers hear it change; takes no room when empty. */
+.security-sessions__feedback:empty {
+  position: absolute;
+}
+
+/* AUTH-07B: what to do after a provider link that lacked a trusted email. */
+.profile-identity-guidance {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  border-radius: 12px;
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.profile-identity-guidance p {
+  margin: 0;
+}
+
+.profile-identity-guidance__title {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ---------- System ---------- */
+.ps-choices {
+  display: grid;
+  gap: 20px;
+}
+
+.ps-choice > label {
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+
+.ps-choice > p {
+  margin: 1px 0 10px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ps-choice__tiles {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The real control, over the tiles but out of the pointer's way. */
+.ps-choice__tiles > select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ps-choice__tile {
+  display: grid;
+  overflow: hidden;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--color-surface);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.ps-choice__tile:hover {
+  border-color: var(--tone-ink);
+}
+
+.ps-choice__tile[data-selected] {
+  border-color: var(--tone-ink);
+  box-shadow: 0 0 0 1px var(--tone-ink);
+}
+
+.ps-choice__tiles:has(> select:focus-visible)
+  > .ps-choice__tile[data-selected] {
+  outline: 2px solid var(--ps-focus);
+  outline-offset: 3px;
+}
+
+.ps-choice__art {
+  display: block;
+  width: 100%;
+  height: 72px;
+}
+
+.ps-choice__greeting {
+  display: grid;
+  place-items: center;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+  font-size: 21px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+/* The radio mark says "selected" without relying on the border's colour. */
+.ps-choice__tile > :last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
+}
+
+.ps-choice__tile > :last-child::before {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1.5px solid var(--color-text-subtle);
+  border-radius: 50%;
+  content: "";
+}
+
+.ps-choice__tile[data-selected] > :last-child::before {
+  border: 5px solid var(--tone-ink);
+}
+
+/* Each preview keeps its own theme, whichever one the app is in. */
+.ps-choice__art[data-preview="light"] {
+  --ps-preview-canvas: #eef1f5;
+  --ps-preview-surface: #ffffff;
+  --ps-preview-line: #b4bcc8;
+  --ps-preview-accent: #1874c4;
+}
+
+.ps-choice__art[data-preview="dark"] {
+  --ps-preview-canvas: #11161c;
+  --ps-preview-surface: #252e3a;
+  --ps-preview-line: #6b7787;
+  --ps-preview-accent: #79b8e8;
+}
+
+svg.ps-choice__art {
+  background: var(--ps-preview-canvas);
+}
+
+.ps-preview__canvas {
+  fill: var(--ps-preview-canvas);
+}
+
+.ps-preview__surface {
+  fill: var(--ps-preview-surface);
+}
+
+.ps-preview__accent {
+  fill: var(--ps-preview-accent);
+}
+
+.ps-preview__line {
+  fill: none;
+  stroke: var(--ps-preview-line);
+  stroke-linecap: round;
+  stroke-width: 3.5;
+}
+
+/* Connection, notifications and sign-out share one quiet strip, each as wide
+   as its words need. */
+.ps-device {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ps-device > li {
+  display: flex;
+  max-width: 100%;
+  flex: 1 1 auto;
+  min-height: 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--color-surface-subtle);
+}
+
+.ps-device > li > svg {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+/* The shared bell keeps white on a pink that only suits text in dark mode. */
+.profile-settings .notification-bell__count {
+  background: var(--ps-rose-fill);
+  color: var(--ps-rose-on);
+}
+
+.ps-device > li > .th-button {
+  flex: none;
+}
+
+.ps-device strong {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+
+/* ---------- Profile ---------- */
+.profile-form {
+  display: grid;
+  gap: 16px;
+}
+
+.profile-form__layout {
+  display: grid;
+  gap: 18px;
+}
+
+.profile-form__fields,
+.profile-password__fields {
+  display: grid;
+  align-content: start;
+  align-items: start;
+  gap: 16px;
+}
+
+.profile-avatar {
+  display: grid;
+  align-content: start;
+  align-items: center;
+  gap: 12px 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 16px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--tone-tint);
+}
+
+.profile-avatar .ps-avatar {
+  width: 64px;
+  height: 64px;
+  font-size: 23px;
+}
+
+.profile-avatar h3 {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+
+.profile-avatar > p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  grid-column: 1 / -1;
+  line-height: 1.5;
+}
+
+.profile-avatar > .th-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.profile-form__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+/* ---------- Identities ---------- */
+/* Three classes deep: styles.css still holds older `.identity-*` rules. */
+.profile-settings .identity-list {
+  gap: 8px;
+}
+
+.profile-settings .identity-list > .identity-row {
+  align-items: center;
+  gap: 8px 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.profile-settings .identity-row > .identity-row__marker,
+.security-methods__marker,
+.session-row__marker {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+}
+
+.profile-settings .identity-row__marker svg,
+.security-methods__marker svg,
+.session-row__marker svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
+
+/* Provider marks sit on white in both themes, as their guidelines ask. */
+.profile-settings .identity-row > .identity-row__marker:has([data-brand]),
+.security-methods__marker:has([data-brand]) {
+  border-color: var(--color-border);
+  background: #ffffff;
+}
+
+.profile-settings .identity-row__title {
+  gap: 4px 10px;
+}
+
+/* A legacy provider is named by its URL: never re-case it. */
+.profile-settings .identity-row__title strong,
+.security-methods__title strong,
+.security-methods__body > strong,
+.session-row__title strong {
+  min-width: 0;
+  color: var(--color-text);
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+
+.profile-settings .identity-row__body p,
+.security-methods__body p,
+.session-row__body p {
+  margin: 1px 0 0;
+  color: var(--color-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.profile-settings .identity-row__body > span,
+.profile-settings .identity-row__action > span,
+.security-methods__body > span,
+.session-row__meta {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.profile-settings .identity-row > .identity-row__action {
+  max-width: none;
+  grid-column: 2;
+  justify-items: start;
+  text-align: start;
+}
+
+.profile-identity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- Password ---------- */
 .profile-password__status {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
   align-items: center;
-  margin-bottom: 18px;
+  gap: 6px 12px;
 }
 
 .profile-password__status p {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 .profile-password__notice {
-  margin: 0 0 18px;
-  padding: 12px 14px;
+  margin: 0;
+  padding: 11px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: var(--color-surface-subtle);
   color: var(--color-text);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 .profile-password__fieldset {
   display: grid;
   min-width: 0;
-  gap: 18px;
+  gap: 14px;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
 .profile-password__legend {
-  margin-bottom: 4px;
+  margin-bottom: 10px;
   padding: 0;
   color: var(--color-text);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: var(--font-weight-semibold);
 }
 
 .profile-password__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 }
 
-/* AUTH-04B: security overview, sign-in methods and signed-in devices. */
-
+/* ---------- Security overview ---------- */
 .security-status {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 16px 20px;
-  margin: 0 0 24px;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 178px), 1fr));
+  margin: 0;
 }
 
 .security-status__item {
-  display: grid;
   min-width: 0;
-  gap: 6px;
-  align-content: start;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.security-status__item[data-on] {
+  border-color: var(--tone-line);
+  background: var(--tone-tint);
 }
 
 .security-status__item--wide {
@@ -70,17 +1180,34 @@
 }
 
 .security-status dt {
-  color: var(--color-text-muted);
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text);
+  font-size: 13.5px;
   font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+}
+
+.security-status dt > svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.security-status__item[data-on] dt > svg {
+  color: var(--tone-ink);
 }
 
 .security-status dd {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
   align-items: center;
-  margin: 0;
+  gap: 6px 10px;
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .security-status__hint {
@@ -88,20 +1215,21 @@
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .security-methods {
   display: grid;
-  gap: 14px;
-  padding-top: 20px;
+  gap: 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--color-border);
 }
 
 .security-methods h3 {
   margin: 0;
   color: var(--color-text);
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .security-methods__list,
@@ -115,191 +1243,103 @@
 .security-methods__list,
 .session-list {
   display: grid;
+  gap: 8px;
 }
 
 .security-methods__row,
 .session-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 14px 0;
-  border-top: 1px solid var(--color-border);
-}
-
-.security-methods__row:first-child,
-.session-row:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.session-row {
-  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
-}
-
-.security-methods__marker,
-.session-row__marker {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
+  gap: 8px 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 12px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-canvas);
-  color: var(--color-text);
-}
-
-.security-methods__marker svg,
-.session-row__marker svg {
-  width: 18px;
-  height: 18px;
+  border-radius: 12px;
 }
 
 .security-methods__body,
 .session-row__body {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: 2px;
 }
 
 .security-methods__title,
 .session-row__title {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
-}
-
-.security-methods__body strong,
-.session-row__title strong {
-  color: var(--color-text);
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.security-methods__body p,
-.session-row__body p {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.security-methods__body > span,
-.session-row__meta {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  line-height: 1.45;
+  gap: 4px 10px;
 }
 
 .session-row__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 16px;
+  gap: 0 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .session-row__action {
-  justify-self: end;
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* ---------- Devices ---------- */
+/* This device: green because it is the one you are holding. */
+.session-row[data-current] {
+  border-color: var(--ps-emerald-line);
+  background: var(--ps-emerald-tint);
+}
+
+.session-row[data-current] > .session-row__marker {
+  background: var(--ps-emerald-fill);
+  color: var(--ps-emerald-on);
+}
+
+.ps-revoke.th-button--secondary {
+  color: var(--ps-rose-ink);
+}
+
+.ps-revoke.th-button--secondary:hover:not(:disabled) {
+  border-color: var(--ps-rose-ink);
+  background: var(--ps-rose-tint);
+  color: var(--ps-rose-ink);
 }
 
 .security-sessions__bulk {
   display: grid;
-  max-width: 240px;
   gap: 5px;
-  justify-items: end;
-  text-align: right;
 }
 
 .security-sessions__bulk > span {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.4;
 }
 
-.security-sessions__feedback {
-  margin-top: 16px;
-}
-
-.security-sessions__feedback:empty {
-  margin-top: 0;
-}
-
+/* In a dialog, outside the page: no page variables. */
 .security-sessions__dialog-error {
   margin: 16px 0 0;
-  padding: 12px 14px;
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 34%, transparent);
+  border-radius: 10px;
   background: var(--color-danger-soft);
-  color: var(--color-text);
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-.profile-panel__heading h2[tabindex="-1"]:focus {
-  outline: none;
-}
-
-.profile-panel__heading h2[tabindex="-1"]:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-/* Matches the 680px breakpoint where profile headings stack their action. */
-@media (max-width: 680px) {
-  .session-row {
-    grid-template-columns: 36px minmax(0, 1fr);
-  }
-
-  .session-row__action {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .security-sessions__bulk {
-    max-width: none;
-    justify-items: start;
-    text-align: left;
-  }
-}
-
-/* AUTH-05B: Google and the existing identity link side by side. */
-.profile-identity-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* AUTH-07B: what to do after a provider link that lacked a trusted email.
-   #7a4a00 on #fff8eb is 7.1:1 (WCAG AA). */
-.profile-identity-guidance {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding: 12px 14px;
-  border: 1px solid #f0c987;
-  border-radius: var(--radius-sm);
-  background: #fff8eb;
-  color: #7a4a00;
-  font-size: 14px;
+  color: var(--color-danger);
+  font-size: 13.5px;
   line-height: 1.5;
 }
 
-.profile-identity-guidance p {
-  margin: 0;
-}
-
-.profile-identity-guidance__title {
-  font-weight: var(--font-weight-semibold);
-}
-
-/* AUTH-08B: passkeys card (rows reuse the session row layout). */
+/* ---------- Passkeys (rows reuse the session row) ---------- */
 .passkey-form {
   display: grid;
   gap: 12px;
-  margin-bottom: 16px;
+}
+
+.profile-panel__body > .passkey-form {
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tone-tint);
 }
 
 .passkey-form--inline {
@@ -314,43 +1354,74 @@
 }
 
 .passkeys__note {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
-.passkeys__notice {
-  color: var(--color-text);
-}
-
-/* AUTH-09B: authenticator app (TOTP) and one-time recovery codes. */
+/* ---------- Authenticator app and recovery codes (AUTH-09B) ---------- */
 .mfa-card__state {
   display: grid;
-  gap: 12px;
   justify-items: start;
+  gap: 12px;
+}
+
+.mfa-card__state[data-on] {
+  padding: 14px;
+  border: 1px solid var(--tone-line);
+  border-radius: 12px;
+  background: var(--tone-tint);
+}
+
+.mfa-card__codes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+/* One bar per recovery code; the sentence next to it carries the number. */
+.mfa-card__gauge {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.mfa-card__gauge > i {
+  width: 9px;
+  height: 22px;
+  border: 1.5px solid var(--tone-ink);
+  border-radius: 3px;
+}
+
+.mfa-card__gauge > i[data-left] {
+  background: var(--tone-ink);
 }
 
 .mfa-card__text {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.mfa-card__state[data-on] .mfa-card__text {
+  color: var(--color-text);
 }
 
 .mfa-card__warning {
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  border-radius: 10px;
   background: var(--color-warning-soft);
   color: var(--color-text);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 .mfa-card__warning--danger {
-  border-color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
   background: var(--color-danger-soft);
 }
 
@@ -376,13 +1447,13 @@
 
 .mfa-enroll {
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .mfa-enroll__title {
   margin: 0;
   color: var(--color-text);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: var(--font-weight-semibold);
 }
 
@@ -391,21 +1462,48 @@
 }
 
 .mfa-enroll__title:focus-visible {
-  outline: 2px solid var(--color-focus);
+  border-radius: 4px;
+  outline: 2px solid var(--ps-focus);
   outline-offset: 2px;
 }
 
+/* Three steps in order, each in its own frame. */
 .mfa-enroll__steps {
   display: grid;
-  gap: 20px;
+  gap: 10px;
   margin: 0;
-  padding-left: 20px;
+  padding: 0;
+  counter-reset: mfa-step;
+  list-style: none;
 }
 
 .mfa-enroll__steps > li {
+  position: relative;
   display: grid;
-  gap: 12px;
   justify-items: start;
+  gap: 12px;
+  padding: 14px 14px 14px 52px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  counter-increment: mfa-step;
+}
+
+.mfa-enroll__steps > li::before {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: grid;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: var(--tone-fill);
+  color: var(--tone-on);
+  content: counter(mfa-step);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .mfa-enroll__steps p {
@@ -420,8 +1518,8 @@
   width: min(232px, 100%);
   height: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: #fff;
+  border-radius: 10px;
+  background: #ffffff;
 }
 
 .mfa-enroll__qr-fallback {
@@ -436,15 +1534,15 @@
 
 .mfa-enroll__facts > div {
   display: grid;
-  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
-  gap: 12px;
   align-items: baseline;
+  gap: 2px 12px;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
 }
 
 .mfa-enroll__facts dt {
   color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
 }
 
 .mfa-enroll__facts dd {
@@ -457,7 +1555,7 @@
 
 .mfa-enroll__secret,
 .mfa-codes__list code {
-  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-family: var(--font-family-mono);
   font-size: 15px;
   letter-spacing: 0.06em;
   overflow-wrap: anywhere;
@@ -470,19 +1568,20 @@
   gap: 12px;
 }
 
+/* The one-time codes open in a dialog, outside the page: no page variables. */
 .mfa-codes {
   width: min(520px, calc(100vw - 32px));
 }
 
 .mfa-codes__warning {
   margin: 16px 0 0;
-  padding: 10px 12px;
-  border: 1px solid var(--color-warning);
-  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  border-radius: 10px;
   background: var(--color-warning-soft);
   color: var(--color-text);
-  font-size: 14px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 .mfa-codes__list {
@@ -492,15 +1591,15 @@
   margin: 16px 0;
   padding: 14px 14px 14px 36px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: var(--color-surface-subtle);
   color: var(--color-text);
 }
 
 .mfa-codes__ack {
   display: flex;
-  gap: 10px;
   align-items: flex-start;
+  gap: 10px;
   margin-top: 16px;
   color: var(--color-text);
   font-size: 14px;
@@ -514,43 +1613,432 @@
   margin-top: 1px;
 }
 
-/* AUTH-10B: phone number card (the row reuses the session row layout). */
+/* ---------- Phone number (AUTH-10B; the row reuses the session row) ---------- */
 .phone-row__number {
   font-variant-numeric: tabular-nums;
 }
 
 .phone-row__warning {
-  margin: 4px 0 0;
   padding: 8px 12px;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: var(--color-warning-soft);
-  color: var(--color-text);
-  font-size: 13px;
-  line-height: 1.45;
 }
 
 .phone-form__row {
   display: grid;
-  grid-template-columns: minmax(140px, 180px) minmax(0, 1fr);
-  gap: 12px;
   align-items: start;
+  gap: 12px;
 }
 
-.phone-form__note,
-.phone-form__clock {
+.phone-form__note {
   margin: 0;
   color: var(--color-text);
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .phone-form__clock {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+/* Six digits, spaced so they can be checked against the message. */
+.phone-form input[autocomplete="one-time-code"],
+.mfa-enroll__form input[autocomplete="one-time-code"] {
+  max-width: 220px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.28em;
+}
+
+/* ---------- Narrower and wider cards ---------- */
+@container ps-card (max-width: 299px) {
+  /* Long labels need the whole row, not just the column beside the icon. */
+  .profile-settings .identity-row > .identity-row__action,
+  .session-row__action {
+    grid-column: 1 / -1;
+  }
+
+  .security-status__item--wide .status-badge {
+    flex: 0 1 auto;
+    white-space: normal;
+  }
+
+  .profile-avatar {
+    gap: 10px 12px;
+    padding: 12px;
+  }
+
+  .profile-avatar .ps-avatar {
+    width: 52px;
+    height: 52px;
+    font-size: 19px;
+  }
+}
+
+/* A quiet button under its row's text lines up with that text, and the icon
+   stays with the first line however tall the row grows. */
+@container ps-card (max-width: 519px) {
+  .profile-settings .identity-list > .identity-row,
+  .security-methods__row,
+  .session-row {
+    align-items: start;
+  }
+
+  .profile-settings .identity-row__action > .th-button--quiet,
+  .session-row__action > .th-button--quiet:first-child {
+    margin-inline-start: -12px;
+  }
+}
+
+@container ps-card (min-width: 420px) {
+  .profile-form__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-form__fields > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .phone-form__row {
+    grid-template-columns: minmax(140px, 180px) minmax(0, 1fr);
+  }
+}
+
+@container ps-card (min-width: 520px) {
+  .profile-settings .th-state-view {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .profile-settings .th-state-view__actions {
+    grid-column: 3;
+  }
+
+  .profile-settings .identity-list > .identity-row,
+  .session-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .profile-settings .identity-row > .identity-row__action {
+    max-width: 220px;
+    grid-column: 3;
+    justify-items: end;
+    text-align: end;
+  }
+
+  .session-row__action {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .ps-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .security-sessions__bulk {
+    max-width: 260px;
+    justify-items: end;
+    text-align: end;
+  }
+}
+
+@container ps-card (min-width: 620px) {
+  .profile-form__layout {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+
+  /* Beside the fields the picture stands above its words. */
+  .profile-avatar {
+    align-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+
+  .profile-avatar .ps-avatar {
+    width: 84px;
+    height: 84px;
+    font-size: 30px;
+  }
+
+  .profile-avatar > .th-button {
+    justify-self: center;
+  }
+
+  /* Five protections: three, then two, with no hole at the end. */
+  .security-status:has(> :nth-child(6)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .security-status:has(> :nth-child(6)) > .security-status__item {
+    grid-column: span 2;
+  }
+
+  .security-status:has(> :nth-child(6)) > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+
+  .security-status:has(> :nth-child(6)) > .security-status__item--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The smallest phones: beside the picture an address would not fit a line. */
+@container settings (max-width: 319px) {
+  .ps-hero__identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container settings (min-width: 520px) {
+  .ps-hero {
+    padding: 24px 28px;
+  }
+
+  .ps-hero::before {
+    opacity: 1;
+  }
+
+  .ps-hero__identity {
+    gap: 20px;
+  }
+
+  .ps-posture ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ps-hero__avatar {
+    width: 100px;
+    height: 100px;
+    align-self: center;
+  }
+
+  .ps-hero__avatar .ps-avatar {
+    width: 76px;
+    height: 76px;
+    font-size: 27px;
+  }
+
+  .ps-content > .th-state-view {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .ps-content > .th-state-view .th-state-view__actions {
+    grid-column: 3;
+  }
+}
+
+@container settings (min-width: 860px) {
+  .ps-hero {
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 432px);
+  }
+
+  .ps-hero__identity:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Desktop: the rail stands beside the cards ---------- */
+@media (min-width: 980px) {
+  html:has(.ps-rail) {
+    scroll-padding-top: 24px;
+  }
+
+  .ps-layout {
+    display: grid;
+    align-items: start;
+    gap: 20px;
+    grid-template-columns: 236px minmax(0, 1fr);
+    margin-top: 20px;
+  }
+
+  .ps-rail {
+    top: 24px;
+    width: auto;
+    margin: 0;
+    border-radius: 16px;
+    box-shadow: none;
+  }
+
+  .ps-rail ul {
+    display: grid;
+    gap: 4px;
+    overflow: visible;
+    padding: 8px;
+    animation: none;
+    mask-image: none;
+  }
+
+  .ps-rail a {
+    display: grid;
+    align-items: center;
+    gap: 1px 10px;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 9px 10px;
+    border-radius: 12px;
+    color: var(--color-text);
+    white-space: normal;
+  }
+
+  .ps-rail__icon {
+    width: 34px;
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    background: var(--tone-tint);
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .ps-rail__icon > svg {
+    width: var(--icon-size-md);
+    height: var(--icon-size-md);
+  }
+
+  .ps-rail__label {
+    align-self: end;
+    grid-column: 2;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* On the icon's corner, so the names keep their whole line. */
+  .ps-rail__count {
+    position: relative;
+    display: block;
+    min-width: 18px;
+    align-self: center;
+    justify-self: end;
+    margin: 32px -4px 0 0;
+    padding: 0 5px;
+    border: 1px solid var(--tone-line);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--tone-ink);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .ps-rail__hint {
+    display: block;
+    align-self: start;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: var(--font-weight-regular);
+    grid-column: 2;
+    line-height: 1.4;
+  }
+
+  .ps-rail a:any-link:hover {
+    background: var(--tone-tint);
+    color: var(--color-text);
+  }
+
+  .ps-rail a:target-current {
+    border-color: var(--tone-line);
+    background: var(--tone-tint);
+    color: var(--color-text);
+  }
+
+  .ps-rail a:any-link:hover .ps-rail__icon {
+    background: var(--tone-strong);
+  }
+
+  .ps-rail a:target-current .ps-rail__icon {
+    background: var(--tone-fill);
+    color: var(--tone-on);
+  }
 }
 
 @media (max-width: 680px) {
-  .phone-form__row {
-    grid-template-columns: minmax(0, 1fr);
+  html:has(.ps-rail) {
+    scroll-padding-top: 132px;
+  }
+
+  .page-content.profile-settings {
+    padding-top: 16px;
+  }
+
+  .ps-hero h1 {
+    font-size: 24px;
+  }
+
+  .ps-hero__account {
+    font-size: 13.5px;
+  }
+
+  .ps-posture li {
+    min-height: 34px;
+    padding-block: 4px;
+  }
+
+  /* Below the phone's own sticky top bar. */
+  .ps-rail {
+    top: 78px;
+  }
+}
+
+/* Fingers get taller targets than a mouse needs. */
+@media (pointer: coarse) {
+  .profile-settings .th-button--sm,
+  .ps-rail a {
+    min-height: 40px;
+  }
+}
+
+@media (forced-colors: active) {
+  .ps-hero::before {
+    display: none;
+  }
+
+  .ps-avatar,
+  .profile-panel__icon,
+  .ps-rail__icon,
+  .profile-settings .identity-row > .identity-row__marker,
+  .security-methods__marker,
+  .session-row__marker,
+  .ps-posture li,
+  .ps-device > li,
+  .profile-avatar {
+    border-color: CanvasText;
+  }
+
+  .ps-ring circle {
+    stroke: GrayText;
+  }
+
+  .ps-ring circle[data-on] {
+    stroke: Highlight;
+  }
+
+  .ps-choice__tile[data-selected],
+  .session-row[data-current] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ps-rail a:target-current {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ps-choice__tile[data-selected] > :last-child::before,
+  .mfa-card__gauge > i[data-left] {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .profile-settings .status-badge::before {
+    background: CanvasText;
+    forced-color-adjust: none;
   }
 }

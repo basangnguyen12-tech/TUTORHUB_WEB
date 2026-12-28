@@ -8,8 +8,22 @@ import {
   StatusBadge,
   TextField,
 } from "@tutorhub/ui";
-import { RefreshCw, Save, SlidersHorizontal } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  CalendarDays,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type ComponentType,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   readTenantFeatureControlDraft,
   removeTenantFeatureControlDraft,
@@ -27,6 +41,8 @@ import {
   useTenantCapabilities,
   useUpdateTenantFeatureControls,
 } from "../app/tenantCapabilities";
+import { LavieMark } from "./LavieMark";
+import { ClassroomIcon } from "./SidebarNavIcons";
 
 const featureLabelKeys: Record<FeatureKey, TranslationKey> = {
   lavie_ai: "capabilities.featureLavieAI",
@@ -93,6 +109,136 @@ const quotaLabelKeys: Record<QuotaKey, TranslationKey> = {
   code_storage_bytes_per_tenant: "capabilities.quotaCodeStorageBytes",
   members: "capabilities.quotaMembers",
 };
+
+type ControlDomain = "administration" | "classroom" | "collaboration" | "lavie";
+
+/**
+ * MGMT-UI-REDESIGN-01: where each switch and limit lives. Both maps cover
+ * the whole catalog, so a new key cannot compile until it has a place here
+ * and can never go missing from the form.
+ */
+const featureDomains: Record<FeatureKey, ControlDomain> = {
+  lavie_ai: "lavie",
+  lavie_voice: "lavie",
+  lavie_image_generation: "lavie",
+  lavie_student_full_solutions: "lavie",
+  class_management: "classroom",
+  classroom_media_rooms: "classroom",
+  instant_study_rooms: "classroom",
+  classroom_whiteboards: "classroom",
+  classroom_code_tool: "classroom",
+  classroom_code_collaboration: "classroom",
+  code_snippet_library: "classroom",
+  classroom_files_tool: "classroom",
+  classroom_pdf_collaboration: "classroom",
+  class_session_scheduling: "collaboration",
+  class_session_recurrence: "collaboration",
+  availability_polls: "collaboration",
+  conversations: "collaboration",
+  chat_stickers: "collaboration",
+  file_uploads: "collaboration",
+  in_app_notifications: "collaboration",
+  membership_invitations: "administration",
+  class_invite_links: "administration",
+};
+
+const quotaDomains: Record<QuotaKey, ControlDomain> = {
+  lavie_runs_per_member_per_day: "lavie",
+  lavie_deep_runs_per_member_per_day: "lavie",
+  lavie_voice_minutes_per_member_per_day: "lavie",
+  lavie_images_per_member_per_day: "lavie",
+  lavie_tokens_per_tenant_per_month: "lavie",
+  active_classes: "classroom",
+  active_media_spaces: "classroom",
+  media_participants_per_space: "classroom",
+  active_media_participants: "classroom",
+  media_space_starts_per_hour: "classroom",
+  whiteboard_documents_per_tenant: "classroom",
+  whiteboard_connections_per_tenant: "classroom",
+  whiteboard_storage_bytes_per_tenant: "classroom",
+  whiteboard_operations_per_minute: "classroom",
+  code_snippets_per_member: "classroom",
+  code_storage_bytes_per_tenant: "classroom",
+  active_availability_polls: "collaboration",
+  availability_poll_range_days: "collaboration",
+  availability_poll_slots: "collaboration",
+  availability_poll_participants: "collaboration",
+  availability_poll_creations_per_hour: "collaboration",
+  availability_poll_capability_creations_per_hour: "collaboration",
+  active_study_meetings: "collaboration",
+  study_meeting_creations_per_hour: "collaboration",
+  messages_per_tenant: "collaboration",
+  message_sends_per_hour: "collaboration",
+  files_per_tenant: "collaboration",
+  file_bytes_per_tenant: "collaboration",
+  single_file_bytes: "collaboration",
+  file_upload_intents_per_hour: "collaboration",
+  members: "administration",
+  invite_creations_per_hour: "administration",
+};
+
+const controlDomains: readonly {
+  icon: ComponentType<{ "aria-hidden"?: "true" }>;
+  id: ControlDomain;
+  labelKey: TranslationKey;
+  tone: "amber" | "emerald" | "indigo" | "sky";
+}[] = [
+  {
+    icon: LavieMark,
+    id: "lavie",
+    labelKey: "capabilities.domainLavie",
+    tone: "indigo",
+  },
+  {
+    icon: ClassroomIcon,
+    id: "classroom",
+    labelKey: "capabilities.domainClassroom",
+    tone: "emerald",
+  },
+  {
+    icon: CalendarDays,
+    id: "collaboration",
+    labelKey: "capabilities.domainCollaboration",
+    tone: "sky",
+  },
+  {
+    icon: ShieldCheck,
+    id: "administration",
+    labelKey: "capabilities.domainAdministration",
+    tone: "amber",
+  },
+];
+
+/** Limits counted in bytes read as MB or GB next to their raw value. */
+const byteQuotas: ReadonlySet<QuotaKey> = new Set([
+  "code_storage_bytes_per_tenant",
+  "file_bytes_per_tenant",
+  "single_file_bytes",
+  "whiteboard_storage_bytes_per_tenant",
+]);
+
+const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
+
+function formatBytes(bytes: number, locale: string) {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 1,
+    style: "unit",
+    unit: BYTE_UNITS[unit],
+    unitDisplay: "short",
+  }).format(value);
+}
+
+function formatQuota(key: QuotaKey, value: number, locale: string) {
+  return byteQuotas.has(key)
+    ? formatBytes(value, locale)
+    : new Intl.NumberFormat(locale).format(value);
+}
 
 type ControlsDraft = TenantFeatureControlDraft;
 
@@ -318,7 +464,7 @@ export function TenantFeatureControlsPanel({
 
   if (capabilitiesQuery.isPending) {
     return (
-      <section className="workspace-management__panel tenant-controls">
+      <section className="ws-card ws-card--state" data-tone="sky">
         <SkeletonGroup label={t("capabilities.loading")}>
           <Skeleton height={28} width="46%" />
           <Skeleton height={92} />
@@ -333,7 +479,7 @@ export function TenantFeatureControlsPanel({
       ? ForbiddenState
       : ErrorState;
     return (
-      <section className="workspace-management__panel tenant-controls">
+      <section className="ws-card ws-card--state" data-tone="sky">
         <State
           actions={
             <Button
@@ -365,13 +511,22 @@ export function TenantFeatureControlsPanel({
     return null;
   }
 
+  const renderUsage = (key: QuotaKey) => (
+    <QuotaUsage
+      dateFormatter={dateFormatter}
+      quota={capabilities.quotas[key]}
+      quotaKey={key}
+    />
+  );
+
   return (
     <section
       aria-labelledby="tenant-controls-title"
-      className="workspace-management__panel tenant-controls"
+      className="ws-card"
+      data-tone="sky"
     >
-      <div className="workspace-management__panel-heading">
-        <span aria-hidden="true">
+      <div className="ws-card__header">
+        <span aria-hidden="true" className="ws-badge">
           <SlidersHorizontal />
         </span>
         <div>
@@ -380,78 +535,191 @@ export function TenantFeatureControlsPanel({
         </div>
       </div>
 
-      {capabilitiesQuery.isFetching && (
-        <p className="tenant-controls__refreshing" role="status">
-          {t("capabilities.refreshing")}
-        </p>
-      )}
+      <div className="ws-card__body">
+        {capabilitiesQuery.isFetching && (
+          <p className="ws-muted" role="status">
+            {t("capabilities.refreshing")}
+          </p>
+        )}
 
-      <div className="tenant-controls__features">
-        {featureKeys.map((key) => {
-          const enabled = capabilities.features[key]?.enabled === true;
-          return (
-            <div key={key}>
-              <span>{t(featureLabelKeys[key])}</span>
-              <StatusBadge tone={enabled ? "success" : "neutral"}>
-                {enabled
-                  ? t("capabilities.enabled")
-                  : t("capabilities.disabled")}
-              </StatusBadge>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="tenant-controls__quotas">
-        {quotaKeys.map((key) => {
-          const quota = capabilities.quotas[key];
-          if (!quota) return null;
-          return (
-            <article key={key}>
-              <div>
-                <h3>{t(quotaLabelKeys[key])}</h3>
-                <strong>
-                  {t("capabilities.quotaUsage", {
-                    limit: quota.limit,
-                    used: quota.used,
-                  })}
-                </strong>
-              </div>
-              <meter
-                aria-label={t(quotaLabelKeys[key])}
-                max={quota.limit}
-                value={Math.min(quota.used, quota.limit)}
+        {capabilities.can_manage_overrides ? (
+          <TenantFeatureControlsForm
+            actorID={actorID}
+            capabilities={capabilities}
+            key={`${actorID}:${tenantID}`}
+            onReload={() => capabilitiesQuery.refetch()}
+            renderUsage={renderUsage}
+          />
+        ) : (
+          <>
+            <p className="ws-notice">{t("capabilities.readonlyDescription")}</p>
+            {controlDomains.map((domain) => (
+              <ControlDomainGroup
+                capabilities={capabilities}
+                domain={domain}
+                key={domain.id}
+                renderFeature={(key) => {
+                  const enabled = capabilities.features[key]?.enabled === true;
+                  return (
+                    <div className="ws-flag" data-on={enabled || undefined}>
+                      <span>{t(featureLabelKeys[key])}</span>
+                      <StatusBadge tone={enabled ? "success" : "neutral"}>
+                        {enabled
+                          ? t("capabilities.enabled")
+                          : t("capabilities.disabled")}
+                      </StatusBadge>
+                    </div>
+                  );
+                }}
+                renderQuota={(key) =>
+                  capabilities.quotas[key] && (
+                    <>
+                      <span className="ws-quota__label">
+                        {t(quotaLabelKeys[key])}
+                      </span>
+                      {renderUsage(key)}
+                    </>
+                  )
+                }
               />
-              <span>
-                {t("capabilities.quotaRemaining", {
-                  remaining: quota.remaining,
-                })}
-              </span>
-              {quota.reset_at && (
-                <small>
-                  {t("capabilities.quotaReset", {
-                    date: dateFormatter.format(new Date(quota.reset_at)),
-                  })}
-                </small>
-              )}
-            </article>
-          );
-        })}
+            ))}
+          </>
+        )}
       </div>
-
-      {capabilities.can_manage_overrides ? (
-        <TenantFeatureControlsForm
-          actorID={actorID}
-          capabilities={capabilities}
-          key={`${actorID}:${tenantID}`}
-          onReload={() => capabilitiesQuery.refetch()}
-        />
-      ) : (
-        <p className="tenant-controls__readonly">
-          {t("capabilities.readonlyDescription")}
-        </p>
-      )}
     </section>
+  );
+}
+
+/** Used, limit, what is left and when it resets, under one meter. */
+function QuotaUsage({
+  dateFormatter,
+  quota,
+  quotaKey,
+}: {
+  dateFormatter: Intl.DateTimeFormat;
+  quota: TenantCapabilities["quotas"][QuotaKey] | undefined;
+  quotaKey: QuotaKey;
+}) {
+  const { language, t } = useI18n();
+  if (!quota) return null;
+  const format = (value: number) =>
+    formatQuota(quotaKey, value, language === "vi" ? "vi-VN" : "en-US");
+  return (
+    <div className="ws-quota__usage">
+      {/* Below 80% reads as fine, above it as a warning, full as a stop. */}
+      <meter
+        aria-label={t(quotaLabelKeys[quotaKey])}
+        high={quota.limit * 0.999}
+        low={quota.limit * 0.8}
+        max={quota.limit}
+        optimum={0}
+        value={Math.min(quota.used, quota.limit)}
+      />
+      <strong>
+        {t("capabilities.quotaUsage", {
+          limit: format(quota.limit),
+          used: format(quota.used),
+        })}
+      </strong>
+      <span>
+        {t("capabilities.quotaRemaining", {
+          remaining: format(quota.remaining),
+        })}
+      </span>
+      {quota.reset_at && (
+        <small>
+          {t("capabilities.quotaReset", {
+            date: dateFormatter.format(new Date(quota.reset_at)),
+          })}
+        </small>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One product area: its switches, then its limits. A `fieldset` while the
+ * controls can be edited, so saving disables every input at once.
+ */
+function ControlDomainGroup({
+  capabilities,
+  disabled,
+  domain,
+  renderFeature,
+  renderQuota,
+}: {
+  capabilities: TenantCapabilities;
+  /** Left out for the read-only view. */
+  disabled?: boolean;
+  domain: (typeof controlDomains)[number];
+  renderFeature: (key: FeatureKey) => ReactNode;
+  renderQuota: (key: QuotaKey) => ReactNode;
+}) {
+  const { t } = useI18n();
+  const headingID = useId();
+  const Icon = domain.icon;
+  const features = featureKeys.filter(
+    (key) => featureDomains[key] === domain.id,
+  );
+  const quotas = quotaKeys.filter((key) => quotaDomains[key] === domain.id);
+  const content = (
+    <>
+      <div className="ws-domain__header">
+        <span aria-hidden="true" className="ws-domain__icon">
+          <Icon aria-hidden="true" />
+        </span>
+        <h3 id={headingID}>{t(domain.labelKey)}</h3>
+        <span className="ws-domain__count">
+          {t("capabilities.domainEnabled", {
+            enabled: features.filter(
+              (key) => capabilities.features[key]?.enabled === true,
+            ).length,
+            total: features.length,
+          })}
+        </span>
+      </div>
+      <div
+        aria-label={t("capabilities.featuresLegend")}
+        className="ws-domain__features"
+        role="group"
+      >
+        {features.map((key) => (
+          <div className="ws-domain__cell" key={key}>
+            {renderFeature(key)}
+          </div>
+        ))}
+      </div>
+      <div
+        aria-label={t("capabilities.quotasLegend")}
+        className="ws-domain__quotas"
+        role="group"
+      >
+        {quotas.map((key) => (
+          <div className="ws-quota" key={key}>
+            {renderQuota(key)}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+  return disabled === undefined ? (
+    <div
+      aria-labelledby={headingID}
+      className="ws-domain"
+      data-tone={domain.tone}
+      role="group"
+    >
+      {content}
+    </div>
+  ) : (
+    <fieldset
+      aria-labelledby={headingID}
+      className="ws-domain"
+      data-tone={domain.tone}
+      disabled={disabled}
+    >
+      {content}
+    </fieldset>
   );
 }
 
@@ -459,12 +727,15 @@ function TenantFeatureControlsForm({
   actorID,
   capabilities,
   onReload,
+  renderUsage,
 }: {
   actorID: string;
   capabilities: TenantCapabilities;
   onReload: () => Promise<unknown>;
+  renderUsage: (key: QuotaKey) => ReactNode;
 }) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
+  const fieldID = useId();
   const updateControls = useUpdateTenantFeatureControls();
   const draftScope = useMemo(
     () => ({ actorID, tenantID: capabilities.tenant_id }),
@@ -639,43 +910,71 @@ function TenantFeatureControlsForm({
   };
 
   return (
-    <form className="tenant-controls__form" onSubmit={submit}>
-      <fieldset disabled={updateControls.isPending}>
-        <legend>{t("capabilities.featuresLegend")}</legend>
-        {featureKeys.map((key) => (
-          <label className="tenant-controls__toggle" key={key}>
-            <input
-              checked={draft.features[key]}
-              onChange={(event) => updateFeature(key, event.target.checked)}
-              type="checkbox"
-            />
-            <span>{t(featureLabelKeys[key])}</span>
-          </label>
-        ))}
-      </fieldset>
-
-      <fieldset
-        className="tenant-controls__quota-fields"
-        disabled={updateControls.isPending}
-      >
-        <legend>{t("capabilities.quotasLegend")}</legend>
-        {quotaKeys.map((key) => (
-          <TextField
-            error={quotaErrors[key]}
-            inputMode="numeric"
-            key={key}
-            label={t(quotaLabelKeys[key])}
-            min={1}
-            onChange={(event) => updateQuota(key, event.target.value)}
-            required
-            type="number"
-            value={draft.quotas[key]}
-          />
-        ))}
-      </fieldset>
+    <form
+      className="ws-controls"
+      data-changed={changed || undefined}
+      onSubmit={submit}
+    >
+      {controlDomains.map((domain) => (
+        <ControlDomainGroup
+          capabilities={capabilities}
+          disabled={updateControls.isPending}
+          domain={domain}
+          key={domain.id}
+          renderFeature={(key) => {
+            const configured = configuredFeature(capabilities, key);
+            // The checkbox is the workspace's choice. A note appears only
+            // when what members get right now is something else.
+            const note =
+              draft.features[key] !== configured
+                ? t("capabilities.flagUnsaved")
+                : configured && capabilities.features[key]?.enabled !== true
+                  ? t("capabilities.flagHeldOff")
+                  : null;
+            const labelID = `${fieldID}${key}`;
+            const noteID = `${labelID}-note`;
+            return (
+              <label className="ws-toggle">
+                <input
+                  aria-describedby={note ? noteID : undefined}
+                  aria-labelledby={labelID}
+                  checked={draft.features[key]}
+                  onChange={(event) => updateFeature(key, event.target.checked)}
+                  type="checkbox"
+                />
+                <span id={labelID}>{t(featureLabelKeys[key])}</span>
+                {note && <small id={noteID}>{note}</small>}
+              </label>
+            );
+          }}
+          renderQuota={(key) => {
+            const typed = Number(draft.quotas[key]);
+            return (
+              <>
+                <TextField
+                  error={quotaErrors[key]}
+                  hint={
+                    byteQuotas.has(key) && Number.isFinite(typed) && typed > 0
+                      ? `= ${formatBytes(typed, language === "vi" ? "vi-VN" : "en-US")}`
+                      : undefined
+                  }
+                  inputMode="numeric"
+                  label={t(quotaLabelKeys[key])}
+                  min={1}
+                  onChange={(event) => updateQuota(key, event.target.value)}
+                  required
+                  type="number"
+                  value={draft.quotas[key]}
+                />
+                {renderUsage(key)}
+              </>
+            );
+          }}
+        />
+      ))}
 
       {updateControls.isError && (
-        <div className="workspace-management__feedback" role="alert">
+        <div className="ws-notice ws-notice--danger" role="alert">
           <span>
             {isConflict(updateControls.error)
               ? t("capabilities.updateConflict")
@@ -695,18 +994,15 @@ function TenantFeatureControlsForm({
       )}
 
       {feedback && (
-        <p className="workspace-management__success" role="status">
+        <p className="ws-notice ws-notice--success" role="status">
           {feedback}
         </p>
       )}
 
-      {changed && !feedback && (
-        <p className="tenant-controls__draft-status" role="status">
-          {t("capabilities.draftSaved")}
-        </p>
-      )}
-
-      <div className="workspace-management__form-actions">
+      <div className="ws-controls__save">
+        {changed && !feedback && (
+          <p role="status">{t("capabilities.draftSaved")}</p>
+        )}
         <Button
           disabled={!changed || updateControls.isPending}
           leadingIcon={<Save />}

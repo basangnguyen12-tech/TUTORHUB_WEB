@@ -1,0 +1,1759 @@
+/*
+ * MGMT-UI-REDESIGN-01: the workspace page (`/app/workspace`) and its panels.
+ *
+ * Same five hues as Home, each standing for one kind of thing on this page:
+ * amber is the organization, sky the system and its features, emerald the
+ * members, indigo identity and SSO, rose trials and the danger zone.
+ * Components never name a hue; they read `--tone-*`, which `data-tone` binds.
+ * Every text and icon pair passes WCAG 2.2 AA in both themes; light amber is
+ * too pale to be a shape on its own, so it always carries its dark `on` ink.
+ *
+ * Columns split on the screen's width; tiles inside a card follow the card's
+ * own width, because the sidebar takes 240px, 76px or nothing.
+ */
+
+/* ---------- Palette ---------- */
+.workspace-management {
+  --ws-heading: #2a2266;
+  --ws-focus: #3f35b5;
+  --ws-amber-tint: #fff1d6;
+  --ws-amber-strong: #ffe7bb;
+  --ws-amber-line: #f3d594;
+  --ws-amber-ink: #874706;
+  --ws-amber-fill: #f5a623;
+  --ws-amber-on: #3a2102;
+  --ws-indigo-tint: #eeedff;
+  --ws-indigo-strong: #e6e4ff;
+  --ws-indigo-line: #d0ccfb;
+  --ws-indigo-ink: #4338b8;
+  --ws-indigo-fill: #5a4fe0;
+  --ws-indigo-on: #ffffff;
+  --ws-emerald-tint: #e2f6ed;
+  --ws-emerald-strong: #cfefdf;
+  --ws-emerald-line: #b0e0cb;
+  --ws-emerald-ink: #0a6748;
+  --ws-emerald-fill: #0a8059;
+  --ws-emerald-on: #ffffff;
+  --ws-sky-tint: #e4f3ff;
+  --ws-sky-strong: #d3eafe;
+  --ws-sky-line: #b9dcf8;
+  --ws-sky-ink: #0b5a96;
+  --ws-sky-fill: #1874c4;
+  --ws-sky-on: #ffffff;
+  --ws-rose-tint: #ffeaf0;
+  --ws-rose-strong: #ffdfe8;
+  --ws-rose-line: #f7c3d3;
+  --ws-rose-ink: #a31d4e;
+  --ws-rose-fill: #d3366b;
+  --ws-rose-on: #ffffff;
+  --ws-hero-line: #f0d9b2;
+  --ws-hero-mesh:
+    radial-gradient(44% 96% at 0% 0%, #ffe3ad 0%, transparent 72%),
+    radial-gradient(46% 100% at 100% 100%, #d5e9ff 0%, transparent 74%),
+    radial-gradient(40% 90% at 72% 0%, #efe3ff 0%, transparent 76%),
+    linear-gradient(104deg, #fff1d6 0%, #fbeaf0 48%, #e6ecff 100%);
+  --ws-hero-grid: rgb(135 71 6 / 9%);
+
+  container: workspace / inline-size;
+}
+
+[data-theme="dark"] .workspace-management {
+  --ws-heading: #f3f1ff;
+  --ws-focus: #c6c1ff;
+  --ws-amber-tint: #40290d;
+  --ws-amber-strong: #503512;
+  --ws-amber-line: #7a5420;
+  --ws-amber-ink: #f8d08a;
+  --ws-amber-fill: #eda835;
+  --ws-amber-on: #2a1802;
+  --ws-indigo-tint: #24234b;
+  --ws-indigo-strong: #2d2c5e;
+  --ws-indigo-line: #444284;
+  --ws-indigo-ink: #c2bdff;
+  --ws-indigo-fill: #675eea;
+  --ws-indigo-on: #ffffff;
+  --ws-emerald-tint: #0f3027;
+  --ws-emerald-strong: #153d32;
+  --ws-emerald-line: #226552;
+  --ws-emerald-ink: #83dfba;
+  --ws-emerald-fill: #10845e;
+  --ws-emerald-on: #ffffff;
+  --ws-sky-tint: #122d45;
+  --ws-sky-strong: #193c5b;
+  --ws-sky-line: #265a80;
+  --ws-sky-ink: #97ceff;
+  --ws-sky-fill: #1d78c6;
+  --ws-sky-on: #ffffff;
+  --ws-rose-tint: #401d2c;
+  --ws-rose-strong: #51273a;
+  --ws-rose-line: #7a3b56;
+  --ws-rose-ink: #ffb3c8;
+  --ws-rose-fill: #c93d70;
+  --ws-rose-on: #ffffff;
+  --ws-hero-line: #5c4526;
+  --ws-hero-mesh:
+    radial-gradient(44% 96% at 0% 0%, #6b4310 0%, transparent 72%),
+    radial-gradient(46% 100% at 100% 100%, #1d4468 0%, transparent 74%),
+    radial-gradient(44% 90% at 66% 0%, #3a2f7a 0%, transparent 76%),
+    linear-gradient(104deg, #40290d 0%, #33203f 52%, #1a2a52 100%);
+  --ws-hero-grid: rgb(248 208 138 / 8%);
+}
+
+.workspace-management [data-tone="amber"] {
+  --tone-tint: var(--ws-amber-tint);
+  --tone-strong: var(--ws-amber-strong);
+  --tone-line: var(--ws-amber-line);
+  --tone-ink: var(--ws-amber-ink);
+  --tone-fill: var(--ws-amber-fill);
+  --tone-on: var(--ws-amber-on);
+}
+
+.workspace-management [data-tone="indigo"] {
+  --tone-tint: var(--ws-indigo-tint);
+  --tone-strong: var(--ws-indigo-strong);
+  --tone-line: var(--ws-indigo-line);
+  --tone-ink: var(--ws-indigo-ink);
+  --tone-fill: var(--ws-indigo-fill);
+  --tone-on: var(--ws-indigo-on);
+}
+
+.workspace-management [data-tone="emerald"] {
+  --tone-tint: var(--ws-emerald-tint);
+  --tone-strong: var(--ws-emerald-strong);
+  --tone-line: var(--ws-emerald-line);
+  --tone-ink: var(--ws-emerald-ink);
+  --tone-fill: var(--ws-emerald-fill);
+  --tone-on: var(--ws-emerald-on);
+}
+
+.workspace-management [data-tone="sky"] {
+  --tone-tint: var(--ws-sky-tint);
+  --tone-strong: var(--ws-sky-strong);
+  --tone-line: var(--ws-sky-line);
+  --tone-ink: var(--ws-sky-ink);
+  --tone-fill: var(--ws-sky-fill);
+  --tone-on: var(--ws-sky-on);
+}
+
+.workspace-management [data-tone="rose"] {
+  --tone-tint: var(--ws-rose-tint);
+  --tone-strong: var(--ws-rose-strong);
+  --tone-line: var(--ws-rose-line);
+  --tone-ink: var(--ws-rose-ink);
+  --tone-fill: var(--ws-rose-fill);
+  --tone-on: var(--ws-rose-on);
+}
+
+.page-content.workspace-management {
+  padding-top: 28px;
+}
+
+/* ---------- Shared pieces ---------- */
+.workspace-management
+  :is(a, .th-button, .th-field__control, .th-select):focus-visible {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 2px;
+}
+
+/* One line, always: a long name next to it gives way instead. */
+.workspace-management .status-badge {
+  min-height: 24px;
+  flex: none;
+  padding: 2px 10px 2px 9px;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.workspace-management .status-badge::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-right: 6px;
+}
+
+.ws-badge {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: var(--tone-fill);
+  color: var(--tone-on);
+}
+
+.ws-badge > svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
+}
+
+/* Workspaces are squircles, people are discs. */
+.ws-monogram {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tone-fill);
+  color: var(--tone-on);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}
+
+.ws-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--tone-line);
+  border-radius: 999px;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+.ws-chip__icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.ws-chip svg {
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+  flex: none;
+}
+
+.ws-chip > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Also used inside dialogs, which live outside the page: no page variables. */
+.ws-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.ws-notice > span {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.ws-notice--success {
+  border-color: color-mix(in srgb, var(--color-success) 34%, transparent);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.ws-notice--danger {
+  border-color: color-mix(in srgb, var(--color-danger) 34%, transparent);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.ws-notice--warning {
+  border-color: color-mix(in srgb, var(--color-warning) 34%, transparent);
+  background: var(--color-warning-soft);
+}
+
+.th-dialog-content > .ws-notice,
+.ws-dialog-form {
+  margin-top: 18px;
+}
+
+.workspace-management .tenant-operation-notice {
+  border-color: color-mix(in srgb, var(--color-warning) 34%, transparent);
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+.workspace-management .tenant-operation-notice > .th-button {
+  flex: none;
+}
+
+.ws-dialog-form {
+  display: grid;
+  gap: 18px;
+}
+
+.ws-dialog-form > p {
+  margin: 0;
+}
+
+.ws-dialog-form > p[role="status"] {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* ---------- Hero ---------- */
+.ws-hero {
+  position: relative;
+  display: grid;
+  gap: 18px 28px;
+  overflow: hidden;
+  padding: 22px 20px;
+  border: 1px solid var(--ws-hero-line);
+  border-radius: 20px;
+  background: var(--ws-hero-mesh);
+}
+
+/* Exercise-book squares, fading out before they reach the text. */
+.ws-hero::before {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--ws-hero-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ws-hero-grid) 1px, transparent 1px);
+  background-position: right 0 bottom 0;
+  background-size: 20px 20px;
+  content: "";
+  mask-image: linear-gradient(to left, #000000 12%, transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ws-hero__identity,
+.ws-hero__actions {
+  position: relative;
+  min-width: 0;
+}
+
+.ws-hero__identity {
+  display: grid;
+  gap: 14px;
+}
+
+.ws-hero__avatar {
+  position: relative;
+  display: inline-flex;
+  width: fit-content;
+  height: fit-content;
+}
+
+.ws-hero__avatar .ws-monogram {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  font-size: 22px;
+  font-weight: var(--font-weight-bold);
+}
+
+.ws-hero__avatar::after {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-text-subtle);
+  content: "";
+}
+
+.ws-hero__avatar[data-status="active"]::after {
+  background: var(--ws-emerald-fill);
+}
+
+.ws-hero__avatar[data-status="suspended"]::after {
+  background: var(--ws-rose-fill);
+}
+
+.ws-hero__text {
+  min-width: 0;
+}
+
+.ws-hero__kicker {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+}
+
+.ws-hero__kicker strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ws-amber-ink);
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-hero h1 {
+  margin: 6px 0 0;
+  color: var(--ws-heading);
+  font-size: 34px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.024em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+.ws-hero__description {
+  max-width: 62ch;
+  margin: 6px 0 0;
+  color: var(--color-text);
+  font-size: 14.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.ws-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-chips > li {
+  max-width: 100%;
+}
+
+.ws-chips .status-badge {
+  min-height: 28px;
+}
+
+.ws-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-hero__actions > * {
+  flex: 1 1 200px;
+}
+
+.ws-hero__actions a {
+  text-decoration: none;
+}
+
+/* Phones: the drawing would only push the content down. */
+.ws-hero__art {
+  position: absolute;
+  right: 24px;
+  bottom: 0;
+  display: none;
+  width: 232px;
+  height: auto;
+  pointer-events: none;
+}
+
+.ws-art__plate {
+  fill: color-mix(in srgb, var(--color-surface) 62%, transparent);
+  stroke: color-mix(in srgb, var(--ws-amber-ink) 46%, transparent);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.ws-art__cut {
+  fill: var(--ws-hero-grid);
+  stroke: color-mix(in srgb, var(--ws-amber-ink) 34%, transparent);
+  stroke-linejoin: round;
+}
+
+.ws-art__seal {
+  fill: var(--ws-amber-fill);
+}
+
+.ws-art__scale {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ws-amber-ink) 62%, transparent);
+}
+
+.ws-art__pencil {
+  fill: color-mix(in srgb, var(--tone-fill) 66%, var(--tone-tint));
+}
+
+.ws-art__facet {
+  fill: color-mix(in srgb, var(--tone-fill) 38%, var(--tone-tint));
+}
+
+.ws-art__band {
+  fill: var(--tone-fill);
+}
+
+.ws-art__book {
+  fill: color-mix(in srgb, var(--tone-fill) 72%, var(--tone-tint));
+}
+
+/* ---------- Jump bar ---------- */
+.ws-jump {
+  position: sticky;
+  z-index: 3;
+  top: 12px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: 0 10px 24px -16px rgb(28 34 43 / 46%);
+}
+
+/* More links to the right fade out until the bar is scrolled to its end. */
+@property --ws-fade {
+  inherits: false;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
+@keyframes ws-fade {
+  from {
+    --ws-fade: 36px;
+  }
+
+  to {
+    --ws-fade: 0px;
+  }
+}
+
+.ws-jump ul {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  overflow-x: auto;
+  padding: 4px;
+  border-radius: inherit;
+  list-style: none;
+  /* The link of the section on screen matches `:target-current` below. */
+  scroll-target-group: auto;
+  scrollbar-width: none;
+  animation: ws-fade linear both;
+  animation-timeline: scroll(self inline);
+  mask-image: linear-gradient(to left, transparent, #000000 var(--ws-fade));
+}
+
+.ws-jump a {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.ws-jump a::before,
+.ws-band__label::before {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 3px;
+  background: var(--tone-fill);
+  content: "";
+}
+
+.ws-jump a:hover {
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+}
+
+/* Browsers without scroll target groups drop this rule: every link then
+   simply looks the same. */
+.ws-jump a:target-current {
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+}
+
+.workspace-management .ws-jump a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A jump focuses its band before it scrolls. Smooth only then, so nothing
+   else on the page scrolls differently. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.ws-band:focus) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Whatever takes focus or is jumped to stops clear of the bars that stay on
+   screen: this one, and the save bar while there are unsaved changes. */
+html:has(.ws-jump) {
+  scroll-padding-top: 72px;
+}
+
+html:has(.ws-controls[data-changed]) {
+  scroll-padding-bottom: 156px;
+}
+
+/* ---------- Bands and columns ---------- */
+.ws-layout {
+  display: grid;
+  align-items: start;
+  gap: 28px 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ws-band {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A landing spot, not a control: the scroll already shows where it is. */
+.ws-band:focus {
+  outline: none;
+}
+
+.ws-band__label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--tone-ink);
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+
+/* A band of one card is named by that card; the label stays for assistive
+   technology. */
+.ws-band:not(:has(> section ~ section)) > .ws-band__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Cards ---------- */
+.ws-card {
+  min-width: 0;
+  border: 1px solid var(--tone-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+  container: ws-card / inline-size;
+}
+
+.ws-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--tone-line);
+  border-radius: 15px 15px 0 0;
+  background: var(--tone-tint);
+}
+
+.ws-card__header > div {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.ws-card h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 17px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.008em;
+  line-height: 1.35;
+}
+
+.ws-card__header p {
+  max-width: 74ch;
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.ws-card__body {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 18px;
+}
+
+.ws-card .th-state-view {
+  max-width: none;
+  align-items: center;
+  gap: 12px 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 14px;
+  border-radius: 12px;
+}
+
+.ws-card .th-state-view__actions {
+  flex-direction: row;
+  grid-column: 2;
+}
+
+/* A panel that only has a message to show: the message is the card. */
+.ws-card--state {
+  padding: 16px;
+}
+
+.ws-card--state:has(> .th-state-view) {
+  padding: 0;
+  border-color: transparent;
+}
+
+.ws-card--state > .th-state-view {
+  padding: 16px 18px;
+  border-radius: 16px;
+}
+
+.workspace-management .th-state-view--error {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+  background: var(--color-danger-soft);
+}
+
+.workspace-management .th-state-view--error .th-state-view__icon {
+  background: var(--color-surface);
+}
+
+.workspace-management .th-state-view h2 {
+  font-size: 15px;
+}
+
+.ws-layout > .th-state-view {
+  max-width: none;
+  align-items: center;
+  border-radius: 16px;
+}
+
+/* ---------- Overview ---------- */
+.ws-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.ws-fact {
+  min-width: 0;
+  padding: 11px 14px 13px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tone-tint);
+}
+
+/* Narrow cards list the facts as rows. */
+@container ws-card (max-width: 419px) {
+  .ws-fact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 14px;
+    padding: 9px 12px;
+  }
+}
+
+.ws-fact dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+.ws-fact__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--tone-ink);
+}
+
+.ws-fact__icon > svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+}
+
+.ws-fact dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ws-audit {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--tone-line);
+  border-radius: 12px;
+  background: var(--tone-tint);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--duration-base) var(--ease-standard);
+}
+
+.ws-audit:hover {
+  background: var(--tone-strong);
+}
+
+.ws-audit__text {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.ws-audit__text strong {
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ws-audit__text small {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ws-audit__arrow {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  color: var(--tone-ink);
+  transition: transform var(--duration-base) var(--ease-emphasized);
+}
+
+.ws-audit:hover .ws-audit__arrow {
+  transform: translateX(4px);
+}
+
+/* ---------- Private Alpha ---------- */
+.ws-alpha__terms {
+  display: grid;
+  gap: 12px;
+}
+
+.ws-alpha__terms h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+
+.ws-alpha__terms p {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.ws-alpha__terms ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-alpha__terms li {
+  display: grid;
+  align-items: start;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tone-tint);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ws-alpha__terms li > svg {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  margin-top: 1px;
+  color: var(--tone-ink);
+}
+
+.ws-alpha__support {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 24px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  color: var(--tone-ink);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-semibold);
+  text-underline-offset: 3px;
+}
+
+.ws-alpha__support:not(:hover) {
+  text-decoration: none;
+}
+
+.ws-alpha__support > svg {
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+}
+
+.ws-consent {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 13px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.ws-consent:has(input:checked) {
+  border-color: var(--tone-ink);
+  background: var(--tone-tint);
+}
+
+.ws-consent input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--tone-fill);
+}
+
+.ws-consent span {
+  display: grid;
+  gap: 3px;
+}
+
+.ws-consent strong {
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ws-consent small {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- Features and quotas ---------- */
+/* A column, not a grid: the save bar must be free to travel along it. */
+.ws-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ws-domain {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--tone-line);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+
+.ws-domain__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.ws-domain__icon {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--tone-strong);
+  color: var(--tone-ink);
+}
+
+.ws-domain__icon > svg {
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+}
+
+.ws-domain h3 {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+}
+
+.ws-domain__count {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+}
+
+.ws-domain__features,
+.ws-domain__quotas {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.ws-domain__features {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 212px), 1fr));
+}
+
+/* Read-only: a name and its badge need more room than a checkbox does. */
+.ws-domain__features:has(.ws-flag) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+}
+
+.ws-domain__quotas {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+
+.ws-domain__cell {
+  display: grid;
+  min-width: 0;
+}
+
+.ws-toggle {
+  display: grid;
+  align-content: center;
+  align-items: start;
+  gap: 1px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.ws-toggle:hover {
+  border-color: var(--tone-ink);
+}
+
+.ws-toggle:has(input:checked) {
+  border-color: var(--tone-line);
+  background: var(--tone-tint);
+}
+
+.ws-toggle:has(input:checked):hover {
+  border-color: var(--tone-ink);
+}
+
+.ws-toggle:has(input:focus-visible),
+.ws-consent:has(input:focus-visible) {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 2px;
+}
+
+.ws-toggle input:focus-visible,
+.ws-consent input:focus-visible {
+  outline: none;
+}
+
+.ws-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--tone-fill);
+  cursor: inherit;
+  /* Focus brings its whole tile into view, not just the box. */
+  scroll-margin-block: 14px 44px;
+}
+
+.ws-toggle small {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: var(--font-weight-regular);
+  grid-column: 2;
+  line-height: 17px;
+}
+
+.ws-domain:disabled {
+  opacity: 0.7;
+}
+
+.ws-flag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 20px;
+}
+
+.ws-flag[data-on] {
+  border-color: var(--tone-line);
+  background: var(--tone-tint);
+}
+
+.ws-quota {
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.ws-quota:empty {
+  display: none;
+}
+
+/* The name on the left, its limit on the right. */
+.ws-quota .th-field {
+  align-items: center;
+  gap: 3px 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 124px);
+}
+
+.ws-quota .th-field__label,
+.ws-quota__label {
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+}
+
+.ws-quota .th-field__control {
+  min-height: 34px;
+  padding: 4px 10px;
+  appearance: textfield;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spin buttons are no help at these magnitudes and hide the last digits. */
+.ws-quota .th-field__control::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.ws-quota .th-field__hint {
+  grid-column: 2;
+}
+
+.ws-quota .th-field__error {
+  grid-column: 1 / -1;
+}
+
+/* What is left moves to its own line before it would run out of room. */
+.ws-quota__usage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+}
+
+.ws-quota__usage > strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.ws-quota__usage > span,
+.ws-quota__usage > small {
+  color: var(--color-text-muted);
+  font-size: inherit;
+}
+
+.ws-quota__usage > small,
+.ws-quota__usage > meter {
+  flex: 1 0 100%;
+}
+
+.ws-quota meter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-bottom: 1px;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--tone-strong);
+}
+
+.ws-quota meter::-webkit-meter-bar {
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tone-strong);
+}
+
+.ws-quota meter::-webkit-meter-optimum-value {
+  border-radius: 999px;
+  background: var(--tone-ink);
+}
+
+.ws-quota meter::-webkit-meter-suboptimum-value {
+  border-radius: 999px;
+  background: var(--color-warning);
+}
+
+.ws-quota meter::-webkit-meter-even-less-good-value {
+  border-radius: 999px;
+  background: var(--color-danger);
+}
+
+.ws-quota meter::-moz-meter-bar {
+  border-radius: 999px;
+  background: var(--tone-ink);
+}
+
+.ws-quota meter:-moz-meter-sub-optimum::-moz-meter-bar {
+  background: var(--color-warning);
+}
+
+.ws-quota meter:-moz-meter-sub-sub-optimum::-moz-meter-bar {
+  background: var(--color-danger);
+}
+
+/* Beside the field a long name would break into a column of single words. */
+@container ws-card (max-width: 419px) {
+  .ws-quota .th-field {
+    gap: 5px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ws-quota .th-field__hint {
+    grid-column: 1;
+  }
+}
+
+@container ws-card (max-width: 319px) {
+  .ws-domain__header {
+    flex-wrap: wrap;
+  }
+
+  .ws-domain h3 {
+    flex-basis: 132px;
+  }
+
+  .ws-domain__count {
+    margin-inline-start: 40px;
+  }
+}
+
+.ws-controls__save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 16px;
+}
+
+.ws-controls__save > p {
+  min-width: 0;
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Two thousand pixels of form: unsaved changes keep Save within reach. */
+.ws-controls[data-changed] .ws-controls__save {
+  position: sticky;
+  z-index: 1;
+  bottom: 12px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--tone-line);
+  border-radius: 12px;
+  background: var(--tone-tint);
+  box-shadow: var(--shadow-md);
+}
+
+/* ---------- Members ---------- */
+.ws-people {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-person {
+  display: grid;
+  align-items: center;
+  gap: 6px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.ws-person > .ws-monogram {
+  align-self: start;
+  border-radius: 50%;
+}
+
+.ws-person__body {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+}
+
+.ws-person__body > strong {
+  overflow: hidden;
+  flex: 1 0 100%;
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-person__role {
+  flex: none;
+  padding: 1px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--tone-tint);
+  color: var(--tone-ink);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ws-person__expiry {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.ws-person > .status-badge,
+.ws-person > .th-button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.ws-revoke.th-button--secondary {
+  color: var(--ws-rose-ink);
+}
+
+.ws-revoke.th-button--secondary:hover:not(:disabled) {
+  border-color: var(--ws-rose-ink);
+  background: var(--ws-rose-tint);
+  color: var(--ws-rose-ink);
+}
+
+/* ---------- Settings and the danger zone ---------- */
+.ws-form {
+  align-items: start;
+}
+
+.ws-form > .ws-notice,
+.ws-form__actions {
+  grid-column: 1 / -1;
+}
+
+.ws-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ws-danger {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 16px 18px 16px 20px;
+  background: var(--tone-tint);
+  /* The page's one warning stripe. */
+  box-shadow: inset 5px 0 0 var(--tone-fill);
+}
+
+.ws-danger p {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.ws-danger > .th-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* ---------- Your workspaces ---------- */
+.ws-switcher .ws-card__body {
+  padding: 8px;
+}
+
+.ws-switcher__list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The name owns the first line; its address and state share the second. Both
+   text columns give way so the labels never wrap. */
+.ws-workspace {
+  display: grid;
+  align-items: center;
+  gap: 11px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.ws-workspace[data-active] {
+  border-color: var(--tone-line);
+  background: var(--tone-tint);
+}
+
+.ws-workspace__body {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.ws-workspace__body > p {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+}
+
+.ws-workspace__body strong,
+.ws-workspace__body small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-workspace__body strong {
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+}
+
+.ws-workspace__body small {
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.ws-workspace__active {
+  flex: none;
+  color: var(--tone-ink);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.ws-workspace .status-badge {
+  min-height: 22px;
+  padding: 0 9px 0 8px;
+  font-size: 11.5px;
+}
+
+/* ---------- Loading ---------- */
+.ws-loading {
+  gap: 16px;
+}
+
+.ws-loading .th-skeleton {
+  border-radius: 16px;
+}
+
+.ws-loading__hero {
+  height: 214px;
+}
+
+/* ---------- Wider cards ---------- */
+@container ws-card (min-width: 420px) {
+  .ws-fact dd {
+    margin-top: 5px;
+  }
+
+  .ws-card .th-state-view {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .ws-card .th-state-view__actions {
+    grid-column: 3;
+  }
+
+  .ws-facts,
+  .ws-alpha__terms ul,
+  .ws-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container ws-card (min-width: 520px) {
+  /* Every row shares the list's columns, so badges line up. */
+  .ws-people {
+    column-gap: 14px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+
+  .ws-person {
+    column-gap: 14px;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .ws-person > .ws-monogram {
+    align-self: center;
+  }
+
+  .ws-person > .status-badge {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .ws-person > .th-button {
+    grid-column: 4;
+  }
+}
+
+@container ws-card (min-width: 620px) {
+  .ws-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container workspace (min-width: 560px) {
+  .ws-hero {
+    padding: 26px 28px;
+  }
+
+  .ws-hero::before {
+    opacity: 1;
+  }
+
+  .ws-hero__actions > * {
+    flex: none;
+  }
+
+  .ws-hero__identity {
+    gap: 18px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .ws-danger {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .ws-danger > .th-button {
+    grid-column: 3;
+  }
+}
+
+@container workspace (min-width: 680px) {
+  .ws-hero__art {
+    display: block;
+  }
+
+  /* The text column stops where the drawing starts. */
+  .ws-hero__identity {
+    padding-right: 220px;
+  }
+}
+
+@container workspace (min-width: 900px) {
+  .ws-hero {
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ws-hero__identity:not(:last-child) {
+    padding-right: 0;
+  }
+
+  .ws-hero__identity:last-child {
+    padding-right: 270px;
+  }
+
+  .ws-hero__actions {
+    justify-content: flex-end;
+  }
+
+  .ws-hero__art {
+    right: 28px;
+    width: 264px;
+  }
+}
+
+/* Wide enough for the save bar to be a single row. */
+@media (min-width: 1000px) {
+  html:has(.ws-controls[data-changed]) {
+    scroll-padding-bottom: 88px;
+  }
+}
+
+@media (min-width: 1080px) {
+  .ws-layout {
+    grid-template-columns: minmax(0, 1fr) 316px;
+  }
+
+  .ws-layout > * {
+    grid-column: 1;
+  }
+
+  /* Its grid area is as tall as the page, so it can stay in view. */
+  .ws-layout > .ws-switcher {
+    position: sticky;
+    top: 72px;
+    grid-column: 2;
+    grid-row: 1 / span var(--ws-bands, 4);
+  }
+}
+
+@media (max-width: 680px) {
+  .page-content.workspace-management {
+    padding-top: 16px;
+  }
+
+  .ws-hero h1 {
+    font-size: 27px;
+  }
+
+  /* Below the phone's own sticky top bar. */
+  .ws-jump {
+    top: 78px;
+  }
+
+  html:has(.ws-jump) {
+    scroll-padding-top: 132px;
+  }
+}
+
+/* Fingers get taller targets than a mouse needs. */
+@media (pointer: coarse) {
+  .workspace-management .th-button--sm,
+  .ws-jump a {
+    min-height: 40px;
+  }
+
+  .ws-toggle {
+    padding-block: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-audit:hover .ws-audit__arrow {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ws-hero::before,
+  .ws-hero__art {
+    display: none;
+  }
+
+  .ws-badge,
+  .ws-monogram,
+  .ws-domain__icon,
+  .ws-fact,
+  .ws-alpha__terms li,
+  .ws-person__role,
+  .ws-domain__count {
+    border-color: CanvasText;
+  }
+
+  .ws-jump a::before,
+  .ws-band__label::before,
+  .ws-hero__avatar[data-status]::after,
+  .workspace-management .status-badge::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .ws-workspace[data-active] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ws-jump a:target-current {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ws-toggle:has(input:checked) {
+    border-color: Highlight;
+  }
+
+  .ws-quota meter,
+  .ws-quota meter::-webkit-meter-bar {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .ws-quota meter::-webkit-meter-optimum-value,
+  .ws-quota meter::-webkit-meter-suboptimum-value,
+  .ws-quota meter::-webkit-meter-even-less-good-value {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

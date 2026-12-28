@@ -66,12 +66,17 @@ có thêm outline/underline/icon hoặc text ink tối. Control boundary dẫn x
 non-text contrast 3:1; giá trị đề xuất hiện tại là `#838276` trên cream, không dùng
 `#8B8A7E` sát ngưỡng.
 
-### 3.2 Overview (`/app/home`) EdTech Bento direction (`HOME-BENTO-COLOR-01`)
+### 3.2 Overview (`/app/home`) & Management (`/app/workspace`, `/app/settings`) EdTech Bento direction (`HOME-BENTO-COLOR-01`, `MGMT-UI-REDESIGN-01`)
 
-Trang Tổng quan (`/app/home`, `apps/web/src/pages/HomePage.css`) được phép áp dụng ngôn ngữ **EdTech Bento đa sắc có nghĩa** tách biệt với các form quản trị mật độ cao:
+Trang Tổng quan (`/app/home`, `apps/web/src/pages/HomePage.css`) cùng hai bề mặt quản trị Workspace (`/app/workspace`, `apps/web/src/pages/WorkspacePage.css`) và Thiết lập (`/app/settings`, `apps/web/src/pages/ProfileSettingsPage.css`) áp dụng thống nhất ngôn ngữ **EdTech Bento đa sắc có nghĩa**:
 
-- **5 sắc độ gắn nghĩa dữ liệu (`data-tone` → `--tone-{tint,strong,line,ink,fill,on}`)**: `sky` (Lịch & phiên học), `emerald` (Lớp học), `indigo` (Tin nhắn & workspace), `amber` (Thông báo), `rose` (Tệp học liệu). Component không gán cứng mã màu vật lý mà đọc qua `--tone-*` ở cả Light và `[data-theme="dark"]`, mọi cặp chữ/nền và biên focus bắt buộc đạt WCAG 2.2 AA (`>= 4.5:1` chữ thường, `>= 3:1` UI/focus) kèm hỗ trợ `forced-colors` và `prefers-reduced-motion`.
-- **Ngoại lệ bo góc & khung thẻ Bento**: Riêng bề mặt `/app/home` dùng bo góc mềm (`18–24px` cho Hero/thẻ lối tắt/khung Bento, `999px` cho thanh tìm kiếm pill & chip thông tin) và cho phép mô hình _khung thư mục màu bọc tờ nội dung trắng_ (`.home-card` bọc `.home-card__sheet`) để phân tách rõ 3 nhóm hoạt động mà không dùng đổ bóng nặng.
+- **5 sắc độ gắn nghĩa dữ liệu (`data-tone` → `--tone-{tint,strong,line,ink,fill,on}`)**:
+  - Trên `/app/home`: `sky` (Lịch & phiên học), `emerald` (Lớp học), `indigo` (Tin nhắn & workspace), `amber` (Thông báo), `rose` (Tệp học liệu).
+  - Trên `/app/workspace` & `/app/settings`: `amber` (Tổ chức & phương thức đăng nhập), `indigo` (Danh tính, hồ sơ, SSO & Lavie AI), `emerald` (Thành viên & lớp bảo vệ đang bật), `sky` (Hệ thống, cờ tính năng & thiết bị), `rose` (Chương trình thử nghiệm, thu hồi & vùng nguy hiểm).
+  - Component không gán cứng mã màu vật lý mà đọc qua `--tone-*` ở cả Light và `[data-theme="dark"]`; mọi cặp chữ/nền và biên focus bắt buộc đạt WCAG 2.2 AA (`>= 4.5:1` chữ thường, `>= 3:1` UI/focus) kèm hỗ trợ `forced-colors` và `prefers-reduced-motion`.
+- **Ngoại lệ bo góc, Hero & khung thẻ Bento**:
+  - `/app/home` dùng bo góc mềm (`18–24px` cho Hero/thẻ lối tắt/khung Bento, `999px` cho thanh tìm kiếm pill & chip thông tin) và cho phép mô hình _khung thư mục màu bọc tờ nội dung trắng_ (`.home-card` bọc `.home-card__sheet`).
+  - `/app/workspace` và `/app/settings` dùng Hero định danh ở đầu trang (minh họa học viện đồ dùng học tập trên Workspace; vòng trạng thái bảo mật chia khúc kèm bảng `"Lớp bảo vệ tài khoản"` trên Thiết lập), thanh mục lục neo dính (`<nav>` tới các phân khu luôn mount sẵn trong DOM) và thẻ phẳng có dải đầu thẻ tint theo sắc + huy hiệu đặc `40px` (`14–20px` radius) phù hợp với form quản trị mật độ cao.
 
 ## 4. Token
 

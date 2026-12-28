@@ -24,7 +24,6 @@ const messages = {
       "Không thể tải trạng thái đăng ký. Hãy kiểm tra kết nối và thử lại.",
     "privateAlpha.enrollSuccess": "Workspace đã tham gia Private Alpha.",
     "privateAlpha.withdrawSuccess": "Workspace đã rút khỏi Private Alpha.",
-    "privateAlpha.kicker": "Thử nghiệm có kiểm soát",
     "privateAlpha.title": "Private Alpha bảng trắng",
     "privateAlpha.description":
       "Quản lý việc tham gia thử nghiệm bảng trắng cho workspace này.",
@@ -1612,8 +1611,24 @@ const messages = {
     "notificationPreferences.reload": "Tải bản mới nhất",
     "profile.kicker": "Tài khoản cá nhân",
     "profile.title": "Hồ sơ và danh tính",
-    "profile.description":
-      "Quản lý thông tin hiển thị và các phương thức đăng nhập được liên kết với tài khoản TutorHub.",
+    "shell.sectionNav": "Mục trên trang này",
+    "profile.groupSystem": "Giao diện & hệ thống",
+    "profile.groupSystemHint": "Ngôn ngữ, chế độ sáng tối, phiên làm việc",
+    "profile.groupProfile": "Hồ sơ cá nhân",
+    "profile.groupProfileHint": "Ảnh đại diện, tên hiển thị, múi giờ",
+    "profile.groupSignIn": "Định danh & đăng nhập",
+    "profile.groupSignInHint": "Tài khoản liên kết, mật khẩu, điện thoại",
+    "profile.groupSecurity": "Bảo mật & thiết bị",
+    "profile.groupSecurityHint": "Xác thực hai lớp, passkey, thiết bị",
+    "profile.postureTitle": "Lớp bảo vệ tài khoản",
+    "profile.postureSummary": "{on}/{total} đang bật",
+    "profile.postureEmailOn": "Email đã xác minh",
+    "profile.postureEmailOff": "Email chưa xác minh",
+    "profile.posturePasswordOn": "Đã đặt mật khẩu",
+    "profile.posturePasswordOff": "Chưa đặt mật khẩu",
+    "profile.postureMfaOn": "Đã bật xác thực 2 lớp",
+    "profile.postureMfaOff": "Chưa bật xác thực 2 lớp",
+    "profile.posturePasskeyOff": "Chưa có passkey",
     "profile.loading": "Đang tải hồ sơ cá nhân",
     "profile.loadError": "Không thể tải hồ sơ cá nhân. Hãy thử lại.",
     "profile.loadErrorTitle": "Chưa thể mở hồ sơ",
@@ -1621,7 +1636,7 @@ const messages = {
     "profile.detailsDescription":
       "Tên hiển thị và múi giờ được dùng nhất quán trong lớp học, lịch và thông báo.",
     "profile.displayNameLabel": "Tên hiển thị",
-    "profile.displayNameHint": "Tối đa 120 ký tự Unicode.",
+    "profile.displayNameHint": "Tối đa 120 ký tự.",
     "profile.displayNameRequired": "Hãy nhập tên hiển thị.",
     "profile.displayNameTooLong": "Tên hiển thị không được vượt quá 120 ký tự.",
     "profile.localeLabel": "Ngôn ngữ ưu tiên",
@@ -1633,7 +1648,8 @@ const messages = {
     "profile.timezoneInvalid": "Múi giờ chưa đúng định dạng IANA.",
     "profile.avatarTitle": "Ảnh đại diện",
     "profile.avatarDescription":
-      "Ảnh được lưu trong kho đối tượng; Core API chỉ lưu khóa tham chiếu, không lưu dữ liệu ảnh.",
+      "Ảnh đã lưu trong hồ sơ nhưng chưa xem được ở đây. Gỡ ảnh rồi bấm Lưu thay đổi để dùng lại ảnh mặc định.",
+    "profile.avatarDefaultDescription": "Tài khoản này đang dùng ảnh mặc định.",
     "profile.avatarPresent": "Đã có ảnh đại diện",
     "profile.avatarEmpty": "Chưa có ảnh đại diện",
     "profile.avatarRemove": "Gỡ ảnh",
@@ -1646,7 +1662,7 @@ const messages = {
       "Phiên xác thực không còn đủ mới cho thao tác bảo mật này.",
     "profile.identityTitle": "Danh tính đăng nhập",
     "profile.identityDescription":
-      "Liên kết thêm nhà cung cấp danh tính hoặc thu hồi phương thức không còn sử dụng.",
+      "Thêm một cách đăng nhập mới hoặc gỡ cách bạn không còn dùng.",
     "profile.identityLink": "Liên kết danh tính",
     "profile.identityLinking": "Đang chuẩn bị liên kết...",
     "profile.identityLoading": "Đang tải danh tính liên kết",
@@ -1816,7 +1832,7 @@ const messages = {
       "Phiên này chỉ có thể xác nhận bằng passkey nhưng trình duyệt này không hỗ trợ passkey. Hãy đăng xuất rồi đăng nhập lại để tiếp tục.",
     "security.overviewTitle": "Bảo mật tài khoản",
     "security.overviewDescription":
-      "Trạng thái xác minh, lần xác nhận danh tính gần đây và các phương thức bạn có thể dùng để đăng nhập.",
+      "Những lớp bảo vệ đang bật và các cách bạn có thể đăng nhập.",
     "security.overviewLoading": "Đang tải tổng quan bảo mật",
     "security.overviewErrorTitle": "Chưa thể tải tổng quan bảo mật",
     "security.overviewError": "Không thể tải tổng quan bảo mật. Hãy thử lại.",
@@ -1840,7 +1856,7 @@ const messages = {
     "security.mfaOff": "Chưa bật",
     "security.recentAuthLabel": "Xác nhận danh tính",
     "security.recentAuthActive": "Còn hiệu lực đến {time}",
-    "security.recentAuthInactive": "Chưa xác nhận trong 10 phút gần nhất",
+    "security.recentAuthInactive": "Chưa xác nhận gần đây",
     "security.recentAuthHint":
       "Các thao tác nhạy cảm như đổi mật khẩu, liên kết danh tính hoặc quản lý lời mời cần xác nhận danh tính trong 10 phút gần nhất.",
     "security.confirmNow": "Xác nhận ngay",
@@ -2081,11 +2097,8 @@ const messages = {
     "systemSettings.languageHint":
       "Ngôn ngữ giao diện TutorHub trên thiết bị này.",
     "systemSettings.connection": "Kết nối",
-    "systemSettings.connectionHint": "Trạng thái mạng của trình duyệt.",
     "systemSettings.notifications": "Thông báo",
-    "systemSettings.notificationsHint": "Mở trung tâm thông báo của workspace.",
     "systemSettings.session": "Phiên đăng nhập",
-    "systemSettings.signOutHint": "Kết thúc phiên TutorHub trên thiết bị này.",
     "shell.expandSidebar": "Mở rộng thanh bên",
     "shell.presence.online": "Đang hoạt động",
     "shell.presence.offline": "Ngoại tuyến",
@@ -2212,20 +2225,28 @@ const messages = {
     "workspace.managementLoading": "Đang tải thông tin workspace",
     "workspace.managementForbiddenTitle": "Bạn chưa thể xem workspace này",
     "workspace.managementForbiddenDescription":
-      "Membership hiện tại không có quyền xem workspace đang hoạt động.",
+      "Tài khoản của bạn không có quyền xem workspace đang chọn.",
     "workspace.managementLoadErrorTitle": "Chưa thể tải workspace",
     "workspace.managementLoadErrorDescription":
       "Kiểm tra kết nối rồi thử tải lại thông tin workspace.",
-    "workspace.managementKicker": "Phạm vi tổ chức",
+    "workspace.managementKicker": "Không gian tổ chức",
     "workspace.managementTitle": "Thông tin workspace",
     "workspace.managementDescription":
-      "Xem phạm vi dữ liệu đang hoạt động, vai trò của bạn và cấu hình tổ chức.",
+      "Tổ chức của bạn trên một trang: vai trò bạn đang giữ, tính năng nào đang bật và mọi thứ được cấu hình ra sao.",
+    "workspace.heroFacts": "Thông tin nhanh",
+    "workspace.heroRole": "Vai trò: {role}",
+    "workspace.auditShortcut": "Nhật ký kiểm toán",
+    "workspace.sectionOverview": "Tổng quan",
+    "workspace.sectionFeatures": "Chương trình & cờ tính năng",
+    "workspace.sectionMembers": "Thành viên & SSO",
+    "workspace.sectionMembersOnly": "Thành viên",
+    "workspace.sectionSettings": "Cấu hình & lưu trữ",
     "workspace.statusActive": "Đang hoạt động",
     "workspace.statusSuspended": "Tạm ngưng",
     "workspace.statusArchived": "Đã lưu trữ",
     "workspace.overviewTitle": "Tổng quan workspace",
     "workspace.overviewDescription":
-      "Thông tin này được Core API giới hạn theo workspace đang hoạt động.",
+      "Tên, địa chỉ, ngôn ngữ và múi giờ mặc định của workspace đang chọn.",
     "workspace.localeLabel": "Ngôn ngữ mặc định",
     "workspace.timezoneLabel": "Múi giờ mặc định",
     "workspace.timezoneHelp": "Dùng tên múi giờ IANA, ví dụ Asia/Ho_Chi_Minh.",
@@ -2252,12 +2273,12 @@ const messages = {
     "workspace.reloadLatest": "Tải bản mới nhất",
     "workspace.archiveTitle": "Lưu trữ workspace",
     "workspace.archiveDescription":
-      "Lưu trữ sẽ chặn thao tác nghiệp vụ mới nhưng không xóa dữ liệu lịch sử.",
+      "Không ai tạo được hoạt động mới trong workspace đã lưu trữ. Dữ liệu cũ vẫn được giữ nguyên.",
     "workspace.archiveAction": "Lưu trữ workspace",
     "workspace.archiveCloseLabel": "Đóng xác nhận lưu trữ",
     "workspace.archiveConfirmTitle": "Xác nhận lưu trữ workspace",
     "workspace.archiveConfirmDescription":
-      "Bạn sắp lưu trữ {name}. Hành động này sẽ xoay phiên và bỏ workspace khỏi phạm vi đang hoạt động.",
+      "Bạn sắp lưu trữ {name}. Workspace này sẽ không còn là workspace đang chọn và bạn cần chọn một workspace khác để tiếp tục.",
     "workspace.archiveWarning":
       "Bạn phải còn ít nhất một workspace đang hoạt động khác mà mình quản trị.",
     "workspace.archiveConfirmAction": "Xác nhận lưu trữ",
@@ -2269,32 +2290,37 @@ const messages = {
       "Workspace đã thay đổi hoặc đây là workspace quản trị cuối cùng. Tải dữ liệu mới nhất để kiểm tra.",
     "workspace.cancelAction": "Hủy",
     "workspace.listTitle": "Workspace của bạn",
-    "workspace.listDescription":
-      "Danh sách membership và trạng thái workspace thuộc tài khoản hiện tại.",
+    "workspace.listDescription": "Các workspace mà tài khoản này tham gia.",
     "workspace.listLoading": "Đang tải danh sách workspace",
     "workspace.listErrorTitle": "Chưa thể tải danh sách workspace",
-    "workspace.listErrorDescription":
-      "Danh sách membership hiện không sẵn sàng. Hãy thử lại.",
+    "workspace.listErrorDescription": "Kiểm tra kết nối rồi thử lại.",
     "workspace.listEmptyTitle": "Chưa có workspace",
     "workspace.listEmptyDescription":
-      "Workspace sẽ xuất hiện tại đây sau khi membership được tạo.",
+      "Workspace bạn tạo hoặc được mời vào sẽ xuất hiện tại đây.",
     "workspace.activeShort": "Đang chọn",
     "workspace.auditLink": "Xem nhật ký kiểm toán",
     "workspace.auditLinkDescription":
       "Theo dõi các thao tác quản trị nhạy cảm trong workspace này.",
     "capabilities.title": "Tính năng và hạn mức",
     "capabilities.description":
-      "Giá trị hiệu lực do Core API quyết định cho workspace hiện tại; giao diện không tự suy đoán quyền hoặc hạn mức.",
+      "Những gì workspace này đang được dùng và đã dùng tới đâu.",
     "capabilities.loading": "Đang tải tính năng và hạn mức",
     "capabilities.refreshing": "Đang đồng bộ giá trị mới nhất từ máy chủ...",
     "capabilities.errorTitle": "Chưa thể tải tính năng và hạn mức",
     "capabilities.errorDescription":
-      "Các thao tác mở rộng được khóa an toàn cho đến khi tải lại cấu hình từ máy chủ.",
+      "Một số thao tác tạm khóa cho đến khi tải lại được. Kiểm tra kết nối rồi thử lại.",
     "capabilities.forbiddenTitle": "Không thể xem cấu hình workspace",
     "capabilities.forbiddenDescription":
-      "Membership hiện tại không còn quyền đọc capability của workspace này.",
+      "Tài khoản của bạn không còn quyền xem tính năng và hạn mức của workspace này.",
     "capabilities.enabled": "Đang bật",
     "capabilities.disabled": "Đang tắt",
+    "capabilities.domainLavie": "Trợ lý Lavie AI",
+    "capabilities.domainClassroom": "Lớp học & phòng học trực tuyến",
+    "capabilities.domainCollaboration": "Lịch, tệp & tin nhắn",
+    "capabilities.domainAdministration": "Quản trị & bảo mật",
+    "capabilities.domainEnabled": "{enabled}/{total} đang bật",
+    "capabilities.flagHeldOff": "Hệ thống đang tắt",
+    "capabilities.flagUnsaved": "Chưa lưu",
     "capabilities.featureMembershipInvitations": "Lời mời thành viên",
     "capabilities.featureClassManagement": "Quản lý lớp học",
     "capabilities.featureClassInviteLinks": "Liên kết mời vào lớp",
@@ -2393,9 +2419,9 @@ const messages = {
       "Cấu hình đã thay đổi ở nơi khác. Tải phiên bản mới nhất trước khi lưu lại.",
     "capabilities.reloadLatest": "Tải cấu hình mới nhất",
     "capabilities.reasonLoading":
-      "Đang kiểm tra capability; thao tác tạm thời bị khóa.",
+      "Đang kiểm tra tính năng của workspace nên thao tác này tạm khóa.",
     "capabilities.reasonUnavailable":
-      "Chưa thể xác minh capability từ máy chủ; thao tác bị khóa an toàn.",
+      "Chưa kiểm tra được tính năng của workspace nên thao tác này đang khóa.",
     "capabilities.reasonFeatureDisabled":
       "Tính năng này đang bị tắt cho workspace hiện tại.",
     "capabilities.reasonQuotaExhausted":
@@ -6087,7 +6113,6 @@ const messages = {
       "We could not load the enrollment status. Check the connection and try again.",
     "privateAlpha.enrollSuccess": "The workspace joined Private Alpha.",
     "privateAlpha.withdrawSuccess": "The workspace left Private Alpha.",
-    "privateAlpha.kicker": "Controlled trial",
     "privateAlpha.title": "Whiteboard Private Alpha",
     "privateAlpha.description":
       "Manage this workspace's enrollment in the whiteboard trial.",
@@ -7675,8 +7700,24 @@ const messages = {
     "notificationPreferences.reload": "Load latest version",
     "profile.kicker": "Personal account",
     "profile.title": "Profile and identities",
-    "profile.description":
-      "Manage the profile shown across TutorHub and the sign-in methods linked to your account.",
+    "shell.sectionNav": "On this page",
+    "profile.groupSystem": "Appearance & system",
+    "profile.groupSystemHint": "Language, light or dark, this session",
+    "profile.groupProfile": "Personal profile",
+    "profile.groupProfileHint": "Picture, display name, timezone",
+    "profile.groupSignIn": "Identity & sign-in",
+    "profile.groupSignInHint": "Linked accounts, password, phone",
+    "profile.groupSecurity": "Security & devices",
+    "profile.groupSecurityHint": "Two-step verification, passkeys, devices",
+    "profile.postureTitle": "Account protection",
+    "profile.postureSummary": "{on} of {total} on",
+    "profile.postureEmailOn": "Email verified",
+    "profile.postureEmailOff": "Email not verified",
+    "profile.posturePasswordOn": "Password is set",
+    "profile.posturePasswordOff": "No password set",
+    "profile.postureMfaOn": "Two-step verification is on",
+    "profile.postureMfaOff": "Two-step verification is off",
+    "profile.posturePasskeyOff": "No passkeys",
     "profile.loading": "Loading your profile",
     "profile.loadError": "Your profile could not be loaded. Please try again.",
     "profile.loadErrorTitle": "Profile unavailable",
@@ -7684,7 +7725,7 @@ const messages = {
     "profile.detailsDescription":
       "Your display name and timezone are used consistently in classes, calendars, and notifications.",
     "profile.displayNameLabel": "Display name",
-    "profile.displayNameHint": "Up to 120 Unicode characters.",
+    "profile.displayNameHint": "Up to 120 characters.",
     "profile.displayNameRequired": "Enter a display name.",
     "profile.displayNameTooLong":
       "The display name cannot exceed 120 characters.",
@@ -7697,7 +7738,9 @@ const messages = {
     "profile.timezoneInvalid": "Enter a valid IANA timezone.",
     "profile.avatarTitle": "Profile picture",
     "profile.avatarDescription":
-      "The image is stored in object storage; Core API only keeps its object key.",
+      "A picture is saved on your profile but cannot be shown here yet. Remove it, then save changes to use the default again.",
+    "profile.avatarDefaultDescription":
+      "This account uses the default picture.",
     "profile.avatarPresent": "Profile picture set",
     "profile.avatarEmpty": "No profile picture",
     "profile.avatarRemove": "Remove picture",
@@ -7710,7 +7753,7 @@ const messages = {
       "Your authentication is no longer recent enough for this security-sensitive action.",
     "profile.identityTitle": "Sign-in identities",
     "profile.identityDescription":
-      "Link another identity provider or revoke a sign-in method you no longer use.",
+      "Add another way to sign in, or remove one you no longer use.",
     "profile.identityLink": "Link identity",
     "profile.identityLinking": "Preparing link...",
     "profile.identityLoading": "Loading linked identities",
@@ -7886,7 +7929,7 @@ const messages = {
       "This session can only be confirmed with a passkey, but this browser doesn't support passkeys. Sign out and sign in again to continue.",
     "security.overviewTitle": "Account security",
     "security.overviewDescription":
-      "Verification status, your latest identity confirmation and the methods you can use to sign in.",
+      "The protections that are on and the ways you can sign in.",
     "security.overviewLoading": "Loading security overview",
     "security.overviewErrorTitle": "Security overview unavailable",
     "security.overviewError":
@@ -8157,12 +8200,8 @@ const messages = {
     "systemSettings.languageHint":
       "The TutorHub interface language on this device.",
     "systemSettings.connection": "Connection",
-    "systemSettings.connectionHint": "Your browser's network status.",
     "systemSettings.notifications": "Notifications",
-    "systemSettings.notificationsHint":
-      "Open the workspace notification center.",
     "systemSettings.session": "Session",
-    "systemSettings.signOutHint": "End your TutorHub session on this device.",
     "shell.expandSidebar": "Expand sidebar",
     "shell.presence.online": "Active",
     "shell.presence.offline": "Offline",
@@ -8291,20 +8330,28 @@ const messages = {
     "workspace.managementLoading": "Loading workspace information",
     "workspace.managementForbiddenTitle": "You cannot view this workspace",
     "workspace.managementForbiddenDescription":
-      "Your current membership cannot view the active workspace.",
+      "Your account cannot view the selected workspace.",
     "workspace.managementLoadErrorTitle": "Workspace unavailable",
     "workspace.managementLoadErrorDescription":
       "Check the connection and retry loading the workspace information.",
-    "workspace.managementKicker": "Organization boundary",
+    "workspace.managementKicker": "Organization workspace",
     "workspace.managementTitle": "Workspace information",
     "workspace.managementDescription":
-      "Review the active data boundary, your role, and organization settings.",
+      "Your organization on one page: the role you hold, the features that are on, and how everything is set up.",
+    "workspace.heroFacts": "At a glance",
+    "workspace.heroRole": "Role: {role}",
+    "workspace.auditShortcut": "Audit log",
+    "workspace.sectionOverview": "Overview",
+    "workspace.sectionFeatures": "Programs & features",
+    "workspace.sectionMembers": "Members & SSO",
+    "workspace.sectionMembersOnly": "Members",
+    "workspace.sectionSettings": "Settings & archive",
     "workspace.statusActive": "Active",
     "workspace.statusSuspended": "Suspended",
     "workspace.statusArchived": "Archived",
     "workspace.overviewTitle": "Workspace overview",
     "workspace.overviewDescription":
-      "Core API limits this information to the active workspace.",
+      "The name, address, default language and timezone of the selected workspace.",
     "workspace.localeLabel": "Default language",
     "workspace.timezoneLabel": "Default timezone",
     "workspace.timezoneHelp":
@@ -8332,12 +8379,12 @@ const messages = {
     "workspace.reloadLatest": "Load latest version",
     "workspace.archiveTitle": "Archive workspace",
     "workspace.archiveDescription":
-      "Archiving blocks new business activity without deleting historical data.",
+      "Nobody can start anything new in an archived workspace. Existing data is kept.",
     "workspace.archiveAction": "Archive workspace",
     "workspace.archiveCloseLabel": "Close archive confirmation",
     "workspace.archiveConfirmTitle": "Confirm workspace archive",
     "workspace.archiveConfirmDescription":
-      "You are about to archive {name}. This rotates the session and removes the workspace from the active context.",
+      "You are about to archive {name}. It stops being your selected workspace, and you choose another one to continue.",
     "workspace.archiveWarning":
       "You must retain at least one other active workspace that you administer.",
     "workspace.archiveConfirmAction": "Confirm archive",
@@ -8349,32 +8396,37 @@ const messages = {
       "The workspace changed or it is your final managed workspace. Load the latest data to check.",
     "workspace.cancelAction": "Cancel",
     "workspace.listTitle": "Your workspaces",
-    "workspace.listDescription":
-      "Memberships and workspace statuses associated with your account.",
+    "workspace.listDescription": "Every workspace this account belongs to.",
     "workspace.listLoading": "Loading workspace list",
     "workspace.listErrorTitle": "Workspace list unavailable",
-    "workspace.listErrorDescription":
-      "Your membership list is currently unavailable. Try again.",
+    "workspace.listErrorDescription": "Check the connection and try again.",
     "workspace.listEmptyTitle": "No workspaces",
     "workspace.listEmptyDescription":
-      "Workspaces appear here after a membership is created.",
+      "Workspaces you create or are invited to appear here.",
     "workspace.activeShort": "Selected",
     "workspace.auditLink": "View audit log",
     "workspace.auditLinkDescription":
       "Review security-sensitive administrative actions in this workspace.",
     "capabilities.title": "Features and quotas",
     "capabilities.description":
-      "These effective values come from the Core API for the active workspace; the UI never invents permissions or limits.",
+      "What this workspace can use, and how much of it is used so far.",
     "capabilities.loading": "Loading features and quotas",
     "capabilities.refreshing": "Refreshing the latest server values...",
     "capabilities.errorTitle": "Features and quotas unavailable",
     "capabilities.errorDescription":
-      "Expansion actions stay safely locked until the server configuration can be loaded.",
+      "Some actions stay locked until this loads. Check the connection and try again.",
     "capabilities.forbiddenTitle": "Workspace configuration unavailable",
     "capabilities.forbiddenDescription":
-      "The current membership can no longer read capabilities for this workspace.",
+      "Your account can no longer view the features and quotas of this workspace.",
     "capabilities.enabled": "Enabled",
     "capabilities.disabled": "Disabled",
+    "capabilities.domainLavie": "Lavie AI assistant",
+    "capabilities.domainClassroom": "Classes & live rooms",
+    "capabilities.domainCollaboration": "Calendar, files & messages",
+    "capabilities.domainAdministration": "Administration & security",
+    "capabilities.domainEnabled": "{enabled}/{total} on",
+    "capabilities.flagHeldOff": "Held off by the system",
+    "capabilities.flagUnsaved": "Not saved yet",
     "capabilities.featureMembershipInvitations": "Member invitations",
     "capabilities.featureClassManagement": "Class management",
     "capabilities.featureClassInviteLinks": "Class invitation links",
@@ -8470,9 +8522,9 @@ const messages = {
       "The configuration changed elsewhere. Load the latest version before saving again.",
     "capabilities.reloadLatest": "Load latest configuration",
     "capabilities.reasonLoading":
-      "Capabilities are being checked; this action is temporarily locked.",
+      "This action is locked while we check what the workspace can use.",
     "capabilities.reasonUnavailable":
-      "The server capability could not be verified, so this action is safely locked.",
+      "We could not check what the workspace can use, so this action is locked.",
     "capabilities.reasonFeatureDisabled":
       "This feature is disabled for the active workspace.",
     "capabilities.reasonQuotaExhausted":

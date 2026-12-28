@@ -545,8 +545,12 @@ export function PhoneSettingsCard({
   }));
 
   return (
-    <section aria-labelledby="security-phone-title" className="profile-panel">
-      <div className="profile-panel__heading profile-panel__heading--actions">
+    <section
+      aria-labelledby="security-phone-title"
+      className="profile-panel"
+      data-tone="amber"
+    >
+      <div className="profile-panel__heading">
         <span className="profile-panel__icon" aria-hidden="true">
           <Smartphone />
         </span>
@@ -569,320 +573,325 @@ export function PhoneSettingsCard({
         )}
       </div>
 
-      {phoneQuery.isPending && (
-        <SkeletonGroup label={t("phone.loading")}>
-          <Skeleton height={76} />
-        </SkeletonGroup>
-      )}
+      <div className="profile-panel__body">
+        {phoneQuery.isPending && (
+          <SkeletonGroup label={t("phone.loading")}>
+            <Skeleton height={76} />
+          </SkeletonGroup>
+        )}
 
-      {phoneQuery.isError && (
-        <PhoneQueryError
-          error={phoneQuery.error}
-          key={phoneQuery.errorUpdatedAt}
-          onRetry={() => void phoneQuery.refetch()}
-        />
-      )}
+        {phoneQuery.isError && (
+          <PhoneQueryError
+            error={phoneQuery.error}
+            key={phoneQuery.errorUpdatedAt}
+            onRetry={() => void phoneQuery.refetch()}
+          />
+        )}
 
-      {phoneQuery.isSuccess && phone === null && flow === null && (
-        <EmptyState
-          description={t("phone.emptyDescription")}
-          title={t("phone.empty")}
-        />
-      )}
+        {phoneQuery.isSuccess && phone === null && flow === null && (
+          <EmptyState
+            description={t("phone.emptyDescription")}
+            title={t("phone.empty")}
+          />
+        )}
 
-      {phone && (
-        <ul className="session-list phone-list">
-          <li className="session-row phone-row">
-            <span className="session-row__marker" aria-hidden="true">
-              <Smartphone />
-            </span>
-            <div className="session-row__body">
-              <div className="session-row__title">
-                <strong className="phone-row__number">
-                  {phone.masked_number}
-                </strong>
-                <StatusBadge tone={phone.stale ? "warning" : "success"}>
-                  {phone.stale ? t("phone.stale") : t("phone.verified")}
-                </StatusBadge>
-              </div>
-              {phone.stale && (
-                <p className="phone-row__warning">
-                  {t("phone.staleExplanation")}
-                </p>
-              )}
-              <ul className="session-row__meta">
-                <li>
-                  {t("phone.country", {
-                    country: phoneCountryLabel(
-                      phone.country_code,
-                      phone.calling_code,
-                    ),
-                  })}
-                </li>
-                <li>
-                  <DateLine
-                    formatter={dateFormatter}
-                    template={t("phone.verifiedAt")}
-                    value={phone.verified_at}
-                  />
-                </li>
-                <li>
-                  <DateLine
-                    formatter={dateFormatter}
-                    template={t("phone.lastUsedAt")}
-                    value={phone.last_used_at}
-                  />
-                </li>
-              </ul>
-            </div>
-            {flow === null && (
-              <div className="session-row__action passkey-row__actions">
+        {phone && (
+          <ul className="session-list phone-list">
+            <li className="session-row phone-row">
+              <span className="session-row__marker" aria-hidden="true">
+                <Smartphone />
+              </span>
+              <div className="session-row__body">
+                <div className="session-row__title">
+                  <strong className="phone-row__number">
+                    {phone.masked_number}
+                  </strong>
+                  <StatusBadge tone={phone.stale ? "warning" : "success"}>
+                    {phone.stale ? t("phone.stale") : t("phone.verified")}
+                  </StatusBadge>
+                </div>
                 {phone.stale && (
+                  <p className="phone-row__warning">
+                    {t("phone.staleExplanation")}
+                  </p>
+                )}
+                <ul className="session-row__meta">
+                  <li>
+                    {t("phone.country", {
+                      country: phoneCountryLabel(
+                        phone.country_code,
+                        phone.calling_code,
+                      ),
+                    })}
+                  </li>
+                  <li>
+                    <DateLine
+                      formatter={dateFormatter}
+                      template={t("phone.verifiedAt")}
+                      value={phone.verified_at}
+                    />
+                  </li>
+                  <li>
+                    <DateLine
+                      formatter={dateFormatter}
+                      template={t("phone.lastUsedAt")}
+                      value={phone.last_used_at}
+                    />
+                  </li>
+                </ul>
+              </div>
+              {flow === null && (
+                <div className="session-row__action passkey-row__actions">
+                  {phone.stale && (
+                    <Button
+                      disabled={busy || lock.remaining > 0}
+                      leadingIcon={<ShieldCheck />}
+                      onClick={() => openFlow("reverify")}
+                      size="sm"
+                    >
+                      {t("phone.reverify")}
+                    </Button>
+                  )}
                   <Button
                     disabled={busy || lock.remaining > 0}
-                    leadingIcon={<ShieldCheck />}
-                    onClick={() => openFlow("reverify")}
+                    leadingIcon={<RefreshCw />}
+                    onClick={() => openFlow("change")}
                     size="sm"
+                    variant="secondary"
                   >
-                    {t("phone.reverify")}
+                    {t("phone.change")}
                   </Button>
-                )}
-                <Button
-                  disabled={busy || lock.remaining > 0}
-                  leadingIcon={<RefreshCw />}
-                  onClick={() => openFlow("change")}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {t("phone.change")}
-                </Button>
-                <Button
-                  disabled={busy || lock.remaining > 0}
-                  leadingIcon={<Trash2 />}
-                  onClick={() => {
-                    clearMessages();
-                    setRemoveOpen(true);
-                  }}
-                  size="sm"
-                  variant="quiet"
-                >
-                  {t("phone.remove")}
-                </Button>
-              </div>
+                  <Button
+                    disabled={busy || lock.remaining > 0}
+                    leadingIcon={<Trash2 />}
+                    onClick={() => {
+                      clearMessages();
+                      setRemoveOpen(true);
+                    }}
+                    size="sm"
+                    variant="quiet"
+                  >
+                    {t("phone.remove")}
+                  </Button>
+                </div>
+              )}
+            </li>
+          </ul>
+        )}
+
+        {flow && step === "number" && (
+          <form
+            aria-label={t(FLOW_TITLES[flow])}
+            className="passkey-form phone-form"
+            noValidate
+            onSubmit={handleNumberSubmit}
+          >
+            {flow === "reverify" && phone && (
+              <p className="phone-form__note">
+                {t("phone.reverifyHint", { number: phone.masked_number })}
+              </p>
             )}
-          </li>
-        </ul>
-      )}
-
-      {flow && step === "number" && (
-        <form
-          aria-label={t(FLOW_TITLES[flow])}
-          className="passkey-form phone-form"
-          noValidate
-          onSubmit={handleNumberSubmit}
-        >
-          {flow === "reverify" && phone && (
-            <p className="phone-form__note">
-              {t("phone.reverifyHint", { number: phone.masked_number })}
-            </p>
-          )}
-          <div className="phone-form__row">
-            <SelectField
-              ariaLabel={t("phone.countryLabel")}
-              label={t("phone.countryLabel")}
-              name="phone-country"
-              onValueChange={setCountry}
-              options={countryOptions}
-              value={country}
-            />
-            <TextField
-              autoComplete="tel"
-              error={numberError ? t(numberError) : undefined}
-              hint={t("phone.numberHint")}
-              inputMode="tel"
-              label={t("phone.numberLabel")}
-              maxLength={PHONE_INPUT_MAX_LENGTH}
-              name="phone-number"
-              onChange={(event) => {
-                setNumber(event.target.value);
-                if (numberError) setNumberError(null);
-              }}
-              ref={numberFieldRef}
-              spellCheck={false}
-              type="tel"
-              value={number}
-            />
-          </div>
-          <div className="passkey-form__actions">
-            <Button
-              disabled={lock.remaining > 0}
-              leadingIcon={<Send />}
-              loading={start.isPending}
-              loadingLabel={t("phone.sending")}
-              type="submit"
-            >
-              {lockSuffix(t("phone.sendCode"))}
-            </Button>
-            <Button
-              disabled={start.isPending}
-              onClick={closeFlow}
-              variant="secondary"
-            >
-              {t("phone.cancel")}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {flow && step === "code" && challenge && (
-        <form
-          aria-label={t(FLOW_TITLES[flow])}
-          className="passkey-form phone-form"
-          noValidate
-          onSubmit={handleCodeSubmit}
-        >
-          <p aria-live="polite" className="phone-form__note">
-            {expired
-              ? t("phone.codeExpired")
-              : t(
-                  sentAfterStepUp
-                    ? "phone.codeSentAfterStepUp"
-                    : "phone.codeSent",
-                  { destination: challenge.destination },
-                )}
-          </p>
-          {!expired && (
-            // Static text: never a live region, so the clock is not re-read.
-            <p className="phone-form__clock">
-              {t("phone.codeExpiresIn", {
-                time: formatPhoneClock(expiry.remaining),
-              })}
-            </p>
-          )}
-          <TextField
-            autoComplete="one-time-code"
-            error={codeError ? t(codeError) : undefined}
-            inputMode="numeric"
-            label={t("phone.codeLabel")}
-            maxLength={PHONE_CODE_LENGTH}
-            name="phone-code"
-            onChange={(event) => {
-              setCode(sanitizePhoneCode(event.target.value));
-              if (codeError) setCodeError(null);
-            }}
-            ref={codeFieldRef}
-            value={code}
-          />
-          <div className="passkey-form__actions">
-            <Button
-              disabled={lock.remaining > 0}
-              leadingIcon={<ShieldCheck />}
-              loading={verify.isPending || start.isPending}
-              loadingLabel={t("phone.verifying")}
-              type="submit"
-            >
-              {lockSuffix(t("phone.verify"))}
-            </Button>
-            <Button
-              disabled={cooldown.remaining > 0 || lock.remaining > 0 || busy}
-              leadingIcon={<RefreshCw />}
-              loading={resend.isPending}
-              loadingLabel={t("phone.sending")}
-              onClick={() => void runResend()}
-              variant="secondary"
-            >
-              {cooldown.remaining > 0
-                ? t("phone.resendWait", { seconds: cooldown.remaining })
-                : t("phone.resend")}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                clearMessages();
-                resetChallenge();
-                moveFocusRef.current = "number";
-              }}
-              variant="quiet"
-            >
-              {t("phone.otherNumber")}
-            </Button>
-            <Button disabled={busy} onClick={closeFlow} variant="quiet">
-              {t("phone.cancel")}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      <Dialog
-        onOpenChange={(open) => {
-          if (remove.isPending) return;
-          setRemoveOpen(open);
-        }}
-        open={removeOpen}
-      >
-        <DialogContent
-          closeLabel={t("security.dialogCloseLabel")}
-          onCloseAutoFocus={(event) => {
-            // The number (and its buttons) is gone: stay in the card.
-            if (!removedRef.current) return;
-            removedRef.current = false;
-            event.preventDefault();
-            headingRef.current?.focus();
-          }}
-        >
-          <DialogTitle>{t("phone.removeTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("phone.removeDescription", {
-              number: phone?.masked_number ?? "",
-            })}
-          </DialogDescription>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button disabled={remove.isPending} variant="secondary">
+            <div className="phone-form__row">
+              <SelectField
+                ariaLabel={t("phone.countryLabel")}
+                label={t("phone.countryLabel")}
+                name="phone-country"
+                onValueChange={setCountry}
+                options={countryOptions}
+                value={country}
+              />
+              <TextField
+                autoComplete="tel"
+                error={numberError ? t(numberError) : undefined}
+                hint={t("phone.numberHint")}
+                inputMode="tel"
+                label={t("phone.numberLabel")}
+                maxLength={PHONE_INPUT_MAX_LENGTH}
+                name="phone-number"
+                onChange={(event) => {
+                  setNumber(event.target.value);
+                  if (numberError) setNumberError(null);
+                }}
+                ref={numberFieldRef}
+                spellCheck={false}
+                type="tel"
+                value={number}
+              />
+            </div>
+            <div className="passkey-form__actions">
+              <Button
+                disabled={lock.remaining > 0}
+                leadingIcon={<Send />}
+                loading={start.isPending}
+                loadingLabel={t("phone.sending")}
+                type="submit"
+              >
+                {lockSuffix(t("phone.sendCode"))}
+              </Button>
+              <Button
+                disabled={start.isPending}
+                onClick={closeFlow}
+                variant="secondary"
+              >
                 {t("phone.cancel")}
               </Button>
-            </DialogClose>
-            <Button
-              disabled={lock.remaining > 0}
-              leadingIcon={<Trash2 />}
-              loading={remove.isPending}
-              loadingLabel={t("phone.removing")}
-              onClick={() => void runRemove()}
-              variant="danger"
-            >
-              {t("phone.removeConfirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </div>
+          </form>
+        )}
 
-      <p
-        aria-live="polite"
-        className="profile-feedback profile-feedback--success security-sessions__feedback"
-        role="status"
-      >
-        {feedback}
-      </p>
+        {flow && step === "code" && challenge && (
+          <form
+            aria-label={t(FLOW_TITLES[flow])}
+            className="passkey-form phone-form"
+            noValidate
+            onSubmit={handleCodeSubmit}
+          >
+            <p aria-live="polite" className="phone-form__note">
+              {expired
+                ? t("phone.codeExpired")
+                : t(
+                    sentAfterStepUp
+                      ? "phone.codeSentAfterStepUp"
+                      : "phone.codeSent",
+                    { destination: challenge.destination },
+                  )}
+            </p>
+            {!expired && (
+              // Static text: never a live region, so the clock is not re-read.
+              <p className="phone-form__clock">
+                {t("phone.codeExpiresIn", {
+                  time: formatPhoneClock(expiry.remaining),
+                })}
+              </p>
+            )}
+            <TextField
+              autoComplete="one-time-code"
+              error={codeError ? t(codeError) : undefined}
+              inputMode="numeric"
+              label={t("phone.codeLabel")}
+              maxLength={PHONE_CODE_LENGTH}
+              name="phone-code"
+              onChange={(event) => {
+                setCode(sanitizePhoneCode(event.target.value));
+                if (codeError) setCodeError(null);
+              }}
+              ref={codeFieldRef}
+              value={code}
+            />
+            <div className="passkey-form__actions">
+              <Button
+                disabled={lock.remaining > 0}
+                leadingIcon={<ShieldCheck />}
+                loading={verify.isPending || start.isPending}
+                loadingLabel={t("phone.verifying")}
+                type="submit"
+              >
+                {lockSuffix(t("phone.verify"))}
+              </Button>
+              <Button
+                disabled={cooldown.remaining > 0 || lock.remaining > 0 || busy}
+                leadingIcon={<RefreshCw />}
+                loading={resend.isPending}
+                loadingLabel={t("phone.sending")}
+                onClick={() => void runResend()}
+                variant="secondary"
+              >
+                {cooldown.remaining > 0
+                  ? t("phone.resendWait", { seconds: cooldown.remaining })
+                  : t("phone.resend")}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  clearMessages();
+                  resetChallenge();
+                  moveFocusRef.current = "number";
+                }}
+                variant="quiet"
+              >
+                {t("phone.otherNumber")}
+              </Button>
+              <Button disabled={busy} onClick={closeFlow} variant="quiet">
+                {t("phone.cancel")}
+              </Button>
+            </div>
+          </form>
+        )}
 
-      {failure && (
-        <div className="profile-feedback profile-feedback--error" role="alert">
-          <span>{failureText(failure)}</span>
-          {failure.kind === "reauthRequired" && (
-            <Button
-              leadingIcon={<ShieldCheck />}
-              onClick={() =>
-                onRequestStepUp(retryRef.current ?? undefined, {
-                  requireAal2: failure.requireAal2,
-                })
-              }
-              size="sm"
-              variant="secondary"
-            >
-              {t("stepUp.open")}
-            </Button>
-          )}
-        </div>
-      )}
+        <Dialog
+          onOpenChange={(open) => {
+            if (remove.isPending) return;
+            setRemoveOpen(open);
+          }}
+          open={removeOpen}
+        >
+          <DialogContent
+            closeLabel={t("security.dialogCloseLabel")}
+            onCloseAutoFocus={(event) => {
+              // The number (and its buttons) is gone: stay in the card.
+              if (!removedRef.current) return;
+              removedRef.current = false;
+              event.preventDefault();
+              headingRef.current?.focus();
+            }}
+          >
+            <DialogTitle>{t("phone.removeTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("phone.removeDescription", {
+                number: phone?.masked_number ?? "",
+              })}
+            </DialogDescription>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button disabled={remove.isPending} variant="secondary">
+                  {t("phone.cancel")}
+                </Button>
+              </DialogClose>
+              <Button
+                disabled={lock.remaining > 0}
+                leadingIcon={<Trash2 />}
+                loading={remove.isPending}
+                loadingLabel={t("phone.removing")}
+                onClick={() => void runRemove()}
+                variant="danger"
+              >
+                {t("phone.removeConfirm")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <p
+          aria-live="polite"
+          className="profile-feedback profile-feedback--success security-sessions__feedback"
+          role="status"
+        >
+          {feedback}
+        </p>
+
+        {failure && (
+          <div
+            className="profile-feedback profile-feedback--error"
+            role="alert"
+          >
+            <span>{failureText(failure)}</span>
+            {failure.kind === "reauthRequired" && (
+              <Button
+                leadingIcon={<ShieldCheck />}
+                onClick={() =>
+                  onRequestStepUp(retryRef.current ?? undefined, {
+                    requireAal2: failure.requireAal2,
+                  })
+                }
+                size="sm"
+                variant="secondary"
+              >
+                {t("stepUp.open")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

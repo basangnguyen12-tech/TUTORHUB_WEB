@@ -1,5 +1,6 @@
 import {
   APIRequestError,
+  type AccountSecurityResponse,
   type ExternalIdentity,
   type MyLoginMethodsResponse,
   type MyPasskey,
@@ -27,19 +28,29 @@ import {
   TextField,
 } from "@tutorhub/ui";
 import {
+  ArrowDown,
+  Building2,
+  CircleAlert,
+  CircleCheck,
+  Contact,
   Fingerprint,
   KeyRound,
   Link2,
   LogOut,
+  Mail,
+  Monitor,
   MonitorSmartphone,
+  Palette,
   Pencil,
   Plus,
   RefreshCw,
   Save,
+  Settings,
   ShieldCheck,
   Smartphone,
   Trash2,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import {
   useCallback,
@@ -49,6 +60,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
@@ -90,6 +102,10 @@ import {
   type StepUpRetry,
 } from "../app/security";
 import { useSession } from "../app/session";
+import {
+  NameMonogram,
+  type MonogramTone,
+} from "../components/MembershipInvitationPanel";
 import { StepUpAuthDialog } from "../components/StepUpAuthDialog";
 import { SystemSettingsCard } from "../components/SystemSettingsCard";
 import { PhoneSettingsCard } from "./PhoneSettingsCard";
@@ -213,68 +229,78 @@ function ProfileDetailsForm({ user }: { user: UserProfile }) {
 
   return (
     <form className="profile-form" noValidate onSubmit={handleSubmit}>
-      <div className="profile-form__fields">
-        <TextField
-          autoComplete="name"
-          error={formErrors.displayName}
-          hint={t("profile.displayNameHint")}
-          label={t("profile.displayNameLabel")}
-          maxLength={120}
-          onChange={(event) => {
-            setDisplayName(event.target.value);
-            setFormErrors((current) => ({
-              ...current,
-              displayName: undefined,
-            }));
-          }}
-          ref={displayNameRef}
-          value={displayName}
-        />
-        <SelectField
-          ariaLabel={t("profile.localeLabel")}
-          label={t("profile.localeLabel")}
-          onValueChange={(value) => setLocale(value === "en" ? "en" : "vi")}
-          options={localeOptions}
-          value={locale}
-        />
-        <TextField
-          autoComplete="off"
-          error={formErrors.timezone}
-          hint={t("profile.timezoneHint")}
-          label={t("profile.timezoneLabel")}
-          maxLength={64}
-          onChange={(event) => {
-            setTimezone(event.target.value);
-            setFormErrors((current) => ({
-              ...current,
-              timezone: undefined,
-            }));
-          }}
-          ref={timezoneRef}
-          value={timezone}
-        />
-      </div>
-
-      <div className="profile-avatar">
-        <div>
-          <h3>{t("profile.avatarTitle")}</h3>
-          <p>{t("profile.avatarDescription")}</p>
-        </div>
-        <div className="profile-avatar__status">
-          <StatusBadge tone={avatarObjectKey ? "success" : "neutral"}>
+      <div className="profile-form__layout">
+        <div className="profile-avatar">
+          <NameMonogram
+            className="ps-avatar"
+            name={displayName.trim() || user.email}
+            seed={user.email}
+          />
+          <div>
+            <h3>{t("profile.avatarTitle")}</h3>
+            <StatusBadge tone={avatarObjectKey ? "success" : "neutral"}>
+              {avatarObjectKey
+                ? t("profile.avatarPresent")
+                : t("profile.avatarEmpty")}
+            </StatusBadge>
+          </div>
+          <p>
             {avatarObjectKey
-              ? t("profile.avatarPresent")
-              : t("profile.avatarEmpty")}
-          </StatusBadge>
+              ? t("profile.avatarDescription")
+              : t("profile.avatarDefaultDescription")}
+          </p>
           {avatarObjectKey && (
             <Button
+              leadingIcon={<Trash2 />}
               onClick={() => setAvatarObjectKey(null)}
               size="sm"
-              variant="quiet"
+              variant="secondary"
             >
               {t("profile.avatarRemove")}
             </Button>
           )}
+        </div>
+
+        <div className="profile-form__fields">
+          <TextField
+            autoComplete="name"
+            error={formErrors.displayName}
+            hint={t("profile.displayNameHint")}
+            label={t("profile.displayNameLabel")}
+            maxLength={120}
+            onChange={(event) => {
+              setDisplayName(event.target.value);
+              setFormErrors((current) => ({
+                ...current,
+                displayName: undefined,
+              }));
+            }}
+            ref={displayNameRef}
+            value={displayName}
+          />
+          <SelectField
+            ariaLabel={t("profile.localeLabel")}
+            label={t("profile.localeLabel")}
+            onValueChange={(value) => setLocale(value === "en" ? "en" : "vi")}
+            options={localeOptions}
+            value={locale}
+          />
+          <TextField
+            autoComplete="off"
+            error={formErrors.timezone}
+            hint={t("profile.timezoneHint")}
+            label={t("profile.timezoneLabel")}
+            maxLength={64}
+            onChange={(event) => {
+              setTimezone(event.target.value);
+              setFormErrors((current) => ({
+                ...current,
+                timezone: undefined,
+              }));
+            }}
+            ref={timezoneRef}
+            value={timezone}
+          />
         </div>
       </div>
 
@@ -741,7 +767,11 @@ function PasswordSettingsCard({
   );
 
   return (
-    <section className="profile-panel" aria-labelledby="profile-password-title">
+    <section
+      aria-labelledby="profile-password-title"
+      className="profile-panel"
+      data-tone="amber"
+    >
       <div className="profile-panel__heading">
         <span className="profile-panel__icon" aria-hidden="true">
           <KeyRound />
@@ -751,36 +781,37 @@ function PasswordSettingsCard({
           <p>{t("profile.passwordDescription")}</p>
         </div>
       </div>
+      <div className="profile-panel__body">
+        {statusQuery.isPending && (
+          <SkeletonGroup label={t("profile.passwordLoading")}>
+            <Skeleton height={28} width="40%" />
+            <Skeleton height={120} />
+          </SkeletonGroup>
+        )}
 
-      {statusQuery.isPending && (
-        <SkeletonGroup label={t("profile.passwordLoading")}>
-          <Skeleton height={28} width="40%" />
-          <Skeleton height={120} />
-        </SkeletonGroup>
-      )}
+        {statusQuery.isError &&
+          (forbidden ? (
+            <ForbiddenState
+              actions={retry}
+              description={t("profile.passwordForbidden")}
+              title={t("profile.passwordForbiddenTitle")}
+            />
+          ) : (
+            <ErrorState
+              actions={retry}
+              description={t("profile.passwordLoadError")}
+              title={t("profile.passwordLoadErrorTitle")}
+            />
+          ))}
 
-      {statusQuery.isError &&
-        (forbidden ? (
-          <ForbiddenState
-            actions={retry}
-            description={t("profile.passwordForbidden")}
-            title={t("profile.passwordForbiddenTitle")}
+        {statusQuery.isSuccess && (
+          <PasswordForm
+            dateFormatter={dateFormatter}
+            onRequestStepUp={onRequestStepUp}
+            status={statusQuery.data}
           />
-        ) : (
-          <ErrorState
-            actions={retry}
-            description={t("profile.passwordLoadError")}
-            title={t("profile.passwordLoadErrorTitle")}
-          />
-        ))}
-
-      {statusQuery.isSuccess && (
-        <PasswordForm
-          dateFormatter={dateFormatter}
-          onRequestStepUp={onRequestStepUp}
-          status={statusQuery.data}
-        />
-      )}
+        )}
+      </div>
     </section>
   );
 }
@@ -935,6 +966,85 @@ function identityProviderLabel(
     return t("profile.identityProviderGoogle");
   }
   return identity.provider;
+}
+
+/** An address that breaks after its "@" once the line is too short for it. */
+function EmailText({ children }: { children: string }) {
+  const domainAt = children.indexOf("@") + 1;
+  return (
+    <>
+      {children.slice(0, domainAt)}
+      <wbr />
+      {children.slice(domainAt)}
+    </>
+  );
+}
+
+/** The provider an identity belongs to, when its own mark can be shown. */
+function identityBrand(slug: string | null | undefined, issuer?: string) {
+  if (slug && OIDC_KIND_PROVIDER_SLUGS.has(slug)) return slug;
+  return issuer && GOOGLE_ISSUERS.has(issuer) ? "google" : null;
+}
+
+/**
+ * The official provider marks, unaltered and always on white as their brand
+ * guidelines ask (the same drawings as the sign-in buttons). Any other way
+ * to sign in gets a plain glyph.
+ */
+function IdentityMark({
+  brand,
+  icon: Icon,
+}: {
+  brand: string | null;
+  icon: LucideIcon;
+}) {
+  switch (brand) {
+    case "google":
+      return (
+        <svg data-brand="google" focusable="false" viewBox="0 0 48 48">
+          <path
+            d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+            fill="#EA4335"
+          />
+          <path
+            d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+            fill="#4285F4"
+          />
+          <path
+            d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+            fill="#FBBC05"
+          />
+          <path
+            d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+            fill="#34A853"
+          />
+        </svg>
+      );
+    case "microsoft":
+      return (
+        <svg data-brand="microsoft" focusable="false" viewBox="0 0 21 21">
+          <rect fill="#F25022" height={9} width={9} x={1} y={1} />
+          <rect fill="#7FBA00" height={9} width={9} x={11} y={1} />
+          <rect fill="#00A4EF" height={9} width={9} x={1} y={11} />
+          <rect fill="#FFB900" height={9} width={9} x={11} y={11} />
+        </svg>
+      );
+    case "facebook":
+      return (
+        <svg data-brand="facebook" focusable="false" viewBox="0 0 1024 1024">
+          <path
+            d="M1024 512C1024 229.23 794.77 0 512 0S0 229.23 0 512c0 255.55 187.23 467.37 432 505.78V660H302V512h130V399.2C432 270.88 508.44 200 625.39 200 681.41 200 740 210 740 210v126h-64.56c-63.6 0-83.44 39.47-83.44 79.96V512h142l-22.7 148H592v357.78C836.77 979.37 1024 767.55 1024 512z"
+            fill="#1877F2"
+          />
+          <path
+            d="M711.3 660 734 512H592v-96.04c0-40.49 19.84-79.96 83.44-79.96H740V210s-58.59-10-114.61-10C508.44 200 432 270.88 432 399.2V512H302v148h130v357.78a517.58 517.58 0 0 0 160 0V660z"
+            fill="#FFFFFF"
+          />
+        </svg>
+      );
+    default:
+      return <Icon />;
+  }
 }
 
 function loginMethodLabel(
@@ -1133,7 +1243,10 @@ function LoginMethodsList({
         ) : (
           <li className="security-methods__row" key={identity.id}>
             <span className="security-methods__marker" aria-hidden="true">
-              <Fingerprint />
+              <IdentityMark
+                brand={identityBrand(identity.provider_slug)}
+                icon={identity.kind === "email" ? Mail : Link2}
+              />
             </span>
             <div className="security-methods__body">
               <div className="security-methods__title">
@@ -1147,7 +1260,9 @@ function LoginMethodsList({
                 </StatusBadge>
               </div>
               {identity.email_at_provider && (
-                <p>{identity.email_at_provider}</p>
+                <p>
+                  <EmailText>{identity.email_at_provider}</EmailText>
+                </p>
               )}
               <span>
                 {identity.last_authenticated_at ? (
@@ -1199,6 +1314,7 @@ function SecurityOverviewCard({
     <section
       aria-labelledby="security-overview-title"
       className="profile-panel"
+      data-tone="emerald"
     >
       <div className="profile-panel__heading">
         <span className="profile-panel__icon" aria-hidden="true">
@@ -1209,30 +1325,32 @@ function SecurityOverviewCard({
           <p>{t("security.overviewDescription")}</p>
         </div>
       </div>
+      <div className="profile-panel__body">
+        {securityQuery.isPending && (
+          <SkeletonGroup label={t("security.overviewLoading")}>
+            <Skeleton height={24} width="55%" />
+            <Skeleton height={24} width="45%" />
+            <Skeleton height={24} width="60%" />
+          </SkeletonGroup>
+        )}
 
-      {securityQuery.isPending && (
-        <SkeletonGroup label={t("security.overviewLoading")}>
-          <Skeleton height={24} width="55%" />
-          <Skeleton height={24} width="45%" />
-          <Skeleton height={24} width="60%" />
-        </SkeletonGroup>
-      )}
+        {securityQuery.isError && (
+          <SecurityQueryError
+            description={t("security.overviewError")}
+            error={securityQuery.error}
+            key={securityQuery.errorUpdatedAt}
+            onRetry={() => void securityQuery.refetch()}
+            title={t("security.overviewErrorTitle")}
+          />
+        )}
 
-      {securityQuery.isError && (
-        <SecurityQueryError
-          description={t("security.overviewError")}
-          error={securityQuery.error}
-          key={securityQuery.errorUpdatedAt}
-          onRetry={() => void securityQuery.refetch()}
-          title={t("security.overviewErrorTitle")}
-        />
-      )}
-
-      {securityQuery.isSuccess && (
-        <dl className="security-status">
-          <div className="security-status__item">
-            <dt>{t("security.emailLabel")}</dt>
-            <dd>
+        {securityQuery.isSuccess && (
+          <dl className="security-status">
+            <SecurityStatusItem
+              icon={Mail}
+              label={t("security.emailLabel")}
+              on={securityQuery.data.email_verified}
+            >
               <StatusBadge
                 tone={securityQuery.data.email_verified ? "success" : "warning"}
               >
@@ -1240,11 +1358,12 @@ function SecurityOverviewCard({
                   ? t("security.emailVerified")
                   : t("security.emailUnverified")}
               </StatusBadge>
-            </dd>
-          </div>
-          <div className="security-status__item">
-            <dt>{t("security.passwordLabel")}</dt>
-            <dd>
+            </SecurityStatusItem>
+            <SecurityStatusItem
+              icon={KeyRound}
+              label={t("security.passwordLabel")}
+              on={securityQuery.data.has_password}
+            >
               <StatusBadge
                 tone={securityQuery.data.has_password ? "success" : "neutral"}
               >
@@ -1252,24 +1371,26 @@ function SecurityOverviewCard({
                   ? t("security.passwordSet")
                   : t("security.passwordNotSet")}
               </StatusBadge>
-            </dd>
-          </div>
-          {(passkeysEnabled || passkeyCount > 0) && (
-            <div className="security-status__item">
-              <dt>{t("security.passkeysLabel")}</dt>
-              <dd>
+            </SecurityStatusItem>
+            {(passkeysEnabled || passkeyCount > 0) && (
+              <SecurityStatusItem
+                icon={Fingerprint}
+                label={t("security.passkeysLabel")}
+                on={passkeyCount > 0}
+              >
                 <StatusBadge tone={passkeyCount > 0 ? "success" : "neutral"}>
                   {passkeyCount > 0
                     ? t("security.passkeyCount", { count: passkeyCount })
                     : t("security.passkeyNone")}
                 </StatusBadge>
-              </dd>
-            </div>
-          )}
-          {(phoneEnabled || phone) && (
-            <div className="security-status__item">
-              <dt>{t("security.phoneLabel")}</dt>
-              <dd>
+              </SecurityStatusItem>
+            )}
+            {(phoneEnabled || phone) && (
+              <SecurityStatusItem
+                icon={Smartphone}
+                label={t("security.phoneLabel")}
+                on={phone !== null && !phone.stale}
+              >
                 {phone ? (
                   <>
                     <StatusBadge tone={phone.stale ? "warning" : "success"}>
@@ -1284,12 +1405,13 @@ function SecurityOverviewCard({
                     {t("security.phoneNone")}
                   </StatusBadge>
                 )}
-              </dd>
-            </div>
-          )}
-          <div className="security-status__item">
-            <dt>{t("security.mfaLabel")}</dt>
-            <dd>
+              </SecurityStatusItem>
+            )}
+            <SecurityStatusItem
+              icon={ShieldCheck}
+              label={t("security.mfaLabel")}
+              on={securityQuery.data.mfa_enabled}
+            >
               {securityQuery.data.mfa_enabled ? (
                 <>
                   <StatusBadge tone="success">
@@ -1310,48 +1432,72 @@ function SecurityOverviewCard({
               ) : (
                 <StatusBadge tone="neutral">{t("security.mfaOff")}</StatusBadge>
               )}
-            </dd>
-          </div>
-          <div className="security-status__item security-status__item--wide">
-            <dt>{t("security.recentAuthLabel")}</dt>
-            <dd>
-              {recentAuthActive && securityQuery.data.recent_auth_expires_at ? (
-                <StatusBadge tone="success">
-                  {t("security.recentAuthActive", {
-                    time: timeFormatter.format(
-                      new Date(securityQuery.data.recent_auth_expires_at),
-                    ),
-                  })}
-                </StatusBadge>
-              ) : (
-                <>
-                  <StatusBadge tone="neutral">
-                    {t("security.recentAuthInactive")}
+            </SecurityStatusItem>
+            <div className="security-status__item security-status__item--wide">
+              <dt>{t("security.recentAuthLabel")}</dt>
+              <dd>
+                {recentAuthActive &&
+                securityQuery.data.recent_auth_expires_at ? (
+                  <StatusBadge tone="success">
+                    {t("security.recentAuthActive", {
+                      time: timeFormatter.format(
+                        new Date(securityQuery.data.recent_auth_expires_at),
+                      ),
+                    })}
                   </StatusBadge>
-                  <Button
-                    aria-describedby={recentHintId}
-                    leadingIcon={<ShieldCheck />}
-                    onClick={() => onRequestStepUp()}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {t("security.confirmNow")}
-                  </Button>
-                </>
-              )}
-              <p className="security-status__hint" id={recentHintId}>
-                {t("security.recentAuthHint")}
-              </p>
-            </dd>
-          </div>
-        </dl>
-      )}
+                ) : (
+                  <>
+                    <StatusBadge tone="neutral">
+                      {t("security.recentAuthInactive")}
+                    </StatusBadge>
+                    <Button
+                      aria-describedby={recentHintId}
+                      leadingIcon={<ShieldCheck />}
+                      onClick={() => onRequestStepUp()}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {t("security.confirmNow")}
+                    </Button>
+                  </>
+                )}
+                <p className="security-status__hint" id={recentHintId}>
+                  {t("security.recentAuthHint")}
+                </p>
+              </dd>
+            </div>
+          </dl>
+        )}
 
-      <div className="security-methods">
-        <h3>{t("security.methodsTitle")}</h3>
-        <LoginMethodsList dateFormatter={dateFormatter} />
+        <div className="security-methods">
+          <h3>{t("security.methodsTitle")}</h3>
+          <LoginMethodsList dateFormatter={dateFormatter} />
+        </div>
       </div>
     </section>
+  );
+}
+
+/** One protection: green once it guards the account, plain until then. */
+function SecurityStatusItem({
+  children,
+  icon: Icon,
+  label,
+  on,
+}: {
+  children: ReactNode;
+  icon: LucideIcon;
+  label: string;
+  on: boolean;
+}) {
+  return (
+    <div className="security-status__item" data-on={on || undefined}>
+      <dt>
+        <Icon aria-hidden="true" />
+        {label}
+      </dt>
+      <dd>{children}</dd>
+    </div>
   );
 }
 
@@ -1495,8 +1641,9 @@ function DeviceSessionsCard({
     <section
       aria-labelledby="security-sessions-title"
       className="profile-panel"
+      data-tone="sky"
     >
-      <div className="profile-panel__heading profile-panel__heading--actions">
+      <div className="profile-panel__heading">
         <span className="profile-panel__icon" aria-hidden="true">
           <MonitorSmartphone />
         </span>
@@ -1572,124 +1719,144 @@ function DeviceSessionsCard({
         )}
       </div>
 
-      {sessionsQuery.isPending && (
-        <SkeletonGroup label={t("security.sessionsLoading")}>
-          <Skeleton height={76} />
-          <Skeleton height={76} />
-        </SkeletonGroup>
-      )}
+      <div className="profile-panel__body">
+        {sessionsQuery.isPending && (
+          <SkeletonGroup label={t("security.sessionsLoading")}>
+            <Skeleton height={76} />
+            <Skeleton height={76} />
+          </SkeletonGroup>
+        )}
 
-      {sessionsQuery.isError && (
-        <SecurityQueryError
-          description={t("security.sessionsError")}
-          error={sessionsQuery.error}
-          key={sessionsQuery.errorUpdatedAt}
-          onRetry={() => void sessionsQuery.refetch()}
-          title={t("security.sessionsErrorTitle")}
-        />
-      )}
+        {sessionsQuery.isError && (
+          <SecurityQueryError
+            description={t("security.sessionsError")}
+            error={sessionsQuery.error}
+            key={sessionsQuery.errorUpdatedAt}
+            onRetry={() => void sessionsQuery.refetch()}
+            title={t("security.sessionsErrorTitle")}
+          />
+        )}
 
-      {sessionsQuery.isSuccess && sessions.length === 0 && (
-        <EmptyState
-          description={t("security.sessionsEmptyDescription")}
-          title={t("security.sessionsEmpty")}
-        />
-      )}
+        {sessionsQuery.isSuccess && sessions.length === 0 && (
+          <EmptyState
+            description={t("security.sessionsEmptyDescription")}
+            title={t("security.sessionsEmpty")}
+          />
+        )}
 
-      {sessions.length > 0 && (
-        <ul className="session-list">
-          {sessions.map((item) => {
-            const name = deviceName(item);
-            const methods = sessionMethodsText(item.auth_methods, t);
-            const isRevoking =
-              revokeSession.isPending && revokeSession.variables === item.id;
-            return (
-              <li className="session-row" key={item.id}>
-                <span className="session-row__marker" aria-hidden="true">
-                  <MonitorSmartphone />
-                </span>
-                <div className="session-row__body">
-                  <div className="session-row__title">
-                    <strong>{name}</strong>
-                    {item.is_current && (
-                      <StatusBadge tone="success">
-                        {t("security.sessionCurrent")}
-                      </StatusBadge>
+        {sessions.length > 0 && (
+          <ul className="session-list">
+            {sessions.map((item) => {
+              const name = deviceName(item);
+              const methods = sessionMethodsText(item.auth_methods, t);
+              const isRevoking =
+                revokeSession.isPending && revokeSession.variables === item.id;
+              return (
+                <li
+                  className="session-row"
+                  data-current={item.is_current || undefined}
+                  key={item.id}
+                >
+                  <span className="session-row__marker" aria-hidden="true">
+                    <DeviceIcon label={item.device_label} />
+                  </span>
+                  <div className="session-row__body">
+                    <div className="session-row__title">
+                      <strong>{name}</strong>
+                      {item.is_current && (
+                        <StatusBadge tone="success">
+                          {t("security.sessionCurrent")}
+                        </StatusBadge>
+                      )}
+                    </div>
+                    {methods && (
+                      <p>{t("security.sessionMethods", { methods })}</p>
                     )}
+                    <ul className="session-row__meta">
+                      <li>
+                        <DateLine
+                          formatter={dateFormatter}
+                          template={t("security.sessionCreated")}
+                          value={item.created_at}
+                        />
+                      </li>
+                      <li>
+                        <DateLine
+                          formatter={dateFormatter}
+                          template={t("security.sessionLastSeen")}
+                          value={item.last_seen_at}
+                        />
+                      </li>
+                      <li>
+                        <DateLine
+                          formatter={dateFormatter}
+                          template={t(
+                            item.persistent
+                              ? "security.sessionPersistent"
+                              : "security.sessionExpires",
+                          )}
+                          value={item.expires_at}
+                        />
+                      </li>
+                    </ul>
                   </div>
-                  {methods && (
-                    <p>{t("security.sessionMethods", { methods })}</p>
+                  {!item.is_current && (
+                    <div className="session-row__action">
+                      <Button
+                        aria-label={t("security.sessionRevokeFor", {
+                          date: dateFormatter.format(new Date(item.created_at)),
+                          device: name,
+                        })}
+                        disabled={
+                          lock.remaining > 0 ||
+                          (revokeSession.isPending && !isRevoking)
+                        }
+                        className="ps-revoke"
+                        leadingIcon={<LogOut />}
+                        loading={isRevoking}
+                        loadingLabel={t("security.sessionRevoking")}
+                        onClick={() => void handleRevoke(item)}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        {t("security.sessionRevoke")}
+                      </Button>
+                    </div>
                   )}
-                  <ul className="session-row__meta">
-                    <li>
-                      <DateLine
-                        formatter={dateFormatter}
-                        template={t("security.sessionCreated")}
-                        value={item.created_at}
-                      />
-                    </li>
-                    <li>
-                      <DateLine
-                        formatter={dateFormatter}
-                        template={t("security.sessionLastSeen")}
-                        value={item.last_seen_at}
-                      />
-                    </li>
-                    <li>
-                      <DateLine
-                        formatter={dateFormatter}
-                        template={t(
-                          item.persistent
-                            ? "security.sessionPersistent"
-                            : "security.sessionExpires",
-                        )}
-                        value={item.expires_at}
-                      />
-                    </li>
-                  </ul>
-                </div>
-                {!item.is_current && (
-                  <div className="session-row__action">
-                    <Button
-                      aria-label={t("security.sessionRevokeFor", {
-                        date: dateFormatter.format(new Date(item.created_at)),
-                        device: name,
-                      })}
-                      disabled={
-                        lock.remaining > 0 ||
-                        (revokeSession.isPending && !isRevoking)
-                      }
-                      leadingIcon={<LogOut />}
-                      loading={isRevoking}
-                      loadingLabel={t("security.sessionRevoking")}
-                      onClick={() => void handleRevoke(item)}
-                      size="sm"
-                      variant="quiet"
-                    >
-                      {t("security.sessionRevoke")}
-                    </Button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
-      <p
-        aria-live="polite"
-        className="profile-feedback profile-feedback--success security-sessions__feedback"
-        role="status"
-      >
-        {feedback}
-      </p>
+        <p
+          aria-live="polite"
+          className="profile-feedback profile-feedback--success security-sessions__feedback"
+          role="status"
+        >
+          {feedback}
+        </p>
 
-      {failure && (
-        <div className="profile-feedback profile-feedback--error" role="alert">
-          <span>{failureText(failure)}</span>
-        </div>
-      )}
+        {failure && (
+          <div
+            className="profile-feedback profile-feedback--error"
+            role="alert"
+          >
+            <span>{failureText(failure)}</span>
+          </div>
+        )}
+      </div>
     </section>
+  );
+}
+
+/** A phone or a computer, read off the server's device label. */
+function DeviceIcon({ label }: { label: string | null }) {
+  if (!label) return <MonitorSmartphone />;
+  return /iphone|ipad|android|mobile|phone/i.test(label) ? (
+    <Smartphone />
+  ) : (
+    <Monitor />
   );
 }
 
@@ -1983,8 +2150,9 @@ function PasskeysCard({
     <section
       aria-labelledby="security-passkeys-title"
       className="profile-panel"
+      data-tone="emerald"
     >
-      <div className="profile-panel__heading profile-panel__heading--actions">
+      <div className="profile-panel__heading">
         <span className="profile-panel__icon" aria-hidden="true">
           <Fingerprint />
         </span>
@@ -2013,272 +2181,554 @@ function PasskeysCard({
         )}
       </div>
 
-      {!webAuthn && (
-        <p className="passkeys__note">{t("passkeys.unsupportedNote")}</p>
-      )}
+      <div className="profile-panel__body">
+        {!webAuthn && (
+          <p className="passkeys__note">{t("passkeys.unsupportedNote")}</p>
+        )}
 
-      {adding && (
-        <form
-          aria-label={t("passkeys.addTitle")}
-          className="passkey-form"
-          noValidate
-          onSubmit={handleAddSubmit}
-        >
-          <TextField
-            error={addError ? t(addError) : undefined}
-            hint={t("passkeys.nameHint")}
-            label={t("passkeys.nameLabel")}
-            name="passkey-label"
-            onChange={(event) => {
-              setAddLabel(event.target.value);
-              if (addError) setAddError(null);
-            }}
-            ref={addFieldRef}
-            value={addLabel}
-          />
-          <div className="passkey-form__actions">
-            <Button
-              disabled={lock.remaining > 0}
-              leadingIcon={<Fingerprint />}
-              loading={register.isPending}
-              loadingLabel={t("passkeys.creating")}
-              type="submit"
-            >
-              {t("passkeys.create")}
-            </Button>
-            <Button
-              disabled={register.isPending}
-              onClick={closeAdd}
-              variant="secondary"
-            >
-              {t("passkeys.cancel")}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {passkeysQuery.isPending && (
-        <SkeletonGroup label={t("passkeys.loading")}>
-          <Skeleton height={76} />
-          <Skeleton height={76} />
-        </SkeletonGroup>
-      )}
-
-      {passkeysQuery.isError && (
-        <SecurityQueryError
-          description={t("passkeys.error")}
-          error={passkeysQuery.error}
-          key={passkeysQuery.errorUpdatedAt}
-          onRetry={() => void passkeysQuery.refetch()}
-          title={t("passkeys.errorTitle")}
-        />
-      )}
-
-      {passkeysQuery.isSuccess && passkeys.length === 0 && (
-        <EmptyState
-          description={t("passkeys.emptyDescription")}
-          title={t("passkeys.empty")}
-        />
-      )}
-
-      {passkeys.length > 0 && (
-        <ul className="session-list passkey-list">
-          {passkeys.map((item) => {
-            const editing = editingId === item.id;
-            return (
-              <li className="session-row passkey-row" key={item.id}>
-                <span className="session-row__marker" aria-hidden="true">
-                  <Fingerprint />
-                </span>
-                <div className="session-row__body">
-                  {editing ? (
-                    <form
-                      aria-label={t("passkeys.renameFor", {
-                        label: item.label,
-                      })}
-                      className="passkey-form passkey-form--inline"
-                      noValidate
-                      onSubmit={(event) => handleRenameSubmit(event, item.id)}
-                    >
-                      <TextField
-                        error={editError ? t(editError) : undefined}
-                        label={t("passkeys.nameLabel")}
-                        name="passkey-rename"
-                        onChange={(event) => {
-                          setEditLabel(event.target.value);
-                          if (editError) setEditError(null);
-                        }}
-                        ref={editFieldRef}
-                        value={editLabel}
-                      />
-                      <div className="passkey-form__actions">
-                        <Button
-                          disabled={lock.remaining > 0}
-                          leadingIcon={<Save />}
-                          loading={rename.isPending}
-                          loadingLabel={t("passkeys.saving")}
-                          size="sm"
-                          type="submit"
-                        >
-                          {t("passkeys.save")}
-                        </Button>
-                        <Button
-                          disabled={rename.isPending}
-                          onClick={() => setEditingId(null)}
-                          size="sm"
-                          variant="secondary"
-                        >
-                          {t("passkeys.cancel")}
-                        </Button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="session-row__title">
-                      <strong>{item.label}</strong>
-                      <StatusBadge
-                        tone={item.backup_state ? "success" : "neutral"}
-                      >
-                        {item.backup_state
-                          ? t("passkeys.synced")
-                          : t("passkeys.deviceBound")}
-                      </StatusBadge>
-                    </div>
-                  )}
-                  <ul className="session-row__meta">
-                    <li>
-                      <DateLine
-                        formatter={dateFormatter}
-                        template={t("passkeys.created")}
-                        value={item.created_at}
-                      />
-                    </li>
-                    <li>
-                      {item.last_used_at ? (
-                        <DateLine
-                          formatter={dateFormatter}
-                          template={t("passkeys.lastUsed")}
-                          value={item.last_used_at}
-                        />
-                      ) : (
-                        t("passkeys.neverUsed")
-                      )}
-                    </li>
-                  </ul>
-                </div>
-                {!editing && (
-                  <div className="session-row__action passkey-row__actions">
-                    <Button
-                      aria-label={t("passkeys.renameFor", {
-                        label: item.label,
-                      })}
-                      disabled={busy || lock.remaining > 0}
-                      leadingIcon={<Pencil />}
-                      onClick={() => startEdit(item)}
-                      size="sm"
-                      variant="quiet"
-                    >
-                      {t("passkeys.rename")}
-                    </Button>
-                    <Button
-                      aria-label={t("passkeys.removeFor", {
-                        label: item.label,
-                      })}
-                      disabled={busy || lock.remaining > 0}
-                      leadingIcon={<Trash2 />}
-                      onClick={() => {
-                        clearMessages();
-                        setRemoveTarget(item);
-                      }}
-                      size="sm"
-                      variant="quiet"
-                    >
-                      {t("passkeys.remove")}
-                    </Button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      <Dialog
-        onOpenChange={(open) => {
-          if (revoke.isPending) return;
-          if (!open) setRemoveTarget(null);
-        }}
-        open={removeTarget !== null}
-      >
-        <DialogContent
-          closeLabel={t("security.dialogCloseLabel")}
-          onCloseAutoFocus={(event) => {
-            // The removed row (and its button) is gone: stay in the card.
-            if (!removedRef.current) return;
-            removedRef.current = false;
-            event.preventDefault();
-            headingRef.current?.focus();
-          }}
-        >
-          <DialogTitle>{t("passkeys.removeTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("passkeys.removeDescription", {
-              label: removeTarget?.label ?? "",
-            })}
-          </DialogDescription>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button disabled={revoke.isPending} variant="secondary">
+        {adding && (
+          <form
+            aria-label={t("passkeys.addTitle")}
+            className="passkey-form"
+            noValidate
+            onSubmit={handleAddSubmit}
+          >
+            <TextField
+              error={addError ? t(addError) : undefined}
+              hint={t("passkeys.nameHint")}
+              label={t("passkeys.nameLabel")}
+              name="passkey-label"
+              onChange={(event) => {
+                setAddLabel(event.target.value);
+                if (addError) setAddError(null);
+              }}
+              ref={addFieldRef}
+              value={addLabel}
+            />
+            <div className="passkey-form__actions">
+              <Button
+                disabled={lock.remaining > 0}
+                leadingIcon={<Fingerprint />}
+                loading={register.isPending}
+                loadingLabel={t("passkeys.creating")}
+                type="submit"
+              >
+                {t("passkeys.create")}
+              </Button>
+              <Button
+                disabled={register.isPending}
+                onClick={closeAdd}
+                variant="secondary"
+              >
                 {t("passkeys.cancel")}
               </Button>
-            </DialogClose>
-            <Button
-              disabled={lock.remaining > 0}
-              leadingIcon={<Trash2 />}
-              loading={revoke.isPending}
-              loadingLabel={t("passkeys.removing")}
-              onClick={() => {
-                if (removeTarget) void runRemove(removeTarget);
-              }}
-              variant="danger"
-            >
-              {t("passkeys.removeConfirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </div>
+          </form>
+        )}
 
-      <p
-        aria-live="polite"
-        className={
-          cancelled
-            ? "profile-feedback passkeys__notice security-sessions__feedback"
-            : "profile-feedback profile-feedback--success security-sessions__feedback"
-        }
-        role="status"
-      >
-        {cancelled ? t("passkeys.createCancelled") : feedback}
-      </p>
+        {passkeysQuery.isPending && (
+          <SkeletonGroup label={t("passkeys.loading")}>
+            <Skeleton height={76} />
+            <Skeleton height={76} />
+          </SkeletonGroup>
+        )}
 
-      {failure && (
-        <div className="profile-feedback profile-feedback--error" role="alert">
-          <span>{failureText(failure)}</span>
-          {failure.kind === "reauthRequired" && (
-            <Button
-              leadingIcon={<ShieldCheck />}
-              onClick={() =>
-                onRequestStepUp(retryRef.current ?? undefined, {
-                  requireAal2: failure.requireAal2,
-                })
-              }
-              size="sm"
-              variant="secondary"
-            >
-              {t("stepUp.open")}
-            </Button>
-          )}
+        {passkeysQuery.isError && (
+          <SecurityQueryError
+            description={t("passkeys.error")}
+            error={passkeysQuery.error}
+            key={passkeysQuery.errorUpdatedAt}
+            onRetry={() => void passkeysQuery.refetch()}
+            title={t("passkeys.errorTitle")}
+          />
+        )}
+
+        {passkeysQuery.isSuccess && passkeys.length === 0 && (
+          <EmptyState
+            description={t("passkeys.emptyDescription")}
+            title={t("passkeys.empty")}
+          />
+        )}
+
+        {passkeys.length > 0 && (
+          <ul className="session-list passkey-list">
+            {passkeys.map((item) => {
+              const editing = editingId === item.id;
+              return (
+                <li className="session-row passkey-row" key={item.id}>
+                  <span className="session-row__marker" aria-hidden="true">
+                    <Fingerprint />
+                  </span>
+                  <div className="session-row__body">
+                    {editing ? (
+                      <form
+                        aria-label={t("passkeys.renameFor", {
+                          label: item.label,
+                        })}
+                        className="passkey-form passkey-form--inline"
+                        noValidate
+                        onSubmit={(event) => handleRenameSubmit(event, item.id)}
+                      >
+                        <TextField
+                          error={editError ? t(editError) : undefined}
+                          label={t("passkeys.nameLabel")}
+                          name="passkey-rename"
+                          onChange={(event) => {
+                            setEditLabel(event.target.value);
+                            if (editError) setEditError(null);
+                          }}
+                          ref={editFieldRef}
+                          value={editLabel}
+                        />
+                        <div className="passkey-form__actions">
+                          <Button
+                            disabled={lock.remaining > 0}
+                            leadingIcon={<Save />}
+                            loading={rename.isPending}
+                            loadingLabel={t("passkeys.saving")}
+                            size="sm"
+                            type="submit"
+                          >
+                            {t("passkeys.save")}
+                          </Button>
+                          <Button
+                            disabled={rename.isPending}
+                            onClick={() => setEditingId(null)}
+                            size="sm"
+                            variant="secondary"
+                          >
+                            {t("passkeys.cancel")}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="session-row__title">
+                        <strong>{item.label}</strong>
+                        <StatusBadge
+                          tone={item.backup_state ? "success" : "neutral"}
+                        >
+                          {item.backup_state
+                            ? t("passkeys.synced")
+                            : t("passkeys.deviceBound")}
+                        </StatusBadge>
+                      </div>
+                    )}
+                    <ul className="session-row__meta">
+                      <li>
+                        <DateLine
+                          formatter={dateFormatter}
+                          template={t("passkeys.created")}
+                          value={item.created_at}
+                        />
+                      </li>
+                      <li>
+                        {item.last_used_at ? (
+                          <DateLine
+                            formatter={dateFormatter}
+                            template={t("passkeys.lastUsed")}
+                            value={item.last_used_at}
+                          />
+                        ) : (
+                          t("passkeys.neverUsed")
+                        )}
+                      </li>
+                    </ul>
+                  </div>
+                  {!editing && (
+                    <div className="session-row__action passkey-row__actions">
+                      <Button
+                        aria-label={t("passkeys.renameFor", {
+                          label: item.label,
+                        })}
+                        disabled={busy || lock.remaining > 0}
+                        leadingIcon={<Pencil />}
+                        onClick={() => startEdit(item)}
+                        size="sm"
+                        variant="quiet"
+                      >
+                        {t("passkeys.rename")}
+                      </Button>
+                      <Button
+                        aria-label={t("passkeys.removeFor", {
+                          label: item.label,
+                        })}
+                        disabled={busy || lock.remaining > 0}
+                        leadingIcon={<Trash2 />}
+                        onClick={() => {
+                          clearMessages();
+                          setRemoveTarget(item);
+                        }}
+                        size="sm"
+                        variant="quiet"
+                      >
+                        {t("passkeys.remove")}
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <Dialog
+          onOpenChange={(open) => {
+            if (revoke.isPending) return;
+            if (!open) setRemoveTarget(null);
+          }}
+          open={removeTarget !== null}
+        >
+          <DialogContent
+            closeLabel={t("security.dialogCloseLabel")}
+            onCloseAutoFocus={(event) => {
+              // The removed row (and its button) is gone: stay in the card.
+              if (!removedRef.current) return;
+              removedRef.current = false;
+              event.preventDefault();
+              headingRef.current?.focus();
+            }}
+          >
+            <DialogTitle>{t("passkeys.removeTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("passkeys.removeDescription", {
+                label: removeTarget?.label ?? "",
+              })}
+            </DialogDescription>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button disabled={revoke.isPending} variant="secondary">
+                  {t("passkeys.cancel")}
+                </Button>
+              </DialogClose>
+              <Button
+                disabled={lock.remaining > 0}
+                leadingIcon={<Trash2 />}
+                loading={revoke.isPending}
+                loadingLabel={t("passkeys.removing")}
+                onClick={() => {
+                  if (removeTarget) void runRemove(removeTarget);
+                }}
+                variant="danger"
+              >
+                {t("passkeys.removeConfirm")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <p
+          aria-live="polite"
+          className={
+            cancelled
+              ? "profile-feedback passkeys__notice security-sessions__feedback"
+              : "profile-feedback profile-feedback--success security-sessions__feedback"
+          }
+          role="status"
+        >
+          {cancelled ? t("passkeys.createCancelled") : feedback}
+        </p>
+
+        {failure && (
+          <div
+            className="profile-feedback profile-feedback--error"
+            role="alert"
+          >
+            <span>{failureText(failure)}</span>
+            {failure.kind === "reauthRequired" && (
+              <Button
+                leadingIcon={<ShieldCheck />}
+                onClick={() =>
+                  onRequestStepUp(retryRef.current ?? undefined, {
+                    requireAal2: failure.requireAal2,
+                  })
+                }
+                size="sm"
+                variant="secondary"
+              >
+                {t("stepUp.open")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- MGMT-UI-REDESIGN-01: page frame ---------- */
+
+interface Protection {
+  /** The card that turns it on; left out when this deployment has none. */
+  fixIn?: string;
+  id: string;
+  label: string;
+  on: boolean;
+}
+
+/** What guards the account, in the order the overview card lists it. */
+function accountProtections(
+  security: AccountSecurityResponse,
+  t: (key: TranslationKey, values?: Record<string, string | number>) => string,
+  {
+    cardsOnPage,
+    passkeysEnabled,
+    totpEnabled,
+  }: { cardsOnPage: boolean; passkeysEnabled: boolean; totpEnabled: boolean },
+): Protection[] {
+  const passkeys = security.passkey_count ?? 0;
+  const protections: Protection[] = [
+    {
+      id: "email",
+      label: t(
+        security.email_verified
+          ? "profile.postureEmailOn"
+          : "profile.postureEmailOff",
+      ),
+      on: security.email_verified,
+    },
+    {
+      fixIn: "profile-password-title",
+      id: "password",
+      label: t(
+        security.has_password
+          ? "profile.posturePasswordOn"
+          : "profile.posturePasswordOff",
+      ),
+      on: security.has_password,
+    },
+  ];
+  if (totpEnabled || security.mfa_enabled) {
+    protections.push({
+      fixIn: totpEnabled ? "security-mfa-title" : undefined,
+      id: "mfa",
+      label: t(
+        security.mfa_enabled ? "profile.postureMfaOn" : "profile.postureMfaOff",
+      ),
+      on: security.mfa_enabled,
+    });
+  }
+  if (passkeysEnabled || passkeys > 0) {
+    protections.push({
+      fixIn: passkeysEnabled ? "security-passkeys-title" : undefined,
+      id: "passkeys",
+      label:
+        passkeys > 0
+          ? t("security.passkeyCount", { count: passkeys })
+          : t("profile.posturePasskeyOff"),
+      on: passkeys > 0,
+    });
+  }
+  return cardsOnPage
+    ? protections
+    : protections.map(({ id, label, on }) => ({ id, label, on }));
+}
+
+interface SettingsSection {
+  count?: string;
+  hint: string;
+  icon: LucideIcon;
+  id: string;
+  label: string;
+  tone: MonogramTone;
+}
+
+/**
+ * The avatar's ring has one arc per protection, green once it is on:
+ * how safe the account is, before reading a word. Decorative, because the
+ * list beside it says the same in text.
+ */
+function ProtectionRing({ protections }: { protections: Protection[] }) {
+  const turn = 100;
+  const length = protections.length * turn;
+  return (
+    <svg
+      aria-hidden="true"
+      className="ps-ring"
+      focusable="false"
+      viewBox="0 0 100 100"
+    >
+      {protections.map(({ id, on }, index) => (
+        <circle
+          cx={50}
+          cy={50}
+          data-on={on || undefined}
+          key={id}
+          pathLength={length}
+          r={47}
+          strokeDasharray={`${turn - 20} ${length - turn + 20}`}
+          strokeDashoffset={-index * turn - 10}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Who is signed in and how well the account is protected. The session alone
+ * is enough to draw it, so it shows while the profile loads, when it fails,
+ * and without a workspace (AUTH-09B).
+ */
+function AccountHero({
+  loading,
+  protections,
+  user,
+}: {
+  loading: boolean;
+  /** `undefined` while loading, `null` when the server does not say. */
+  protections: Protection[] | null | undefined;
+  user: Pick<UserProfile, "display_name" | "email"> | undefined;
+}) {
+  const { t } = useI18n();
+  const session = useSession();
+  const postureID = useId();
+  const tenant = session.currentUser?.active_tenant;
+  const name = user?.display_name.trim();
+
+  return (
+    <header className="ps-hero">
+      <div className="ps-hero__identity">
+        <span className="ps-hero__avatar">
+          {protections && <ProtectionRing protections={protections} />}
+          <NameMonogram
+            className="ps-avatar"
+            name={name || user?.email || ""}
+            seed={user?.email}
+          />
+        </span>
+        <div className="ps-hero__text">
+          <span className="ps-chip" data-tone="rose">
+            <Settings aria-hidden="true" />
+            <span>{t("nav.settings")}</span>
+          </span>
+          {/* Until the profile is in, the loading status speaks for the page;
+              the title joins the accessibility tree with what it names. */}
+          <h1 aria-hidden={loading || undefined}>{t("profile.title")}</h1>
+          <p className="ps-hero__account">
+            {name && <strong>{name}</strong>}
+            {user && (
+              <span>
+                <EmailText>{user.email}</EmailText>
+              </span>
+            )}
+          </p>
+          <ul className="ps-chips">
+            {tenant ? (
+              <>
+                <li className="ps-chip" data-tone="amber">
+                  <Building2 aria-hidden="true" />
+                  <span title={tenant.name}>{tenant.name}</span>
+                </li>
+                <li className="ps-chip" data-tone={roleTone(tenant.role)}>
+                  <UserRound aria-hidden="true" />
+                  <span>{t(roleKey(tenant.role))}</span>
+                </li>
+              </>
+            ) : (
+              <li className="ps-chip" data-tone="indigo">
+                <UserRound aria-hidden="true" />
+                <span>{t("profile.kicker")}</span>
+              </li>
+            )}
+          </ul>
+        </div>
+      </div>
+
+      {protections === undefined && (
+        <div aria-hidden="true" className="ps-posture ps-posture--loading">
+          <Skeleton height={18} width="62%" />
+          <Skeleton height={36} />
+          <Skeleton height={36} />
         </div>
       )}
-    </section>
+      {protections && (
+        <div aria-labelledby={postureID} className="ps-posture" role="group">
+          <p>
+            <strong id={postureID}>{t("profile.postureTitle")}</strong>
+            <span>
+              {t("profile.postureSummary", {
+                on: protections.filter(({ on }) => on).length,
+                total: protections.length,
+              })}
+            </span>
+          </p>
+          <ul>
+            {protections.map(({ fixIn, id, label, on }) => (
+              <li data-tone={on ? "emerald" : "amber"} key={id}>
+                {on ? (
+                  <CircleCheck aria-hidden="true" />
+                ) : (
+                  <CircleAlert aria-hidden="true" />
+                )}
+                {/* Only what still needs a hand is a link. */}
+                {fixIn && !on ? (
+                  <a href={`#${fixIn}`}>
+                    {label}
+                    <ArrowDown aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span>{label}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </header>
+  );
+}
+
+function roleKey(role: string): TranslationKey {
+  switch (role) {
+    case "org_admin":
+      return "shell.role.admin";
+    case "teacher":
+      return "shell.role.teacher";
+    case "student":
+      return "shell.role.student";
+    default:
+      return "shell.role.guest";
+  }
+}
+
+/** The hue Home gives each role. */
+function roleTone(role: string): MonogramTone {
+  switch (role) {
+    case "org_admin":
+      return "rose";
+    case "teacher":
+      return "amber";
+    case "student":
+      return "emerald";
+    default:
+      return "indigo";
+  }
+}
+
+/** Related cards under one short coloured label; a stop of the jump rail. */
+function SettingsGroup({
+  children,
+  section: { icon: Icon, id, label, tone },
+}: {
+  children: ReactNode;
+  section: SettingsSection;
+}) {
+  const labelID = `${id}-label`;
+  return (
+    <div
+      aria-labelledby={labelID}
+      className="ps-group"
+      data-tone={tone}
+      id={id}
+      role="group"
+      // A jump moves focus here, so the next Tab continues in the section.
+      tabIndex={-1}
+    >
+      <p className="ps-group__label" id={labelID}>
+        <Icon aria-hidden="true" />
+        {label}
+      </p>
+      {children}
+    </div>
   );
 }
 
@@ -2443,45 +2893,6 @@ export function ProfileSettingsPage() {
     }
   }
 
-  if (profileQuery.isPending) {
-    return (
-      <main className="page-content profile-settings">
-        <SkeletonGroup label={t("profile.loading")}>
-          <Skeleton height={32} width="42%" />
-          <Skeleton height={18} width="68%" />
-          <Skeleton height={320} />
-        </SkeletonGroup>
-        {/* Language and sign-out never wait for the profile. */}
-        <div className="profile-settings__grid">
-          <SystemSettingsCard />
-        </div>
-      </main>
-    );
-  }
-
-  if (profileQuery.isError || !profileQuery.data) {
-    return (
-      <main className="page-content profile-settings">
-        <ErrorState
-          actions={
-            <Button
-              leadingIcon={<RefreshCw />}
-              onClick={() => void profileQuery.refetch()}
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          }
-          description={errorMessage(profileQuery.error, t("profile.loadError"))}
-          title={t("profile.loadErrorTitle")}
-        />
-        <div className="profile-settings__grid">
-          <SystemSettingsCard />
-        </div>
-      </main>
-    );
-  }
-
   const identities = identitiesQuery.data?.identities ?? [];
   const identityError =
     beginIdentityLink.error ??
@@ -2493,101 +2904,125 @@ export function ProfileSettingsPage() {
   const identityStepUp = stepUpRequirementFor(identityError);
   const identityNeedsReauthentication = identityStepUp !== null;
 
+  const profile = profileQuery.isError ? undefined : profileQuery.data;
+  const loaded = profile !== undefined;
+  // Everything about protection comes from the security query this page
+  // already runs; a server without it gets no claim at all.
+  const protections = securityQuery.data
+    ? accountProtections(securityQuery.data, t, {
+        cardsOnPage: loaded,
+        passkeysEnabled,
+        totpEnabled,
+      })
+    : !profileQuery.isError &&
+        (providersQuery.isPending ||
+          (deviceManagement && securityQuery.isPending))
+      ? undefined
+      : null;
+
+  const sections = {
+    system: {
+      hint: t("profile.groupSystemHint"),
+      icon: Palette,
+      id: "settings-system",
+      label: t("profile.groupSystem"),
+      tone: "sky",
+    },
+    profile: {
+      hint: t("profile.groupProfileHint"),
+      icon: Contact,
+      id: "settings-profile",
+      label: t("profile.groupProfile"),
+      tone: "indigo",
+    },
+    signIn: {
+      count: identities.length > 0 ? String(identities.length) : undefined,
+      hint: t("profile.groupSignInHint"),
+      icon: KeyRound,
+      id: "settings-sign-in",
+      label: t("profile.groupSignIn"),
+      tone: "amber",
+    },
+    security: {
+      count: protections
+        ? `${protections.filter(({ on }) => on).length}/${protections.length}`
+        : undefined,
+      hint: t("profile.groupSecurityHint"),
+      icon: ShieldCheck,
+      id: "settings-security",
+      label: t("profile.groupSecurity"),
+      tone: "emerald",
+    },
+  } satisfies Record<string, SettingsSection>;
+  const hasSecurityCards = deviceManagement || totpEnabled || passkeysEnabled;
+  // The rail lists what is, or is about to be, on the page; a section that is
+  // still loading is named there but only becomes a link once it exists.
+  const rail: { ready: boolean; section: SettingsSection }[] = [
+    { ready: true, section: sections.system },
+  ];
+  if (!profileQuery.isError) {
+    rail.push(
+      { ready: loaded, section: sections.profile },
+      { ready: loaded, section: sections.signIn },
+    );
+    if (hasSecurityCards || providersQuery.isPending) {
+      rail.push({
+        ready: loaded && hasSecurityCards,
+        section: sections.security,
+      });
+    }
+  }
+
   return (
-    <main className="page-content profile-settings">
-      <header className="page-heading profile-settings__header">
-        <p>{t("profile.kicker")}</p>
-        <h1>{t("profile.title")}</h1>
-        <span>{t("profile.description")}</span>
-      </header>
+    <div className="page-content profile-settings">
+      <AccountHero
+        loading={profileQuery.isPending}
+        protections={protections}
+        user={profile?.user ?? session.currentUser?.user}
+      />
 
-      <div className="profile-settings__grid">
-        <SystemSettingsCard />
+      <div className="ps-layout">
+        <nav aria-label={t("shell.sectionNav")} className="ps-rail">
+          <ul data-ready={rail.every(({ ready }) => ready) || undefined}>
+            {rail.map(({ ready, section }) => {
+              const { count, hint, icon: Icon, id, label, tone } = section;
+              return (
+                <li data-tone={tone} key={id}>
+                  <a
+                    {...(ready && {
+                      "aria-describedby": `${id}-hint`,
+                      "aria-labelledby": `${id}-link`,
+                      href: `#${id}`,
+                    })}
+                  >
+                    <span aria-hidden="true" className="ps-rail__icon">
+                      <Icon />
+                    </span>
+                    <span className="ps-rail__label" id={`${id}-link`}>
+                      {label}
+                    </span>
+                    {count && (
+                      <span aria-hidden="true" className="ps-rail__count">
+                        {count}
+                      </span>
+                    )}
+                    <span className="ps-rail__hint" id={`${id}-hint`}>
+                      {hint}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
 
-        <section
-          className="profile-panel"
-          aria-labelledby="profile-details-title"
-        >
-          <div className="profile-panel__heading">
-            <span className="profile-panel__icon" aria-hidden="true">
-              <UserRound />
-            </span>
-            <div>
-              <h2 id="profile-details-title">{t("profile.detailsTitle")}</h2>
-              <p>{t("profile.detailsDescription")}</p>
-            </div>
-          </div>
-
-          <ProfileDetailsForm
-            key={profileQuery.data.user.id}
-            user={profileQuery.data.user}
-          />
-        </section>
-
-        <section
-          className="profile-panel"
-          aria-labelledby="profile-identities-title"
-        >
-          <div className="profile-panel__heading profile-panel__heading--actions">
-            <span className="profile-panel__icon" aria-hidden="true">
-              <ShieldCheck />
-            </span>
-            <div>
-              <h2 id="profile-identities-title">
-                {t("profile.identityTitle")}
-              </h2>
-              <p>{t("profile.identityDescription")}</p>
-            </div>
-            <div className="profile-identity-actions">
-              {googleLinkEnabled && (
-                <Button
-                  leadingIcon={<Link2 />}
-                  loading={linkingProvider === "google"}
-                  loadingLabel={t("profile.identityLinking")}
-                  onClick={() => void handleLinkProvider("google")}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {t("profile.identityLinkGoogle")}
-                </Button>
-              )}
-              {microsoftLinkEnabled && (
-                <Button
-                  leadingIcon={<Link2 />}
-                  loading={linkingProvider === "microsoft"}
-                  loadingLabel={t("profile.identityLinking")}
-                  onClick={() => void handleLinkProvider("microsoft")}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {t("profile.identityLinkMicrosoft")}
-                </Button>
-              )}
-              <Button
-                leadingIcon={<Link2 />}
-                loading={beginIdentityLink.isPending}
-                loadingLabel={t("profile.identityLinking")}
-                onClick={() => void handleBeginIdentityLink()}
-                size="sm"
-                variant="secondary"
-              >
-                {t("profile.identityLink")}
-              </Button>
-            </div>
-          </div>
-
-          {identitiesQuery.isPending && (
-            <SkeletonGroup label={t("profile.identityLoading")}>
-              <Skeleton height={82} />
-              <Skeleton height={82} />
-            </SkeletonGroup>
-          )}
-
-          {identitiesQuery.isError && (
+        <div className="ps-content">
+          {profileQuery.isError && (
             <ErrorState
               actions={
                 <Button
-                  onClick={() => void identitiesQuery.refetch()}
+                  leadingIcon={<RefreshCw />}
+                  onClick={() => void profileQuery.refetch()}
                   size="sm"
                   variant="secondary"
                 >
@@ -2595,190 +3030,345 @@ export function ProfileSettingsPage() {
                 </Button>
               }
               description={errorMessage(
-                identitiesQuery.error,
-                t("profile.identityLoadError"),
+                profileQuery.error,
+                t("profile.loadError"),
               )}
-              title={t("profile.identityLoadErrorTitle")}
+              title={t("profile.loadErrorTitle")}
             />
           )}
 
-          {identitiesQuery.isSuccess && identities.length === 0 && (
-            <EmptyState
-              description={t("profile.identityEmptyDescription")}
-              title={t("profile.identityEmpty")}
-            />
+          {/* Language, theme and sign-out never wait for the profile. */}
+          <SettingsGroup section={sections.system}>
+            <SystemSettingsCard />
+          </SettingsGroup>
+
+          {profileQuery.isPending && (
+            <SkeletonGroup label={t("profile.loading")}>
+              <Skeleton height={22} width="34%" />
+              <Skeleton height={320} />
+              <Skeleton height={22} width="34%" />
+              <Skeleton height={320} />
+            </SkeletonGroup>
           )}
 
-          {identities.length > 0 && (
-            <ul className="identity-list">
-              {identities.map((identity) => {
-                // An active passkey, a password or a usable phone number is
-                // another sign-in method (the server counts every way and
-                // stays authoritative: 409 auth_last_identity).
-                const isLastIdentity =
-                  identities.length === 1 && !anotherSignInMethod;
-                const isUnlinking =
-                  unlinkIdentity.isPending &&
-                  unlinkIdentity.variables === identity.id;
-                return (
-                  <li className="identity-row" key={identity.id}>
-                    <div className="identity-row__marker" aria-hidden="true">
-                      <ShieldCheck />
-                    </div>
-                    <div className="identity-row__body">
-                      <div className="identity-row__title">
-                        <strong>{identityProviderLabel(identity, t)}</strong>
-                        <StatusBadge
-                          tone={identity.email_verified ? "success" : "warning"}
-                        >
-                          {identity.email_verified
-                            ? t("profile.identityVerified")
-                            : t("profile.identityUnverified")}
-                        </StatusBadge>
-                      </div>
-                      {/* Facebook may not share an email address. */}
-                      {identity.email ? <p>{identity.email}</p> : null}
-                      <span>
-                        {t("profile.identityLastUsed").replace(
-                          "{date}",
-                          dateFormatter.format(
-                            new Date(identity.last_authenticated_at),
-                          ),
-                        )}
-                      </span>
-                    </div>
-                    <div className="identity-row__action">
-                      <Button
-                        aria-describedby={
-                          isLastIdentity
-                            ? `identity-${identity.id}-protection`
-                            : undefined
-                        }
-                        disabled={isLastIdentity}
-                        leadingIcon={<Trash2 />}
-                        loading={isUnlinking}
-                        loadingLabel={t("profile.identityUnlinking")}
-                        onClick={() => void handleUnlink(identity.id)}
-                        size="sm"
-                        variant="quiet"
-                      >
-                        {t("profile.identityUnlink")}
-                      </Button>
-                      {isLastIdentity && (
-                        <span id={`identity-${identity.id}-protection`}>
-                          {t("profile.identityLastProtected")}
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {identityFeedback && (
-            <p
-              className="profile-feedback profile-feedback--success"
-              role="status"
-            >
-              {identityFeedback}
-            </p>
-          )}
-
-          {linkEmailUnverified && (
-            <div className="profile-identity-guidance" role="alert">
-              <p className="profile-identity-guidance__title">
-                {t("profile.identityEmailUnverifiedTitle")}
-              </p>
-              <p>{t("profile.identityEmailUnverified")}</p>
-              {microsoftLinkEnabled && (
-                <p>{t("profile.identityEmailUnverifiedMicrosoft")}</p>
-              )}
-              <p>{t("profile.identityEmailUnverifiedOther")}</p>
-              <Button
-                leadingIcon={<LogOut />}
-                onClick={() => void session.signOut({ returnTo: "/sign-in" })}
-                size="sm"
-                variant="secondary"
-              >
-                {t("profile.identityEmailUnverifiedSignOut")}
-              </Button>
-            </div>
-          )}
-
-          {identityError && (
-            <div
-              className="profile-feedback profile-feedback--error"
-              role="alert"
-            >
-              <span>
-                {identityNeedsReauthentication
-                  ? identityStepUp?.requireAal2
-                    ? t("profile.identityAssuranceRequired")
-                    : t("profile.identityReauthRequired")
-                  : errorMessage(
-                      identityError,
-                      t("profile.identityActionError"),
-                    )}
-              </span>
-              {identityNeedsReauthentication && (
-                <Button
-                  leadingIcon={<ShieldCheck />}
-                  onClick={() =>
-                    requestStepUp(
-                      identityRetryRef.current ?? undefined,
-                      identityStepUp ?? undefined,
-                    )
-                  }
-                  size="sm"
-                  variant="secondary"
+          {profile && (
+            <>
+              <SettingsGroup section={sections.profile}>
+                <section
+                  className="profile-panel"
+                  aria-labelledby="profile-details-title"
+                  data-tone="indigo"
                 >
-                  {t("stepUp.open")}
-                </Button>
+                  <div className="profile-panel__heading">
+                    <span className="profile-panel__icon" aria-hidden="true">
+                      <UserRound />
+                    </span>
+                    <div>
+                      <h2 id="profile-details-title">
+                        {t("profile.detailsTitle")}
+                      </h2>
+                      <p>{t("profile.detailsDescription")}</p>
+                    </div>
+                  </div>
+                  <div className="profile-panel__body">
+                    <ProfileDetailsForm
+                      key={profile.user.id}
+                      user={profile.user}
+                    />
+                  </div>
+                </section>
+              </SettingsGroup>
+
+              <SettingsGroup section={sections.signIn}>
+                <section
+                  className="profile-panel"
+                  aria-labelledby="profile-identities-title"
+                  data-tone="amber"
+                >
+                  <div className="profile-panel__heading">
+                    <span className="profile-panel__icon" aria-hidden="true">
+                      <Link2 />
+                    </span>
+                    <div>
+                      <h2 id="profile-identities-title">
+                        {t("profile.identityTitle")}
+                      </h2>
+                      <p>{t("profile.identityDescription")}</p>
+                    </div>
+                    <div className="profile-identity-actions">
+                      {googleLinkEnabled && (
+                        <Button
+                          leadingIcon={<Link2 />}
+                          loading={linkingProvider === "google"}
+                          loadingLabel={t("profile.identityLinking")}
+                          onClick={() => void handleLinkProvider("google")}
+                          size="sm"
+                          variant="secondary"
+                        >
+                          {t("profile.identityLinkGoogle")}
+                        </Button>
+                      )}
+                      {microsoftLinkEnabled && (
+                        <Button
+                          leadingIcon={<Link2 />}
+                          loading={linkingProvider === "microsoft"}
+                          loadingLabel={t("profile.identityLinking")}
+                          onClick={() => void handleLinkProvider("microsoft")}
+                          size="sm"
+                          variant="secondary"
+                        >
+                          {t("profile.identityLinkMicrosoft")}
+                        </Button>
+                      )}
+                      <Button
+                        leadingIcon={<Link2 />}
+                        loading={beginIdentityLink.isPending}
+                        loadingLabel={t("profile.identityLinking")}
+                        onClick={() => void handleBeginIdentityLink()}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        {t("profile.identityLink")}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="profile-panel__body">
+                    {identitiesQuery.isPending && (
+                      <SkeletonGroup label={t("profile.identityLoading")}>
+                        <Skeleton height={82} />
+                        <Skeleton height={82} />
+                      </SkeletonGroup>
+                    )}
+
+                    {identitiesQuery.isError && (
+                      <ErrorState
+                        actions={
+                          <Button
+                            onClick={() => void identitiesQuery.refetch()}
+                            size="sm"
+                            variant="secondary"
+                          >
+                            {t("state.retry")}
+                          </Button>
+                        }
+                        description={errorMessage(
+                          identitiesQuery.error,
+                          t("profile.identityLoadError"),
+                        )}
+                        title={t("profile.identityLoadErrorTitle")}
+                      />
+                    )}
+
+                    {identitiesQuery.isSuccess && identities.length === 0 && (
+                      <EmptyState
+                        description={t("profile.identityEmptyDescription")}
+                        title={t("profile.identityEmpty")}
+                      />
+                    )}
+
+                    {identities.length > 0 && (
+                      <ul className="identity-list">
+                        {identities.map((identity) => {
+                          // An active passkey, a password or a usable phone number is
+                          // another sign-in method (the server counts every way and
+                          // stays authoritative: 409 auth_last_identity).
+                          const isLastIdentity =
+                            identities.length === 1 && !anotherSignInMethod;
+                          const isUnlinking =
+                            unlinkIdentity.isPending &&
+                            unlinkIdentity.variables === identity.id;
+                          return (
+                            <li className="identity-row" key={identity.id}>
+                              <div
+                                className="identity-row__marker"
+                                aria-hidden="true"
+                              >
+                                <IdentityMark
+                                  brand={identityBrand(
+                                    identity.provider_slug,
+                                    identity.provider,
+                                  )}
+                                  icon={KeyRound}
+                                />
+                              </div>
+                              <div className="identity-row__body">
+                                <div className="identity-row__title">
+                                  <strong>
+                                    {identityProviderLabel(identity, t)}
+                                  </strong>
+                                  <StatusBadge
+                                    tone={
+                                      identity.email_verified
+                                        ? "success"
+                                        : "warning"
+                                    }
+                                  >
+                                    {identity.email_verified
+                                      ? t("profile.identityVerified")
+                                      : t("profile.identityUnverified")}
+                                  </StatusBadge>
+                                </div>
+                                {/* Facebook may not share an email address. */}
+                                {identity.email ? (
+                                  <p>
+                                    <EmailText>{identity.email}</EmailText>
+                                  </p>
+                                ) : null}
+                                <span>
+                                  {t("profile.identityLastUsed").replace(
+                                    "{date}",
+                                    dateFormatter.format(
+                                      new Date(identity.last_authenticated_at),
+                                    ),
+                                  )}
+                                </span>
+                              </div>
+                              <div className="identity-row__action">
+                                <Button
+                                  aria-describedby={
+                                    isLastIdentity
+                                      ? `identity-${identity.id}-protection`
+                                      : undefined
+                                  }
+                                  disabled={isLastIdentity}
+                                  leadingIcon={<Trash2 />}
+                                  loading={isUnlinking}
+                                  loadingLabel={t("profile.identityUnlinking")}
+                                  onClick={() => void handleUnlink(identity.id)}
+                                  size="sm"
+                                  variant="quiet"
+                                >
+                                  {t("profile.identityUnlink")}
+                                </Button>
+                                {isLastIdentity && (
+                                  <span
+                                    id={`identity-${identity.id}-protection`}
+                                  >
+                                    {t("profile.identityLastProtected")}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+
+                    {identityFeedback && (
+                      <p
+                        className="profile-feedback profile-feedback--success"
+                        role="status"
+                      >
+                        {identityFeedback}
+                      </p>
+                    )}
+
+                    {linkEmailUnverified && (
+                      <div className="profile-identity-guidance" role="alert">
+                        <p className="profile-identity-guidance__title">
+                          {t("profile.identityEmailUnverifiedTitle")}
+                        </p>
+                        <p>{t("profile.identityEmailUnverified")}</p>
+                        {microsoftLinkEnabled && (
+                          <p>{t("profile.identityEmailUnverifiedMicrosoft")}</p>
+                        )}
+                        <p>{t("profile.identityEmailUnverifiedOther")}</p>
+                        <Button
+                          leadingIcon={<LogOut />}
+                          onClick={() =>
+                            void session.signOut({ returnTo: "/sign-in" })
+                          }
+                          size="sm"
+                          variant="secondary"
+                        >
+                          {t("profile.identityEmailUnverifiedSignOut")}
+                        </Button>
+                      </div>
+                    )}
+
+                    {identityError && (
+                      <div
+                        className="profile-feedback profile-feedback--error"
+                        role="alert"
+                      >
+                        <span>
+                          {identityNeedsReauthentication
+                            ? identityStepUp?.requireAal2
+                              ? t("profile.identityAssuranceRequired")
+                              : t("profile.identityReauthRequired")
+                            : errorMessage(
+                                identityError,
+                                t("profile.identityActionError"),
+                              )}
+                        </span>
+                        {identityNeedsReauthentication && (
+                          <Button
+                            leadingIcon={<ShieldCheck />}
+                            onClick={() =>
+                              requestStepUp(
+                                identityRetryRef.current ?? undefined,
+                                identityStepUp ?? undefined,
+                              )
+                            }
+                            size="sm"
+                            variant="secondary"
+                          >
+                            {t("stepUp.open")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                <PasswordSettingsCard
+                  dateFormatter={dateFormatter}
+                  onRequestStepUp={requestStepUp}
+                />
+
+                {phoneEnabled && phoneCountries.length > 0 && (
+                  <PhoneSettingsCard
+                    allowedCountries={phoneCountries}
+                    dateFormatter={dateFormatter}
+                    onRequestStepUp={requestStepUp}
+                  />
+                )}
+              </SettingsGroup>
+
+              {hasSecurityCards && (
+                <SettingsGroup section={sections.security}>
+                  {deviceManagement && (
+                    <SecurityOverviewCard
+                      dateFormatter={dateFormatter}
+                      onRequestStepUp={requestStepUp}
+                      passkeysEnabled={passkeysEnabled}
+                      phoneEnabled={phoneEnabled}
+                    />
+                  )}
+
+                  {totpEnabled && (
+                    <TwoFactorSettingsCard onRequestStepUp={requestStepUp} />
+                  )}
+
+                  {passkeysEnabled && (
+                    <PasskeysCard
+                      dateFormatter={dateFormatter}
+                      onRequestStepUp={requestStepUp}
+                    />
+                  )}
+
+                  {deviceManagement && (
+                    <DeviceSessionsCard dateFormatter={dateFormatter} />
+                  )}
+                </SettingsGroup>
               )}
-            </div>
+            </>
           )}
-        </section>
-
-        <PasswordSettingsCard
-          dateFormatter={dateFormatter}
-          onRequestStepUp={requestStepUp}
-        />
-
-        {deviceManagement && (
-          <SecurityOverviewCard
-            dateFormatter={dateFormatter}
-            onRequestStepUp={requestStepUp}
-            passkeysEnabled={passkeysEnabled}
-            phoneEnabled={phoneEnabled}
-          />
-        )}
-
-        {totpEnabled && (
-          <TwoFactorSettingsCard onRequestStepUp={requestStepUp} />
-        )}
-
-        {deviceManagement && (
-          <DeviceSessionsCard dateFormatter={dateFormatter} />
-        )}
-
-        {passkeysEnabled && (
-          <PasskeysCard
-            dateFormatter={dateFormatter}
-            onRequestStepUp={requestStepUp}
-          />
-        )}
-
-        {phoneEnabled && phoneCountries.length > 0 && (
-          <PhoneSettingsCard
-            allowedCountries={phoneCountries}
-            dateFormatter={dateFormatter}
-            onRequestStepUp={requestStepUp}
-          />
-        )}
+        </div>
       </div>
 
       <StepUpAuthDialog {...stepUp.dialog} returnTo="/app/settings" />
-    </main>
+    </div>
   );
 }

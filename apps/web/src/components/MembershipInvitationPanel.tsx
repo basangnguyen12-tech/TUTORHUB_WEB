@@ -26,8 +26,15 @@ import {
   RefreshCw,
   ShieldCheck,
   UserMinus,
+  UsersRound,
 } from "lucide-react";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   useCreateMembershipInvitation,
   useMembershipInvitationList,
@@ -46,6 +53,61 @@ import { StepUpAuthDialog } from "./StepUpAuthDialog";
 import { TenantOperationNotice } from "./TenantOperationNotice";
 
 type RequestStepUp = (retry?: StepUpRetry) => void;
+
+export type MonogramTone = "amber" | "emerald" | "indigo" | "rose" | "sky";
+
+const monogramTones: readonly MonogramTone[] = [
+  "indigo",
+  "emerald",
+  "sky",
+  "rose",
+  "amber",
+];
+
+/** "Nguyễn Thu Hà" → "NH", "KMA" → "KM", "an.le@truong.edu.vn" → "AL". */
+function monogramLetters(name: string) {
+  const [text = "", domain] = name.normalize("NFC").split("@");
+  const words = text
+    .split(domain === undefined ? /\s+/u : /[\s._+-]+/u)
+    .map((word) => Array.from(word).filter((c) => /[\p{L}\p{N}]/u.test(c)))
+    .filter((letters) => letters.length > 0);
+  const first = words[0] ?? [];
+  const last = words.length > 1 ? words[words.length - 1] : undefined;
+  const letters = last ? [first[0], last[0]] : first.slice(0, 2);
+  return letters.join("").toLocaleUpperCase("vi") || "?";
+}
+
+/**
+ * MGMT-UI-REDESIGN-01: a person or a workspace as one or two letters on a
+ * hue that never changes for the same `seed`. Decorative: the name always
+ * sits next to it. The page's stylesheet sizes and paints it.
+ */
+export function NameMonogram({
+  className,
+  name,
+  seed = name,
+  tone,
+}: {
+  className: string;
+  name: string;
+  seed?: string;
+  /** Overrides the seeded hue. */
+  tone?: MonogramTone;
+}) {
+  let hash = 0;
+  for (const character of seed) {
+    hash = (hash * 31 + (character.codePointAt(0) ?? 0)) >>> 0;
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={className}
+      data-tone={tone ?? monogramTones[hash % monogramTones.length]}
+    >
+      {monogramLetters(name)}
+    </span>
+  );
+}
 
 interface InvitationInput {
   email: string;
@@ -96,6 +158,16 @@ function invitationRoleKey(
     return "shell.role.student";
   }
   return "shell.role.guest";
+}
+
+/** The hue Home gives each role. */
+function invitationRoleTone(
+  role: MembershipInvitation["intended_role"],
+): MonogramTone {
+  if (role === "teacher") {
+    return "amber";
+  }
+  return role === "student" ? "emerald" : "indigo";
 }
 
 function isForbidden(error: Error | null) {
@@ -195,22 +267,71 @@ export function MembershipInvitationPanel({
     return (
       <section
         aria-labelledby="membership-invitations-title"
-        className="workspace-management__panel membership-invitations"
+        className="ws-card"
+        data-tone="emerald"
       >
-        <div className="workspace-management__panel-heading membership-invitations__heading">
-          <div>
-            <h2 id="membership-invitations-title">
-              {t("invitation.adminTitle")}
-            </h2>
-            <p>{t("invitation.adminDescription")}</p>
-          </div>
+        <InvitationHeader />
+        <div className="ws-card__body">
+          {isForbidden(invitationList.error) ? (
+            <ForbiddenState
+              description={t("invitation.listForbiddenDescription")}
+              title={t("invitation.listForbiddenTitle")}
+            />
+          ) : (
+            <ErrorState
+              actions={
+                <Button
+                  leadingIcon={<RefreshCw />}
+                  onClick={() => void invitationList.refetch()}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {t("state.retry")}
+                </Button>
+              }
+              description={t("invitation.listErrorDescription")}
+              title={t("invitation.listErrorTitle")}
+            />
+          )}
         </div>
-        {isForbidden(invitationList.error) ? (
-          <ForbiddenState
-            description={t("invitation.listForbiddenDescription")}
-            title={t("invitation.listForbiddenTitle")}
-          />
-        ) : (
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby="membership-invitations-title"
+      className="ws-card"
+      data-tone="emerald"
+    >
+      <InvitationHeader>
+        <CreateInvitationDialog
+          availability={createAvailability}
+          onRequestStepUp={requestStepUp}
+          tenantID={tenantID}
+        />
+      </InvitationHeader>
+
+      <div className="ws-card__body">
+        <TenantOperationNotice
+          availability={createAvailability}
+          onRetry={onRetryCapabilities}
+        />
+
+        {feedback && (
+          <p className="ws-notice ws-notice--success" role="status">
+            {feedback}
+          </p>
+        )}
+
+        {invitationList.isPending && (
+          <SkeletonGroup label={t("invitation.listLoading")}>
+            <Skeleton height={88} />
+            <Skeleton height={88} />
+          </SkeletonGroup>
+        )}
+
+        {invitationList.isError && (
           <ErrorState
             actions={
               <Button
@@ -226,110 +347,59 @@ export function MembershipInvitationPanel({
             title={t("invitation.listErrorTitle")}
           />
         )}
-      </section>
-    );
-  }
 
-  return (
-    <section
-      aria-labelledby="membership-invitations-title"
-      className="workspace-management__panel membership-invitations"
-    >
-      <div className="workspace-management__panel-heading membership-invitations__heading">
-        <div>
-          <h2 id="membership-invitations-title">
-            {t("invitation.adminTitle")}
-          </h2>
-          <p>{t("invitation.adminDescription")}</p>
-        </div>
-        <CreateInvitationDialog
-          availability={createAvailability}
-          onRequestStepUp={requestStepUp}
-          tenantID={tenantID}
-        />
-      </div>
+        {invitationList.isSuccess && invitationList.data.items.length === 0 && (
+          <EmptyState
+            description={t("invitation.listEmptyDescription")}
+            title={t("invitation.listEmptyTitle")}
+          />
+        )}
 
-      <TenantOperationNotice
-        availability={createAvailability}
-        onRetry={onRetryCapabilities}
-      />
-
-      {feedback && (
-        <p className="membership-invitations__success" role="status">
-          {feedback}
-        </p>
-      )}
-
-      {invitationList.isPending && (
-        <SkeletonGroup label={t("invitation.listLoading")}>
-          <Skeleton height={88} />
-          <Skeleton height={88} />
-        </SkeletonGroup>
-      )}
-
-      {invitationList.isError && (
-        <ErrorState
-          actions={
-            <Button
-              leadingIcon={<RefreshCw />}
-              onClick={() => void invitationList.refetch()}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          }
-          description={t("invitation.listErrorDescription")}
-          title={t("invitation.listErrorTitle")}
-        />
-      )}
-
-      {invitationList.isSuccess && invitationList.data.items.length === 0 && (
-        <EmptyState
-          description={t("invitation.listEmptyDescription")}
-          title={t("invitation.listEmptyTitle")}
-        />
-      )}
-
-      {invitationList.data && invitationList.data.items.length > 0 && (
-        <ul className="membership-invitations__list">
-          {invitationList.data.items.map((invitation) => (
-            <li key={invitation.id}>
-              <div className="membership-invitations__identity">
-                <strong>{invitation.email}</strong>
-                <span>{t(invitationRoleKey(invitation.intended_role))}</span>
-              </div>
-              <div className="membership-invitations__metadata">
+        {invitationList.data && invitationList.data.items.length > 0 && (
+          <ul className="ws-people">
+            {invitationList.data.items.map((invitation) => (
+              <li className="ws-person" key={invitation.id}>
+                <NameMonogram className="ws-monogram" name={invitation.email} />
+                <div className="ws-person__body">
+                  <strong title={invitation.email}>{invitation.email}</strong>
+                  <span
+                    className="ws-person__role"
+                    data-tone={invitationRoleTone(invitation.intended_role)}
+                  >
+                    {t(invitationRoleKey(invitation.intended_role))}
+                  </span>
+                  <span className="ws-person__expiry">
+                    {t("invitation.expiresLabel")}{" "}
+                    <time dateTime={invitation.expires_at}>
+                      {dateFormatter.format(new Date(invitation.expires_at))}
+                    </time>
+                  </span>
+                </div>
                 <StatusBadge tone={invitationStatusTone(invitation.status)}>
                   {t(invitationStatusKey(invitation.status))}
                 </StatusBadge>
-                <span>
-                  {t("invitation.expiresLabel")}{" "}
-                  <time dateTime={invitation.expires_at}>
-                    {dateFormatter.format(new Date(invitation.expires_at))}
-                  </time>
-                </span>
-              </div>
-              {invitation.status === "pending" && (
-                <Button
-                  aria-label={t("invitation.revokeFor", {
-                    email: invitation.email,
-                  })}
-                  leadingIcon={<UserMinus />}
-                  onClick={() => {
-                    revokeInvitation.reset();
-                    setRevokeTarget(invitation);
-                  }}
-                  size="sm"
-                  variant="danger"
-                >
-                  {t("invitation.revokeAction")}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                {invitation.status === "pending" && (
+                  <Button
+                    aria-label={t("invitation.revokeFor", {
+                      email: invitation.email,
+                    })}
+                    className="ws-revoke"
+                    leadingIcon={<UserMinus />}
+                    onClick={() => {
+                      revokeInvitation.reset();
+                      setRevokeTarget(invitation);
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {t("invitation.revokeAction")}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <Dialog
         onOpenChange={(open) => {
@@ -347,7 +417,7 @@ export function MembershipInvitationPanel({
             })}
           </DialogDescription>
           {revokeInvitation.isError && (
-            <p className="membership-invitations__error" role="alert">
+            <p className="ws-notice ws-notice--danger" role="alert">
               {t(invitationMutationErrorKey(revokeInvitation.error))}
             </p>
           )}
@@ -385,6 +455,22 @@ export function MembershipInvitationPanel({
 
       <StepUpAuthDialog {...stepUp.dialog} />
     </section>
+  );
+}
+
+function InvitationHeader({ children }: { children?: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div className="ws-card__header">
+      <span aria-hidden="true" className="ws-badge">
+        <UsersRound />
+      </span>
+      <div>
+        <h2 id="membership-invitations-title">{t("invitation.adminTitle")}</h2>
+        <p>{t("invitation.adminDescription")}</p>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -502,7 +588,7 @@ function CreateInvitationDialog({
         </DialogDescription>
 
         {oneTimeURL ? (
-          <div className="membership-invitations__one-time-link">
+          <div className="ws-dialog-form">
             <p role="status">{t("invitation.createSuccess")}</p>
             <TextField
               label={t("invitation.acceptURLLabel")}
@@ -524,7 +610,7 @@ function CreateInvitationDialog({
             )}
           </div>
         ) : (
-          <form className="membership-invitations__form" onSubmit={submit}>
+          <form className="ws-dialog-form" onSubmit={submit}>
             <TextField
               autoCapitalize="none"
               autoComplete="email"
@@ -551,7 +637,7 @@ function CreateInvitationDialog({
               value={intendedRole}
             />
             {createInvitation.isError && (
-              <p className="membership-invitations__error" role="alert">
+              <p className="ws-notice ws-notice--danger" role="alert">
                 {t(invitationMutationErrorKey(createInvitation.error))}
               </p>
             )}

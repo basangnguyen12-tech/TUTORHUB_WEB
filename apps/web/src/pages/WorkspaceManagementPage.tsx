@@ -19,13 +19,27 @@ import {
 } from "@tutorhub/ui";
 import {
   Archive,
+  ArrowRight,
+  AtSign,
   Building2,
+  Clock,
+  History,
+  Languages,
   Plus,
   RefreshCw,
   Save,
   ScrollText,
+  SlidersHorizontal,
+  UserRound,
 } from "lucide-react";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router";
 import { useI18n, type TranslationKey } from "../app/i18n";
 import { useAuthProvidersQuery } from "../app/profile";
@@ -35,7 +49,11 @@ import {
   useTenantCapabilities,
 } from "../app/tenantCapabilities";
 import { shouldConcealTenantScopedData } from "../app/tenantDataAccess";
-import { MembershipInvitationPanel } from "../components/MembershipInvitationPanel";
+import {
+  MembershipInvitationPanel,
+  NameMonogram,
+  type MonogramTone,
+} from "../components/MembershipInvitationPanel";
 import { TenantPrivateAlphaEnrollmentPanel } from "../components/TenantPrivateAlphaEnrollmentPanel";
 import { TenantFeatureControlsPanel } from "../components/TenantFeatureControlsPanel";
 import { TenantSchoolSSOPanel } from "../components/TenantSchoolSSOPanel";
@@ -46,6 +64,14 @@ import {
   useUpdateTenant,
   useWorkspaceActions,
 } from "../app/workspaces";
+import "./WorkspacePage.css";
+
+/**
+ * MGMT-UI-REDESIGN-01: a hue stands for one kind of thing on this page
+ * (WorkspacePage.css): amber the organization, sky the system, emerald its
+ * members, indigo identity and SSO, rose trials and the danger zone.
+ */
+type WorkspaceTone = MonogramTone;
 
 type EditableLocale = "vi" | "en";
 
@@ -159,6 +185,21 @@ function roleKey(role: Tenant["role"]): TranslationKey {
         : "shell.role.guest";
 }
 
+/** The hue Home gives each role. */
+function roleTone(role: Tenant["role"]): WorkspaceTone {
+  return role === "org_admin"
+    ? "rose"
+    : role === "teacher"
+      ? "amber"
+      : role === "student"
+        ? "emerald"
+        : "indigo";
+}
+
+function localeName(locale: string) {
+  return locale === "en" ? "English" : "Tiếng Việt";
+}
+
 function mutationMessage(error: unknown, fallback: string) {
   if (error instanceof APIRequestError) {
     return error.problem?.detail ?? error.message;
@@ -198,10 +239,14 @@ export function WorkspaceManagementPage() {
   if (tenantDetail.isPending) {
     return (
       <div className="page-content workspace-management">
-        <SkeletonGroup label={t("workspace.managementLoading")}>
-          <Skeleton height={34} width="44%" />
-          <Skeleton height={18} width="68%" />
-          <Skeleton height={280} />
+        <SkeletonGroup
+          className="ws-loading"
+          label={t("workspace.managementLoading")}
+        >
+          <Skeleton className="ws-loading__hero" />
+          <Skeleton height={44} width="min(520px, 100%)" />
+          <Skeleton height={300} />
+          <Skeleton height={300} />
         </SkeletonGroup>
       </div>
     );
@@ -238,129 +283,462 @@ export function WorkspaceManagementPage() {
   }
 
   const tenant = tenantDetail.data;
+  // Like Private Alpha, school SSO is an administrator's card; the panel
+  // keeps its own forbidden state for a manager who is not an org_admin.
+  const showSchoolSSO = canManage && schoolSSOEnabled;
+  const membersLabel = t(
+    showSchoolSSO ? "workspace.sectionMembers" : "workspace.sectionMembersOnly",
+  );
+  const featuresLabel = t(
+    canManage ? "workspace.sectionFeatures" : "capabilities.title",
+  );
+  const sections: WorkspaceSection[] = [
+    {
+      id: "ws-overview",
+      label: t("workspace.sectionOverview"),
+      tone: "amber",
+    },
+    { id: "ws-features", label: featuresLabel, tone: "sky" },
+  ];
+  if (canManageMembers || showSchoolSSO) {
+    sections.push({ id: "ws-members", label: membersLabel, tone: "emerald" });
+  }
+  if (canManage) {
+    sections.push({
+      id: "ws-settings",
+      label: t("workspace.sectionSettings"),
+      tone: "rose",
+    });
+  }
 
   return (
     <div className="page-content workspace-management">
-      <header className="page-heading workspace-management__header">
-        <div>
-          <p>{t("workspace.managementKicker")}</p>
-          <h1>{t("workspace.managementTitle")}</h1>
-          <span>{t("workspace.managementDescription")}</span>
-        </div>
-        <div className="workspace-management__header-actions">
-          <StatusBadge tone={tenantStatusTone(tenant.status)}>
-            {t(tenantStatusKey(tenant.status))}
-          </StatusBadge>
-          {canManage && <WorkspaceCreateDialog />}
-        </div>
-      </header>
+      <WorkspaceHero
+        canManage={canManage}
+        canViewAudit={canViewAudit}
+        tenant={tenant}
+      />
 
-      <div className="workspace-management__layout">
-        <div className="workspace-management__main">
-          <section
-            aria-labelledby="workspace-overview-title"
-            className="workspace-management__panel"
-          >
-            <div className="workspace-management__panel-heading">
-              <span aria-hidden="true">
-                <Building2 />
-              </span>
-              <div>
-                <h2 id="workspace-overview-title">
-                  {t("workspace.overviewTitle")}
-                </h2>
-                <p>{t("workspace.overviewDescription")}</p>
-              </div>
-            </div>
-            <dl className="workspace-management__facts">
-              <div>
-                <dt>{t("workspace.nameLabel")}</dt>
-                <dd>{tenant.name}</dd>
-              </div>
-              <div>
-                <dt>{t("workspace.slugLabel")}</dt>
-                <dd>{tenant.slug}</dd>
-              </div>
-              <div>
-                <dt>{t("workspace.localeLabel")}</dt>
-                <dd>{tenant.locale === "en" ? "English" : "Tiếng Việt"}</dd>
-              </div>
-              <div>
-                <dt>{t("workspace.timezoneLabel")}</dt>
-                <dd>{tenant.timezone}</dd>
-              </div>
-              <div>
-                <dt>{t("workspace.roleLabel")}</dt>
-                <dd>{t(roleKey(tenant.role))}</dd>
-              </div>
-              <div>
-                <dt>{t("workspace.updatedLabel")}</dt>
-                <dd>{dateFormatter.format(new Date(tenant.updated_at))}</dd>
-              </div>
-            </dl>
-            {canViewAudit && (
-              <Link
-                className="workspace-management__audit-link"
-                to="/app/workspace/audit"
-              >
-                <ScrollText aria-hidden="true" />
-                <span>
-                  <strong>{t("workspace.auditLink")}</strong>
-                  <small>{t("workspace.auditLinkDescription")}</small>
-                </span>
-                <span aria-hidden="true">→</span>
-              </Link>
-            )}
-          </section>
+      <nav aria-label={t("shell.sectionNav")} className="ws-jump">
+        <ul>
+          {sections.map(({ id, label, tone }) => (
+            <li data-tone={tone} key={id}>
+              <a href={`#${id}`}>{label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
-          {canManage && (
-            <TenantPrivateAlphaEnrollmentPanel tenantID={tenant.id} />
-          )}
-
-          <TenantFeatureControlsPanel
-            actorID={session.currentUser?.user.id ?? ""}
-            capabilities={tenantCapabilities}
-            tenantID={tenant.id}
+      <div
+        className="ws-layout"
+        style={
+          // The workspace list runs beside every band on wide screens.
+          {
+            "--ws-bands": sections.length + (canManage ? 0 : 1),
+          } as CSSProperties
+        }
+      >
+        <WorkspaceBand
+          id="ws-overview"
+          label={t("workspace.sectionOverview")}
+          tone="amber"
+        >
+          <WorkspaceOverview
+            canViewAudit={canViewAudit}
+            dateFormatter={dateFormatter}
+            tenant={tenant}
           />
-
-          {schoolSSOEnabled && <TenantSchoolSSOPanel tenantID={tenant.id} />}
-
-          {canManageMembers && (
-            <MembershipInvitationPanel
-              createAvailability={tenantOperationAvailability(
-                tenantCapabilities,
-                "create_membership_invitation",
-              )}
-              onRetryCapabilities={() => void tenantCapabilities.refetch()}
-              tenantID={tenant.id}
-            />
-          )}
-
-          {canManage ? (
-            <WorkspaceEditForm
-              onReload={async () => (await tenantDetail.refetch()).data}
-              tenant={tenant}
-            />
-          ) : (
-            <ForbiddenState
-              description={t("workspace.manageRestrictedDescription")}
-              title={t("workspace.manageRestrictedTitle")}
-            />
-          )}
-
-          {canManage && tenant.status === "active" && (
-            <WorkspaceArchivePanel
-              onReload={() => tenantDetail.refetch()}
-              tenant={tenant}
-            />
-          )}
-        </div>
+        </WorkspaceBand>
 
         <WorkspaceListPanel
           activeTenantID={activeTenantID}
           query={tenantList}
         />
+
+        <WorkspaceBand id="ws-features" label={featuresLabel} tone="sky">
+          {canManage && (
+            <TenantPrivateAlphaEnrollmentPanel tenantID={tenant.id} />
+          )}
+          <TenantFeatureControlsPanel
+            actorID={session.currentUser?.user.id ?? ""}
+            capabilities={tenantCapabilities}
+            tenantID={tenant.id}
+          />
+        </WorkspaceBand>
+
+        {(canManageMembers || showSchoolSSO) && (
+          <WorkspaceBand id="ws-members" label={membersLabel} tone="emerald">
+            {canManageMembers && (
+              <MembershipInvitationPanel
+                createAvailability={tenantOperationAvailability(
+                  tenantCapabilities,
+                  "create_membership_invitation",
+                )}
+                onRetryCapabilities={() => void tenantCapabilities.refetch()}
+                tenantID={tenant.id}
+              />
+            )}
+            {showSchoolSSO && <TenantSchoolSSOPanel tenantID={tenant.id} />}
+          </WorkspaceBand>
+        )}
+
+        {canManage ? (
+          <WorkspaceBand
+            id="ws-settings"
+            label={t("workspace.sectionSettings")}
+            tone="rose"
+          >
+            <WorkspaceEditForm
+              onReload={async () => (await tenantDetail.refetch()).data}
+              tenant={tenant}
+            />
+            {tenant.status === "active" && (
+              <WorkspaceArchivePanel
+                onReload={() => tenantDetail.refetch()}
+                tenant={tenant}
+              />
+            )}
+          </WorkspaceBand>
+        ) : (
+          <ForbiddenState
+            description={t("workspace.manageRestrictedDescription")}
+            title={t("workspace.manageRestrictedTitle")}
+          />
+        )}
       </div>
+    </div>
+  );
+}
+
+interface WorkspaceSection {
+  id: string;
+  label: string;
+  tone: WorkspaceTone;
+}
+
+/** One stop of the jump bar: related cards under a short coloured label. */
+function WorkspaceBand({
+  children,
+  id,
+  label,
+  tone,
+}: WorkspaceSection & { children: ReactNode }) {
+  const labelID = `${id}-label`;
+  return (
+    <div
+      aria-labelledby={labelID}
+      className="ws-band"
+      data-tone={tone}
+      id={id}
+      role="group"
+      // A jump moves focus here, so the next Tab continues in the section.
+      tabIndex={-1}
+    >
+      <p className="ws-band__label" id={labelID}>
+        {label}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function WorkspaceHero({
+  canManage,
+  canViewAudit,
+  tenant,
+}: {
+  canManage: boolean;
+  canViewAudit: boolean;
+  tenant: Tenant;
+}) {
+  const { t } = useI18n();
+  return (
+    <header className="ws-hero">
+      <AcademyArt />
+      <div className="ws-hero__identity">
+        <span className="ws-hero__avatar" data-status={tenant.status}>
+          <NameMonogram
+            className="ws-monogram"
+            name={tenant.name}
+            tone="amber"
+          />
+        </span>
+        <div className="ws-hero__text">
+          <p className="ws-hero__kicker">
+            <span className="ws-chip" data-tone="amber">
+              <Building2 aria-hidden="true" />
+              <span>{t("workspace.managementKicker")}</span>
+            </span>
+            <strong title={tenant.name}>{tenant.name}</strong>
+          </p>
+          <h1>{t("workspace.managementTitle")}</h1>
+          <p className="ws-hero__description">
+            {t("workspace.managementDescription")}
+          </p>
+          <ul aria-label={t("workspace.heroFacts")} className="ws-chips">
+            <li>
+              <StatusBadge tone={tenantStatusTone(tenant.status)}>
+                {t(tenantStatusKey(tenant.status))}
+              </StatusBadge>
+            </li>
+            <WorkspaceChip icon={<AtSign />} tone="amber">
+              {tenant.slug}
+            </WorkspaceChip>
+            <WorkspaceChip icon={<UserRound />} tone={roleTone(tenant.role)}>
+              {t("workspace.heroRole", { role: t(roleKey(tenant.role)) })}
+            </WorkspaceChip>
+            <WorkspaceChip icon={<Languages />} tone="sky">
+              {localeName(tenant.locale)}
+            </WorkspaceChip>
+            <WorkspaceChip icon={<Clock />} tone="sky">
+              {tenant.timezone}
+            </WorkspaceChip>
+          </ul>
+        </div>
+      </div>
+      {(canManage || canViewAudit) && (
+        <div className="ws-hero__actions">
+          {canViewAudit && (
+            <Link
+              className="th-button th-button--secondary th-button--md"
+              to="/app/workspace/audit"
+            >
+              <span aria-hidden="true" className="th-button__icon">
+                <ScrollText />
+              </span>
+              <span>{t("workspace.auditShortcut")}</span>
+            </Link>
+          )}
+          {canManage && <WorkspaceCreateDialog />}
+        </div>
+      )}
+    </header>
+  );
+}
+
+function WorkspaceChip({
+  children,
+  icon,
+  tone,
+}: {
+  children: string;
+  icon: ReactNode;
+  tone: WorkspaceTone;
+}) {
+  return (
+    <li className="ws-chip" data-tone={tone}>
+      <span aria-hidden="true" className="ws-chip__icon">
+        {icon}
+      </span>
+      <span title={children}>{children}</span>
+    </li>
+  );
+}
+
+/** The academy's columns, left to right: the page's five hues as pencils. */
+const academyColumns: readonly WorkspaceTone[] = [
+  "sky",
+  "indigo",
+  "amber",
+  "emerald",
+  "rose",
+];
+
+/**
+ * Decorative: an academy built from a school bag. Books for steps, five
+ * pencils for columns, a ruler for the beam and a set square for the roof
+ * (Home draws the same bag's protractor).
+ */
+function AcademyArt() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="ws-hero__art"
+      focusable="false"
+      viewBox="0 0 320 176"
+    >
+      <path className="ws-art__plate" d="M160 6 292 58H28z" />
+      <path className="ws-art__cut" d="M160 24 226 50H94z" />
+      <circle className="ws-art__seal" cx={160} cy={40} r={6} />
+      <rect
+        className="ws-art__plate"
+        height={16}
+        rx={2.5}
+        width={248}
+        x={36}
+        y={60}
+      />
+      <path
+        className="ws-art__scale"
+        d="M42 65h236"
+        strokeDasharray="1 6"
+        strokeWidth={7}
+      />
+      <path
+        className="ws-art__scale"
+        d="M42 66.5h236"
+        strokeDasharray="1.4 33.6"
+        strokeWidth={10}
+      />
+      {academyColumns.map((tone, index) => (
+        <g
+          data-tone={tone}
+          key={tone}
+          transform={`translate(${60 + index * 45} 0)`}
+        >
+          <rect className="ws-art__pencil" height={62} width={20} y={82} />
+          <rect className="ws-art__facet" height={62} width={6} x={7} y={82} />
+          <rect
+            className="ws-art__band"
+            height={5}
+            rx={1.5}
+            width={26}
+            x={-3}
+            y={78}
+          />
+          <rect
+            className="ws-art__band"
+            height={6}
+            rx={1.5}
+            width={26}
+            x={-3}
+            y={142}
+          />
+        </g>
+      ))}
+      <rect
+        className="ws-art__book"
+        data-tone="indigo"
+        height={13}
+        rx={3}
+        width={252}
+        x={34}
+        y={149}
+      />
+      <rect
+        className="ws-art__book"
+        data-tone="amber"
+        height={16}
+        rx={3}
+        width={288}
+        x={16}
+        y={163}
+      />
+    </svg>
+  );
+}
+
+function WorkspaceOverview({
+  canViewAudit,
+  dateFormatter,
+  tenant,
+}: {
+  canViewAudit: boolean;
+  dateFormatter: Intl.DateTimeFormat;
+  tenant: Tenant;
+}) {
+  const { t } = useI18n();
+  return (
+    <section
+      aria-labelledby="workspace-overview-title"
+      className="ws-card"
+      data-tone="amber"
+    >
+      <div className="ws-card__header">
+        <span aria-hidden="true" className="ws-badge">
+          <Building2 />
+        </span>
+        <div>
+          <h2 id="workspace-overview-title">{t("workspace.overviewTitle")}</h2>
+          <p>{t("workspace.overviewDescription")}</p>
+        </div>
+      </div>
+      <div className="ws-card__body">
+        <dl className="ws-facts">
+          <WorkspaceFact
+            icon={<Building2 />}
+            label={t("workspace.nameLabel")}
+            tone="amber"
+          >
+            {tenant.name}
+          </WorkspaceFact>
+          <WorkspaceFact
+            icon={<AtSign />}
+            label={t("workspace.slugLabel")}
+            tone="amber"
+          >
+            {tenant.slug}
+          </WorkspaceFact>
+          <WorkspaceFact
+            icon={<Languages />}
+            label={t("workspace.localeLabel")}
+            tone="sky"
+          >
+            {localeName(tenant.locale)}
+          </WorkspaceFact>
+          <WorkspaceFact
+            icon={<Clock />}
+            label={t("workspace.timezoneLabel")}
+            tone="sky"
+          >
+            {tenant.timezone}
+          </WorkspaceFact>
+          <WorkspaceFact
+            icon={<UserRound />}
+            label={t("workspace.roleLabel")}
+            tone={roleTone(tenant.role)}
+          >
+            {t(roleKey(tenant.role))}
+          </WorkspaceFact>
+          <WorkspaceFact
+            icon={<History />}
+            label={t("workspace.updatedLabel")}
+            tone="indigo"
+          >
+            {dateFormatter.format(new Date(tenant.updated_at))}
+          </WorkspaceFact>
+        </dl>
+        {canViewAudit && (
+          <Link
+            className="ws-audit"
+            data-tone="indigo"
+            to="/app/workspace/audit"
+          >
+            <span aria-hidden="true" className="ws-badge">
+              <ScrollText />
+            </span>
+            <span className="ws-audit__text">
+              <strong>{t("workspace.auditLink")}</strong>
+              <small>{t("workspace.auditLinkDescription")}</small>
+            </span>
+            <ArrowRight aria-hidden="true" className="ws-audit__arrow" />
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function WorkspaceFact({
+  children,
+  icon,
+  label,
+  tone,
+}: {
+  children: string;
+  icon: ReactNode;
+  label: string;
+  tone: WorkspaceTone;
+}) {
+  return (
+    <div className="ws-fact" data-tone={tone}>
+      <dt>
+        <span aria-hidden="true" className="ws-fact__icon">
+          {icon}
+        </span>
+        {label}
+      </dt>
+      <dd>{children}</dd>
     </div>
   );
 }
@@ -424,7 +802,7 @@ function WorkspaceCreateDialog() {
       open={open}
     >
       <DialogTrigger asChild>
-        <Button leadingIcon={<Plus />} size="sm" variant="secondary">
+        <Button leadingIcon={<Plus />}>
           {t("workspace.createAnotherAction")}
         </Button>
       </DialogTrigger>
@@ -474,7 +852,7 @@ function WorkspaceCreateDialog() {
             value={slug}
           />
           {createWorkspace.isError && (
-            <p className="workspace-management__feedback" role="alert">
+            <p className="ws-notice ws-notice--danger" role="alert">
               {mutationMessage(
                 createWorkspace.error,
                 t("workspace.createError"),
@@ -594,15 +972,19 @@ function WorkspaceEditForm({
   return (
     <section
       aria-labelledby="workspace-edit-title"
-      className="workspace-management__panel"
+      className="ws-card"
+      data-tone="amber"
     >
-      <div className="workspace-management__panel-heading">
+      <div className="ws-card__header">
+        <span aria-hidden="true" className="ws-badge">
+          <SlidersHorizontal />
+        </span>
         <div>
           <h2 id="workspace-edit-title">{t("workspace.editTitle")}</h2>
           <p>{t("workspace.editDescription")}</p>
         </div>
       </div>
-      <form className="workspace-management__form" onSubmit={submit}>
+      <form className="ws-card__body ws-form" onSubmit={submit}>
         <TextField
           autoComplete="organization"
           error={errors.name}
@@ -650,7 +1032,7 @@ function WorkspaceEditForm({
         />
 
         {updateTenant.isError && (
-          <div className="workspace-management__feedback" role="alert">
+          <div className="ws-notice ws-notice--danger" role="alert">
             <span>
               {isConflict(updateTenant.error)
                 ? t("workspace.updateConflict")
@@ -671,12 +1053,12 @@ function WorkspaceEditForm({
         )}
 
         {feedback && (
-          <p className="workspace-management__success" role="status">
+          <p className="ws-notice ws-notice--success" role="status">
             {feedback}
           </p>
         )}
 
-        <div className="workspace-management__form-actions">
+        <div className="ws-form__actions">
           <Button
             disabled={!changed}
             leadingIcon={<Save />}
@@ -712,8 +1094,12 @@ function WorkspaceArchivePanel({
   return (
     <section
       aria-labelledby="workspace-archive-title"
-      className="workspace-management__panel workspace-management__panel--danger"
+      className="ws-card ws-danger"
+      data-tone="rose"
     >
+      <span aria-hidden="true" className="ws-badge">
+        <Archive />
+      </span>
       <div>
         <h2 id="workspace-archive-title">{t("workspace.archiveTitle")}</h2>
         <p>{t("workspace.archiveDescription")}</p>
@@ -739,12 +1125,12 @@ function WorkspaceArchivePanel({
           <DialogDescription>
             {t("workspace.archiveConfirmDescription", { name: tenant.name })}
           </DialogDescription>
-          <p className="workspace-management__archive-warning">
+          <p className="ws-notice ws-notice--warning">
             {t("workspace.archiveWarning")}
           </p>
 
           {archiveTenant.isError && (
-            <div className="workspace-management__feedback" role="alert">
+            <div className="ws-notice ws-notice--danger" role="alert">
               <span>
                 {isConflict(archiveTenant.error)
                   ? t("workspace.archiveConflict")
@@ -803,71 +1189,89 @@ function WorkspaceListPanel({
   return (
     <aside
       aria-labelledby="workspace-list-title"
-      className="workspace-management__panel workspace-management__list-panel"
+      className="ws-card ws-switcher"
+      data-tone="amber"
     >
-      <div className="workspace-management__panel-heading">
+      <div className="ws-card__header">
         <div>
           <h2 id="workspace-list-title">{t("workspace.listTitle")}</h2>
           <p>{t("workspace.listDescription")}</p>
         </div>
       </div>
 
-      {query.isPending && (
-        <SkeletonGroup label={t("workspace.listLoading")}>
-          <Skeleton height={72} />
-          <Skeleton height={72} />
-        </SkeletonGroup>
-      )}
+      <div className="ws-card__body">
+        {query.isPending && (
+          <SkeletonGroup label={t("workspace.listLoading")}>
+            <Skeleton height={72} />
+            <Skeleton height={72} />
+          </SkeletonGroup>
+        )}
 
-      {query.isError && (
-        <ErrorState
-          actions={
-            <Button
-              onClick={() => void query.refetch()}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          }
-          description={t("workspace.listErrorDescription")}
-          title={t("workspace.listErrorTitle")}
-        />
-      )}
-
-      {!tenantListDataConcealed &&
-        query.isSuccess &&
-        query.data.items.length === 0 && (
-          <EmptyState
-            description={t("workspace.listEmptyDescription")}
-            title={t("workspace.listEmptyTitle")}
+        {query.isError && (
+          <ErrorState
+            actions={
+              <Button
+                onClick={() => void query.refetch()}
+                size="sm"
+                variant="secondary"
+              >
+                {t("state.retry")}
+              </Button>
+            }
+            description={t("workspace.listErrorDescription")}
+            title={t("workspace.listErrorTitle")}
           />
         )}
 
-      {!tenantListDataConcealed &&
-        query.data &&
-        query.data.items.length > 0 && (
-          <ul className="workspace-management__list">
-            {query.data.items.map((tenant) => (
-              <li key={tenant.id}>
-                <div>
-                  <strong>{tenant.name}</strong>
-                  <small>{tenant.slug}</small>
-                </div>
-                <div>
-                  {tenant.id === activeTenantID && (
-                    <span className="workspace-management__active-label">
-                      {t("workspace.activeShort")}
-                    </span>
-                  )}
-                  <StatusBadge tone={tenantStatusTone(tenant.status)}>
-                    {t(tenantStatusKey(tenant.status))}
-                  </StatusBadge>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        {!tenantListDataConcealed &&
+          query.isSuccess &&
+          query.data.items.length === 0 && (
+            <EmptyState
+              description={t("workspace.listEmptyDescription")}
+              title={t("workspace.listEmptyTitle")}
+            />
+          )}
+
+        {!tenantListDataConcealed &&
+          query.data &&
+          query.data.items.length > 0 && (
+            <ul className="ws-switcher__list">
+              {query.data.items.map((tenant) => {
+                const active = tenant.id === activeTenantID;
+                return (
+                  <li
+                    className="ws-workspace"
+                    data-active={active || undefined}
+                    key={tenant.id}
+                  >
+                    <NameMonogram
+                      className="ws-monogram"
+                      name={tenant.name}
+                      seed={tenant.slug}
+                      tone={active ? "amber" : undefined}
+                    />
+                    <div className="ws-workspace__body">
+                      <p>
+                        <strong title={tenant.name}>{tenant.name}</strong>
+                        {active && (
+                          <span className="ws-workspace__active">
+                            {t("workspace.activeShort")}
+                          </span>
+                        )}
+                      </p>
+                      <p>
+                        <small title={tenant.slug}>{tenant.slug}</small>
+                        <StatusBadge tone={tenantStatusTone(tenant.status)}>
+                          {t(tenantStatusKey(tenant.status))}
+                        </StatusBadge>
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+      </div>
     </aside>
   );
 }

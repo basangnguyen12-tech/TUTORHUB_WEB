@@ -8,12 +8,21 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { CurrentUser, Tenant } from "@tutorhub/api-client";
+import type {
+  CurrentUser,
+  Tenant,
+  TenantCapabilities,
+} from "@tutorhub/api-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
+import {
+  tenantFeatureKeys,
+  tenantQuotaKeys,
+} from "../app/featureControlCatalog";
 import { I18nProvider } from "../app/i18n";
 import { SessionProvider } from "../app/session";
 import { tenantQueryKeys } from "../app/workspaces";
+import { availableTenantCapabilities } from "../test/tenantCapabilities";
 import { WorkspaceManagementPage } from "./WorkspaceManagementPage";
 
 vi.mock("../components/TenantPrivateAlphaEnrollmentPanel", () => ({
@@ -586,4 +595,174 @@ describe("WorkspaceManagementPage", () => {
       ).toBeInTheDocument();
     },
   );
+});
+
+describe("WorkspaceManagementPage MGMT-UI-REDESIGN-01", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  /** Every read the page makes once it may see everything. */
+  function fullReads(
+    role: Tenant["role"],
+    capabilities: TenantCapabilities = availableTenantCapabilities(tenantID),
+  ) {
+    const value = { ...tenant, role };
+    return vi.fn().mockImplementation((request: Request) => {
+      const path = new URL(request.url).pathname;
+      switch (path) {
+        case `/api/v1/tenants/${tenantID}`:
+          return Promise.resolve(jsonResponse(value));
+        case "/api/v1/tenants":
+          return Promise.resolve(jsonResponse({ items: [value] }));
+        case `/api/v1/tenants/${tenantID}/capabilities`:
+          return Promise.resolve(jsonResponse(capabilities));
+        case "/api/v1/auth/providers":
+          return Promise.resolve(jsonResponse({ sso_domains_enabled: true }));
+        case `/api/v1/tenants/${tenantID}/invitations`:
+        case `/api/v1/tenants/${tenantID}/sso-connections`:
+        case `/api/v1/tenants/${tenantID}/sso-domains`:
+          return Promise.resolve(jsonResponse({ items: [] }));
+        default:
+          return Promise.reject(new Error(`Unexpected request: ${path}`));
+      }
+    });
+  }
+
+  function sectionLinks() {
+    const links = within(
+      screen.getByRole("navigation", { name: "On this page" }),
+    ).getAllByRole("link");
+    for (const link of links) {
+      const target = link.getAttribute("href")?.slice(1) ?? "";
+      expect(document.getElementById(target), target).toBeInTheDocument();
+    }
+    return links.map((link) => link.textContent);
+  }
+
+  it("lists an administrator's sections, all mounted, without a new request", async () => {
+    const fetchMock = fullReads("org_admin");
+    const admin = sessionFor("org_admin", true);
+    renderPage(
+      fetchMock,
+      {
+        ...admin,
+        permissions: [
+          ...admin.permissions,
+          "tenant.manage_members",
+          "audit.view",
+        ],
+      },
+      "en",
+    );
+
+    expect(
+      await screen.findByRole("region", { name: "School SSO" }),
+    ).toBeInTheDocument();
+    expect(sectionLinks()).toEqual([
+      "Overview",
+      "Programs & features",
+      "Members & SSO",
+      "Settings & archive",
+    ]);
+    for (const name of [
+      "Workspace overview",
+      "Features and quotas",
+      "Member invitations",
+      "Workspace settings",
+      "Archive workspace",
+    ]) {
+      expect(await screen.findByRole("region", { name })).toBeVisible();
+    }
+    expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute(
+      "href",
+      "/app/workspace/audit",
+    );
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls
+          .map(([request]) => new URL((request as Request).url).pathname)
+          .sort(),
+      ).toEqual(
+        [
+          "/api/v1/auth/providers",
+          "/api/v1/tenants",
+          `/api/v1/tenants/${tenantID}`,
+          `/api/v1/tenants/${tenantID}/capabilities`,
+          `/api/v1/tenants/${tenantID}/invitations`,
+          `/api/v1/tenants/${tenantID}/sso-connections`,
+          `/api/v1/tenants/${tenantID}/sso-domains`,
+        ].sort(),
+      ),
+    );
+  });
+
+  it("offers a learner only the sections that role has", async () => {
+    renderPage(
+      fullReads("student", {
+        ...availableTenantCapabilities(tenantID),
+        can_manage_overrides: false,
+      }),
+      sessionFor("student", false),
+      "en",
+    );
+
+    await screen.findByRole("region", { name: "Features and quotas" });
+    expect(sectionLinks()).toEqual(["Overview", "Features and quotas"]);
+    expect(screen.getByText("Role: Learner")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "School SSO" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Audit log" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps every switch and limit once, grouped by product area", async () => {
+    const base = availableTenantCapabilities(tenantID);
+    renderPage(
+      fullReads("org_admin", {
+        ...base,
+        features: {
+          ...base.features,
+          class_invite_links: { configured_enabled: true, enabled: false },
+        },
+      }),
+      sessionFor("org_admin", true),
+      "en",
+    );
+
+    const panel = await screen.findByRole("region", {
+      name: "Features and quotas",
+    });
+    expect(within(panel).getAllByRole("checkbox")).toHaveLength(
+      tenantFeatureKeys.length,
+    );
+    expect(within(panel).getAllByRole("spinbutton")).toHaveLength(
+      tenantQuotaKeys.length,
+    );
+    expect(within(panel).getAllByRole("meter")).toHaveLength(
+      tenantQuotaKeys.length,
+    );
+    const members = within(panel).getByRole("group", {
+      name: "Administration & security",
+    });
+    expect(
+      within(members).getByRole("spinbutton", { name: "Workspace members" }),
+    ).toHaveValue(100);
+    // Chosen by the workspace, but the deployment holds it off.
+    const invites = within(members).getByRole("checkbox", {
+      name: "Class invitation links",
+    });
+    expect(invites).toBeChecked();
+    expect(invites).toHaveAccessibleDescription("Held off by the system");
+    fireEvent.click(invites);
+    expect(invites).toHaveAccessibleDescription("Not saved yet");
+    // Byte limits keep their raw value and say what it amounts to.
+    expect(
+      within(panel).getByRole("spinbutton", { name: "Total file bytes" }),
+    ).toHaveAccessibleDescription("= 10 GB");
+  });
 });

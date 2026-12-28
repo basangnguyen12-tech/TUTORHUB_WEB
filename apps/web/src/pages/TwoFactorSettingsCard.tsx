@@ -54,6 +54,8 @@ type RequestStepUp = (
 ) => void;
 
 const TOTP_PATTERN = /^\d{6}$/;
+/** A full set, as `mfa.remaining` words it. */
+const RECOVERY_CODE_COUNT = 10;
 const LOW_RECOVERY_CODES = 3;
 const MAX_LOCK_SECONDS = 3600;
 const COPY_NOTICE_MS = 4000;
@@ -524,7 +526,11 @@ export function TwoFactorSettingsCard({
       : label;
 
   return (
-    <section aria-labelledby="security-mfa-title" className="profile-panel">
+    <section
+      aria-labelledby="security-mfa-title"
+      className="profile-panel"
+      data-tone="emerald"
+    >
       <div className="profile-panel__heading">
         <span className="profile-panel__icon" aria-hidden="true">
           <Smartphone />
@@ -537,224 +543,242 @@ export function TwoFactorSettingsCard({
         </div>
       </div>
 
-      {securityQuery.isPending && (
-        <SkeletonGroup label={t("mfa.loading")}>
-          <Skeleton height={24} width="40%" />
-          <Skeleton height={40} width="55%" />
-        </SkeletonGroup>
-      )}
+      <div className="profile-panel__body">
+        {securityQuery.isPending && (
+          <SkeletonGroup label={t("mfa.loading")}>
+            <Skeleton height={24} width="40%" />
+            <Skeleton height={40} width="55%" />
+          </SkeletonGroup>
+        )}
 
-      {securityQuery.isError && (
-        <ErrorState
-          actions={
-            <Button
-              leadingIcon={<RefreshCw />}
-              onClick={() => void securityQuery.refetch()}
-              size="sm"
-              variant="secondary"
-            >
-              {t("state.retry")}
-            </Button>
-          }
-          description={t("mfa.loadError")}
-          title={t("mfa.loadErrorTitle")}
-        />
-      )}
-
-      {securityQuery.isSuccess && !enabled && !enrollment && (
-        <div className="mfa-card__state">
-          <StatusBadge tone="neutral">{t("mfa.statusOff")}</StatusBadge>
-          <p className="mfa-card__text">{t("mfa.offDescription")}</p>
-          <Button
-            disabled={lock.remaining > 0}
-            leadingIcon={<ShieldCheck />}
-            loading={enroll.isPending}
-            loadingLabel={t("mfa.settingUp")}
-            onClick={() => void startEnrollment()}
-            ref={setupButtonRef}
-          >
-            {lockSuffix(t("mfa.setup"))}
-          </Button>
-        </div>
-      )}
-
-      {securityQuery.isSuccess && !enabled && enrollment && (
-        <div
-          aria-labelledby={ids.enrollTitle}
-          className="mfa-enroll"
-          role="group"
-        >
-          <h3
-            className="mfa-enroll__title"
-            id={ids.enrollTitle}
-            ref={enrollHeadingRef}
-            tabIndex={-1}
-          >
-            {t("mfa.enrollTitle")}
-          </h3>
-          <ol className="mfa-enroll__steps">
-            <li>
-              <p>{t("mfa.enrollStepScan")}</p>
-              <TotpQrCode uri={enrollment.otpauth_uri} />
-            </li>
-            <li>
-              <p>{t("mfa.enrollStepManual")}</p>
-              <dl className="mfa-enroll__facts">
-                <div>
-                  <dt>{t("mfa.issuerLabel")}</dt>
-                  <dd>{enrollment.issuer}</dd>
-                </div>
-                <div>
-                  <dt>{t("mfa.accountLabel")}</dt>
-                  <dd>{enrollment.account_name}</dd>
-                </div>
-                <div>
-                  <dt id={ids.secret}>{t("mfa.secretLabel")}</dt>
-                  <dd>
-                    <code
-                      aria-labelledby={ids.secret}
-                      className="mfa-enroll__secret"
-                    >
-                      {formatTotpSecret(enrollment.secret)}
-                    </code>
-                  </dd>
-                </div>
-              </dl>
+        {securityQuery.isError && (
+          <ErrorState
+            actions={
               <Button
-                leadingIcon={<Copy />}
-                onClick={() => void copySecret(enrollment.secret)}
+                leadingIcon={<RefreshCw />}
+                onClick={() => void securityQuery.refetch()}
                 size="sm"
                 variant="secondary"
               >
-                {t("mfa.copySecret")}
+                {t("state.retry")}
               </Button>
-              <p aria-live="polite" className="mfa-card__notice" role="status">
-                {copyNotice ? t(copyNotice) : null}
-              </p>
-            </li>
-            <li>
-              <form
-                aria-label={t("mfa.confirmForm")}
-                className="mfa-enroll__form"
-                noValidate
-                onSubmit={handleConfirmSubmit}
-              >
-                <p>{t("mfa.enrollStepConfirm")}</p>
-                <TextField
-                  autoComplete="one-time-code"
-                  error={codeError ? t(codeError) : undefined}
-                  hint={t("mfa.codeHint")}
-                  inputMode="numeric"
-                  label={t("mfa.codeLabel")}
-                  maxLength={6}
-                  name="totp-confirm-code"
-                  onChange={(event) => {
-                    setCode(event.target.value);
-                    if (codeError) setCodeError(null);
-                  }}
-                  ref={codeRef}
-                  spellCheck={false}
-                  type="text"
-                  value={code}
-                />
-                <div className="mfa-enroll__actions">
-                  <Button
-                    disabled={lock.remaining > 0}
-                    leadingIcon={<ShieldCheck />}
-                    loading={confirm.isPending}
-                    loadingLabel={t("mfa.confirming")}
-                    type="submit"
-                  >
-                    {lockSuffix(t("mfa.confirm"))}
-                  </Button>
-                  <Button
-                    disabled={confirm.isPending}
-                    onClick={cancelEnrollment}
-                    variant="secondary"
-                  >
-                    {t("mfa.cancel")}
-                  </Button>
-                </div>
-              </form>
-            </li>
-          </ol>
-        </div>
-      )}
+            }
+            description={t("mfa.loadError")}
+            title={t("mfa.loadErrorTitle")}
+          />
+        )}
 
-      {securityQuery.isSuccess && enabled && (
-        <div className="mfa-card__state">
-          <StatusBadge tone="success">{t("mfa.statusOn")}</StatusBadge>
-          <p className="mfa-card__text" id={ids.remaining}>
-            {t("mfa.remaining", { count: remaining })}
-          </p>
-          {remaining <= LOW_RECOVERY_CODES && (
-            <p
-              className={
-                remaining === 0
-                  ? "mfa-card__warning mfa-card__warning--danger"
-                  : "mfa-card__warning"
-              }
-            >
-              {remaining === 0 ? t("mfa.remainingNone") : t("mfa.remainingLow")}
-            </p>
-          )}
-          <div className="mfa-card__actions">
+        {securityQuery.isSuccess && !enabled && !enrollment && (
+          <div className="mfa-card__state">
+            <StatusBadge tone="neutral">{t("mfa.statusOff")}</StatusBadge>
+            <p className="mfa-card__text">{t("mfa.offDescription")}</p>
             <Button
-              aria-describedby={ids.remaining}
-              disabled={busy || lock.remaining > 0}
-              leadingIcon={<KeySquare />}
-              onClick={() => {
-                clearMessages();
-                setConfirmAction("regenerate");
-              }}
-              size="sm"
-              variant="secondary"
+              disabled={lock.remaining > 0}
+              leadingIcon={<ShieldCheck />}
+              loading={enroll.isPending}
+              loadingLabel={t("mfa.settingUp")}
+              onClick={() => void startEnrollment()}
+              ref={setupButtonRef}
             >
-              {lockSuffix(t("mfa.regenerate"))}
-            </Button>
-            <Button
-              disabled={busy || lock.remaining > 0}
-              leadingIcon={<ShieldOff />}
-              onClick={() => {
-                clearMessages();
-                setConfirmAction("disable");
-              }}
-              size="sm"
-              variant="quiet"
-            >
-              {t("mfa.disable")}
+              {lockSuffix(t("mfa.setup"))}
             </Button>
           </div>
-        </div>
-      )}
+        )}
 
-      <p
-        aria-live="polite"
-        className="profile-feedback profile-feedback--success security-sessions__feedback"
-        role="status"
-      >
-        {feedback ? t(feedback) : null}
-      </p>
-
-      {failure && (
-        <div className="profile-feedback profile-feedback--error" role="alert">
-          <span>{failureText(failure)}</span>
-          {failure.kind === "stepUp" && (
-            <Button
-              leadingIcon={<ShieldCheck />}
-              onClick={() =>
-                onRequestStepUp(retryRef.current ?? undefined, {
-                  requireAal2: failure.requireAal2,
-                })
-              }
-              size="sm"
-              variant="secondary"
+        {securityQuery.isSuccess && !enabled && enrollment && (
+          <div
+            aria-labelledby={ids.enrollTitle}
+            className="mfa-enroll"
+            role="group"
+          >
+            <h3
+              className="mfa-enroll__title"
+              id={ids.enrollTitle}
+              ref={enrollHeadingRef}
+              tabIndex={-1}
             >
-              {t("stepUp.open")}
-            </Button>
-          )}
-        </div>
-      )}
+              {t("mfa.enrollTitle")}
+            </h3>
+            <ol className="mfa-enroll__steps">
+              <li>
+                <p>{t("mfa.enrollStepScan")}</p>
+                <TotpQrCode uri={enrollment.otpauth_uri} />
+              </li>
+              <li>
+                <p>{t("mfa.enrollStepManual")}</p>
+                <dl className="mfa-enroll__facts">
+                  <div>
+                    <dt>{t("mfa.issuerLabel")}</dt>
+                    <dd>{enrollment.issuer}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("mfa.accountLabel")}</dt>
+                    <dd>{enrollment.account_name}</dd>
+                  </div>
+                  <div>
+                    <dt id={ids.secret}>{t("mfa.secretLabel")}</dt>
+                    <dd>
+                      <code
+                        aria-labelledby={ids.secret}
+                        className="mfa-enroll__secret"
+                      >
+                        {formatTotpSecret(enrollment.secret)}
+                      </code>
+                    </dd>
+                  </div>
+                </dl>
+                <Button
+                  leadingIcon={<Copy />}
+                  onClick={() => void copySecret(enrollment.secret)}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {t("mfa.copySecret")}
+                </Button>
+                <p
+                  aria-live="polite"
+                  className="mfa-card__notice"
+                  role="status"
+                >
+                  {copyNotice ? t(copyNotice) : null}
+                </p>
+              </li>
+              <li>
+                <form
+                  aria-label={t("mfa.confirmForm")}
+                  className="mfa-enroll__form"
+                  noValidate
+                  onSubmit={handleConfirmSubmit}
+                >
+                  <p>{t("mfa.enrollStepConfirm")}</p>
+                  <TextField
+                    autoComplete="one-time-code"
+                    error={codeError ? t(codeError) : undefined}
+                    hint={t("mfa.codeHint")}
+                    inputMode="numeric"
+                    label={t("mfa.codeLabel")}
+                    maxLength={6}
+                    name="totp-confirm-code"
+                    onChange={(event) => {
+                      setCode(event.target.value);
+                      if (codeError) setCodeError(null);
+                    }}
+                    ref={codeRef}
+                    spellCheck={false}
+                    type="text"
+                    value={code}
+                  />
+                  <div className="mfa-enroll__actions">
+                    <Button
+                      disabled={lock.remaining > 0}
+                      leadingIcon={<ShieldCheck />}
+                      loading={confirm.isPending}
+                      loadingLabel={t("mfa.confirming")}
+                      type="submit"
+                    >
+                      {lockSuffix(t("mfa.confirm"))}
+                    </Button>
+                    <Button
+                      disabled={confirm.isPending}
+                      onClick={cancelEnrollment}
+                      variant="secondary"
+                    >
+                      {t("mfa.cancel")}
+                    </Button>
+                  </div>
+                </form>
+              </li>
+            </ol>
+          </div>
+        )}
+
+        {securityQuery.isSuccess && enabled && (
+          <div className="mfa-card__state" data-on>
+            <StatusBadge tone="success">{t("mfa.statusOn")}</StatusBadge>
+            <div className="mfa-card__codes">
+              <span aria-hidden="true" className="mfa-card__gauge">
+                {Array.from({ length: RECOVERY_CODE_COUNT }, (_, index) => (
+                  <i data-left={index < remaining || undefined} key={index} />
+                ))}
+              </span>
+              <p className="mfa-card__text" id={ids.remaining}>
+                {t("mfa.remaining", { count: remaining })}
+              </p>
+            </div>
+            {remaining <= LOW_RECOVERY_CODES && (
+              <p
+                className={
+                  remaining === 0
+                    ? "mfa-card__warning mfa-card__warning--danger"
+                    : "mfa-card__warning"
+                }
+              >
+                {remaining === 0
+                  ? t("mfa.remainingNone")
+                  : t("mfa.remainingLow")}
+              </p>
+            )}
+            <div className="mfa-card__actions">
+              <Button
+                aria-describedby={ids.remaining}
+                disabled={busy || lock.remaining > 0}
+                leadingIcon={<KeySquare />}
+                onClick={() => {
+                  clearMessages();
+                  setConfirmAction("regenerate");
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {lockSuffix(t("mfa.regenerate"))}
+              </Button>
+              <Button
+                disabled={busy || lock.remaining > 0}
+                leadingIcon={<ShieldOff />}
+                onClick={() => {
+                  clearMessages();
+                  setConfirmAction("disable");
+                }}
+                size="sm"
+                variant="quiet"
+              >
+                {t("mfa.disable")}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <p
+          aria-live="polite"
+          className="profile-feedback profile-feedback--success security-sessions__feedback"
+          role="status"
+        >
+          {feedback ? t(feedback) : null}
+        </p>
+
+        {failure && (
+          <div
+            className="profile-feedback profile-feedback--error"
+            role="alert"
+          >
+            <span>{failureText(failure)}</span>
+            {failure.kind === "stepUp" && (
+              <Button
+                leadingIcon={<ShieldCheck />}
+                onClick={() =>
+                  onRequestStepUp(retryRef.current ?? undefined, {
+                    requireAal2: failure.requireAal2,
+                  })
+                }
+                size="sm"
+                variant="secondary"
+              >
+                {t("stepUp.open")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
       <Dialog
         onOpenChange={(open) => {

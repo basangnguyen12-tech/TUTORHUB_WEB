@@ -1,10 +1,23 @@
 import { Button } from "@tutorhub/ui";
-import { LogOut, Settings2 } from "lucide-react";
-import { createContext, useContext, useId, type ReactNode } from "react";
+import {
+  Bell,
+  LogOut,
+  Settings2,
+  UserRound,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useId,
+  useRef,
+  type ReactNode,
+} from "react";
 import { useI18n } from "../app/i18n";
 import { useOnlineStatus } from "../app/onlineStatus";
 import { useSession } from "../app/session";
-import { useTheme } from "../app/theme";
+import { useTheme, type ThemePreference } from "../app/theme";
 import { NotificationBell } from "./NotificationBell";
 
 /**
@@ -35,24 +48,119 @@ export function SystemSettingsProvider({
   );
 }
 
-function SettingRow({
-  children,
+interface Choice<Value extends string> {
+  art: ReactNode;
+  label: string;
+  value: Value;
+}
+
+/**
+ * One setting as picture tiles. The real control is a native select laid
+ * invisibly over them: it takes focus, arrow keys and assistive technology,
+ * while the tiles draw its value and pass pointer clicks on to it.
+ */
+function ChoiceTiles<Value extends string>({
+  choices,
   hint,
   label,
+  onChange,
+  value,
 }: {
-  children: ReactNode;
+  choices: readonly Choice<Value>[];
   hint: string;
-  label: ReactNode;
+  label: string;
+  onChange: (value: Value) => void;
+  value: Value;
 }) {
+  const id = useId();
+  const select = useRef<HTMLSelectElement>(null);
+
   return (
-    <li className="system-settings__row">
-      <div className="system-settings__text">
-        {label}
-        <span>{hint}</span>
+    <div className="ps-choice">
+      <label htmlFor={id}>{label}</label>
+      <p id={`${id}-hint`}>{hint}</p>
+      <div className="ps-choice__tiles">
+        <select
+          aria-describedby={`${id}-hint`}
+          id={id}
+          onChange={(event) => {
+            const next = choices.find(
+              (choice) => choice.value === event.target.value,
+            );
+            if (next) onChange(next.value);
+          }}
+          ref={select}
+          value={value}
+        >
+          {choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+        {choices.map((choice) => (
+          <span
+            aria-hidden="true"
+            className="ps-choice__tile"
+            data-selected={choice.value === value || undefined}
+            key={choice.value}
+            onClick={() => {
+              onChange(choice.value);
+              select.current?.focus({ preventScroll: true });
+            }}
+          >
+            {choice.art}
+            <span>{choice.label}</span>
+          </span>
+        ))}
       </div>
-      <div className="system-settings__control">{children}</div>
-    </li>
+    </div>
   );
+}
+
+/** A small app window in the theme it stands for, whatever theme is on. */
+function ThemePreview({ theme }: { theme: ThemePreference }) {
+  return (
+    <svg
+      className="ps-choice__art"
+      data-preview={theme}
+      focusable="false"
+      viewBox="0 0 120 64"
+    >
+      <rect className="ps-preview__canvas" height={64} width={120} />
+      <rect className="ps-preview__surface" height={64} width={30} />
+      <circle className="ps-preview__accent" cx={11} cy={12} r={4} />
+      <path
+        className="ps-preview__line"
+        d="M8 24h14M8 32h10M8 40h12M40 13h34"
+      />
+      <rect
+        className="ps-preview__surface"
+        height={32}
+        rx={4}
+        width={34}
+        x={40}
+        y={23}
+      />
+      <rect
+        className="ps-preview__surface"
+        height={32}
+        rx={4}
+        width={34}
+        x={79}
+        y={23}
+      />
+      <path
+        className="ps-preview__line"
+        d="M46 32h18M46 40h12M85 32h18M85 40h12"
+      />
+    </svg>
+  );
+}
+
+/** What "language" means, shown: the greeting you would read. */
+function LanguagePreview({ children }: { children: string }) {
+  return <span className="ps-choice__art ps-choice__greeting">{children}</span>;
 }
 
 /**
@@ -66,13 +174,12 @@ export function SystemSettingsCard() {
   const isOnline = useOnlineStatus();
   const { notificationTenantID } = useContext(SystemSettingsContext);
   const { setTheme, theme } = useTheme();
-  const languageID = useId();
-  const themeID = useId();
 
   return (
     <section
       aria-labelledby="system-settings-title"
-      className="profile-panel system-settings"
+      className="profile-panel"
+      data-tone="sky"
     >
       <div className="profile-panel__heading">
         <span aria-hidden="true" className="profile-panel__icon">
@@ -84,87 +191,84 @@ export function SystemSettingsCard() {
         </div>
       </div>
 
-      <ul className="system-settings__list">
-        <SettingRow
-          hint={t("systemSettings.languageHint")}
-          label={
-            <label htmlFor={languageID}>
-              <strong>{t("shell.language")}</strong>
-            </label>
-          }
-        >
-          <span className="language-select">
-            <select
-              id={languageID}
-              onChange={(event) =>
-                setLanguage(event.target.value === "en" ? "en" : "vi")
-              }
-              value={language}
+      <div className="profile-panel__body">
+        <div className="ps-choices">
+          <ChoiceTiles
+            choices={[
+              {
+                art: <LanguagePreview>Xin chào</LanguagePreview>,
+                label: "Tiếng Việt",
+                value: "vi",
+              },
+              {
+                art: <LanguagePreview>Hello</LanguagePreview>,
+                label: "English",
+                value: "en",
+              },
+            ]}
+            hint={t("systemSettings.languageHint")}
+            label={t("shell.language")}
+            onChange={setLanguage}
+            value={language}
+          />
+          <ChoiceTiles
+            choices={[
+              {
+                art: <ThemePreview theme="light" />,
+                label: t("shell.themeLight"),
+                value: "light",
+              },
+              {
+                art: <ThemePreview theme="dark" />,
+                label: t("shell.themeDark"),
+                value: "dark",
+              },
+            ]}
+            hint={t("systemSettings.themeHint")}
+            label={t("shell.theme")}
+            onChange={setTheme}
+            value={theme}
+          />
+        </div>
+
+        <ul className="ps-device">
+          <li>
+            {isOnline ? (
+              <Wifi aria-hidden="true" />
+            ) : (
+              <WifiOff aria-hidden="true" />
+            )}
+            <strong>{t("systemSettings.connection")}</strong>
+            <span
+              className={`connection-status${isOnline ? " connection-status--online" : ""}`}
+              role="status"
             >
-              <option value="vi">Tiếng Việt</option>
-              <option value="en">English</option>
-            </select>
-          </span>
-        </SettingRow>
+              {isOnline ? t("shell.online") : t("shell.offline")}
+            </span>
+          </li>
 
-        <SettingRow
-          hint={t("systemSettings.themeHint")}
-          label={
-            <label htmlFor={themeID}>
-              <strong>{t("shell.theme")}</strong>
-            </label>
-          }
-        >
-          <span className="language-select">
-            <select
-              id={themeID}
-              onChange={(event) =>
-                setTheme(event.target.value === "dark" ? "dark" : "light")
-              }
-              value={theme}
+          {notificationTenantID && (
+            <li>
+              <Bell aria-hidden="true" />
+              <strong>{t("systemSettings.notifications")}</strong>
+              <NotificationBell tenantID={notificationTenantID} />
+            </li>
+          )}
+
+          <li>
+            <UserRound aria-hidden="true" />
+            <strong>{t("systemSettings.session")}</strong>
+            <Button
+              leadingIcon={<LogOut />}
+              onClick={() => void session.signOut()}
+              size="sm"
+              variant="secondary"
             >
-              <option value="light">{t("shell.themeLight")}</option>
-              <option value="dark">{t("shell.themeDark")}</option>
-            </select>
-          </span>
-        </SettingRow>
-
-        <SettingRow
-          hint={t("systemSettings.connectionHint")}
-          label={<strong>{t("systemSettings.connection")}</strong>}
-        >
-          <span
-            className={`connection-status${isOnline ? " connection-status--online" : ""}`}
-            role="status"
-          >
-            {isOnline ? t("shell.online") : t("shell.offline")}
-          </span>
-        </SettingRow>
-
-        {notificationTenantID && (
-          <SettingRow
-            hint={t("systemSettings.notificationsHint")}
-            label={<strong>{t("systemSettings.notifications")}</strong>}
-          >
-            <NotificationBell tenantID={notificationTenantID} />
-          </SettingRow>
-        )}
-
-        <SettingRow
-          hint={t("systemSettings.signOutHint")}
-          label={<strong>{t("systemSettings.session")}</strong>}
-        >
-          <Button
-            className="system-settings__sign-out"
-            leadingIcon={<LogOut />}
-            onClick={() => void session.signOut()}
-            size="sm"
-            variant="secondary"
-          >
-            {t("auth.signOut")}
-          </Button>
-        </SettingRow>
-      </ul>
+              {t("auth.signOut")}
+            </Button>
+          </li>
+        </ul>
+      </div>
     </section>
   );
 }

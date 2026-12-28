@@ -10,17 +10,36 @@ import {
 import {
   ExternalLink,
   FlaskConical,
+  Keyboard,
   RefreshCw,
-  ShieldCheck,
+  Server,
+  ShieldAlert,
+  TimerReset,
+  type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useI18n } from "../app/i18n";
+import { useI18n, type TranslationKey } from "../app/i18n";
 import {
   usePrivateAlphaEnrollment,
   useUpdatePrivateAlphaEnrollment,
 } from "../app/privateAlphaEnrollment";
 import { WHITEBOARD_PRIVATE_ALPHA_SUPPORT_HREF } from "../features/collaboration/whiteboardPrivateAlpha";
+
+/**
+ * The terms an administrator accepts. Their wording belongs to the server's
+ * `notice_version`: change it only together with a new version.
+ */
+const alphaLimits: readonly {
+  icon: LucideIcon;
+  key: TranslationKey;
+  tone: "amber" | "indigo" | "rose" | "sky";
+}[] = [
+  { icon: Server, key: "privateAlpha.limitSingleInstance", tone: "sky" },
+  { icon: TimerReset, key: "privateAlpha.limitColdStart", tone: "amber" },
+  { icon: ShieldAlert, key: "privateAlpha.limitSynthetic", tone: "rose" },
+  { icon: Keyboard, key: "privateAlpha.limitAccessibility", tone: "indigo" },
+];
 
 function isForbidden(error: Error | null) {
   return error instanceof APIRequestError && error.status === 403;
@@ -51,7 +70,7 @@ export function TenantPrivateAlphaEnrollmentPanel({
 
   if (enrollment.isPending) {
     return (
-      <section className="workspace-management__panel private-alpha-enrollment">
+      <section className="ws-card ws-card--state" data-tone="rose">
         <SkeletonGroup label={t("privateAlpha.loading")}>
           <Skeleton height={28} width="52%" />
           <Skeleton height={112} />
@@ -64,7 +83,7 @@ export function TenantPrivateAlphaEnrollmentPanel({
   if (enrollment.isError || !enrollment.data) {
     const State = isForbidden(enrollment.error) ? ForbiddenState : ErrorState;
     return (
-      <section className="workspace-management__panel private-alpha-enrollment">
+      <section className="ws-card ws-card--state" data-tone="rose">
         <State
           actions={
             <Button
@@ -134,14 +153,14 @@ export function TenantPrivateAlphaEnrollmentPanel({
   return (
     <section
       aria-labelledby="private-alpha-enrollment-title"
-      className="workspace-management__panel private-alpha-enrollment"
+      className="ws-card ws-alpha"
+      data-tone="rose"
     >
-      <div className="workspace-management__panel-heading private-alpha-enrollment__heading">
-        <span aria-hidden="true">
+      <div className="ws-card__header">
+        <span aria-hidden="true" className="ws-badge">
           <FlaskConical />
         </span>
         <div>
-          <p>{t("privateAlpha.kicker")}</p>
           <h2 id="private-alpha-enrollment-title">{t("privateAlpha.title")}</h2>
           <p>{t("privateAlpha.description")}</p>
         </div>
@@ -156,101 +175,108 @@ export function TenantPrivateAlphaEnrollmentPanel({
         </StatusBadge>
       </div>
 
-      <div className="private-alpha-enrollment__notice">
-        <div>
-          <ShieldCheck aria-hidden="true" />
-          <strong>{t("privateAlpha.noticeTitle")}</strong>
+      <div className="ws-card__body">
+        <div className="ws-alpha__terms">
+          <div>
+            <h3>{t("privateAlpha.noticeTitle")}</h3>
+            <p>{t("privateAlpha.noticeDescription")}</p>
+          </div>
+          <ul>
+            {alphaLimits.map(({ icon: Icon, key, tone }) => (
+              <li data-tone={tone} key={key}>
+                <Icon aria-hidden="true" />
+                <span>{t(key)}</span>
+              </li>
+            ))}
+          </ul>
+          <Link
+            className="ws-alpha__support"
+            to={WHITEBOARD_PRIVATE_ALPHA_SUPPORT_HREF}
+          >
+            {t("privateAlpha.support")}
+            <ExternalLink aria-hidden="true" />
+          </Link>
         </div>
-        <p>{t("privateAlpha.noticeDescription")}</p>
-        <ul>
-          <li>{t("privateAlpha.limitSingleInstance")}</li>
-          <li>{t("privateAlpha.limitColdStart")}</li>
-          <li>{t("privateAlpha.limitSynthetic")}</li>
-          <li>{t("privateAlpha.limitAccessibility")}</li>
-        </ul>
-        <Link
-          className="private-alpha-enrollment__support"
-          to={WHITEBOARD_PRIVATE_ALPHA_SUPPORT_HREF}
-        >
-          {t("privateAlpha.support")}
-          <ExternalLink aria-hidden="true" />
-        </Link>
+
+        {updatedAt && (
+          <p className="ws-muted">
+            {t(active ? "privateAlpha.acceptedAt" : "privateAlpha.withdrawnAt")}{" "}
+            <strong>{dateFormatter.format(new Date(updatedAt))}</strong>
+          </p>
+        )}
+
+        {!active && canManage && (
+          <label className="ws-consent">
+            <input
+              aria-describedby="private-alpha-acceptance-description"
+              aria-labelledby="private-alpha-acceptance-label"
+              checked={acknowledged}
+              disabled={updateEnrollment.isPending}
+              onChange={(event) => setAcknowledged(event.target.checked)}
+              type="checkbox"
+            />
+            <span>
+              <strong id="private-alpha-acceptance-label">
+                {t("privateAlpha.acceptanceLabel")}
+              </strong>
+              <small id="private-alpha-acceptance-description">
+                {t("privateAlpha.acceptanceDescription")}
+              </small>
+            </span>
+          </label>
+        )}
+
+        {updateEnrollment.isError && (
+          <div className="ws-notice ws-notice--danger" role="alert">
+            <span>
+              {isConflict(updateEnrollment.error)
+                ? t("privateAlpha.conflict")
+                : isForbidden(updateEnrollment.error)
+                  ? t("privateAlpha.updateForbidden")
+                  : t("privateAlpha.updateError")}
+            </span>
+            {isConflict(updateEnrollment.error) && (
+              <Button
+                onClick={() => void reload()}
+                size="sm"
+                variant="secondary"
+              >
+                {t("privateAlpha.reload")}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {feedback && (
+          <p className="ws-notice ws-notice--success" role="status">
+            {feedback}
+          </p>
+        )}
+
+        {canManage && (
+          <div className="ws-form__actions">
+            {active ? (
+              <Button
+                loading={updateEnrollment.isPending}
+                loadingLabel={t("privateAlpha.saving")}
+                onClick={() => submit(false)}
+                variant="danger"
+              >
+                {t("privateAlpha.withdraw")}
+              </Button>
+            ) : (
+              <Button
+                disabled={!acknowledged}
+                loading={updateEnrollment.isPending}
+                loadingLabel={t("privateAlpha.saving")}
+                onClick={() => submit(true)}
+              >
+                {t("privateAlpha.enroll")}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-
-      {updatedAt && (
-        <p className="private-alpha-enrollment__timestamp">
-          {t(active ? "privateAlpha.acceptedAt" : "privateAlpha.withdrawnAt")}{" "}
-          <strong>{dateFormatter.format(new Date(updatedAt))}</strong>
-        </p>
-      )}
-
-      {!active && canManage && (
-        <label className="private-alpha-enrollment__acknowledgment">
-          <input
-            aria-describedby="private-alpha-acceptance-description"
-            aria-labelledby="private-alpha-acceptance-label"
-            checked={acknowledged}
-            disabled={updateEnrollment.isPending}
-            onChange={(event) => setAcknowledged(event.target.checked)}
-            type="checkbox"
-          />
-          <span>
-            <strong id="private-alpha-acceptance-label">
-              {t("privateAlpha.acceptanceLabel")}
-            </strong>
-            <small id="private-alpha-acceptance-description">
-              {t("privateAlpha.acceptanceDescription")}
-            </small>
-          </span>
-        </label>
-      )}
-
-      {updateEnrollment.isError && (
-        <div className="workspace-management__feedback" role="alert">
-          <span>
-            {isConflict(updateEnrollment.error)
-              ? t("privateAlpha.conflict")
-              : isForbidden(updateEnrollment.error)
-                ? t("privateAlpha.updateForbidden")
-                : t("privateAlpha.updateError")}
-          </span>
-          {isConflict(updateEnrollment.error) && (
-            <Button onClick={() => void reload()} size="sm" variant="secondary">
-              {t("privateAlpha.reload")}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {feedback && (
-        <p className="workspace-management__feedback" role="status">
-          {feedback}
-        </p>
-      )}
-
-      {canManage && (
-        <div className="private-alpha-enrollment__actions">
-          {active ? (
-            <Button
-              loading={updateEnrollment.isPending}
-              loadingLabel={t("privateAlpha.saving")}
-              onClick={() => submit(false)}
-              variant="danger"
-            >
-              {t("privateAlpha.withdraw")}
-            </Button>
-          ) : (
-            <Button
-              disabled={!acknowledged}
-              loading={updateEnrollment.isPending}
-              loadingLabel={t("privateAlpha.saving")}
-              onClick={() => submit(true)}
-            >
-              {t("privateAlpha.enroll")}
-            </Button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../app/i18n";
 import type * as SessionModule from "../app/session";
 import { SessionProvider } from "../app/session";
+import { ThemeProvider, THEME_STORAGE_KEY } from "../app/theme";
 import { ProfileSettingsPage } from "./ProfileSettingsPage";
 
 const { sessionActions } = vi.hoisted(() => ({
@@ -1870,5 +1871,165 @@ describe("ProfileSettingsPage AUTH-07B Microsoft linking", () => {
     expect(
       await within(security).findByText("Microsoft account"),
     ).toBeVisible();
+  });
+});
+
+describe("ProfileSettingsPage MGMT-UI-REDESIGN-01", () => {
+  afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  function renderAs(currentUser: CurrentUser) {
+    return render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <MemoryRouter initialEntries={["/app/settings"]}>
+          <I18nProvider initialLanguage="en">
+            <ThemeProvider>
+              <SessionProvider mode={{ kind: "static", currentUser }}>
+                <ProfileSettingsPage />
+              </SessionProvider>
+            </ThemeProvider>
+          </I18nProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  function sectionLinks() {
+    return within(screen.getByRole("navigation", { name: "On this page" }))
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href") ?? "");
+  }
+
+  it("sums up the protections from the security query and points at what is missing", async () => {
+    const { calls } = installSecurityMock({
+      providers: { ...deviceProviders, mfa_totp_enabled: true },
+    });
+    renderAs(session);
+
+    const posture = await screen.findByRole("group", {
+      name: "Account protection",
+    });
+    expect(posture).toHaveTextContent("2 of 3 on");
+    expect(
+      within(posture)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Email verified",
+      "Password is set",
+      "Two-step verification is off",
+    ]);
+    // Only what still needs a hand is a link, and its card is on the page.
+    const fix = within(posture).getByRole("link");
+    expect(fix).toHaveTextContent("Two-step verification is off");
+    await screen.findByRole("region", { name: "Authenticator app" });
+    expect(
+      document.getElementById(fix.getAttribute("href")?.slice(1) ?? ""),
+    ).toHaveTextContent("Authenticator app");
+
+    await screen.findByText("Chrome · Windows");
+    expect([...calls].sort()).toEqual(
+      [
+        "GET /api/v1/auth/providers",
+        "GET /api/v1/me/identities",
+        "GET /api/v1/me/login-methods",
+        "GET /api/v1/me/password",
+        "GET /api/v1/me/profile",
+        "GET /api/v1/me/security",
+        "GET /api/v1/me/sessions",
+      ].sort(),
+    );
+  });
+
+  it("claims nothing about protection when the server does not report it", async () => {
+    installSuccessfulReadMock();
+    renderAs(session);
+    await findPasswordCard();
+    expect(screen.queryByText("Account protection")).not.toBeInTheDocument();
+    expect(sectionLinks()).toEqual([
+      "#settings-system",
+      "#settings-profile",
+      "#settings-sign-in",
+    ]);
+  });
+
+  it("identifies the account from the session while the profile loads, then links every section", async () => {
+    let release: (() => void) | undefined;
+    installSecurityMock({
+      extra: (request) =>
+        new URL(request.url).pathname === "/api/v1/me/profile"
+          ? new Promise<Response>((resolve) => {
+              release = () => resolve(jsonResponse(profile));
+            })
+          : undefined,
+    });
+    renderAs(session);
+
+    expect(screen.getByText("TutorHub Teacher")).toBeInTheDocument();
+    expect(screen.getByText("TutorHub Test")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Profile and identities" }),
+    ).not.toBeInTheDocument();
+    expect(sectionLinks()).toEqual(["#settings-system"]);
+
+    await waitFor(() => expect(release).toBeDefined());
+    release?.();
+    expect(
+      await screen.findByRole("heading", { name: "Profile and identities" }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(sectionLinks()).toHaveLength(4));
+    for (const href of sectionLinks()) {
+      expect(document.getElementById(href.slice(1)), href).toBeVisible();
+    }
+  });
+
+  it("keeps theme, language and sign-out usable without a workspace and without a profile", async () => {
+    sessionActions.signOut.mockReset().mockResolvedValue(undefined);
+    installSecurityMock({
+      extra: (request) =>
+        new URL(request.url).pathname === "/api/v1/me/profile"
+          ? problemResponse(503)
+          : undefined,
+    });
+    renderAs({ ...session, active_tenant: null });
+
+    expect(
+      await screen.findByRole("heading", { name: "Profile unavailable" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Profile and identities" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Personal account")).toBeInTheDocument();
+    expect(sectionLinks()).toEqual(["#settings-system"]);
+
+    const system = screen.getByRole("region", { name: "System" });
+    const appearance = within(system).getByRole("combobox", {
+      name: "Appearance",
+    });
+    // A tile is a picture of the select: clicking it drives the real control.
+    fireEvent.click(
+      within(system).getByText("Dark", { selector: ".ps-choice__tile > span" }),
+    );
+    expect(appearance).toHaveDisplayValue("Dark");
+    expect(appearance).toHaveFocus();
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+    fireEvent.click(within(system).getByRole("button", { name: "Sign out" }));
+    expect(sessionActions.signOut).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(
+      within(system).getByRole("combobox", { name: "Language" }),
+      { target: { value: "vi" } },
+    );
+    expect(
+      await screen.findByRole("region", { name: "Hệ thống" }),
+    ).toBeInTheDocument();
   });
 });

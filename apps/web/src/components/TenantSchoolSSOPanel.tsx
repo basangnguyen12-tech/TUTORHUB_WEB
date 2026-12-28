@@ -22,15 +22,7 @@ import {
   TextAreaField,
   TextField,
 } from "@tutorhub/ui";
-import {
-  Copy,
-  Globe,
-  KeyRound,
-  Plus,
-  RefreshCw,
-  Save,
-  ShieldCheck,
-} from "lucide-react";
+import { Copy, Globe, KeyRound, Plus, RefreshCw, Save } from "lucide-react";
 import {
   useCallback,
   useId,
@@ -180,9 +172,9 @@ export function TenantSchoolSSOPanel({ tenantID }: { tenantID: string }) {
   }, [connections, domains]);
 
   const heading = (
-    <div className="workspace-management__panel-heading">
-      <span aria-hidden="true">
-        <ShieldCheck />
+    <div className="ws-card__header">
+      <span aria-hidden="true" className="ws-badge">
+        <KeyRound />
       </span>
       <div>
         <h2 id={titleId}>{t("schoolSSO.title")}</h2>
@@ -194,10 +186,11 @@ export function TenantSchoolSSOPanel({ tenantID }: { tenantID: string }) {
   const shell = (children: ReactNode) => (
     <section
       aria-labelledby={titleId}
-      className="workspace-management__panel school-sso"
+      className="ws-card school-sso"
+      data-tone="indigo"
     >
       {heading}
-      {children}
+      <div className="ws-card__body">{children}</div>
       <StepUpAuthDialog {...stepUp.dialog} />
     </section>
   );
@@ -231,6 +224,7 @@ export function TenantSchoolSSOPanel({ tenantID }: { tenantID: string }) {
             <Button
               leadingIcon={<KeyRound />}
               onClick={() => requestStepUp(refetchAll, requirement)}
+              size="sm"
               variant="secondary"
             >
               {t("schoolSSO.verifyNow")}
@@ -263,6 +257,7 @@ export function TenantSchoolSSOPanel({ tenantID }: { tenantID: string }) {
           <Button
             leadingIcon={<RefreshCw />}
             onClick={refetchAll}
+            size="sm"
             variant="secondary"
           >
             {t("state.retry")}
@@ -281,17 +276,11 @@ export function TenantSchoolSSOPanel({ tenantID }: { tenantID: string }) {
     <>
       {feedback ? (
         feedback.tone === "error" ? (
-          <p
-            className="school-sso__feedback school-sso__feedback--error"
-            role="alert"
-          >
+          <p className="ws-notice ws-notice--danger" role="alert">
             {feedback.text}
           </p>
         ) : (
-          <p
-            className="school-sso__feedback school-sso__feedback--success"
-            role="status"
-          >
+          <p className="ws-notice ws-notice--success" role="status">
             {feedback.text}
           </p>
         )
@@ -563,9 +552,6 @@ function ConnectionCard({
             </StatusBadge>
           ) : null}
         </div>
-      </header>
-
-      <div className="school-sso__actions">
         <Button
           disabled={anyBusy && !connectionBusy}
           loading={connectionBusy}
@@ -583,7 +569,7 @@ function ConnectionCard({
         >
           {t(enabled ? "schoolSSO.disable" : "schoolSSO.enable")}
         </Button>
-      </div>
+      </header>
 
       <div className="school-sso__enforce">
         <input
@@ -611,25 +597,27 @@ function ConnectionCard({
         </div>
       </div>
 
-      <OrgIDsForm
-        busy={anyBusy}
-        connection={connection}
-        key={`org:${revision}`}
-        onSave={(ids) =>
-          onUpdate({ allowed_org_ids: ids }, "schoolSSO.orgIDsSaved")
-        }
-      />
-      <JoinPolicyForm
-        busy={anyBusy}
-        connection={connection}
-        key={`join:${revision}`}
-        onSave={(policy) =>
-          onUpdate(
-            { auto_join_role: policy === "student" ? "student" : null },
-            "schoolSSO.joinPolicySaved",
-          )
-        }
-      />
+      <div className="school-sso__policies">
+        <OrgIDsForm
+          busy={anyBusy}
+          connection={connection}
+          key={`org:${revision}`}
+          onSave={(ids) =>
+            onUpdate({ allowed_org_ids: ids }, "schoolSSO.orgIDsSaved")
+          }
+        />
+        <JoinPolicyForm
+          busy={anyBusy}
+          connection={connection}
+          key={`join:${revision}`}
+          onSave={(policy) =>
+            onUpdate(
+              { auto_join_role: policy === "student" ? "student" : null },
+              "schoolSSO.joinPolicySaved",
+            )
+          }
+        />
+      </div>
 
       <section className="school-sso__domains">
         <h4>{t("schoolSSO.domainsTitle")}</h4>

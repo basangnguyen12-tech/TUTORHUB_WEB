@@ -1,69 +1,62 @@
-/* AUTH-12B: school domain SSO administration (WorkspaceManagementPage). */
-
-.school-sso__feedback {
-  margin: 0 0 16px !important;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.school-sso__feedback--success {
-  border-left: 3px solid var(--color-success);
-  background: var(--color-success-soft);
-  color: var(--color-success);
-}
-
-.school-sso__feedback--error {
-  border-left: 3px solid var(--color-danger);
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
+/* AUTH-12B: school domain SSO administration (WorkspaceManagementPage). The
+   card, its header, notices and the indigo `--tone-*` set come from
+   pages/WorkspacePage.css. */
 
 .school-sso__connections {
   display: grid;
-  gap: 16px;
-  margin: 0 0 20px;
+  gap: 14px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .school-sso__connection {
   display: grid;
-  gap: 16px;
-  padding: 18px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px;
+  border: 1px solid var(--tone-line);
+  border-radius: 14px;
 }
 
 .school-sso__connection-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.school-sso__connection-header > :first-child {
+  min-width: 0;
+  flex: 1 1 200px;
 }
 
 .school-sso__connection h3,
 .school-sso__create h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15.5px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
 }
 
 .school-sso__domains h4 {
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 14px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .school-sso__challenge h5 {
   margin: 0;
   font-size: 14px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .school-sso__org-ids {
-  margin-top: 6px !important;
+  margin: 2px 0 0;
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .school-sso__badges,
@@ -80,43 +73,93 @@
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
+}
+
+.school-sso__enforce:has(input:checked) {
+  border-color: var(--tone-line);
+  background: var(--tone-tint);
 }
 
 .school-sso__enforce input {
   width: 18px;
   height: 18px;
-  margin-top: 2px;
   flex: 0 0 auto;
-  accent-color: var(--color-accent);
+  margin: 2px 0 0;
+  accent-color: var(--tone-fill);
 }
 
 .school-sso__enforce label {
+  font-size: 14px;
   font-weight: var(--font-weight-semibold);
+  line-height: 1.45;
 }
 
 .school-sso__enforce p,
 .school-sso__muted {
-  margin-top: 4px !important;
+  margin: 3px 0 0;
   color: var(--color-text-muted);
   font-size: 13px;
   line-height: 1.5;
 }
 
+.school-sso__policies {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
 .school-sso__form,
 .school-sso__create {
   display: grid;
-  gap: 12px;
+  gap: 10px;
+}
+
+.school-sso .th-field__textarea {
+  min-height: 72px;
 }
 
 .school-sso__create {
-  padding-top: 20px;
+  align-items: start;
+  gap: 14px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--tone-tint);
+}
+
+.school-sso__create > :is(h3, .school-sso__actions) {
+  grid-column: 1 / -1;
+}
+
+/* The button sits beside the input, below the label's line. */
+.school-sso__domain-form {
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.school-sso__domain-form .school-sso__actions {
+  align-self: start;
+  padding-top: 27px;
+}
+
+.school-sso__domain-form .th-button {
+  min-height: var(--control-height-md);
+}
+
+.school-sso__domains {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
   border-top: 1px solid var(--color-border);
 }
 
 .school-sso__domain-list {
   display: grid;
-  margin: 0 0 12px;
+  gap: 6px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -126,40 +169,51 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 0;
-  border-top: 1px solid var(--color-border);
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
 }
 
 .school-sso__domain-name {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 4px 8px;
 }
 
 .school-sso__domain-name strong {
   overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .school-sso__domain-name svg {
-  width: 16px;
-  height: 16px;
-  color: var(--color-text-muted);
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex: none;
+  color: var(--tone-ink);
 }
 
-.school-sso__domain-form {
-  margin-top: 4px;
+.school-sso__domain-name .school-sso__muted {
+  margin: 0;
 }
 
 .school-sso__challenge {
   display: grid;
   gap: 12px;
-  margin-bottom: 14px;
   padding: 14px;
-  border: 1px dashed var(--color-accent);
-  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--tone-ink);
+  border-radius: 12px;
+  background: var(--tone-tint);
+}
+
+.school-sso__challenge > p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
 .school-sso__challenge-field {
@@ -169,11 +223,16 @@
   gap: 8px;
 }
 
+.school-sso__challenge-field .th-button {
+  min-height: var(--control-height-md);
+}
+
 .school-sso__challenge-field input {
   font-family: var(--font-family-mono);
 }
 
 .school-sso__warning {
+  margin: 14px 0 0;
   color: var(--color-text);
   font-size: 13px;
   font-weight: var(--font-weight-semibold);
@@ -181,12 +240,19 @@
 }
 
 @media (max-width: 640px) {
-  .school-sso__connection-header,
-  .school-sso__challenge-field {
+  .school-sso__challenge-field,
+  .school-sso__domain-form {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .school-sso__connection-header {
-    flex-direction: column;
+  .school-sso__domain-form .school-sso__actions {
+    padding-top: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .school-sso__create,
+  .school-sso__challenge {
+    border-color: CanvasText;
   }
 }
