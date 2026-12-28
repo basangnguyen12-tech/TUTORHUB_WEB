@@ -49,7 +49,7 @@ Following `MSG-UX-POLISH-01..03` ([ADR-0053](0053-messaging-presence-room-metada
 
 - **Engraved Portrait Contact Card (`MSG-CONTACT-CARD-PORTRAIT-01`, superseding `MSG-CONTACT-CARD-ID-01`)**: Contact cards render via the shared `ContactCardFace` component (`240px` vertical portrait card) in both chat threads and `"Gửi danh thiếp"` (`ContactCardDialog` `"Xem trước"`):
   - Top `88×238px` header band features a single-path 48-turn engraved rosette motif (`aria-hidden="true"`, omitted on unavailable cards) behind a centered `UserAvatar` portrait standing across the band's lower edge.
-  - Body centers the person's display name (`500` weight), subtitle (`"Danh thiếp"` or `"Danh thiếp · Bạn"` when `own` is true for `actorID`), and a full-width pill action `"Nhắn tin"` (`MessageCircleTextIcon`) on peer cards.
+  - Body centers the person's display name (`500` weight), subtitle (`"Danh thiếp"` or `"Danh thiếp · Bạn"` when `own` is true for `actorID`), and a full-width brand emerald pill action `"Nhắn tin"` (`#15803d`, hover `#166534`, `#ffffff` ink, `MessageCircleTextIcon`, aligned with [ADR-0056](0056-pill-fields-search-unification-and-card-dialogs.md) §2) on peer cards.
 - **Error & Unavailable Handling**:
   - Transient errors keep the pill button as `"Thử lại"`, whereas terminal errors (`403`, `404`, `503` / `feature_disabled`) surface an inline alert message and hide the action button.
   - Unavailable member cards (`avatar === null`) apply `.conversation-card--muted`, rendering a pale default portrait and an unengraved band with muted borders.

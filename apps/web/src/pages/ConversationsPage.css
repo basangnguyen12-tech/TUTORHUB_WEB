@@ -3699,7 +3699,7 @@
   text-wrap: balance;
 }
 
-/* The one ink action of the dialogs, across the card. */
+/* Brand emerald CTA across the contact card (consistent with Create Class / Join Room). */
 .conversation-card--contact .conversation-card__action {
   width: 100%;
   height: 44px;
@@ -3707,18 +3707,28 @@
   gap: 8px;
   /* Transparent, so high contrast mode still draws the button's edge. */
   border-color: transparent;
-  background: var(--neutral-primary);
-  color: var(--neutral-primary-ink);
+  background: var(--msg-green);
+  color: #ffffff;
   font-size: 14px;
   font-weight: var(--font-weight-medium);
 }
 
 .conversation-card--contact .conversation-card__action:hover {
-  background: var(--neutral-primary-hover);
+  background: #166534;
+}
+
+.conversation-card--contact .conversation-card__action:active {
+  background: #14532d;
 }
 
 .conversation-card--contact .conversation-card__action:focus-visible {
-  outline-color: var(--neutral-ink);
+  outline-color: var(--msg-green);
+}
+
+[data-theme="dark"]
+  .conversation-card--contact
+  .conversation-card__action:focus-visible {
+  outline-color: #4ade80;
 }
 
 .conversation-card--contact .conversation-card__action svg {
