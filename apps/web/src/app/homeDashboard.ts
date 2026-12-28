@@ -8,12 +8,15 @@ import {
   searchAuthorizedResources,
   type AuthorizedSearchPage,
   type CalendarItem,
+  type Conversation,
   type HomeRecentFile,
 } from "@tutorhub/api-client";
 
-const upcomingLimit = 5;
+/** Home asks for at most this many sessions; a full page may have more after it. */
+export const homeUpcomingLimit = 5;
 const recentFileLimit = 5;
 const conversationLimit = 100;
+const unreadConversationLimit = 3;
 const searchLimit = 12;
 
 export function isHomeSearchReady(query: string) {
@@ -77,7 +80,7 @@ export function useHomeUpcomingSessions({
         tenantID ?? "",
         {
           from: from.toISOString(),
-          limit: upcomingLimit,
+          limit: homeUpcomingLimit,
           statuses: ["live", "scheduled"],
           to: to.toISOString(),
           types: ["class_session"],
@@ -116,6 +119,8 @@ export function useHomeNotificationUnread({
 export interface HomeMessageUnread {
   capped: boolean;
   count: number;
+  /** The first conversations with unread messages, in the server's order. */
+  waiting: readonly Conversation[];
 }
 
 export function useHomeMessageUnread({ tenantID, userID }: HomePrincipalInput) {
@@ -140,6 +145,9 @@ export function useHomeMessageUnread({ tenantID, userID }: HomePrincipalInput) {
           page.items.some((conversation) => conversation.unread_count_capped) ||
           count > 999,
         count: Math.min(count, 999),
+        waiting: page.items
+          .filter((conversation) => conversation.unread_count > 0)
+          .slice(0, unreadConversationLimit),
       };
     },
     enabled: Boolean(tenantID && userID),

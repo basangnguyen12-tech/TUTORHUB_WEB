@@ -66,17 +66,15 @@ có thêm outline/underline/icon hoặc text ink tối. Control boundary dẫn x
 non-text contrast 3:1; giá trị đề xuất hiện tại là `#838276` trên cream, không dùng
 `#8B8A7E` sát ngưỡng.
 
-### 3.2 Overview (`/app/home`) & Management (`/app/workspace`, `/app/settings`) EdTech Bento direction (`HOME-BENTO-COLOR-01`, `MGMT-UI-REDESIGN-01`)
+### 3.2 Overview (`/app/home`) content-driven platform layout (`HOME-PLATFORM-01`) & Management (`/app/workspace`, `/app/settings`) Bento direction (`MGMT-UI-REDESIGN-01`)
 
-Trang Tổng quan (`/app/home`, `apps/web/src/pages/HomePage.css`) cùng hai bề mặt quản trị Workspace (`/app/workspace`, `apps/web/src/pages/WorkspacePage.css`) và Thiết lập (`/app/settings`, `apps/web/src/pages/ProfileSettingsPage.css`) áp dụng thống nhất ngôn ngữ **EdTech Bento đa sắc có nghĩa**:
-
-- **5 sắc độ gắn nghĩa dữ liệu (`data-tone` → `--tone-{tint,strong,line,ink,fill,on}`)**:
-  - Trên `/app/home`: `sky` (Lịch & phiên học), `emerald` (Lớp học), `indigo` (Tin nhắn & workspace), `amber` (Thông báo), `rose` (Tệp học liệu).
-  - Trên `/app/workspace` & `/app/settings`: `amber` (Tổ chức & phương thức đăng nhập), `indigo` (Danh tính, hồ sơ, SSO & Lavie AI), `emerald` (Thành viên & lớp bảo vệ đang bật), `sky` (Hệ thống, cờ tính năng & thiết bị), `rose` (Chương trình thử nghiệm, thu hồi & vùng nguy hiểm).
-  - Component không gán cứng mã màu vật lý mà đọc qua `--tone-*` ở cả Light và `[data-theme="dark"]`; mọi cặp chữ/nền và biên focus bắt buộc đạt WCAG 2.2 AA (`>= 4.5:1` chữ thường, `>= 3:1` UI/focus) kèm hỗ trợ `forced-colors` và `prefers-reduced-motion`.
-- **Ngoại lệ bo góc, Hero & khung thẻ Bento**:
-  - `/app/home` dùng bo góc mềm (`18–24px` cho Hero/thẻ lối tắt/khung Bento, `999px` cho thanh tìm kiếm pill & chip thông tin) và cho phép mô hình _khung thư mục màu bọc tờ nội dung trắng_ (`.home-card` bọc `.home-card__sheet`).
-  - `/app/workspace` và `/app/settings` dùng Hero định danh ở đầu trang (minh họa học viện đồ dùng học tập trên Workspace; vòng trạng thái bảo mật chia khúc kèm bảng `"Lớp bảo vệ tài khoản"` trên Thiết lập), thanh mục lục neo dính (`<nav>` tới các phân khu luôn mount sẵn trong DOM) và thẻ phẳng có dải đầu thẻ tint theo sắc + huy hiệu đặc `40px` (`14–20px` radius) phù hợp với form quản trị mật độ cao.
+- **Trang Tổng quan (`/app/home`, `apps/web/src/pages/HomePage.css`, `apps/web/src/features/home/*`)**:
+  - Giữ **khung bề mặt trung tính** đồng bộ với trang Lớp học (`/app/classrooms`), không dùng banner chuyển sắc trang trí hay các ô lối tắt lặp lại thanh bên trái; màu sắc đến trực tiếp từ dữ liệu học tập (`ClassCoverArt` của lớp, trạng thái `Đang diễn ra` xanh lá, huy hiệu đếm tin chưa đọc màu đỏ và bộ icon định dạng tệp màu).
+  - Bố cục ưu tiên hành động theo trang chủ Google Classroom: hàng đầu kết hợp thẻ **Phiên học kế tiếp** (hiện ảnh bìa lớp, thanh tiến độ khi `live` và nút mở/vào phòng học từ `60` phút trước giờ bắt đầu) cạnh lịch các phiên kế tiếp và bảng **Chưa đọc** bảo vệ quyền riêng tư khi chia sẻ màn hình (chỉ hiện ảnh đại diện, tên và số lượng, không lộ nội dung tin nhắn); tiếp theo là lưới **Lớp học** (`<= 8` lớp kèm lịch buổi kế tiếp) và **Tệp gần đây**; các mục trống thu gọn trên một dòng để workspace ít dữ liệu vừa trọn một màn hình.
+  - Ngoại lệ bo góc có kiểm soát trên `/app/home`: khung thẻ và thẻ lớp học dùng `16px` (`12px` cho ảnh bìa bên trong, `999px` cho ô tìm kiếm và nút hành động dạng pill).
+- **Hai bề mặt quản trị Workspace (`/app/workspace`, `apps/web/src/pages/WorkspacePage.css`) và Thiết lập (`/app/settings`, `apps/web/src/pages/ProfileSettingsPage.css`)**:
+  - Áp dụng 5 sắc độ gắn nghĩa quản trị (`data-tone` → `--tone-{tint,strong,line,ink,fill,on}` ở cả Light và `[data-theme="dark"]`, đạt WCAG 2.2 AA): `amber` (Tổ chức & phương thức đăng nhập), `indigo` (Danh tính, hồ sơ, SSO & Lavie AI), `emerald` (Thành viên & lớp bảo vệ đang bật), `sky` (Hệ thống, cờ tính năng & thiết bị), `rose` (Chương trình thử nghiệm, thu hồi & vùng nguy hiểm).
+  - Dùng Hero định danh ở đầu trang, thanh mục lục neo dính (`<nav>` tới các phân khu luôn mount sẵn trong DOM) và thẻ phẳng có dải đầu thẻ tint theo sắc + huy hiệu đặc `40px` (`14–20px` radius).
 
 ## 4. Token
 

@@ -62,11 +62,16 @@ test("P3-12 Home degrades one card and keeps search keyboard accessible", async 
       });
       return;
     }
+    if (url.pathname === "/api/v1/classes") {
+      await json(route, { items: [], next_cursor: null });
+      return;
+    }
     expect(request.headers()["x-tutorhub-expected-tenant-id"]).toBe(tenantID);
     if (url.pathname === "/api/v1/calendar/items") {
       await json(route, {
         items: [
           {
+            class_id: classID,
             class_title: "Algebra 12",
             id: "session-1",
             starts_at: "2026-08-09T01:00:00Z",
@@ -95,6 +100,8 @@ test("P3-12 Home degrades one card and keeps search keyboard accessible", async 
         items: [
           {
             id: "conversation-1",
+            kind: "direct",
+            title: "Minh Tran",
             unread_count: 3,
             unread_count_capped: false,
           },
@@ -139,6 +146,7 @@ test("P3-12 Home degrades one card and keeps search keyboard accessible", async 
     page.getByRole("link", { name: "Advanced algebra" }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "practice.pdf" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Minh Tran" })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Retry Notifications" }),
   ).toBeVisible();

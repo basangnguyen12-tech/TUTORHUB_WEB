@@ -2956,18 +2956,6 @@ textarea:focus-visible {
   line-height: 1.6;
 }
 
-.health-skeleton {
-  display: inline-block;
-  width: 156px;
-  height: 32px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-border);
-  color: transparent;
-  user-select: none;
-  animation: shimmer 1.2s ease-in-out infinite alternate;
-}
-
 @keyframes shimmer {
   from {
     opacity: 0.45;

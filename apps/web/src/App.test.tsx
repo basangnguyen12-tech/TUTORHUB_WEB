@@ -694,7 +694,7 @@ describe("web shell", () => {
     renderRoute("/app/home");
 
     expect(
-      await screen.findByText("TutorHub API đã sẵn sàng · test"),
+      await screen.findByText("Hệ thống hoạt động bình thường"),
     ).toBeInTheDocument();
   });
 
