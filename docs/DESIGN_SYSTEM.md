@@ -36,7 +36,11 @@ import "./styles.css";
   còn lại 4/6/8 px (xem [3.3](#33-ô-nhập-và-hộp-thoại-field-pill-01)). Không lồng card trang trí.
 - Shadow chỉ thể hiện elevation thật như menu, dialog, toast; section bình thường dùng
   đường viền hoặc khoảng cách.
-- Font giao diện tự host **Inter Variable** (`@tutorhub/design-tokens/fonts.css`, [ADR-0051](adr/0051-self-hosted-inter-variable-ui-typography.md)) kèm `@font-face` dự phòng căn chỉnh metric để đồng nhất trên mọi hệ điều hành, rõ dấu tiếng Việt, chuẩn hóa thang độ đậm `400 / 500 / 600 / 700` qua token `--font-weight-*` (`700` dành cho số liệu lớn/tiêu đề chính, không dùng `>= 800`), chữ số đều độ rộng (`tabular-nums`) và không phụ thuộc CDN ngoài; `--font-family-mono` giữ font hệ thống.
+- Font giao diện tự host **Inter Variable** (`@tutorhub/design-tokens/fonts.css`, [ADR-0051](adr/0051-self-hosted-inter-variable-ui-typography.md)) kèm `@font-face` dự phòng căn chỉnh metric để đồng nhất trên mọi hệ điều hành, rõ dấu tiếng Việt, chuẩn hóa thang độ đậm `400 / 500 / 600 / 700` qua token `--font-weight-*` (`700` dành cho số liệu lớn/nhãn vi mô, không dùng `>= 800`), chữ số đều độ rộng (`tabular-nums`) và không phụ thuộc CDN ngoài; `--font-family-mono` giữ font hệ thống.
+- Tiêu đề càng lớn càng mảnh (`TYPE-CALM-01`), không dùng nét đậm 700. Tiêu đề trang 26 px
+  (`--heading-page-size`, 22 px trên điện thoại) nét 400; tiêu đề mục 16 px (`--heading-section-size`)
+  và tên thẻ nét 500. Nét 600 chỉ dành cho tiêu đề hộp thoại, nút và nhãn nhỏ. Tiêu đề không khai báo
+  độ đậm tự nhận nét 400 (`h1`) hoặc 500 (`h2`–`h6`). Trang đăng nhập giữ khẩu hiệu thương hiệu riêng.
 - Motion 80-280 ms, chỉ mô tả thay đổi trạng thái; không dùng animation gây dịch layout.
 
 ### 3.1 Calendar visual direction Phase 3
@@ -104,6 +108,9 @@ Thanh tìm kiếm và hộp thoại "Bắt đầu trò chuyện trực tiếp" �
 - Nút là viên thuốc: một hành động chính màu mực `--neutral-primary`, các nút khác viền mảnh, hành
   động phá hủy giữ `variant="danger"`. Các luật này dùng `:where()` nên feature vẫn ghi đè được
   bằng một class.
+- Ngoại lệ: **tạo lớp** và **vào phòng học** trên trang Lớp học, chi tiết lớp, Tổng quan và trong hộp
+  thoại tạo lớp là xanh lá `#15803d` (rê chuột `#166534`), chữ trắng, ở cả hai giao diện. Trang chuẩn
+  bị vào phòng giữ bảng màu riêng.
 - `DrawerContent` có `icon` là cùng tấm thẻ đó trượt vào từ cạnh, cách mép cửa sổ 12 px. Drawer
   không có `icon` là một phần của trang (Bảng tin, phòng học) và tự lo kiểu dáng.
 

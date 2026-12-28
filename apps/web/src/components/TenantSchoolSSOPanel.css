@@ -35,20 +35,20 @@
 .school-sso__create h3 {
   margin: 0;
   font-size: 15.5px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.35;
 }
 
 .school-sso__domains h4 {
   margin: 0;
   font-size: 14px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .school-sso__challenge h5 {
   margin: 0;
   font-size: 14px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .school-sso__org-ids {

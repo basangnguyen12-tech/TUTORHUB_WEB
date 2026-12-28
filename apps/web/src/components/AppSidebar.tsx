@@ -937,7 +937,7 @@ export function AppSidebar({
       </span>
       <span className="app-sidebar__identity">
         <span className="app-sidebar__role">{roleLabel}</span>
-        <strong>{displayName}</strong>
+        <strong title={displayName}>{displayName}</strong>
         <span className="visually-hidden">{statusLabel}</span>
       </span>
       {!collapsed && (

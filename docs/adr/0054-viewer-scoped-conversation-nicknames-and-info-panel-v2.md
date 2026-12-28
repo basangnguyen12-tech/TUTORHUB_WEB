@@ -47,14 +47,12 @@ Following `MSG-UX-POLISH-01..03` ([ADR-0053](0053-messaging-presence-room-metada
 
 ### 3. Contact Card (`ContactCardFace` & `MessageEmbedCard`) States
 
-- **10:7 ID-Card Artwork (`MSG-CONTACT-CARD-ID-01`)**: Contact cards render via the shared `ContactCardFace` component (`248×174px`, `aspect-ratio: 10 / 7`, `border-radius: 24px`, `1.5px solid var(--contact-card-outline)`, `background: var(--msg-bubble)`), modeled directly after `IdCardIcon`:
-  - A `20px` (`--icon-size-lg`) `IdCardIcon` corner mark sits at the top-left corner above the bust.
-  - Left `90px` column draws a cut-out white/surface bust (`68px` circular head + `90×45px` rounded shoulders standing flush on the bottom card edge). If a real profile photo (`user-avatar[data-avatar="photo"]`) is supplied in a future API extension, CSS `:has()` automatically centers an `88px` circular photo and hides the drawn shoulders without changing OpenAPI/Core API in this slice.
-  - Right column stacks the `"Danh thiếp"` eyebrow, display name, and a compact white pill action `"Nhắn tin"` (`MessageCircleTextIcon`, `height: 32px`) on peer cards, or a `"Bạn"` chip on cards referencing `actorID` (with no action button).
-  - `"Gửi danh thiếp"` (`ContactCardDialog`) renders the exact same `ContactCardFace` inside `"Xem trước"` (without the outer secondary preview box or recipient action button) so senders preview the true thread card.
+- **Engraved Portrait Contact Card (`MSG-CONTACT-CARD-PORTRAIT-01`, superseding `MSG-CONTACT-CARD-ID-01`)**: Contact cards render via the shared `ContactCardFace` component (`240px` vertical portrait card) in both chat threads and `"Gửi danh thiếp"` (`ContactCardDialog` `"Xem trước"`):
+  - Top `88×238px` header band features a single-path 48-turn engraved rosette motif (`aria-hidden="true"`, omitted on unavailable cards) behind a centered `UserAvatar` portrait standing across the band's lower edge.
+  - Body centers the person's display name (`500` weight), subtitle (`"Danh thiếp"` or `"Danh thiếp · Bạn"` when `own` is true for `actorID`), and a full-width pill action `"Nhắn tin"` (`MessageCircleTextIcon`) on peer cards.
 - **Error & Unavailable Handling**:
   - Transient errors keep the pill button as `"Thử lại"`, whereas terminal errors (`403`, `404`, `503` / `feature_disabled`) surface an inline alert message and hide the action button.
-  - Unavailable member cards (`avatar === null`) apply `.conversation-card--muted`, rendering the frame, empty head, and shoulders with a muted dashed border (`border-style: dashed`).
+  - Unavailable member cards (`avatar === null`) apply `.conversation-card--muted`, rendering a pale default portrait and an unengraved band with muted borders.
 
 ## Consequences
 

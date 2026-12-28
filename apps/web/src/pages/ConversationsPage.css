@@ -196,7 +196,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 20px;
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.3;
 }
 
@@ -1340,7 +1340,7 @@
 }
 
 .conversation-tour__intro h2 strong {
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--heading-section-weight);
 }
 
 .conversation-tour__intro p {
@@ -2156,7 +2156,7 @@
   margin: 0;
   color: var(--msg-ink);
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .conversation-welcome__description {
@@ -3463,7 +3463,8 @@
 }
 
 @media (forced-colors: active) {
-  /* The card already draws `1px solid CanvasText`; no second frame. */
+  /* These cards already draw `1px solid CanvasText`; no second frame. */
+  .conversation-message__bubble:has(> .conversation-card),
   .conversation-message__bubble:has(
     > .conversation-message__content:only-child > .chat-code:only-child
   ) {
@@ -3569,189 +3570,163 @@
   color: var(--color-danger);
 }
 
-/* ---------- MSG-CONTACT-CARD-ID-01: the contact card is its icon ----------
- * IdCardIcon (lucide id-card) is a 20x14 frame with rx 2, a head (r 3)
- * whose shoulders (r 4) stand on the bottom edge at the left, and two short
- * lines on the right. The card copies it: the same 10:7 frame and corner
- * ratio, a line-weight border in place of a shadow, a head-and-shoulders
- * bust standing on the bottom edge (shoulders 4/3 of the head, as in the
- * icon) drawn white in the frame's ink line, and the label, name and action
- * as the lines on the right.
- * aspect-ratio is only a preferred size: the card is no scroll container
- * (overflow: clip is not one), so a long name or an error still grows it
- * instead of being clipped; the clip only trims the shoulders to the
- * rounded bottom corner.
+/* ---------- MSG-CONTACT-CARD-PORTRAIT-01: the contact card ----------
+ * Direction C of the canvas the owner signed off: a card in the neutral inks
+ * and hairlines of the dialogs (FIELD-PILL-01), an engraved band across its
+ * top, the portrait standing on the band's edge, the name, what the card is,
+ * and one ink action. The thread and the send dialog's preview share it.
+ * Contrast (WCAG 2.1 AA) on the card: name 19.4:1, caption 5.6:1 and error
+ * 6.5:1 in light; 12.8:1, 7.9:1 and 7.1:1 in dark. Action label: 19.4:1 in
+ * light, 16.4:1 in dark.
  */
 .conversation-card--contact {
-  /* Frame and bust share one ink line, as the icon's single stroke does
-     (near-black in light, near-white in dark). */
-  --contact-card-outline: var(--msg-ink);
-  /* The bust takes the thread's own surface: white in light, the darker
-     thread colour in dark, so it reads as cut out of the grey card. */
-  --contact-card-bust: var(--msg-surface);
-  grid-template-columns: 90px minmax(0, 1fr);
-  align-items: center;
-  gap: 0 10px;
-  /* A fixed width: the bubble shrinks to its content, so a percentage
-     would let a short name narrow the card. 248px still fits a usual
-     three-word name ("Nguyễn Văn An") on one line at 15.5px Inter. */
-  width: 248px;
-  max-width: 100%;
-  aspect-ratio: 10 / 7;
-  overflow: clip;
-  padding: 0 12px 0 14px;
-  border: 1.5px solid var(--contact-card-outline);
-  /* rx 2 on a 20-wide frame. */
-  border-radius: 24px;
-  /* The received-bubble grey, so the card stands off the white thread like
-     any other message. Text on it keeps AA: ink (14.5:1), muted #5f6875
-     (5.1:1) and danger #b4232c (5.9:1) on #f3f4f6. */
-  background: var(--msg-bubble);
-  box-shadow: none;
-  /* Anchors the corner icon. */
+  --contact-card-surface: var(--msg-surface);
+  --contact-card-band: var(--msg-fill);
+  --contact-card-shadow:
+    0 1px 2px rgb(15 23 42 / 0.05), 0 10px 28px rgb(15 23 42 / 0.07);
   position: relative;
-}
-
-/* The id-card icon in the top-left corner, above the head, in the frame's
-   ink. At 20px its 1.8 stroke on the 24 grid draws 1.5px, the frame's own
-   line. Out of the grid flow, so it never moves the bust or the photo. */
-.conversation-card__corner-icon {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  width: var(--icon-size-lg);
-  height: var(--icon-size-lg);
-  color: var(--contact-card-outline);
-}
-
-/* Unavailable: the same card, its frame and bust lines muted and
-   dashed. */
-.conversation-card--contact.conversation-card--muted {
-  --contact-card-outline: var(--msg-muted);
-}
-
-.conversation-card--contact.conversation-card--muted,
-.conversation-card--muted .conversation-card__head,
-.conversation-card--muted .conversation-card__shoulders {
-  border-style: dashed;
-}
-
-/* The bust fills the column's height so the shoulders stand on the frame. */
-.conversation-card__photo {
   display: flex;
-  align-self: stretch;
+  /* A fixed width: the bubble shrinks to its content, so a percentage would
+     let a short name narrow the card. It fits the narrowest phone. */
+  width: 240px;
+  max-width: 100%;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 3px;
+  gap: 4px;
+  overflow: clip;
+  padding: 32px 14px 14px;
+  border-color: var(--neutral-line);
+  border-radius: 24px;
+  background: var(--contact-card-surface);
+  box-shadow: var(--contact-card-shadow);
+  color: var(--neutral-ink);
+  text-align: center;
+  /* Keeps the band under the portrait and above the card's own colour. */
+  isolation: isolate;
 }
 
-.conversation-card__photo .conversation-person-avatar,
-.conversation-card__head {
-  width: 68px;
-  height: 68px;
-  flex: none;
-  border: 1.5px solid var(--contact-card-outline);
-  border-radius: 50%;
-  background: var(--contact-card-bust);
-  box-shadow: none;
+[data-theme="dark"] .conversation-card--contact {
+  --contact-card-surface: #1f2731;
+  --contact-card-band: #252e39;
+  --contact-card-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
 }
 
-/* The disc is the head: the default figure inside it would draw a second
-   person. A profile photo still fills it. */
-.conversation-card__photo
-  .user-avatar[data-avatar="default"]
-  .user-avatar__figure {
-  display: none;
-}
-
-/* Open at the bottom: the shoulders' line ends on the frame, as in the
-   icon. */
-.conversation-card__shoulders {
-  width: 90px;
-  height: 45px;
-  flex: none;
-  border: 1.5px solid var(--contact-card-outline);
-  border-bottom: 0;
-  border-radius: 45px 45px 0 0;
-  background: var(--contact-card-bust);
-}
-
-/* A profile photo already shows a head and shoulders, so it drops the drawn
-   body: one large circle, centred in the column. A photo that fails to load
-   falls back to the default avatar, and the drawn bust comes back with it. */
-.conversation-card__photo:has(> .user-avatar[data-avatar="photo"]) {
-  justify-content: center;
-}
-
-.conversation-card__photo .user-avatar[data-avatar="photo"] {
-  width: 88px;
+.conversation-card__band {
+  position: absolute;
+  z-index: -1;
   height: 88px;
+  background: var(--contact-card-band);
+  inset: 0 0 auto;
 }
 
-.conversation-card__photo:has(> .user-avatar[data-avatar="photo"])
-  > .conversation-card__shoulders {
-  display: none;
+.conversation-card__band svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.17;
+  stroke: var(--neutral-ink);
+  stroke-width: 0.6;
 }
 
-.conversation-card--contact .conversation-card__eyebrow {
-  font-size: 12px;
+.conversation-card__portrait {
+  display: flex;
+}
+
+/* A rim in the card's colour keeps the portrait clear of the engraving. */
+.conversation-card__portrait .user-avatar {
+  width: 84px;
+  height: 84px;
+  box-shadow: 0 0 0 4px var(--contact-card-surface);
+}
+
+/* Its hairline lies over the picture: under it, the white shoulders of the
+   default figure would run into the white card. */
+.conversation-card__portrait .user-avatar::after {
+  position: absolute;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--user-avatar-ring);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Someone who is no longer available: a plain band and a pale portrait. */
+.conversation-card--contact.conversation-card--muted .user-avatar {
+  --user-avatar-bg: #e9ecf0;
+}
+
+[data-theme="dark"]
+  .conversation-card--contact.conversation-card--muted
+  .user-avatar {
+  --user-avatar-bg: #2b3440;
+  --user-avatar-figure: #6b7686;
 }
 
 .conversation-card__details {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
-  justify-items: start;
-  padding: 14px 0;
+  max-width: 100%;
+  margin: 10px 0 6px;
 }
 
 .conversation-card__name {
   margin: 0;
-  color: var(--msg-ink);
-  font-size: 15.5px;
+  font-size: 18px;
   font-weight: var(--font-weight-semibold);
-  line-height: 1.3;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .conversation-card__name--muted {
   color: var(--msg-muted);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: var(--font-weight-medium);
+  letter-spacing: normal;
   line-height: 1.4;
 }
 
-/* "Bạn" on the viewer's own card, which has no action. */
-.conversation-card__chip {
-  margin-top: 2px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  /* White on the grey card. */
-  background: var(--msg-surface);
+.conversation-card__caption {
   color: var(--msg-muted);
-  font-size: 11.5px;
-  font-weight: var(--font-weight-medium);
+  font-size: 12.5px;
+  line-height: 1.35;
 }
 
 .conversation-card--contact .conversation-card__error {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 2px;
-  font-size: 12px;
   line-height: 1.4;
+  text-wrap: balance;
 }
 
-.conversation-card--contact .conversation-card__error svg {
-  width: var(--icon-size-xs);
-  height: var(--icon-size-xs);
-  flex: none;
-  margin-top: 2px;
+/* The one ink action of the dialogs, across the card. */
+.conversation-card--contact .conversation-card__action {
+  width: 100%;
+  height: 44px;
+  justify-content: center;
+  gap: 8px;
+  /* Transparent, so high contrast mode still draws the button's edge. */
+  border-color: transparent;
+  background: var(--neutral-primary);
+  color: var(--neutral-primary-ink);
+  font-size: 14px;
+  font-weight: var(--font-weight-medium);
 }
 
-/* The action is the card's last line: a compact white pill on the grey card,
-   not a footer bar. */
+.conversation-card--contact .conversation-card__action:hover {
+  background: var(--neutral-primary-hover);
+}
+
+.conversation-card--contact .conversation-card__action:focus-visible {
+  outline-color: var(--neutral-ink);
+}
+
+.conversation-card--contact .conversation-card__action svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* The action of a card in the thread: a compact pill, not a footer bar. */
 .conversation-card__action {
   display: inline-flex;
   height: 32px;
@@ -3814,6 +3789,40 @@
 .composer-card-dialog__form {
   display: grid;
   gap: 12px;
+}
+
+/* The preview makes this dialog taller than a small laptop or a phone. Its
+   buttons stay at the bottom of the box, over its lower padding, and the rest
+   scrolls away behind them; a focused control never stops there. */
+.th-dialog-content.composer-card-dialog {
+  /* The box's own padding, which sticky positions are measured from. */
+  --composer-dialog-edge: var(--space-6);
+  scroll-padding-bottom: 88px;
+}
+
+@media (max-width: 640px) {
+  .th-dialog-content.composer-card-dialog {
+    --composer-dialog-edge: var(--space-5);
+    scroll-padding-bottom: 136px;
+  }
+}
+
+.composer-card-dialog .th-dialog-footer {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--composer-dialog-edge));
+  margin: var(--space-3) 0 calc(-1 * var(--composer-dialog-edge));
+  padding: var(--space-3) 0 var(--composer-dialog-edge);
+  background: var(--color-surface);
+}
+
+.composer-card-dialog .th-dialog-footer::before {
+  position: absolute;
+  height: 20px;
+  background: linear-gradient(transparent, var(--color-surface));
+  content: "";
+  inset: -20px 0 auto;
+  pointer-events: none;
 }
 
 .composer-card-dialog__search,
@@ -3994,15 +4003,17 @@
   font-size: 13px;
 }
 
-/* MSG-CONTACT-CARD-ID-01: the preview is the sent card itself, which draws
-   its own frame, so the label and card sit bare, without a second box. */
+/* The preview is the sent card itself, which draws its own frame, so the
+   label and card sit bare, without a second box; the card in the middle, as
+   its own parts are. */
 .composer-card-dialog__preview {
   display: grid;
-  gap: 6px;
-  justify-items: start;
+  gap: 8px;
+  justify-items: center;
 }
 
 .composer-card-dialog__preview-label {
+  justify-self: start;
   font-size: 11.5px;
   font-weight: var(--font-weight-semibold);
 }
@@ -4133,9 +4144,6 @@
 
 @media (forced-colors: active) {
   .conversation-card,
-  .conversation-card__photo .conversation-person-avatar,
-  .conversation-card__head,
-  .conversation-card__shoulders,
   .conversation-card__action,
   .composer-duration span {
     border-color: CanvasText;
@@ -4146,6 +4154,11 @@
   .composer-card-dialog__search:focus-within,
   .composer-card-dialog__field:focus-within {
     outline: 2px solid Highlight;
+  }
+
+  /* Decoration in one faint ink: system colours leave nothing to draw. */
+  .conversation-card__band {
+    display: none;
   }
 }
 

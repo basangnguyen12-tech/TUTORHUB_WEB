@@ -592,9 +592,9 @@
 .media-p403-studio .media-p403-side h1 {
   margin: 0 0 24.2px;
   color: var(--prejoin-text);
-  font-size: 28.6px;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.01em;
+  font-size: var(--heading-page-size);
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.2;
   text-align: center;
 }

@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, LoaderCircle } from "lucide-react";
+import { ArrowRight, LoaderCircle, RotateCcw } from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -108,15 +108,10 @@ function ContactCardView({
       avatar={avatar(name, userID)}
       label={t("conversations.contactCardLabel", { name })}
       name={name}
+      own={self}
     >
-      {self && (
-        <span className="conversation-card__chip">
-          {t("conversations.contactCardYou")}
-        </span>
-      )}
       {error && (
         <p className="conversation-card__error" role="alert">
-          <CircleAlert aria-hidden="true" />
           {t(error)}
         </p>
       )}
@@ -133,6 +128,8 @@ function ContactCardView({
               aria-hidden="true"
               className="conversation-card__spin"
             />
+          ) : error ? (
+            <RotateCcw aria-hidden="true" />
           ) : (
             <MessageCircleTextIcon />
           )}

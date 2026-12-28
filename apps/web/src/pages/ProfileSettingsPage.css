@@ -300,9 +300,9 @@
 .ps-hero h1 {
   margin: 6px 0 0;
   color: var(--ps-heading);
-  font-size: 32px;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.024em;
+  font-size: var(--heading-page-size);
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.18;
   text-wrap: balance;
 }
@@ -620,9 +620,8 @@ html:has(.ps-rail) {
 .profile-panel h2 {
   margin: 0;
   color: var(--color-text);
-  font-size: 17px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.008em;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
   line-height: 1.35;
 }
 
@@ -991,7 +990,7 @@ svg.ps-choice__art {
 .profile-avatar h3 {
   margin: 0 0 6px;
   font-size: 14.5px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.4;
 }
 
@@ -1147,7 +1146,7 @@ svg.ps-choice__art {
   padding: 0;
   color: var(--color-text);
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .profile-password__fields {
@@ -1228,7 +1227,7 @@ svg.ps-choice__art {
   margin: 0;
   color: var(--color-text);
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .security-methods__list,
@@ -1453,7 +1452,7 @@ svg.ps-choice__art {
   margin: 0;
   color: var(--color-text);
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .mfa-enroll__title:focus {
@@ -1964,10 +1963,6 @@ svg.ps-choice__art {
 
   .page-content.profile-settings {
     padding-top: 16px;
-  }
-
-  .ps-hero h1 {
-    font-size: 24px;
   }
 
   .ps-hero__account {

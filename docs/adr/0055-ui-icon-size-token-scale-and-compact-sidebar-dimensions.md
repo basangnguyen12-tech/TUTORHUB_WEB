@@ -34,9 +34,9 @@ Define four theme-independent icon size tokens on `:root`:
 - Toolbars that use `32px` (`sm`) hit targets alongside `18px` navigation icons (such as `.conversations-page__icon-action` and `.conversation-thread-tools__button`) set `--th-icon-button-icon-size: var(--icon-size-md)` (`18px`).
 - Migrate `ConversationsPage.css` (38 rules) and `ConversationInfoPanel.css` (15 rules, with `36px` quick-action circles) to `var(--icon-size-*)` in Slice 1; remaining screens follow incrementally per `.tmp/icon-size-scale/AUDIT.md`.
 
-### 3. `240px` Expanded Sidebar, Compact Collapsed Rail, and Composer Bottom Margin
+### 3. `216px` Expanded Sidebar, Compact Collapsed Rail, and Composer Bottom Margin
 
-- Set `.app-sidebar { --app-sidebar-width: 15rem; }` (`240px`) across all desktop viewports (removing the redundant `@media (max-width: 900px)` `15rem` override).
+- Set `.app-sidebar { --app-sidebar-width: 13.5rem; }` (`216px`, refined from `240px` / `15rem` on 2026-12-28 — as compact as navigation labels allow in both `vi` and `en` without truncation, with `title={displayName}` on the account footer name for long user names).
 - In `.app-sidebar--collapsed` (`>= 681px`), tighten navigation, search, and utility button height from `38px → 34px` (`44px` width preserved, `36px` vertical pitch), group gap from `16px → 10px`, divider margin to `2px 0 6px`, and unread dot offset to `top: 5px`.
 - Reduce `.conversation-composer` and `.conversation-composer-locked` bottom margin from `16px → 8px` on desktop and `12px → 6px` on mobile.
 

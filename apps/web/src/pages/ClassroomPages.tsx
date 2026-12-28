@@ -457,7 +457,7 @@ export function ClassroomListPage() {
                 <Button
                   aria-expanded={isCreateOpen}
                   aria-haspopup="dialog"
-                  className="classroom-primary-action classin-cta"
+                  className="classroom-primary-action classin-cta classin-cta--green"
                   disabled={!createAvailability.available}
                   leadingIcon={<Plus />}
                   onClick={() => setIsCreateOpen(true)}
@@ -1847,7 +1847,7 @@ function CreateClassDialog({
 
           <div className="classin-dialog__footer">
             <Button
-              className="classin-cta"
+              className="classin-cta classin-cta--green"
               data-ready={normalizedTitle ? "true" : "false"}
               disabled={!available}
               loading={pending}
@@ -2073,7 +2073,7 @@ function ClassroomEmptyState({
       <p>{description}</p>
       {canCreate && (
         <Button
-          className="classin-cta"
+          className="classin-cta classin-cta--green"
           leadingIcon={<Plus />}
           onClick={onCreate}
           size="sm"

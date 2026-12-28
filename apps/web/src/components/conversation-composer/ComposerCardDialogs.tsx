@@ -32,8 +32,8 @@ import { ContactCardFace } from "./ContactCardFace";
 
 /**
  * MSG-COMPOSER-TOOLS-01: pick one contact, preview the card, send it. The
- * server re-checks that the contact is shareable. MSG-CONTACT-CARD-ID-01:
- * the preview is the same card face the thread shows.
+ * server re-checks that the contact is shareable. The preview is the same
+ * card face the thread shows.
  */
 export function ContactCardDialog({
   actorID,

@@ -98,6 +98,9 @@
   color: var(--ci-ready-off-ink);
 }
 
+/* Creating a class and entering a room are green here and on Overview, like
+   "Vào lớp học" in Messages; other main actions, such as activating a class,
+   stay ink. */
 .th-button.classin-cta--green {
   border-color: var(--ci-green);
   background: var(--ci-green);
@@ -107,6 +110,13 @@
 .th-button.classin-cta--green:hover:not(:disabled) {
   border-color: var(--ci-green-hover);
   background: var(--ci-green-hover);
+}
+
+/* A form that is not ready keeps its grey button under the pointer: its dark
+   label would be lost on the hover colours above. */
+.th-button.classin-cta[data-ready="false"]:hover:not(:disabled) {
+  border-color: var(--ci-ready-off);
+  background: var(--ci-ready-off);
 }
 
 .th-button.classin-secondary-pill {
@@ -648,7 +658,7 @@
   margin: 0;
   overflow: hidden;
   font-size: 15.5px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -728,14 +738,21 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.class-card .classroom-live-action:hover,
-.class-card .classroom-quick-launch .th-button:hover:not(:disabled),
 .class-card .class-activate-action .th-button:hover:not(:disabled) {
   background: var(--ci-cta-hover);
 }
 
-.class-card .classroom-live-action span {
-  border-color: var(--ci-cta-ink);
+.class-card .classroom-live-action,
+.class-card .classroom-quick-launch .th-button {
+  border-color: var(--ci-green);
+  background: var(--ci-green);
+  color: #ffffff;
+}
+
+.class-card .classroom-live-action:hover,
+.class-card .classroom-quick-launch .th-button:hover:not(:disabled) {
+  border-color: var(--ci-green-hover);
+  background: var(--ci-green-hover);
 }
 
 .class-card__details {
@@ -839,7 +856,8 @@
   text-align: center;
 }
 
-.classroom-empty-state svg {
+/* The picture only: the button below it has an icon of its own. */
+.classroom-empty-state > svg {
   width: 160px;
   height: auto;
   margin-bottom: 14px;
@@ -847,7 +865,7 @@
 
 .classroom-page .classroom-empty-state h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--heading-section-size);
 }
 
 .classroom-page .classroom-empty-state p {
@@ -1694,10 +1712,11 @@
 
 .classroom-detail .classroom-detail__header h1 {
   margin: 0;
-  font-size: 24px;
-  font-weight: var(--font-weight-bold);
+  font-size: min(24px, var(--heading-page-size));
+  font-weight: var(--heading-page-weight);
   line-height: 1.25;
   overflow-wrap: anywhere;
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .classroom-detail__meta {
@@ -1788,17 +1807,18 @@
 .classroom-detail__actions .classroom-live-action {
   min-height: 38px;
   padding: 0 16px;
-  border: 1px solid var(--ci-cta);
+  border: 1px solid var(--ci-green);
   border-radius: 999px;
-  background: var(--ci-cta);
-  color: var(--ci-cta-ink);
+  background: var(--ci-green);
+  color: #ffffff;
 }
 
 .classroom-detail__actions
   .classroom-quick-launch
   .th-button:hover:not(:disabled),
 .classroom-detail__actions .classroom-live-action:hover {
-  background: var(--ci-cta-hover);
+  border-color: var(--ci-green-hover);
+  background: var(--ci-green-hover);
 }
 
 /* Draft / archived reminder banner. */
@@ -2033,7 +2053,7 @@
   margin: 0;
   color: var(--ci-ink);
   font-size: 14.5px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -2176,7 +2196,7 @@
   margin: 0;
   color: var(--ci-ink);
   font-size: 14px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
 }
 
 .classroom-rail-card__head h2 {

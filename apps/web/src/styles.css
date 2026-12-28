@@ -76,6 +76,16 @@ body {
   margin: 0;
 }
 
+/* TYPE-CALM-01: a heading without a weight of its own would fall back to the
+   browser's bold. `:where` lets any class still set another one. */
+:where(h1) {
+  font-weight: var(--heading-page-weight);
+}
+
+:where(h2, h3, h4, h5, h6) {
+  font-weight: var(--heading-section-weight);
+}
+
 button,
 select,
 input,
@@ -270,8 +280,10 @@ textarea:focus-visible {
 /* NAV-SIDEBAR-SAAS-03: neutral zinc palette from the approved design
    (light; the dark set applies wherever `data-theme="dark"` wraps it). */
 .app-sidebar {
-  /* 240px: the width narrow screens already used, now on every desktop. */
-  --app-sidebar-width: 15rem;
+  /* 216px: as narrow as the labels allow in both languages, so the page gets
+     the rest. Only long workspace and account names are cut; hovering shows
+     them in full. */
+  --app-sidebar-width: 13.5rem;
   --app-sidebar-bg: #f7f7f8;
   --app-sidebar-line: #e6e6ea;
   --app-sidebar-card: #ffffff;
@@ -359,7 +371,7 @@ textarea:focus-visible {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 /* NAV-SIDEBAR-SAAS-02: "TutorHub" title over the active workspace name.
@@ -393,9 +405,9 @@ textarea:focus-visible {
   min-height: 50px;
   flex: 1 1 auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  padding: 6px 8px 6px 7px;
+  padding: 6px 6px 6px 7px;
   border: 0;
   border-radius: 11px;
   background: transparent;
@@ -1121,13 +1133,15 @@ textarea:focus-visible {
   transform: translateX(14px);
 }
 
+/* The portrait lines up with the cards above it, and the name gets what is
+   left. */
 .app-sidebar__bottom {
   display: flex;
   flex: none;
   align-items: center;
   gap: 8px;
   margin: 0 -12px -14px;
-  padding: 12px 12px 14px;
+  padding: 12px 8px 14px;
   border-top: 1px solid var(--app-sidebar-line);
 }
 
@@ -1136,9 +1150,9 @@ textarea:focus-visible {
   min-width: 0;
   flex: 1 1 auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  padding: 4px 8px 4px 4px;
+  padding: 4px 6px 4px 4px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -2487,9 +2501,11 @@ textarea:focus-visible {
 .workspace-onboarding__intro h1,
 .workspace-selection > header h1 {
   margin: 0;
-  font-size: 36px;
+  font-size: var(--heading-page-size);
   line-height: 1.16;
   text-wrap: balance;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .workspace-onboarding__intro > span,
@@ -2536,7 +2552,8 @@ textarea:focus-visible {
 
 .workspace-form__heading h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
 }
 
 .workspace-form__heading p {
@@ -2899,9 +2916,11 @@ textarea:focus-visible {
 
 .page-heading h1 {
   margin: 0;
-  font-size: 34px;
+  font-size: var(--heading-page-size);
   line-height: 1.16;
   text-wrap: balance;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .page-heading > span,
@@ -2950,7 +2969,8 @@ textarea:focus-visible {
 .service-section h2,
 .prepared-section h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
 }
 
 .service-section__heading {
@@ -3137,9 +3157,11 @@ textarea:focus-visible {
 .classroom-heading h1,
 .classroom-detail__header h1 {
   margin: 0;
-  font-size: 34px;
+  font-size: var(--heading-page-size);
   line-height: 1.16;
   text-wrap: balance;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .classroom-heading > div > span {
@@ -3239,7 +3261,8 @@ textarea:focus-visible {
 
 .class-create-panel__heading h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
 }
 
 .class-create-panel__heading p {
@@ -3398,7 +3421,8 @@ textarea:focus-visible {
 
 .classroom-index__heading h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
 }
 
 .classroom-index__heading p {
@@ -3577,7 +3601,8 @@ textarea:focus-visible {
 
 .classroom-detail__section h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
 }
 
 .classroom-detail__facts {
@@ -3685,6 +3710,10 @@ textarea:focus-visible {
 
 .class-management__panel-heading {
   margin-bottom: 22px;
+}
+
+.class-management__panel h2 {
+  font-size: var(--heading-section-size);
 }
 
 .class-management__panel h2,
@@ -3821,8 +3850,10 @@ textarea:focus-visible {
 
 .media-prejoin-heading h1 {
   margin: 0;
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: var(--heading-page-size);
   line-height: 1.12;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .media-prejoin-heading > span {
@@ -4197,7 +4228,9 @@ textarea:focus-visible {
 
 .media-room-disconnected h1 {
   margin: 0;
-  font-size: 30px;
+  font-size: var(--heading-page-size);
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .media-room-disconnected span {
@@ -4246,7 +4279,9 @@ textarea:focus-visible {
 
 .media-room-recovery h1 {
   margin: 0;
-  font-size: 30px;
+  font-size: var(--heading-page-size);
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .media-room-recovery span {
@@ -4293,9 +4328,11 @@ textarea:focus-visible {
 
 .route-state h1 {
   margin: 0;
-  font-size: 32px;
+  font-size: var(--heading-page-size);
   line-height: 1.18;
   text-wrap: balance;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .route-state > section > span {
@@ -4519,11 +4556,6 @@ textarea:focus-visible {
     margin-bottom: 32px;
   }
 
-  .page-heading h1,
-  .route-state h1 {
-    font-size: 28px;
-  }
-
   .module-list {
     grid-template-columns: 1fr;
   }
@@ -4551,11 +4583,6 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
     gap: 42px;
     padding: 40px 18px 54px;
-  }
-
-  .workspace-onboarding__intro h1,
-  .workspace-selection > header h1 {
-    font-size: 29px;
   }
 
   .workspace-selection {
@@ -4597,11 +4624,6 @@ textarea:focus-visible {
 
   .classroom-list-controls .th-field {
     width: 100%;
-  }
-
-  .classroom-heading h1,
-  .classroom-detail__header h1 {
-    font-size: 28px;
   }
 
   .class-create-panel {
@@ -4966,9 +4988,10 @@ textarea:focus-visible {
 
 .membership-invitation-card h1 {
   margin: 0 0 28px;
-  font-size: clamp(28px, 5vw, 40px);
-  letter-spacing: -0.035em;
+  font-size: var(--heading-page-size);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.05;
+  font-weight: var(--heading-page-weight);
 }
 
 .membership-invitation-card__content {
@@ -5107,9 +5130,10 @@ textarea:focus-visible {
 
 .external-calendar-rsvp-card h1 {
   margin: 0 0 28px;
-  font-size: clamp(28px, 5vw, 40px);
-  letter-spacing: -0.035em;
+  font-size: var(--heading-page-size);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.05;
+  font-weight: var(--heading-page-weight);
 }
 
 .external-calendar-rsvp-card__content {
@@ -5358,9 +5382,10 @@ textarea:focus-visible {
 
 .public-availability-card h1 {
   margin: 0;
-  font-size: clamp(27px, 4vw, 38px);
-  letter-spacing: -0.035em;
+  font-size: var(--heading-page-size);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.1;
+  font-weight: var(--heading-page-weight);
 }
 
 .public-availability-card__description {
@@ -5610,7 +5635,8 @@ textarea:focus-visible {
 
 .public-availability-card__empty h2 {
   margin: 0 0 7px;
-  font-size: 17px;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
 }
 
 .public-availability-card__empty p {
@@ -5646,8 +5672,10 @@ textarea:focus-visible {
 
 .media-p403-heading h1 {
   margin: 0;
-  font-size: clamp(28px, 4vw, 44px);
+  font-size: var(--heading-page-size);
   line-height: 1.1;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .media-p403-heading > span {

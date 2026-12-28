@@ -150,9 +150,11 @@
 }
 
 .calendar-page__header h1 {
-  font-size: clamp(1.75rem, 3vw, 2.65rem);
+  font-size: var(--heading-page-size);
   line-height: 1.05;
   margin: 0;
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .calendar-page__header span {
@@ -184,7 +186,7 @@
 }
 
 .calendar-mini-month h2 {
-  font-size: 1rem;
+  font-size: 0.9375rem;
   margin: 0 0 0.8rem;
   text-transform: capitalize;
 }
@@ -311,7 +313,7 @@
 }
 
 .calendar-toolbar__range {
-  font-size: clamp(0.95rem, 1.7vw, 1.2rem);
+  font-size: clamp(0.95rem, 1.7vw, 1.0625rem);
   margin: 0 0 0 0.4rem;
 }
 
@@ -515,7 +517,7 @@
 }
 
 .calendar-agenda__heading h2 {
-  font-size: 1.15rem;
+  font-size: var(--heading-section-size);
   margin: 0;
 }
 

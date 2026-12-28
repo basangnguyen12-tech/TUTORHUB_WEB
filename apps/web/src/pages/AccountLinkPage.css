@@ -34,9 +34,10 @@
 .account-link-card h1 {
   margin: 0 0 24px;
   color: var(--sign-in-text);
-  font-size: clamp(24px, 4vw, 32px);
-  letter-spacing: -0.02em;
+  font-size: var(--heading-page-size);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.2;
+  font-weight: var(--heading-page-weight);
 }
 
 .account-link-card__content {

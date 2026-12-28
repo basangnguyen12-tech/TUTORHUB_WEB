@@ -20,12 +20,21 @@
   --line-height-heading: 1.35;
   --line-height-body: 1.6;
   /* ADR-0051 D4: four steps only, never >= 800. Bold (700) is for large
-     numerals, page/hero titles, inline emphasis and <=10px micro-labels;
-     controls, pills, table headers and subheadings use medium/semibold. */
+     numerals, inline emphasis and <=10px micro-labels; controls, pills and
+     table headers use medium/semibold. Headings follow TYPE-CALM-01 below. */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
+  /* TYPE-CALM-01: the larger a heading, the lighter it is set, as on the big
+     platforms. A page title is regular and the titles inside a page are
+     medium; semibold is left to dialogs, buttons and small labels. */
+  --heading-page-size: 1.625rem;
+  --heading-page-size-sm: 1.375rem;
+  --heading-page-weight: var(--font-weight-regular);
+  --heading-page-tracking: -0.01em;
+  --heading-section-size: 1rem;
+  --heading-section-weight: var(--font-weight-medium);
 
   /* Spacing */
   --space-0: 0;
@@ -158,6 +167,13 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
+}
+
+/* Page titles step down on phones. */
+@media (max-width: 680px) {
+  :root {
+    --heading-page-size: var(--heading-page-size-sm);
+  }
 }
 
 [data-theme="dark"] {

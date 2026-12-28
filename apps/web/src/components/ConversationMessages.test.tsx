@@ -2128,26 +2128,33 @@ describe("ConversationMessages", () => {
         card.querySelector('.user-avatar[data-avatar="default"]'),
       ).not.toBeNull();
       expect(card).not.toHaveTextContent("NA");
-      // MSG-CONTACT-CARD-ID-01: the avatar is the head of a drawn bust.
+      // MSG-CONTACT-CARD-PORTRAIT-01: the portrait and the engraved band are
+      // decoration beside the name.
       expect(
         card.querySelector(
-          '.conversation-card__photo[aria-hidden="true"] .conversation-card__shoulders',
+          '.conversation-card__portrait[aria-hidden="true"] .user-avatar',
         ),
       ).not.toBeNull();
+      expect(
+        card.querySelector('.conversation-card__band[aria-hidden="true"] path'),
+      ).not.toBeNull();
+      expect(within(card).getByText("Contact card")).toBeVisible();
       const unavailable = screen.getByRole("region", {
         name: "This person is no longer available",
       });
       expect(unavailable).not.toHaveTextContent("Message");
-      // No avatar: an empty head, still standing on its shoulders.
+      // Nobody to show: the default portrait, and a band without engraving.
       expect(
-        unavailable.querySelector(".conversation-card__head"),
+        unavailable.querySelector('.user-avatar[data-avatar="default"]'),
       ).not.toBeNull();
-      expect(unavailable.querySelector(".user-avatar")).toBeNull();
+      expect(
+        unavailable.querySelector(".conversation-card__band path"),
+      ).toBeNull();
       const own = screen.getByRole("region", {
         name: "Contact card for TutorHub Teacher",
       });
       expect(within(own).queryByRole("button")).not.toBeInTheDocument();
-      expect(within(own).getByText("You")).toBeVisible();
+      expect(within(own).getByText("Your contact card")).toBeVisible();
       // Message text never produces an actionable card.
       expect(
         screen.getAllByRole("region", { name: /^Contact card for/ }),
@@ -2319,14 +2326,14 @@ describe("ConversationMessages", () => {
       fireEvent.click(
         within(dialog).getByRole("radio", { name: /TutorHub Student/ }),
       );
-      // MSG-CONTACT-CARD-ID-01: the preview is the card the thread will show,
-      // without the recipients' action.
+      // MSG-CONTACT-CARD-PORTRAIT-01: the preview is the card the thread will
+      // show, without the recipients' action.
       const preview = within(dialog).getByRole("region", {
         name: /^Contact card for TutorHub Student/,
       });
       expect(preview).toHaveTextContent("Contact card");
       expect(
-        preview.querySelector(".conversation-card__shoulders"),
+        preview.querySelector(".conversation-card__band path"),
       ).not.toBeNull();
       expect(within(preview).queryByRole("button")).not.toBeInTheDocument();
       fireEvent.click(send);

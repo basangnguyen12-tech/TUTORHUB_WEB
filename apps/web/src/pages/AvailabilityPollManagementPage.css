@@ -76,6 +76,10 @@
   color: var(--color-text);
 }
 
+.availability-poll-management__panel-heading h2 {
+  font-size: var(--heading-section-size);
+}
+
 .availability-poll-management__panel-heading p,
 .availability-poll-management__subpanel > p,
 .availability-poll-management__detail header p {
@@ -224,7 +228,9 @@
 
 .availability-poll-management__detail header h2 {
   margin: var(--space-1) 0;
-  font-size: var(--font-size-2xl);
+  font-size: var(--heading-page-size-sm);
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
 }
 
 .availability-poll-management__facts {
@@ -280,7 +286,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--font-size-lg);
+  font-size: var(--heading-section-size);
 }
 
 .availability-poll-management__subpanel h3 svg {

@@ -9,7 +9,7 @@
  * too pale to be a shape on its own, so it always carries its dark `on` ink.
  *
  * Columns split on the screen's width; tiles inside a card follow the card's
- * own width, because the sidebar takes 240px, 76px or nothing.
+ * own width, because the sidebar takes 216px, 76px or nothing.
  */
 
 /* ---------- Palette ---------- */
@@ -411,9 +411,9 @@
 .ws-hero h1 {
   margin: 6px 0 0;
   color: var(--ws-heading);
-  font-size: 34px;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: -0.024em;
+  font-size: var(--heading-page-size);
+  font-weight: var(--heading-page-weight);
+  letter-spacing: var(--heading-page-tracking);
   line-height: 1.18;
   text-wrap: balance;
 }
@@ -685,9 +685,8 @@ html:has(.ws-controls[data-changed]) {
 .ws-card h2 {
   margin: 0;
   color: var(--color-text);
-  font-size: 17px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.008em;
+  font-size: var(--heading-section-size);
+  font-weight: var(--heading-section-weight);
   line-height: 1.35;
 }
 
@@ -865,7 +864,7 @@ html:has(.ws-controls[data-changed]) {
 .ws-alpha__terms h3 {
   margin: 0;
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.4;
 }
 
@@ -1012,7 +1011,7 @@ html:has(.ws-controls[data-changed]) {
   flex: 1 1 auto;
   margin: 0;
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--heading-section-weight);
   line-height: 1.35;
 }
 
@@ -1666,10 +1665,6 @@ html:has(.ws-controls[data-changed]) {
 @media (max-width: 680px) {
   .page-content.workspace-management {
     padding-top: 16px;
-  }
-
-  .ws-hero h1 {
-    font-size: 27px;
   }
 
   /* Below the phone's own sticky top bar. */

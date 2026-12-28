@@ -54,7 +54,10 @@ Remove the local `--font-family-sans` override in `apps/web/src/pages/ClassroomR
    --font-weight-semibold: 600;
    --font-weight-bold: 700;
    ```
-   - `700` (`--font-weight-bold`) is reserved for large numerals/KPIs, primary hero/page titles, inline semantic emphasis (`<strong>`/`<b>`), or micro-labels (e.g. 9px file-extension badges) that require extra stroke mass for legibility; dense UI controls, buttons, pills, table headers, and subheadings use `500` or `600`.
+   - **Updated (`TYPE-CALM-01`, 2026-12-28)**: Headings follow an inverse size-to-weight calm hierarchy via `--heading-*` tokens in `packages/design-tokens/src/tokens.css` and `:where(h1)` / `:where(h2, h3, h4, h5, h6)` defaults in `apps/web/src/styles.css` (preventing unstyled headings from falling back to browser `700` bold):
+     - Page titles & hero greetings (`h1`): `--heading-page-size` (`1.625rem` / `26px`, stepping down to `--heading-page-size-sm: 1.375rem` / `22px` at `<= 680px`), `--heading-page-weight: var(--font-weight-regular)` (`400`), `--heading-page-tracking: -0.01em` (Overview next-session title `20px` at `400`).
+     - Section headings (`h2`–`h6`, `--heading-section-size: 1rem` / `16px`) and class/card titles: `--heading-section-weight: var(--font-weight-medium)` (`500`).
+     - `600` (`--font-weight-semibold`) is reserved for dialog titles, buttons, pills, table headers, and compact labels; `700` (`--font-weight-bold`) is reserved strictly for large numerals/KPIs, inline semantic emphasis (`<strong>`/`<b>`), `<= 10px` micro-labels (such as `9px` file-extension badges), and `/sign-in`'s brand marketing headline (Lavie Markdown responses also retain their prose heading hierarchy).
    - Remove `--font-weight-dialog-action` and point dialog button rules (`packages/ui/src/styles.css`, `ClassroomFilesTool.css`) to `var(--font-weight-medium)`.
 2. **Mandatory codebase-wide migration in the same task**: Convert all ~490 hardcoded numeric `font-weight` declarations across UI stylesheets in `apps/web/src/**/*.css` (excluding `@font-face { font-weight: 100 900; }` range descriptors in `apps/web/src/features/media/notoEmojiFont.css`) and `packages/ui/src/**/*.css` to `var(--font-weight-*)`:
    - `400` → `var(--font-weight-regular)`

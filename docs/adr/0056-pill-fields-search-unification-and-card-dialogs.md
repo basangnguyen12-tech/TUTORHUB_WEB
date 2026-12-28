@@ -27,7 +27,7 @@
   - `DialogContent` accepts `icon?: ReactNode` and `size?: "md" | "lg"` (`440px` default, `600px` for side-by-side form rows). When `icon` is provided, it renders in a `40px` decorative circular badge (`aria-hidden="true"`) above the title and marks `.th-dialog-content--card`.
   - Using `:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)` (zero extra specificity so feature classes still override cleanly), dialog buttons render as pills (`--radius-full`) with one ink primary CTA (`--neutral-primary`), hairline secondary actions, and high-contrast `danger` actions.
   - `DrawerContent` with `icon` slides in as the same `--radius-xl` floating card inset `12px` (`--space-3`) from viewport edges; page-embedded drawers without `icon` (`ChatBoardPanel`, live classroom tools) retain their panel geometry.
-- **Explicit visual exceptions**: `/sign-in` retains its brand emerald CTA accent, and live classroom / prejoin studio surfaces retain their dark studio palette and focus ring on top of pill field geometry.
+- **Explicit visual exceptions**: **Create Class** and **Join/Start Room** primary CTAs across Classrooms, Class Detail, Overview, and the Create Class dialog use solid emerald `#15803d` (hover `#166534`) with white text in both themes; `/sign-in` retains its brand emerald CTA accent; and live classroom / prejoin studio surfaces retain their dark studio palette and focus ring on top of pill field geometry.
 
 ### 3. Shared `SearchField` & Search-Mode State (`apps/web/src`)
 
