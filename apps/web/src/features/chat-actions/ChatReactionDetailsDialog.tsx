@@ -70,7 +70,7 @@ export function ChatReactionDetailsDialog({
 }: {
   /** Author of the message the reactions are on. */
   authorName: string;
-  avatar: () => ReactNode;
+  avatar: (avatarURL?: string | null) => ReactNode;
   conversationID: string;
   messageID: string;
   /** Takes back the viewer's reactions; shown only when they reacted. */
@@ -262,7 +262,7 @@ export function ChatReactionDetailsDialog({
                   data-self="true"
                   key="self"
                 >
-                  {avatar()}
+                  {avatar(list.data?.pages[0]?.viewer?.avatar_url)}
                   <span className="chat-reaction-person__name">
                     {t("chatActions.reactionYou")}
                   </span>
@@ -286,7 +286,7 @@ export function ChatReactionDetailsDialog({
                     data-former={item.active_member ? undefined : "true"}
                     key={item.user_id ?? `former-${index}`}
                   >
-                    {avatar()}
+                    {avatar(item.active_member ? item.avatar_url : undefined)}
                     <span className="chat-reaction-person__name">
                       {item.active_member && item.display_name
                         ? item.display_name

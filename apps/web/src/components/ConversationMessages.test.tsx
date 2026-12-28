@@ -2470,6 +2470,25 @@ describe("MSG-AVATAR-SEARCH-CLASSIN-01 ConversationAvatar", () => {
     expect(container.querySelector(".class-cover-art")).toBeNull();
   });
 
+  it("draws a direct chat with peer_avatar_url as a photo avatar", () => {
+    const { container } = render(
+      <ConversationAvatar
+        conversation={{
+          ...conversation,
+          peer_avatar_url: "/api/v1/users/peer-1/avatar?v=abcd1234",
+        }}
+        size="md"
+      />,
+    );
+    const avatar = container.firstElementChild;
+    expect(avatar).toHaveAttribute("data-avatar", "photo");
+    const img = container.querySelector("img.user-avatar__photo");
+    expect(img).toHaveAttribute(
+      "src",
+      "/api/v1/users/peer-1/avatar?v=abcd1234",
+    );
+  });
+
   it("uses the class cover for a class and for a room of that class", () => {
     const classView = render(
       <ConversationAvatar

@@ -81,14 +81,15 @@ type ServiceAPI interface {
 }
 
 type Service struct {
-	registry   *ProviderRegistry
-	federation FederationConfig
-	repository Repository
-	provider   Provider
-	crypto     *Crypto
-	authorizer policy.Authorizer
-	config     ServiceConfig
-	clock      func() time.Time
+	registry    *ProviderRegistry
+	federation  FederationConfig
+	repository  Repository
+	provider    Provider
+	crypto      *Crypto
+	authorizer  policy.Authorizer
+	config      ServiceConfig
+	clock       func() time.Time
+	avatarStore AvatarObjectStore
 }
 
 func NewService(
@@ -329,7 +330,11 @@ func (service *Service) GetProfile(
 	if err := validatePrincipal(principal); err != nil {
 		return User{}, err
 	}
-	return service.repository.GetProfile(ctx, principal.User.ID)
+	user, err := service.repository.GetProfile(ctx, principal.User.ID)
+	if err != nil {
+		return User{}, err
+	}
+	return withAvatarURL(user), nil
 }
 
 func (service *Service) UpdateProfile(
@@ -344,13 +349,17 @@ func (service *Service) UpdateProfile(
 	if err != nil {
 		return User{}, err
 	}
-	return service.repository.UpdateProfile(
+	user, err := service.repository.UpdateProfile(
 		ctx,
 		principal.SessionID,
 		principal.User.ID,
 		normalized,
 		service.clock().UTC(),
 	)
+	if err != nil {
+		return User{}, err
+	}
+	return withAvatarURL(user), nil
 }
 
 func (service *Service) ListIdentities(

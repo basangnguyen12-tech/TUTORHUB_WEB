@@ -1555,6 +1555,7 @@ RETURNING id, email, display_name, locale, timezone, COALESCE(avatar_object_key,
 		}
 		return User{}, fmt.Errorf("update profile: %w", err)
 	}
+	profile = withAvatarURL(profile)
 
 	if err := insertIdentityEvent(
 		queryContext,
@@ -1925,7 +1926,7 @@ WHERE id = $1 AND status = 'active'`,
 		}
 		return User{}, fmt.Errorf("get profile: %w", err)
 	}
-	return profile, nil
+	return withAvatarURL(profile), nil
 }
 
 func lockOwnedSession(
@@ -2136,6 +2137,7 @@ WHERE id = $1 AND status = 'active'`,
 		}
 		return Principal{}, fmt.Errorf("load session user: %w", err)
 	}
+	principal.User = withAvatarURL(principal.User)
 
 	rows, err := transaction.Query(
 		ctx,

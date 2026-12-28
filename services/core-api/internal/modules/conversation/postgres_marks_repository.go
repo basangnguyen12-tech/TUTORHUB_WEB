@@ -495,6 +495,9 @@ LIMIT $6`,
 			}
 		}
 	}
+	if err := applyStarredMessageAvatars(queryContext, transaction, access.TenantID, items); err != nil {
+		return starredListResult{}, err
+	}
 	result.Items = items
 	if err := transaction.Commit(queryContext); err != nil {
 		return starredListResult{}, fmt.Errorf("commit starred message list: %w", err)

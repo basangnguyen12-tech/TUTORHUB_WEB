@@ -49,6 +49,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  Upload,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -59,6 +60,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -66,6 +68,7 @@ import { useLocation, useNavigate } from "react-router";
 import {
   useAuthProvidersQuery,
   useBeginIdentityLink,
+  useDeleteAvatar,
   useIdentitiesQuery,
   useLinkProviderIdentity,
   usePasswordStatusQuery,
@@ -73,6 +76,7 @@ import {
   useUnlinkIdentity,
   useUpdateMyPassword,
   useUpdateProfile,
+  useUploadAvatar,
   type LinkableProvider,
 } from "../app/profile";
 import { useI18n, type TranslationKey } from "../app/i18n";
@@ -108,6 +112,7 @@ import {
 } from "../components/MembershipInvitationPanel";
 import { StepUpAuthDialog } from "../components/StepUpAuthDialog";
 import { SystemSettingsCard } from "../components/SystemSettingsCard";
+import { UserAvatar } from "../components/UserAvatar";
 import { PhoneSettingsCard } from "./PhoneSettingsCard";
 import { TwoFactorSettingsCard } from "./TwoFactorSettingsCard";
 import "./ProfileSettingsPage.css";
@@ -147,8 +152,11 @@ function ProfileDetailsForm({ user }: { user: UserProfile }) {
   const { t } = useI18n();
   const session = useSession();
   const updateProfile = useUpdateProfile();
+  const uploadAvatar = useUploadAvatar();
+  const deleteAvatar = useDeleteAvatar();
   const displayNameRef = useRef<HTMLInputElement>(null);
   const timezoneRef = useRef<HTMLInputElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [displayName, setDisplayName] = useState(user.display_name);
   const [locale, setLocale] = useState<"vi" | "en">(
     user.locale === "en" ? "en" : "vi",
@@ -157,8 +165,74 @@ function ProfileDetailsForm({ user }: { user: UserProfile }) {
   const [avatarObjectKey, setAvatarObjectKey] = useState<string | null>(
     user.avatar_object_key ?? null,
   );
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    user.avatar_url ?? null,
+  );
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<ProfileFormErrors>({});
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  async function handleAvatarChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setAvatarError(null);
+    setFeedback(null);
+    if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+      setAvatarError(t("profile.avatarUnsupported"));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarError(t("profile.avatarTooLarge"));
+      return;
+    }
+    try {
+      const response = await uploadAvatar.mutateAsync({
+        file,
+        fileName: file.name || "avatar.png",
+      });
+      setAvatarObjectKey(response.user.avatar_object_key ?? null);
+      setAvatarUrl(response.user.avatar_url ?? null);
+      if (session.currentUser) {
+        session.replaceCurrentUser({
+          ...session.currentUser,
+          user: response.user,
+        });
+      }
+      setFeedback(t("profile.avatarUploaded"));
+    } catch (err) {
+      if (err instanceof APIRequestError && err.status === 413) {
+        setAvatarError(t("profile.avatarTooLarge"));
+      } else if (err instanceof APIRequestError && err.status === 415) {
+        setAvatarError(t("profile.avatarUnsupported"));
+      } else {
+        setAvatarError(errorMessage(err, t("profile.avatarError")));
+      }
+    }
+  }
+
+  async function handleAvatarRemove() {
+    setAvatarError(null);
+    setFeedback(null);
+    if (!avatarUrl) {
+      setAvatarObjectKey(null);
+      return;
+    }
+    try {
+      const response = await deleteAvatar.mutateAsync();
+      setAvatarObjectKey(response.user.avatar_object_key ?? null);
+      setAvatarUrl(response.user.avatar_url ?? null);
+      if (session.currentUser) {
+        session.replaceCurrentUser({
+          ...session.currentUser,
+          user: response.user,
+        });
+      }
+      setFeedback(t("profile.avatarRemoved"));
+    } catch (err) {
+      setAvatarError(errorMessage(err, t("profile.avatarError")));
+    }
+  }
 
   const localeOptions = useMemo(
     () => [
@@ -231,33 +305,69 @@ function ProfileDetailsForm({ user }: { user: UserProfile }) {
     <form className="profile-form" noValidate onSubmit={handleSubmit}>
       <div className="profile-form__layout">
         <div className="profile-avatar">
-          <NameMonogram
-            className="ps-avatar"
-            name={displayName.trim() || user.email}
-            seed={user.email}
-          />
+          {avatarUrl ? (
+            <UserAvatar className="ps-avatar" size="lg" src={avatarUrl} />
+          ) : (
+            <NameMonogram
+              className="ps-avatar"
+              name={displayName.trim() || user.email}
+              seed={user.email}
+            />
+          )}
           <div>
             <h3>{t("profile.avatarTitle")}</h3>
-            <StatusBadge tone={avatarObjectKey ? "success" : "neutral"}>
-              {avatarObjectKey
+            <StatusBadge
+              tone={avatarUrl || avatarObjectKey ? "success" : "neutral"}
+            >
+              {avatarUrl || avatarObjectKey
                 ? t("profile.avatarPresent")
                 : t("profile.avatarEmpty")}
             </StatusBadge>
           </div>
-          <p>
-            {avatarObjectKey
-              ? t("profile.avatarDescription")
-              : t("profile.avatarDefaultDescription")}
-          </p>
-          {avatarObjectKey && (
+          <p>{t("profile.avatarHint")}</p>
+          <input
+            accept="image/png,image/jpeg,image/webp"
+            aria-label={t("profile.avatarUpload")}
+            className="visually-hidden"
+            onChange={(event) => void handleAvatarChange(event)}
+            ref={avatarInputRef}
+            tabIndex={-1}
+            type="file"
+          />
+          <div className="profile-avatar__actions">
             <Button
-              leadingIcon={<Trash2 />}
-              onClick={() => setAvatarObjectKey(null)}
+              disabled={deleteAvatar.isPending}
+              leadingIcon={<Upload />}
+              loading={uploadAvatar.isPending}
+              loadingLabel={t("profile.avatarUploading")}
+              onClick={() => avatarInputRef.current?.click()}
               size="sm"
+              type="button"
               variant="secondary"
             >
-              {t("profile.avatarRemove")}
+              {t("profile.avatarUpload")}
             </Button>
+            {(avatarUrl || avatarObjectKey) && (
+              <Button
+                disabled={uploadAvatar.isPending}
+                leadingIcon={<Trash2 />}
+                loading={deleteAvatar.isPending}
+                onClick={() => void handleAvatarRemove()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {t("profile.avatarRemove")}
+              </Button>
+            )}
+          </div>
+          {avatarError && (
+            <p
+              className="profile-feedback profile-feedback--error"
+              role="alert"
+            >
+              {avatarError}
+            </p>
           )}
         </div>
 
@@ -2580,7 +2690,7 @@ function AccountHero({
   loading: boolean;
   /** `undefined` while loading, `null` when the server does not say. */
   protections: Protection[] | null | undefined;
-  user: Pick<UserProfile, "display_name" | "email"> | undefined;
+  user: Pick<UserProfile, "avatar_url" | "display_name" | "email"> | undefined;
 }) {
   const { t } = useI18n();
   const session = useSession();
@@ -2593,11 +2703,15 @@ function AccountHero({
       <div className="ps-hero__identity">
         <span className="ps-hero__avatar">
           {protections && <ProtectionRing protections={protections} />}
-          <NameMonogram
-            className="ps-avatar"
-            name={name || user?.email || ""}
-            seed={user?.email}
-          />
+          {user?.avatar_url ? (
+            <UserAvatar className="ps-avatar" size="lg" src={user.avatar_url} />
+          ) : (
+            <NameMonogram
+              className="ps-avatar"
+              name={name || user?.email || ""}
+              seed={user?.email}
+            />
+          )}
         </span>
         <div className="ps-hero__text">
           <span className="ps-chip" data-tone="rose">

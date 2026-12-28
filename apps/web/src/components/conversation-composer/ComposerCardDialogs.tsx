@@ -36,14 +36,16 @@ import { ContactCardFace } from "./ContactCardFace";
  * card face the thread shows.
  */
 export function ContactCardDialog({
+  actorAvatarURL,
   actorID,
   avatar,
   onClose,
   onSend,
   tenantID,
 }: {
+  actorAvatarURL?: string | null;
   actorID: string;
-  avatar: (name: string, seed: string) => ReactNode;
+  avatar: (name: string, seed: string, avatarURL?: string | null) => ReactNode;
   onClose: () => void;
   onSend: (userID: string) => Promise<void>;
   tenantID: string;
@@ -64,8 +66,9 @@ export function ContactCardDialog({
         actorID,
         t("conversations.contactCardYou"),
         locale,
+        actorAvatarURL,
       ),
-    [actorID, conversations.data?.pages, locale, t],
+    [actorAvatarURL, actorID, conversations.data?.pages, locale, t],
   );
   const folded = foldSearchText(query);
   const visible = folded
@@ -133,7 +136,7 @@ export function ContactCardDialog({
                   type="radio"
                   value={item.userID}
                 />
-                {avatar(item.name, item.userID)}
+                {avatar(item.name, item.userID, item.avatarURL)}
                 <span className="composer-card-option__name">
                   {item.name}
                   {item.self &&
@@ -200,7 +203,11 @@ export function ContactCardDialog({
                 {t("conversations.contactCardPreviewLabel")}
               </span>
               <ContactCardFace
-                avatar={avatar(selected.name, selected.userID)}
+                avatar={avatar(
+                  selected.name,
+                  selected.userID,
+                  selected.avatarURL,
+                )}
                 label={t("conversations.contactCardLabel", {
                   name: selected.name,
                 })}

@@ -88,7 +88,12 @@ function WaitingAvatar({
   coverFor: CoverFor;
 }) {
   if (conversation.kind === "direct") {
-    return <UserAvatar className="home-inbox__avatar" />;
+    return (
+      <UserAvatar
+        className="home-inbox__avatar"
+        src={conversation.peer_avatar_url}
+      />
+    );
   }
   const theme = conversation.class_id
     ? coverFor(conversation.class_id)

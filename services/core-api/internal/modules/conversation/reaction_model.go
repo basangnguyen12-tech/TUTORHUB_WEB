@@ -135,6 +135,7 @@ type MessageReactor struct {
 	ActiveMember bool           `json:"active_member"`
 	UserID       *uuid.UUID     `json:"user_id,omitempty"`
 	DisplayName  *string        `json:"display_name,omitempty"`
+	AvatarURL    *string        `json:"avatar_url,omitempty"`
 	Total        int            `json:"total"`
 	Counts       ReactionCounts `json:"counts"`
 }

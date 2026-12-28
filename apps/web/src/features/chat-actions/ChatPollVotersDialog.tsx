@@ -54,7 +54,7 @@ export function ChatPollVotersDialog({
   returnFocus,
   tenantID,
 }: {
-  avatar: () => ReactNode;
+  avatar: (avatarURL?: string | null) => ReactNode;
   conversationID: string;
   messageID: string;
   onClose: () => void;
@@ -154,7 +154,7 @@ export function ChatPollVotersDialog({
         data-self={self ? "true" : undefined}
         key={key}
       >
-        {avatar()}
+        {avatar(voter.active_member || self ? voter.avatar_url : undefined)}
         <span className="chat-poll-voter__who">
           <span className="chat-reaction-person__name">
             {self

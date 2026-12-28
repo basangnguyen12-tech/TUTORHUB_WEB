@@ -672,6 +672,8 @@ export interface AppSidebarProps {
   helpOpen?: boolean;
   /** Shown in the account menu summary. */
   accountEmail?: string | null;
+  /** Optional profile photo URL for the signed-in user. */
+  avatarUrl?: string | null;
   /** The workspace has in-app notifications on. */
   notificationsEnabled?: boolean;
   onSignOut?: () => void;
@@ -694,6 +696,7 @@ export function AppSidebar({
   onOpenHelp,
   helpOpen = false,
   accountEmail,
+  avatarUrl,
   notificationsEnabled = false,
   onSignOut,
 }: AppSidebarProps) {
@@ -926,9 +929,7 @@ export function AppSidebar({
       type="button"
     >
       <span className="app-sidebar__avatar-frame">
-        {/* MSG-AVATAR-SEARCH-CLASSIN-01: Zalo-style default avatar; the
-            name next to it carries the meaning. */}
-        <UserAvatar className="app-sidebar__avatar" size="sm" />
+        <UserAvatar className="app-sidebar__avatar" size="sm" src={avatarUrl} />
         <span
           aria-hidden="true"
           className="app-sidebar__status"
@@ -984,7 +985,11 @@ export function AppSidebar({
         sideOffset={8}
       >
         <MenuLabel className="app-account-menu__summary">
-          <UserAvatar className="app-account-menu__avatar" size="sm" />
+          <UserAvatar
+            className="app-account-menu__avatar"
+            size="sm"
+            src={avatarUrl}
+          />
           <span className="app-account-menu__identity">
             <span className="app-account-menu__name">{displayName}</span>
             {accountEmail && (

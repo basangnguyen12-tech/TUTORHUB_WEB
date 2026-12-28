@@ -62,6 +62,7 @@ type User struct {
 	Locale          string    `json:"locale"`
 	Timezone        string    `json:"timezone"`
 	AvatarObjectKey string    `json:"avatar_object_key,omitempty"`
+	AvatarURL       string    `json:"avatar_url,omitempty"`
 }
 
 type ProfilePatch struct {

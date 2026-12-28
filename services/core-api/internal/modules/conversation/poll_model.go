@@ -177,6 +177,7 @@ type PollVoter struct {
 	ActiveMember  bool       `json:"active_member"`
 	UserID        *uuid.UUID `json:"user_id,omitempty"`
 	DisplayName   *string    `json:"display_name,omitempty"`
+	AvatarURL     *string    `json:"avatar_url,omitempty"`
 	OptionIndexes []int      `json:"option_indexes"`
 	VotedAt       time.Time  `json:"voted_at"`
 }

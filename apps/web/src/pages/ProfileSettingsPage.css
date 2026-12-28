@@ -1002,9 +1002,22 @@ svg.ps-choice__art {
   line-height: 1.5;
 }
 
-.profile-avatar > .th-button {
+.profile-avatar > .th-button,
+.profile-avatar__actions {
   grid-column: 1 / -1;
   justify-self: start;
+}
+
+.profile-avatar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-avatar > .profile-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .profile-form__footer {
@@ -1762,8 +1775,10 @@ svg.ps-choice__art {
     font-size: 30px;
   }
 
-  .profile-avatar > .th-button {
+  .profile-avatar > .th-button,
+  .profile-avatar__actions {
     justify-self: center;
+    justify-content: center;
   }
 
   /* Five protections: three, then two, with no hole at the end. */

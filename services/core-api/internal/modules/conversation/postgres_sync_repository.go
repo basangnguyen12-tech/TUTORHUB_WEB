@@ -456,7 +456,7 @@ LEFT JOIN tutorhub.message_polls AS poll
 			items[index].LastMessage = item
 		}
 	}
-	return nil
+	return applyLastMessageAvatars(ctx, transaction, access.TenantID, items)
 }
 
 // loadMessagePageExtras projects attachments, cards, polls, pins, replies,
@@ -492,6 +492,9 @@ func (repository *PostgresRepository) loadMessagePageExtras(
 	if err := loadMessageViewerMarks(
 		ctx, transaction, access.TenantID, conversationID, access.ActorID, items,
 	); err != nil {
+		return err
+	}
+	if err := applyMessagePageAvatars(ctx, transaction, access.TenantID, items); err != nil {
 		return err
 	}
 	return loadMessageReactions(

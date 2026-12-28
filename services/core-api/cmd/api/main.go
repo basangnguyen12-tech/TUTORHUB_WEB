@@ -699,6 +699,14 @@ func run() int {
 		if authFoundation.native != nil {
 			authFoundation.native.ConfigureRegistrationProviders(registry)
 		}
+		var avatarStore identity.AvatarObjectStore
+		if objectStore != nil {
+			avatarStore = objectStore
+		}
+		configuredService.ConfigureAvatarStorage(
+			avatarStore,
+			cfg.Environment == "development" || cfg.Environment == "test",
+		)
 		identityService = configuredService
 		enrollmentService, err = classroom.NewEnrollmentService(
 			classroomRepository,

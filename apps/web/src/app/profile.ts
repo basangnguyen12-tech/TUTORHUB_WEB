@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   beginIdentityLink,
+  deleteMyAvatar,
   getAuthProviders,
   getMyPasswordStatus,
   getProfile,
@@ -10,6 +11,7 @@ import {
   unlinkIdentity,
   updateMyPassword,
   updateProfile,
+  uploadMyAvatar,
   type MyPasswordUpdateRequest,
   type ProfileUpdateRequest,
 } from "@tutorhub/api-client";
@@ -73,6 +75,40 @@ export function useUpdateProfile() {
     },
     onSuccess: (profile) => {
       queryClient.setQueryData(profileQueryKeys.detail, profile);
+    },
+  });
+}
+
+export function useUploadAvatar() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: { file: Blob; fileName: string }) => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return uploadMyAvatar(input.file, input.fileName, csrf.csrf_token, {
+        baseUrl: getApiBaseUrl(),
+      });
+    },
+    onSuccess: (profile) => {
+      queryClient.setQueryData(profileQueryKeys.detail, profile);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+  });
+}
+
+export function useDeleteAvatar() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      const csrf = await rotateCSRFToken({ baseUrl: getApiBaseUrl() });
+      return deleteMyAvatar(csrf.csrf_token, {
+        baseUrl: getApiBaseUrl(),
+      });
+    },
+    onSuccess: (profile) => {
+      queryClient.setQueryData(profileQueryKeys.detail, profile);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
 }

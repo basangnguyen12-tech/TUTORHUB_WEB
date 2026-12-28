@@ -736,21 +736,46 @@ export function ConversationMessages({
   }, [draft, draftHasMention]);
 
   const mentionCandidates = useMemo(() => {
-    const byID = new Map<string, string>();
+    const byID = new Map<string, { avatarURL?: string | null; name: string }>();
     for (const participant of conversation?.participants ?? []) {
       if (participant.user_id !== actorID) {
-        byID.set(participant.user_id, participant.display_name);
+        byID.set(participant.user_id, {
+          avatarURL: participant.avatar_url,
+          name: participant.display_name,
+        });
       }
     }
     for (const message of items) {
       if (message.author.user_id !== actorID) {
-        byID.set(message.author.user_id, message.author.display_name);
+        const previous = byID.get(message.author.user_id);
+        byID.set(message.author.user_id, {
+          avatarURL: message.author.avatar_url ?? previous?.avatarURL,
+          name: message.author.display_name,
+        });
       }
     }
     return [...byID.entries()]
-      .map(([userID, name]) => ({ name, userID }))
+      .map(([userID, entry]) => ({
+        avatarURL: entry.avatarURL,
+        name: entry.name,
+        userID,
+      }))
       .sort((left, right) => left.name.localeCompare(right.name, locale));
   }, [actorID, conversation?.participants, items, locale]);
+
+  const actorAvatarURL = useMemo(() => {
+    for (const participant of conversation?.participants ?? []) {
+      if (participant.user_id === actorID && participant.avatar_url) {
+        return participant.avatar_url;
+      }
+    }
+    for (const message of items) {
+      if (message.author.user_id === actorID && message.author.avatar_url) {
+        return message.author.avatar_url;
+      }
+    }
+    return undefined;
+  }, [actorID, conversation?.participants, items]);
 
   const rememberSelection = () => {
     const element = composer.current;
@@ -2107,6 +2132,7 @@ export function ConversationMessages({
   });
   const boardPins: ChatBoardPinEntry[] = boardOpen
     ? sharedPins.map((item) => ({
+        authorAvatarURL: item.author.avatar_url,
         authorName: item.author.display_name,
         createdAt: item.created_at,
         excerpt: pinnedItemText(item),
@@ -2144,6 +2170,7 @@ export function ConversationMessages({
         seen.add(item.message_id);
         const loaded = activeRows.get(item.message_id);
         boardStars.push({
+          authorAvatarURL: item.author.avatar_url,
           authorName: item.author.display_name,
           createdAt: item.created_at,
           excerpt: pinnedItemText(item),
@@ -2659,7 +2686,10 @@ export function ConversationMessages({
                         />
                       )}
                       {!own && (
-                        <PersonAvatar className="conversation-message__avatar" />
+                        <PersonAvatar
+                          className="conversation-message__avatar"
+                          src={message.author.avatar_url}
+                        />
                       )}
                       <div className="conversation-message__stack">
                         {/* MSG-UX-POLISH-01: the author's name opens an
@@ -2779,7 +2809,9 @@ export function ConversationMessages({
                                 {active.embed && (
                                   <MessageEmbedCard
                                     actorID={actorID}
-                                    avatar={() => <PersonAvatar />}
+                                    avatar={(_name, _seed, avatarURL) => (
+                                      <PersonAvatar src={avatarURL} />
+                                    )}
                                     embed={active.embed}
                                     messageID={active.id}
                                     tenantID={tenantID}
@@ -3445,7 +3477,7 @@ export function ConversationMessages({
                           insertIntoDraft(`@${candidate.name} `, true);
                         }}
                       >
-                        <PersonAvatar size="xs" />
+                        <PersonAvatar size="xs" src={candidate.avatarURL} />
                         <span>{candidate.name}</span>
                       </MenuItem>
                     ))
@@ -3575,8 +3607,11 @@ export function ConversationMessages({
       )}
       {cardDialog === "contact" && (
         <ContactCardDialog
+          actorAvatarURL={actorAvatarURL}
           actorID={actorID}
-          avatar={() => <PersonAvatar size="xs" />}
+          avatar={(_name, _seed, avatarURL) => (
+            <PersonAvatar size="xs" src={avatarURL} />
+          )}
           onClose={() => setCardDialog(null)}
           onSend={sendContactCard}
           tenantID={tenantID}
@@ -3627,7 +3662,7 @@ export function ConversationMessages({
       {reactionsRow && reactionsSummary && reactionsSummary.total > 0 && (
         <ChatReactionDetailsDialog
           authorName={reactionsRow.message.author.display_name}
-          avatar={() => <PersonAvatar size="sm" />}
+          avatar={(avatarURL) => <PersonAvatar size="sm" src={avatarURL} />}
           conversationID={conversationID}
           key={reactionsRow.message.id}
           messageID={reactionsRow.message.id}
@@ -3708,7 +3743,7 @@ export function ConversationMessages({
       )}
       {votersID && votersPoll && (
         <ChatPollVotersDialog
-          avatar={() => <PersonAvatar size="sm" />}
+          avatar={(avatarURL) => <PersonAvatar size="sm" src={avatarURL} />}
           conversationID={conversationID}
           key={votersID}
           messageID={votersID}
@@ -3722,7 +3757,7 @@ export function ConversationMessages({
       )}
       {!initialError && (
         <ChatBoardPanel
-          avatar={() => <PersonAvatar size="sm" />}
+          avatar={(avatarURL) => <PersonAvatar size="sm" src={avatarURL} />}
           formatTime={(value) => {
             const date = new Date(value);
             return t("chatActions.boardTime", {

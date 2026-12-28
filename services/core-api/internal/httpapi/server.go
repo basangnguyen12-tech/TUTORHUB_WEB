@@ -202,6 +202,8 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 	mux.Handle("/api/v1/auth/logout", requireMethod(http.MethodPost, http.HandlerFunc(accountAuth.logout)))
 	mux.Handle("/api/v1/me", requireMethod(http.MethodGet, http.HandlerFunc(accountAuth.me)))
 	mux.Handle("/api/v1/me/profile", http.HandlerFunc(accountAuth.profile))
+	mux.Handle("/api/v1/me/avatar", http.HandlerFunc(accountAuth.myAvatar))
+	mux.Handle("/api/v1/users/{user_id}/avatar", http.HandlerFunc(accountAuth.userAvatar))
 	mux.Handle("/api/v1/me/password", http.HandlerFunc(nativeAuth.myPassword))
 	mux.Handle("GET /api/v1/me/phone", authFoundationResponseHeaders(http.HandlerFunc(nativeAuth.getMyPhone)))
 	mux.Handle("DELETE /api/v1/me/phone", browserOriginGuard(cfg.WebOrigin, false, http.HandlerFunc(nativeAuth.removeMyPhone)))

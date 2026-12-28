@@ -2308,6 +2308,117 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         default:
           $ref: "#/components/responses/ProblemResponse"
+  /api/v1/me/avatar:
+    put:
+      operationId: uploadMyAvatar
+      summary: Upload or replace the authenticated user's profile avatar
+      description: MSG-USER-AVATAR-01 (ADR-0058). Accepts a multipart PNG, JPEG or WebP raster image up to 2 MiB, stores it in Backblaze B2 under the user's avatar prefix, updates users.avatar_object_key, and returns the updated profile with a versioned same-origin avatar_url.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Updated user profile with new avatar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "400":
+          $ref: "#/components/responses/ProblemResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/ProblemResponse"
+        "415":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+    delete:
+      operationId: deleteMyAvatar
+      summary: Remove the authenticated user's profile avatar
+      description: MSG-USER-AVATAR-01 (ADR-0058). Clears users.avatar_object_key and best-effort deletes the stored avatar object.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated user profile without an avatar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
+  /api/v1/users/{user_id}/avatar:
+    get:
+      operationId: getUserAvatar
+      summary: Read an authorized workspace member's profile avatar image
+      description: MSG-USER-AVATAR-01 (ADR-0058). Serves the target user's raster avatar when the viewer is the user themselves or shares an active membership in the active workspace tenant_id; returns 404 otherwise.
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: v
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+      responses:
+        "200":
+          description: Raster avatar image bytes
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "404":
+          $ref: "#/components/responses/ProblemResponse"
+        default:
+          $ref: "#/components/responses/ProblemResponse"
   /api/v1/me/identities:
     get:
       operationId: listIdentities
@@ -16914,6 +17025,9 @@ components:
           type: string
         avatar_object_key:
           type: string
+        avatar_url:
+          type: string
+          maxLength: 512
     ProfileResponse:
       type: object
       additionalProperties: false
@@ -18164,6 +18278,9 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        avatar_url:
+          type: string
+          maxLength: 512
     ConversationViewerAccess:
       type: object
       additionalProperties: false
@@ -18296,6 +18413,10 @@ components:
           minLength: 1
           maxLength: 40
           description: MSG-NICKNAME-01. The private nickname the viewer gave the other member of a direct conversation (PUT .../nickname). Present only on direct conversations and only for the viewer who set it; title keeps the member's own name.
+        peer_avatar_url:
+          type: string
+          maxLength: 512
+          description: MSG-USER-AVATAR-01 (ADR-0058). Same-origin versioned avatar URL of the other member of a direct conversation while both membership and user account are active.
         created_at:
           type: string
           format: date-time
@@ -18603,6 +18724,9 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        avatar_url:
+          type: string
+          maxLength: 512
         total:
           type: integer
           minimum: 1
@@ -18639,6 +18763,9 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        avatar_url:
+          type: string
+          maxLength: 512
     ActiveMessage:
       type: object
       additionalProperties: false
@@ -19394,6 +19521,9 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        avatar_url:
+          type: string
+          maxLength: 512
         option_indexes:
           type: array
           minItems: 1
@@ -19713,6 +19843,9 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        avatar_url:
+          type: string
+          maxLength: 512
     InstantClassEmbed:
       type: object
       additionalProperties: false

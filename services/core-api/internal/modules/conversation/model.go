@@ -57,6 +57,7 @@ type AccessContext struct {
 type Participant struct {
 	UserID      uuid.UUID `json:"user_id"`
 	DisplayName string    `json:"display_name"`
+	AvatarURL   *string   `json:"avatar_url,omitempty"`
 }
 
 type ViewerAccess struct {
@@ -139,8 +140,12 @@ type Conversation struct {
 	// ViewerNickname (MSG-NICKNAME-01) is the private nickname the viewer
 	// gave the other member of a direct conversation. Only the viewer who set
 	// it ever receives it; it is absent on class and room conversations.
-	ViewerNickname *string   `json:"viewer_nickname,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
+	ViewerNickname *string `json:"viewer_nickname,omitempty"`
+	// PeerAvatarURL (MSG-USER-AVATAR-01, ADR-0058) is the versioned
+	// same-origin avatar URL of the other member of a direct conversation
+	// while both membership and account are active.
+	PeerAvatarURL *string   `json:"peer_avatar_url,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 
 	// roomSourceModerator records durable source moderation authority found

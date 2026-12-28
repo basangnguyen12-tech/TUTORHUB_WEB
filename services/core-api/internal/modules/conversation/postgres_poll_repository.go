@@ -957,6 +957,9 @@ LIMIT $7`,
 		}
 		result.Next = next
 	}
+	if err := applyPollVoterAvatars(queryContext, transaction, access.TenantID, &result); err != nil {
+		return pollVoterListResult{}, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return pollVoterListResult{}, fmt.Errorf("commit poll voter list: %w", err)
 	}
@@ -1053,6 +1056,9 @@ LIMIT $4`,
 			item.Poll = projectPoll(*record, viewer)
 			result.Items = append(result.Items, item)
 		}
+	}
+	if err := applyPollListAvatars(queryContext, transaction, access.TenantID, result.Items); err != nil {
+		return pollListResult{}, err
 	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return pollListResult{}, fmt.Errorf("commit poll list: %w", err)

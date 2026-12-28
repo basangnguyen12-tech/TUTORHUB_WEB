@@ -49,7 +49,9 @@ export function ConversationAvatar({
   conversation: Pick<
     Conversation,
     "class_id" | "id" | "kind" | "media_space_id"
-  >;
+  > & {
+    peer_avatar_url?: string | null;
+  };
   /** The class's chosen cover; only meaningful with a `class_id`. */
   coverTheme?: ClassCoverTheme;
   size?: "sm" | "md" | "lg";
@@ -81,6 +83,7 @@ export function ConversationAvatar({
     <PersonAvatar
       className={cx("conversation-avatar", `conversation-avatar--${size}`)}
       size={size}
+      src={conversation.peer_avatar_url}
     />
   );
 }

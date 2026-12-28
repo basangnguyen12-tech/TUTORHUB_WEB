@@ -348,6 +348,66 @@ describe("ProfileSettingsPage", () => {
       timezone: "Europe/London",
     });
   });
+
+  it("uploads a real raster profile avatar to PUT /api/v1/me/avatar", async () => {
+    let uploadRequest: Request | undefined;
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request =
+          input instanceof Request ? input : new Request(input, init);
+        const url = new URL(request.url, "http://localhost");
+        if (request.method === "GET" && url.pathname === "/api/v1/me/profile") {
+          return jsonResponse(profile);
+        }
+        if (
+          request.method === "GET" &&
+          url.pathname === "/api/v1/me/identities"
+        ) {
+          return jsonResponse(identities);
+        }
+        if (
+          request.method === "GET" &&
+          url.pathname === "/api/v1/auth/providers"
+        ) {
+          return jsonResponse({ oauth_providers: [], oidc_enabled: true });
+        }
+        if (request.method === "GET" && url.pathname === "/api/v1/auth/csrf") {
+          return jsonResponse({ csrf_token: "avatar-csrf" });
+        }
+        if (request.method === "PUT" && url.pathname === "/api/v1/me/avatar") {
+          uploadRequest = request.clone();
+          return jsonResponse({
+            user: {
+              ...profile.user,
+              avatar_object_key: `avatars/${userID}/fresh.png`,
+              avatar_url: `/api/v1/users/${userID}/avatar?v=12345678`,
+            },
+          });
+        }
+        return jsonResponse({});
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = renderProfile();
+
+    await screen.findByRole("button", { name: "Upload picture" });
+    const fileInput = container.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "avatar.png", {
+      type: "image/png",
+    });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(
+      await screen.findByText("Profile picture updated."),
+    ).toBeInTheDocument();
+    expect(uploadRequest?.headers.get("X-CSRF-Token")).toBe("avatar-csrf");
+    expect(container.querySelector("img.user-avatar__photo")).toHaveAttribute(
+      "src",
+      `/api/v1/users/${userID}/avatar?v=12345678`,
+    );
+  });
 });
 
 /* ---------- AUTH-03B: password card ---------- */

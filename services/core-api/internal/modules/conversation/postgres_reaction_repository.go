@@ -694,6 +694,9 @@ LIMIT $8`,
 		}
 		result.Next = next
 	}
+	if err := applyReactorAvatars(queryContext, transaction, access.TenantID, &result); err != nil {
+		return reactionListResult{}, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return reactionListResult{}, fmt.Errorf("commit message reaction list: %w", err)
 	}

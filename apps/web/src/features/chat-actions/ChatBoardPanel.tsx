@@ -28,6 +28,7 @@ import "./chatActions.css";
 
 /** MSG-SYNC-03: one shared pin (GET …/pins). */
 export interface ChatBoardPinEntry {
+  readonly authorAvatarURL?: string | null;
   readonly authorName: string;
   readonly createdAt: string;
   readonly excerpt: string;
@@ -46,6 +47,7 @@ export interface ChatBoardPollEntry {
 
 /** MSG-SYNC-04: one of the viewer's starred messages (GET …/viewer-marks). */
 export interface ChatBoardStarEntry {
+  readonly authorAvatarURL?: string | null;
   readonly authorName: string;
   readonly createdAt: string;
   readonly excerpt: string;
@@ -128,7 +130,7 @@ export function ChatBoardPanel({
   returnFocus,
   starred,
 }: {
-  avatar: () => ReactNode;
+  avatar: (avatarURL?: string | null) => ReactNode;
   formatTime: (value: string) => string;
   initialTab?: SharedTab;
   /** MSG-SYNC-05B: present only for class moderators. */
@@ -205,7 +207,7 @@ export function ChatBoardPanel({
       className="chat-board-card"
     >
       <header className="chat-board-card__header">
-        {avatar()}
+        {avatar(entry.authorAvatarURL)}
         <span className="chat-board-card__who">
           <strong>{entry.authorName}</strong>
           <span className="chat-board-card__labels">
@@ -573,7 +575,7 @@ export function ChatBoardPanel({
                           className="chat-board-card"
                         >
                           <header className="chat-board-card__header">
-                            {avatar()}
+                            {avatar(entry.authorAvatarURL)}
                             <span className="chat-board-card__who">
                               <strong>{entry.authorName}</strong>
                               <span className="chat-board-card__labels">

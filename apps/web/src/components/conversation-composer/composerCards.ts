@@ -202,6 +202,7 @@ export function cardErrorKey(
 }
 
 export interface ContactCandidate {
+  avatarURL?: string | null;
   name: string;
   self: boolean;
   userID: string;
@@ -213,24 +214,40 @@ export function contactCandidates(
   actorID: string,
   youLabel: string,
   locale: string,
+  actorAvatarURL?: string | null,
 ): ContactCandidate[] {
-  const byID = new Map<string, string>();
+  const byID = new Map<string, { avatarURL?: string | null; name: string }>();
   let selfName: string | null = null;
+  let selfAvatarURL: string | null | undefined = actorAvatarURL;
   for (const item of conversations) {
     if (item.kind !== "direct") continue;
     for (const participant of item.participants) {
       if (participant.user_id === actorID) {
         selfName = participant.display_name;
+        if (participant.avatar_url) selfAvatarURL = participant.avatar_url;
       } else {
-        byID.set(participant.user_id, participant.display_name);
+        byID.set(participant.user_id, {
+          avatarURL: participant.avatar_url ?? item.peer_avatar_url,
+          name: participant.display_name,
+        });
       }
     }
   }
   const others = [...byID.entries()]
-    .map(([userID, name]) => ({ name, self: false, userID }))
+    .map(([userID, entry]) => ({
+      avatarURL: entry.avatarURL,
+      name: entry.name,
+      self: false,
+      userID,
+    }))
     .sort((left, right) => left.name.localeCompare(right.name, locale));
   return [
-    { name: selfName ?? youLabel, self: true, userID: actorID },
+    {
+      avatarURL: selfAvatarURL,
+      name: selfName ?? youLabel,
+      self: true,
+      userID: actorID,
+    },
     ...others,
   ];
 }

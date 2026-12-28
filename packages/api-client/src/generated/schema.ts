@@ -2739,6 +2739,30 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/me/avatar": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    /**
+     * Upload or replace the authenticated user's profile avatar
+     * @description MSG-USER-AVATAR-01 (ADR-0058). Accepts a multipart PNG, JPEG or WebP raster image up to 2 MiB, stores it in Backblaze B2 under the user's avatar prefix, updates users.avatar_object_key, and returns the updated profile with a versioned same-origin avatar_url.
+     */
+    readonly put: operations["uploadMyAvatar"];
+    readonly post?: never;
+    /**
+     * Remove the authenticated user's profile avatar
+     * @description MSG-USER-AVATAR-01 (ADR-0058). Clears users.avatar_object_key and best-effort deletes the stored avatar object.
+     */
+    readonly delete: operations["deleteMyAvatar"];
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/me/identities": {
     readonly parameters: {
       readonly query?: never;
@@ -5388,6 +5412,26 @@ export type paths = {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/v1/users/{user_id}/avatar": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Read an authorized workspace member's profile avatar image
+     * @description MSG-USER-AVATAR-01 (ADR-0058). Serves the target user's raster avatar when the viewer is the user themselves or shares an active membership in the active workspace tenant_id; returns 404 otherwise.
+     */
+    readonly get: operations["getUserAvatar"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/v1/webhooks/livekit": {
     readonly parameters: {
       readonly query?: never;
@@ -6942,6 +6986,7 @@ export type components = {
     readonly ContactCardEmbed: {
       /** @description False when the member left the workspace or is inactive; user_id and display_name are then omitted. */
       readonly available: boolean;
+      readonly avatar_url?: string;
       readonly display_name?: string;
       /**
        * @description discriminator enum property added by openapi-typescript
@@ -7056,6 +7101,8 @@ export type components = {
       readonly participant_chat_enabled?: boolean;
       /** @description The two direct participants. Class and room conversations return an empty array so this projection cannot bypass roster visibility policy. */
       readonly participants: readonly components["schemas"]["ConversationParticipant"][];
+      /** @description MSG-USER-AVATAR-01 (ADR-0058). Same-origin versioned avatar URL of the other member of a direct conversation while both membership and user account are active. */
+      readonly peer_avatar_url?: string;
       /** @description MSG-UX-POLISH-01 (ADR-0053 §1). Present only on direct conversations (list and detail) while the other member's membership and user account are both active (ADR-0040). A coarse status only; a raw activity time is never exposed. */
       readonly peer_presence?: components["schemas"]["ConversationPeerPresence"];
       /**
@@ -7150,6 +7197,7 @@ export type components = {
       readonly next_cursor?: string;
     };
     readonly ConversationParticipant: {
+      readonly avatar_url?: string;
       readonly display_name: string;
       /** Format: uuid */
       readonly user_id: string;
@@ -9326,6 +9374,7 @@ export type components = {
     /** @enum {string} */
     readonly MessageAttachmentKind: "image" | "file";
     readonly MessageAuthor: {
+      readonly avatar_url?: string;
       readonly display_name: string;
       /** Format: uuid */
       readonly user_id: string;
@@ -9445,6 +9494,7 @@ export type components = {
     /** @description One member's reactions on a message. user_id and display_name are present only while both the membership and the user are active; a former member is listed anonymously with active_member false. */
     readonly MessageReactorItem: {
       readonly active_member: boolean;
+      readonly avatar_url?: string;
       readonly counts: components["schemas"]["MessageViewerReactionCounts"];
       readonly display_name?: string;
       /** @description Taps of this member matching the requested reaction_key filter (all keys when absent). */
@@ -10026,6 +10076,7 @@ export type components = {
     /** @description One voter. user_id and display_name are present only while both the membership and the user are active; a former member is listed anonymously with active_member false. */
     readonly PollVoter: {
       readonly active_member: boolean;
+      readonly avatar_url?: string;
       readonly display_name?: string;
       readonly option_indexes: readonly number[];
       /** Format: uuid */
@@ -11079,6 +11130,7 @@ export type components = {
     };
     readonly User: {
       readonly avatar_object_key?: string;
+      readonly avatar_url?: string;
       readonly display_name: string;
       /** Format: email */
       readonly email: string;
@@ -17246,6 +17298,66 @@ export interface operations {
       readonly default: components["responses"]["ProblemResponse"];
     };
   };
+  readonly uploadMyAvatar: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": string;
+      };
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "multipart/form-data": {
+          /** Format: binary */
+          readonly file: string;
+        };
+      };
+    };
+    readonly responses: {
+      /** @description Updated user profile with new avatar */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ProfileResponse"];
+        };
+      };
+      readonly 400: components["responses"]["ProblemResponse"];
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly 413: components["responses"]["ProblemResponse"];
+      readonly 415: components["responses"]["ProblemResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly deleteMyAvatar: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header: {
+        readonly "X-CSRF-Token": string;
+      };
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Updated user profile without an avatar */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ProfileResponse"];
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 403: components["responses"]["ForbiddenResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
   readonly listIdentities: {
     readonly parameters: {
       readonly query?: never;
@@ -22768,6 +22880,35 @@ export interface operations {
       readonly 404: components["responses"]["NotFoundResponse"];
       readonly 409: components["responses"]["ConflictResponse"];
       readonly 503: components["responses"]["AuthUnavailableResponse"];
+      readonly default: components["responses"]["ProblemResponse"];
+    };
+  };
+  readonly getUserAvatar: {
+    readonly parameters: {
+      readonly query?: {
+        readonly v?: string;
+      };
+      readonly header?: never;
+      readonly path: {
+        readonly user_id: string;
+      };
+      readonly cookie?: never;
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Raster avatar image bytes */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "image/jpeg": string;
+          readonly "image/png": string;
+          readonly "image/webp": string;
+        };
+      };
+      readonly 401: components["responses"]["UnauthorizedResponse"];
+      readonly 404: components["responses"]["ProblemResponse"];
       readonly default: components["responses"]["ProblemResponse"];
     };
   };

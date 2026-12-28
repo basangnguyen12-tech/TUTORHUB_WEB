@@ -38,7 +38,7 @@ export function MessageEmbedCard({
 }: {
   actorID: string;
   /** Avatar for a contact card (passed in to avoid a module cycle). */
-  avatar: (name: string, seed: string) => ReactNode;
+  avatar: (name: string, seed: string, avatarURL?: string | null) => ReactNode;
   embed: MessageEmbed;
   messageID: string;
   tenantID: string;
@@ -67,7 +67,7 @@ function ContactCardView({
   tenantID,
 }: {
   actorID: string;
-  avatar: (name: string, seed: string) => ReactNode;
+  avatar: (name: string, seed: string, avatarURL?: string | null) => ReactNode;
   embed: ContactCardEmbed;
   messageID: string;
   tenantID: string;
@@ -105,7 +105,7 @@ function ContactCardView({
   };
   return (
     <ContactCardFace
-      avatar={avatar(name, userID)}
+      avatar={avatar(name, userID, embed.avatar_url)}
       label={t("conversations.contactCardLabel", { name })}
       name={name}
       own={self}

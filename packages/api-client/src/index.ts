@@ -1859,6 +1859,55 @@ export async function updateProfile(
   );
 }
 
+export async function uploadMyAvatar(
+  file: Blob,
+  fileName: string,
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<ProfileResponse> {
+  const form = new FormData();
+  form.append("file", file, fileName);
+  type UploadAvatarBody = NonNullable<
+    paths["/api/v1/me/avatar"]["put"]["requestBody"]
+  >["content"]["multipart/form-data"];
+  const { data, error, response } = await createTutorHubClient(options).PUT(
+    "/api/v1/me/avatar",
+    {
+      params: { header: { "X-CSRF-Token": csrfToken } },
+      body: form as unknown as UploadAvatarBody,
+      bodySerializer: (body) => body as unknown as FormData,
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ProfileResponse>(
+    data as ProfileResponse | undefined,
+    error,
+    response,
+  );
+}
+
+export async function deleteMyAvatar(
+  csrfToken: string,
+  options: APIRequestOptions = {},
+): Promise<ProfileResponse> {
+  const { data, error, response } = await createTutorHubClient(options).DELETE(
+    "/api/v1/me/avatar",
+    {
+      params: { header: { "X-CSRF-Token": csrfToken } },
+      headers: { Accept: "application/json" },
+      signal: options.signal,
+    },
+  );
+
+  return requireData<ProfileResponse>(
+    data as ProfileResponse | undefined,
+    error,
+    response,
+  );
+}
+
 export async function listIdentities(
   options: APIRequestOptions = {},
 ): Promise<IdentityListResponse> {

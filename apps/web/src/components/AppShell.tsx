@@ -293,6 +293,7 @@ export function AppShell() {
 
       <AppSidebar
         accountEmail={session.currentUser?.user.email}
+        avatarUrl={session.currentUser?.user.avatar_url}
         collapsed={sidebarCollapsed}
         counts={sidebarCounts}
         displayName={displayName}

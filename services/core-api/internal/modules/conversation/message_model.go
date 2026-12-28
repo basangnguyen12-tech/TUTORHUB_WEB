@@ -89,6 +89,7 @@ type MessageState string
 type MessageAuthor struct {
 	UserID      uuid.UUID `json:"user_id"`
 	DisplayName string    `json:"display_name"`
+	AvatarURL   *string   `json:"avatar_url,omitempty"`
 }
 
 type Message struct {
@@ -168,6 +169,7 @@ type MessageEmbed struct {
 	Available   *bool      `json:"available,omitempty"`
 	UserID      *uuid.UUID `json:"user_id,omitempty"`
 	DisplayName *string    `json:"display_name,omitempty"`
+	AvatarURL   *string    `json:"avatar_url,omitempty"`
 	// instant_class
 	MediaSpaceID     *uuid.UUID `json:"media_space_id,omitempty"`
 	Title            *string    `json:"title,omitempty"`

@@ -412,6 +412,9 @@ LIMIT $4`,
 	if err := rows.Err(); err != nil {
 		return ConversationPins{}, fmt.Errorf("iterate conversation pins: %w", err)
 	}
+	if err := applyPinListAvatars(queryContext, transaction, access.TenantID, pins.Items); err != nil {
+		return ConversationPins{}, err
+	}
 	if err := transaction.Commit(queryContext); err != nil {
 		return ConversationPins{}, fmt.Errorf("commit pin list: %w", err)
 	}

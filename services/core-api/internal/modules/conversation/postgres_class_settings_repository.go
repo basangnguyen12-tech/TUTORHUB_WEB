@@ -213,5 +213,8 @@ func (repository *PostgresRepository) finishConversationProjections(
 	if err := applyViewerNicknames(ctx, transaction, access, items); err != nil {
 		return err
 	}
-	return applyUnseenReactions(ctx, transaction, access.TenantID, access.ActorID, items)
+	if err := applyUnseenReactions(ctx, transaction, access.TenantID, access.ActorID, items); err != nil {
+		return err
+	}
+	return applyConversationAvatars(ctx, transaction, access.TenantID, items)
 }
