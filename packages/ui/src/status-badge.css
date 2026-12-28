@@ -10,11 +10,13 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
+  white-space: nowrap;
 }
 
 .status-badge::before {
   width: 8px;
   height: 8px;
+  flex: none;
   margin-right: 8px;
   border-radius: 50%;
   background: currentcolor;

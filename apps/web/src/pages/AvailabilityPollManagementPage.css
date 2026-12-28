@@ -451,13 +451,9 @@
   min-width: 13rem;
 }
 
-.availability-poll-management__individual-responses tbody th,
 .availability-poll-management__individual-responses tbody th small {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.availability-poll-management__individual-responses tbody th small {
+  display: block;
+  margin-top: var(--space-1);
   color: var(--color-text-muted);
   font-weight: var(--font-weight-regular);
 }

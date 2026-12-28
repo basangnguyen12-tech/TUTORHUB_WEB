@@ -8514,8 +8514,7 @@ textarea:focus-visible {
   background: var(--color-accent-soft);
 }
 
-.class-roster__owner > div,
-.class-roster__table td:nth-child(2) {
+.class-roster__owner > div {
   display: grid;
   gap: 4px;
 }
@@ -8525,10 +8524,27 @@ textarea:focus-visible {
   font-size: 14px;
 }
 
+.class-roster__table td:nth-child(2) {
+  min-width: 180px;
+}
+
+.class-roster__table td:nth-child(2) strong {
+  display: block;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.35;
+}
+
 .class-roster__owner span:not(.status-badge),
 .class-roster__table td:nth-child(2) span {
   color: var(--color-text-muted);
   font-size: 12px;
+}
+
+.class-roster__table td:nth-child(2) span {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .class-roster__owner .class-roster__eyebrow {
@@ -8550,10 +8566,22 @@ textarea:focus-visible {
 }
 
 .class-roster__bulk > span {
+  flex: none;
   margin-right: auto;
   color: var(--color-text-muted);
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.class-roster__bulk .th-select {
+  width: auto;
+  min-width: 190px;
+  flex: 0 1 220px;
+}
+
+.class-roster__bulk > button {
+  flex: none;
 }
 
 .class-roster__table-wrap {
@@ -8571,7 +8599,7 @@ textarea:focus-visible {
 
 .class-roster__table {
   width: 100%;
-  min-width: 820px;
+  min-width: 620px;
   border-collapse: collapse;
   background: var(--color-surface);
 }
@@ -8591,6 +8619,33 @@ textarea:focus-visible {
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.class-roster__table th:first-child,
+.class-roster__table td:first-child {
+  width: 52px;
+  padding-inline: 10px;
+  text-align: center;
+}
+
+.class-roster__table td:nth-child(3) {
+  width: 176px;
+}
+
+.class-roster__table td:nth-child(3) > span {
+  display: inline-block;
+  padding-left: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.class-roster__table th:nth-child(4),
+.class-roster__table td:nth-child(4),
+.class-roster__table th:nth-child(5),
+.class-roster__table td:nth-child(5) {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .class-roster__table tr:last-child td {
@@ -8598,19 +8653,27 @@ textarea:focus-visible {
 }
 
 .class-roster__table input[type="checkbox"] {
+  display: inline-block;
   width: 17px;
   height: 17px;
+  margin: 0;
+  vertical-align: middle;
   accent-color: var(--color-accent);
 }
 
 .class-roster__table .th-select {
-  min-width: 170px;
+  width: 100%;
+  min-width: 156px;
 }
 
 .class-roster__row-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.class-roster__row-actions > .th-button--quiet {
+  margin-left: calc(-1 * var(--space-3));
 }
 
 .class-roster__row-actions > span {
@@ -8794,6 +8857,7 @@ textarea:focus-visible {
   .class-roster__bulk > button,
   .class-roster__bulk .th-select {
     width: 100%;
+    flex: none;
   }
 
   .class-roster__bulk > span {
@@ -8930,6 +8994,7 @@ textarea:focus-visible {
   color: var(--color-text-muted);
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
 }
 
 .audit-log__table td {
@@ -8941,10 +9006,16 @@ textarea:focus-visible {
   border-bottom: 0;
 }
 
-.audit-log__table td:nth-child(2),
-.audit-log__table td:nth-child(4) {
-  display: grid;
-  gap: 5px;
+.audit-log__table td:nth-child(2) > strong,
+.audit-log__table td:nth-child(2) > code,
+.audit-log__table td:nth-child(4) > span,
+.audit-log__table td:nth-child(4) > code {
+  display: block;
+}
+
+.audit-log__table td:nth-child(2) > strong + code,
+.audit-log__table td:nth-child(4) > span + code {
+  margin-top: 4px;
 }
 
 .audit-log__table code {
