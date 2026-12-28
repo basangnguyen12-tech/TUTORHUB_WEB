@@ -34,10 +34,10 @@
   width: 100%;
   min-height: 5rem;
   margin-block-start: 5px;
-  padding: 8px;
+  padding: 10px 14px;
   resize: vertical;
   border: 1px solid #808ea2;
-  border-radius: 5px;
+  border-radius: 16px;
   color: inherit;
   background: #101722;
   font: inherit;

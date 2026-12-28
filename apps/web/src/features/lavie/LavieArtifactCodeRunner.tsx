@@ -239,6 +239,7 @@ export function LavieArtifactCodeRunner({
           {t("lavie.artifactStdin")}
         </label>
         <textarea
+          className="th-field__control"
           disabled={busy}
           id={stdinID}
           onChange={(event) => setStdin(event.target.value)}

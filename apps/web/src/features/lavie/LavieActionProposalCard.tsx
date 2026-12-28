@@ -252,7 +252,7 @@ function DraftEditor({
   const inputProps = (id: string, key: LavieActionProblem | null) => ({
     "aria-describedby": `${id}-hint`,
     "aria-invalid": key && problems.includes(key) ? true : undefined,
-    className: "lavie-action-card__input",
+    className: "th-field__control",
     id,
   });
 
@@ -351,7 +351,7 @@ function DraftEditor({
                   aria-label={t("lavie.actionFieldOption", {
                     index: index + 1,
                   })}
-                  className="lavie-action-card__input"
+                  className="th-field__control"
                   onChange={(event) =>
                     onChange({
                       ...draft,

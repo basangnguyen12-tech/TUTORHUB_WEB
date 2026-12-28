@@ -827,6 +827,7 @@ export function PhoneSettingsCard({
         >
           <DialogContent
             closeLabel={t("security.dialogCloseLabel")}
+            icon={<Smartphone />}
             onCloseAutoFocus={(event) => {
               // The number (and its buttons) is gone: stay in the card.
               if (!removedRef.current) return;

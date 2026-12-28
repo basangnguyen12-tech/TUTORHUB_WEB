@@ -5,6 +5,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@tutorhub/ui";
+import { Repeat2 } from "lucide-react";
 import type { ClassSessionOccurrenceMutationRequest } from "@tutorhub/api-client";
 import { useMemo, useState } from "react";
 import {
@@ -126,7 +127,11 @@ export function RecurringScopeDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && close()} open>
-      <DialogContent closeLabel="Đóng chọn phạm vi">
+      <DialogContent
+        closeLabel="Đóng chọn phạm vi"
+        icon={<Repeat2 />}
+        size="lg"
+      >
         <DialogTitle>
           {operation === "cancel"
             ? "Hủy lịch học lặp"
@@ -249,6 +254,7 @@ export function RecurringScopeDialog({
               <label className="calendar-recurring-override-reason">
                 Lý do ghi đè
                 <textarea
+                  className="th-field__control"
                   maxLength={500}
                   minLength={3}
                   onChange={(event) => setOverrideReason(event.target.value)}

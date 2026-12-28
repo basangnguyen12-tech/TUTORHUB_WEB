@@ -158,6 +158,7 @@ function LavieClassDocsDialog({
     <DialogContent
       className="conversations-dialog lavie-dialog lavie-class-docs"
       closeLabel={t("lavie.classDocsClose")}
+      icon={<Library />}
     >
       <DialogTitle>
         {t("lavie.classDocsTitle", { class: classTitle })}

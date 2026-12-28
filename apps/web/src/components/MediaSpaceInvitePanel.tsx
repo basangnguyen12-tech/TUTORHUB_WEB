@@ -346,7 +346,10 @@ export function MediaSpaceInvitePanel({
         }}
         open={Boolean(revokeTarget && !concealed)}
       >
-        <DialogContent closeLabel={t("media.p404.closeDialog")}>
+        <DialogContent
+          closeLabel={t("media.p404.closeDialog")}
+          icon={<UserRoundX />}
+        >
           <DialogTitle>{t("media.p404.invites.revokeTitle")}</DialogTitle>
           <DialogDescription>
             {t("media.p404.invites.revokeDescription", {

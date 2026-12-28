@@ -111,17 +111,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.availability-poll-management select,
-.availability-poll-management input:not([type="radio"]) {
-  width: 100%;
-  min-height: var(--control-height-md);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
 .availability-poll-management__slot-preview {
   display: flex;
   flex-wrap: wrap;
@@ -543,8 +532,9 @@
   color: var(--color-text-muted);
 }
 
+/* The name on a row of its own: a date with its time needs the room. */
 .availability-poll-management__meeting-form {
-  grid-template-columns: minmax(12rem, 1.5fr) repeat(3, minmax(10rem, 1fr)) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: end;
   margin-bottom: var(--space-5);
 }
@@ -570,6 +560,10 @@
 .availability-poll-management__meeting-list li > div {
   display: grid;
   gap: var(--space-1);
+}
+
+.availability-poll-management__meeting-form > .th-field:first-child {
+  grid-column: 1 / -1;
 }
 
 @media (max-width: 72rem) {

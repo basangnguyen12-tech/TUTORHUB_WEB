@@ -193,7 +193,6 @@ describe("ClassRosterPanel P2-06", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Find a member" }), {
       target: { value: "  STUDENT   ONE  " },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => {
       expect(
         fetchMock.mock.calls
@@ -225,6 +224,74 @@ describe("ClassRosterPanel P2-06", () => {
     await expect(patchRequest?.clone().json()).resolves.toEqual({
       class_role: "teaching_assistant",
     });
+  });
+
+  it("keeps the last members up while a new search loads, and drops the selection", async () => {
+    const searches: (string | null)[] = [];
+    let answer: (response: Response) => void = () => undefined;
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const search = new URL(request.url).searchParams.get("search");
+      searches.push(search);
+      return search
+        ? new Promise<Response>((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(jsonResponse(rosterPage));
+    });
+    renderPanel(fetchMock);
+    const row = await screen.findByRole("checkbox", {
+      name: "Select Student One",
+    });
+    fireEvent.click(row);
+    expect(row).toBeChecked();
+
+    const field = screen.getByRole("searchbox", { name: "Find a member" });
+    fireEvent.change(field, { target: { value: "minh" } });
+    // Enter does not wait for a pause in typing.
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(searches).toEqual([null, "minh"]));
+    expect(screen.getByText("Student One")).toBeInTheDocument();
+    expect(row).not.toBeChecked();
+    const list = screen.getByRole("table").parentElement;
+    expect(list).toHaveAttribute("aria-busy", "true");
+
+    answer(
+      jsonResponse({
+        ...rosterPage,
+        items: [
+          {
+            ...rosterMember,
+            user: { ...rosterMember.user, display_name: "Minh Tran" },
+          },
+        ],
+      }),
+    );
+    expect(await screen.findByText("Minh Tran")).toBeInTheDocument();
+    expect(screen.queryByText("Student One")).toBeNull();
+    expect(list).not.toHaveAttribute("aria-busy");
+    expect(screen.getByText("1 members loaded")).toHaveAttribute(
+      "role",
+      "status",
+    );
+  });
+
+  it("says nobody matches, not that the class is empty, when a search finds no one", async () => {
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const found = !new URL(request.url).searchParams.has("search");
+      return Promise.resolve(
+        jsonResponse({ ...rosterPage, items: found ? rosterPage.items : [] }),
+      );
+    });
+    renderPanel(fetchMock);
+    await screen.findByText("Student One");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a member" }), {
+      target: { value: "nobody" },
+    });
+    expect(await screen.findByText("No matching members")).toBeInTheDocument();
+    expect(screen.queryByText("No enrollment-backed members")).toBeNull();
+    // Taking the text away brings the class back.
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(await screen.findByText("Student One")).toBeInTheDocument();
   });
 
   it("sends a bounded bulk action and announces partial failures", async () => {

@@ -82,21 +82,14 @@
   font-size: 12.5px;
 }
 
-.lavie-artifact-panel__picker select {
+/* Small pickers in a panel header. */
+.lavie-artifact-panel__picker select.th-field__control {
+  width: auto;
   max-width: 16rem;
-  min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 8px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
+  min-height: 32px;
+  padding: 0 32px 0 12px;
+  background-position: right 10px center;
   font-size: 13px;
-}
-
-.lavie-artifact-panel__picker select:focus-visible {
-  outline: 2px solid var(--msg-focus);
-  outline-offset: 1px;
 }
 
 .lavie-artifact-panel__toolbar {
@@ -441,16 +434,8 @@
   accent-color: var(--lavie-accent);
 }
 
-.lavie-quiz__short input {
-  width: 100%;
-  min-height: 36px;
+.lavie-quiz__short .th-field__control {
   margin-top: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 8px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
 }
 
 .lavie-quiz input:focus-visible {
@@ -544,21 +529,14 @@
   font-size: 13px;
 }
 
-.lavie-runner__stdin textarea {
-  box-sizing: border-box;
-  width: 100%;
+.lavie-runner__stdin textarea.th-field__control {
+  min-height: 72px;
   margin-top: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 8px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
   font:
     12.5px/1.5 ui-monospace,
     "Cascadia Code",
     Consolas,
     monospace;
-  resize: vertical;
 }
 
 .lavie-runner__output {

@@ -1687,7 +1687,10 @@ function DeviceSessionsCard({
                 </span>
               )}
             </div>
-            <DialogContent closeLabel={t("security.dialogCloseLabel")}>
+            <DialogContent
+              closeLabel={t("security.dialogCloseLabel")}
+              icon={<LogOut />}
+            >
               <DialogTitle>{t("security.revokeOthersTitle")}</DialogTitle>
               <DialogDescription>
                 {t("security.revokeOthersDescription", { count: otherCount })}
@@ -2380,6 +2383,7 @@ function PasskeysCard({
         >
           <DialogContent
             closeLabel={t("security.dialogCloseLabel")}
+            icon={<Fingerprint />}
             onCloseAutoFocus={(event) => {
               // The removed row (and its button) is gone: stay in the card.
               if (!removedRef.current) return;

@@ -17,6 +17,7 @@ import {
   CalendarClock,
   Check,
   Copy,
+  LogIn,
   Minus,
   RotateCw,
   Search,
@@ -301,6 +302,7 @@ export function CreatePublicSessionDialog({
       <DialogContent
         className="classin-dialog public-session-dialog"
         closeLabel={t("publicSession.close")}
+        icon={<Video />}
       >
         <DialogTitle>
           {created
@@ -690,6 +692,7 @@ export function JoinPublicSessionDialog({
       <DialogContent
         className="classin-dialog classin-join-dialog public-session-join"
         closeLabel={t("publicSession.joinClose")}
+        icon={<LogIn />}
       >
         <DialogTitle>{t("publicSession.joinTitle")}</DialogTitle>
         <DialogDescription>

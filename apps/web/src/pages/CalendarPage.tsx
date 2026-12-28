@@ -326,8 +326,10 @@ export function CalendarPage() {
   const navigate = (state: CalendarRouteState, replace = false) => {
     setSearchParams(calendarRouteSearch(state), { replace });
   };
-  const changeFilters = (filters: CalendarFilters) =>
-    navigate({ ...routeState, filters });
+  const changeFilters = (
+    filters: CalendarFilters,
+    { replace = false }: { replace?: boolean } = {},
+  ) => navigate({ ...routeState, filters }, replace);
   const preferenceConcealed = shouldConcealTenantScopedData(
     preferenceQuery.error,
   );
@@ -418,7 +420,10 @@ export function CalendarPage() {
               </div>
             )}
 
-          <div className="calendar-content">
+          <div
+            aria-busy={itemsQuery.isPlaceholderData || undefined}
+            className="calendar-content"
+          >
             {calendarPending && (
               <SkeletonGroup label={t("calendar.loading")}>
                 <Skeleton height="4rem" />

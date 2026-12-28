@@ -17,7 +17,14 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { RefreshCw, School, Search, Send, UserRound } from "lucide-react";
+import {
+  RefreshCw,
+  School,
+  Search,
+  Send,
+  Share2,
+  UserRound,
+} from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import {
   conversationQueryKeys,
@@ -288,6 +295,7 @@ export default function LavieShareDialog({
       <DialogContent
         className="conversations-dialog lavie-dialog lavie-share"
         closeLabel={t("lavie.shareClose")}
+        icon={<Share2 />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (returnFocus?.isConnected) returnFocus.focus();
@@ -329,7 +337,7 @@ export default function LavieShareDialog({
             <textarea
               aria-describedby={counterID}
               aria-invalid={noteTooLong || undefined}
-              className="lavie-policy__textarea"
+              className="th-field__control lavie-policy__textarea"
               id={noteID}
               onChange={(event) => setNote(event.target.value)}
               placeholder={t("lavie.shareNotePlaceholder")}

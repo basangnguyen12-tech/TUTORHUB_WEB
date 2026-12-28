@@ -31,7 +31,9 @@ import "./styles.css";
 - Tông trung tính sáng, điểm nhấn xanh dương mang tính vận hành; màu success/warning/
   danger/info chỉ dùng theo ý nghĩa.
 - Mật độ trung bình-cao để phù hợp dashboard giáo dục; control cao 32/40/48 px.
-- Radius 4/6/8 px cho control và surface; dialog tối đa 12 px. Không lồng card trang trí.
+- Radius: ô nhập một dòng, ô chọn và ô tìm kiếm là viên thuốc (`--radius-full`); ô nhiều dòng
+  và hộp thoại bo `--radius-xl` (20 px); menu và danh sách chọn 12 px; nút ngoài trang và surface
+  còn lại 4/6/8 px (xem [3.3](#33-ô-nhập-và-hộp-thoại-field-pill-01)). Không lồng card trang trí.
 - Shadow chỉ thể hiện elevation thật như menu, dialog, toast; section bình thường dùng
   đường viền hoặc khoảng cách.
 - Font giao diện tự host **Inter Variable** (`@tutorhub/design-tokens/fonts.css`, [ADR-0051](adr/0051-self-hosted-inter-variable-ui-typography.md)) kèm `@font-face` dự phòng căn chỉnh metric để đồng nhất trên mọi hệ điều hành, rõ dấu tiếng Việt, chuẩn hóa thang độ đậm `400 / 500 / 600 / 700` qua token `--font-weight-*` (`700` dành cho số liệu lớn/tiêu đề chính, không dùng `>= 800`), chữ số đều độ rộng (`tabular-nums`) và không phụ thuộc CDN ngoài; `--font-family-mono` giữ font hệ thống.
@@ -76,11 +78,44 @@ non-text contrast 3:1; giá trị đề xuất hiện tại là `#838276` trên 
   - Áp dụng 5 sắc độ gắn nghĩa quản trị (`data-tone` → `--tone-{tint,strong,line,ink,fill,on}` ở cả Light và `[data-theme="dark"]`, đạt WCAG 2.2 AA): `amber` (Tổ chức & phương thức đăng nhập), `indigo` (Danh tính, hồ sơ, SSO & Lavie AI), `emerald` (Thành viên & lớp bảo vệ đang bật), `sky` (Hệ thống, cờ tính năng & thiết bị), `rose` (Chương trình thử nghiệm, thu hồi & vùng nguy hiểm).
   - Dùng Hero định danh ở đầu trang, thanh mục lục neo dính (`<nav>` tới các phân khu luôn mount sẵn trong DOM) và thẻ phẳng có dải đầu thẻ tint theo sắc + huy hiệu đặc `40px` (`14–20px` radius).
 
+### 3.3 Ô nhập và hộp thoại (`FIELD-PILL-01`, [ADR-0056](adr/0056-pill-fields-search-unification-and-card-dialogs.md))
+
+Thanh tìm kiếm và hộp thoại "Bắt đầu trò chuyện trực tiếp" ở tab Tin nhắn là mẫu chung cho toàn bộ web.
+
+**Ô nhập**
+
+- Một dòng, ô chọn: viên thuốc cao 40 px (44 px trong hộp thoại), viền mảnh `--field-line`, nền
+  `--field-fill`, chữ gợi ý `--neutral-muted`. Nhiều dòng: cùng viền và nền, bo `--radius-xl`.
+- Khi được chọn, viền chuyển sang `--neutral-ink` và đó là dấu focus duy nhất, không vẽ thêm vòng
+  ngoài. Khi lỗi, viền là `--color-danger`. Ở chế độ tương phản cao (`forced-colors`) ô có thêm
+  `outline` vì viền mất màu riêng.
+- `TextField`, `TextAreaField`, `Select` và `SelectField` có sẵn kiểu này. Thẻ `<input>`,
+  `<select>`, `<textarea>` viết trực tiếp thì thêm class `th-field__control`; feature chỉ khai báo
+  bố cục (độ rộng, chiều cao tối thiểu), không khai báo lại viền, nền, bo góc hay focus.
+- Ô có thêm biểu tượng, tiền tố hoặc nút bên trong vẽ viên thuốc trên phần bao ngoài với cùng các
+  token `--field-*`, và nhận `:focus-within` thay cho `:focus`.
+
+**Hộp thoại**
+
+- `DialogContent` nhận `icon`: biểu tượng tròn 40 px phía trên tiêu đề, là phần trang trí nên ẩn
+  với trình đọc màn hình. Mọi hộp xác nhận và biểu mẫu đều có `icon`; trình xem tệp, bảng tìm kiếm
+  và các hộp có bố cục riêng thì không.
+- Rộng 440 px; `size="lg"` (600 px) cho biểu mẫu có ô đứng cạnh nhau.
+- Nút là viên thuốc: một hành động chính màu mực `--neutral-primary`, các nút khác viền mảnh, hành
+  động phá hủy giữ `variant="danger"`. Các luật này dùng `:where()` nên feature vẫn ghi đè được
+  bằng một class.
+- `DrawerContent` có `icon` là cùng tấm thẻ đó trượt vào từ cạnh, cách mép cửa sổ 12 px. Drawer
+  không có `icon` là một phần của trang (Bảng tin, phòng học) và tự lo kiểu dáng.
+
+**Ngoại lệ**: phòng học và phòng chờ dùng dáng viên thuốc trên bảng màu studio riêng và giữ vòng
+focus của phòng; trang đăng nhập giữ màu nhấn xanh ngọc của thương hiệu.
+
 ## 4. Token
 
 Feature chỉ dùng token semantic như `--color-text`, `--color-surface`,
 `--color-accent`, `--space-4`, `--radius-sm`, `--shadow-md`. Không dùng hex hoặc tên
-màu vật lý nếu giá trị có vai trò dùng chung.
+màu vật lý nếu giá trị có vai trò dùng chung. Ô nhập, hộp thoại và nút trong hộp thoại dùng
+nhóm trung tính `--neutral-*`, `--field-*`, `--dialog-line` và `--shadow-dialog`.
 
 Breakpoint được tài liệu hóa ở 480/768/1024/1280 px. CSS custom properties không dùng
 trực tiếp được trong điều kiện media query, vì vậy giá trị số được lặp có kiểm soát tại
@@ -112,7 +147,8 @@ Quy tắc sử dụng:
 
 - Unit test hiện bao phủ loading button, icon-only action, field/select description,
   dialog focus/Escape và tabs arrow navigation.
-- `pnpm --filter @tutorhub/design-tokens test` kiểm tra tám cặp light/dark đạt 4.5:1.
+- `pnpm --filter @tutorhub/design-tokens test` kiểm tra các cặp chữ và nền light/dark đạt 4.5:1,
+  gồm chữ trong ô nhập, chữ gợi ý và nút mực của hộp thoại.
 - Storybook bật addon a11y với `test: "error"`; story không được có lỗi axe nghiêm trọng.
 - Kiểm tra thủ công tối thiểu: Tab/Shift+Tab, Enter/Space, Escape, arrow key, zoom 200%,
   mobile width 320 px, reduced motion và Windows High Contrast khi component liên quan.

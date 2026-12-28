@@ -510,6 +510,7 @@ function ClassLifecyclePanel({
               ? t("classroom.restoreCloseLabel")
               : t("classroom.archiveCloseLabel")
           }
+          icon={isRestore ? <RotateCcw /> : <Archive />}
         >
           <DialogTitle>
             {isRestore

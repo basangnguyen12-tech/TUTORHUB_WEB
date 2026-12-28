@@ -8,6 +8,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@tutorhub/ui";
+import { FileDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import {
@@ -162,6 +163,7 @@ export function StudyExportDialog({
         hideClose
         data-theme="dark"
         className="classroom-study-export"
+        icon={<FileDown />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onReturnFocus();

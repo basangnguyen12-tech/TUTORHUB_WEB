@@ -20,7 +20,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { BookOpen, LockOpen, RefreshCw, X } from "lucide-react";
+import { BookOpen, LockOpen, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../../app/i18n";
 import { LavieMark } from "../../components/LavieMark";
@@ -158,6 +158,7 @@ export default function LavieClassPolicyDialog({
       <DialogContent
         className="conversations-dialog lavie-dialog lavie-policy-dialog"
         closeLabel={t("lavie.policyClose")}
+        icon={<ShieldCheck />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (returnFocus?.isConnected) returnFocus.focus();
@@ -401,7 +402,7 @@ function PolicyForm({
                   ? true
                   : undefined
               }
-              className="lavie-policy__datetime"
+              className="th-field__control lavie-policy__datetime"
               id={untilID}
               min={toDatetimeLocal(now)}
               onChange={(event) => change({ until: event.target.value })}
@@ -443,7 +444,7 @@ function PolicyForm({
               .filter(Boolean)
               .join(" ")}
             aria-invalid={problem === "tooLong" ? true : undefined}
-            className="lavie-policy__textarea"
+            className="th-field__control lavie-policy__textarea"
             id={instructionsID}
             onChange={(event) => change({ instructions: event.target.value })}
             placeholder={t("lavie.policyInstructionsPlaceholder")}

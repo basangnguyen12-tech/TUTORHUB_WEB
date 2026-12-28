@@ -228,6 +228,7 @@ function NotificationPreferenceForm({
               <span>{t("notificationPreferences.quietStartLabel")}</span>
               <input
                 aria-invalid={submitted && quietRangeInvalid}
+                className="th-field__control"
                 onChange={(event) => {
                   setSaved(false);
                   setQuietStart(event.target.value);
@@ -241,6 +242,7 @@ function NotificationPreferenceForm({
               <span>{t("notificationPreferences.quietEndLabel")}</span>
               <input
                 aria-invalid={submitted && quietRangeInvalid}
+                className="th-field__control"
                 onChange={(event) => {
                   setSaved(false);
                   setQuietEnd(event.target.value);

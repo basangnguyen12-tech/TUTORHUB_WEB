@@ -96,6 +96,20 @@ export const calendarQueryKeys = {
     ["calendar", tenantID, userID, "working-schedule"] as const,
 };
 
+/** Where `calendarQueryKeys.items` keeps the search text. */
+const itemsSearchPart = 7;
+
+/** The same sessions asked for, whatever text they are searched by. */
+export function sameItemsButSearch(
+  left: readonly unknown[],
+  right: readonly unknown[],
+) {
+  return (
+    left.length === right.length &&
+    left.every((part, at) => at === itemsSearchPart || part === right[at])
+  );
+}
+
 function shouldRetryCalendarQuery(failureCount: number, error: Error) {
   return (
     failureCount < 1 &&
@@ -170,14 +184,15 @@ export function useCalendarItems({
   timezone,
   userID,
 }: CalendarItemsQueryInput) {
+  const queryKey = calendarQueryKeys.items(
+    tenantID ?? "inactive",
+    userID ?? "anonymous",
+    timezone,
+    range,
+    filters,
+  );
   return useInfiniteQuery({
-    queryKey: calendarQueryKeys.items(
-      tenantID ?? "inactive",
-      userID ?? "anonymous",
-      timezone,
-      range,
-      filters,
-    ),
+    queryKey,
     queryFn: async ({
       pageParam,
       signal,
@@ -205,6 +220,11 @@ export function useCalendarItems({
     enabled: enabled && Boolean(tenantID && userID && timezone),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined as string | undefined,
+    // Typing in the search keeps the last sessions up until the next arrive.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && sameItemsButSearch(previousQuery.queryKey, queryKey)
+        ? previous
+        : undefined,
     retry: shouldRetryCalendarQuery,
     staleTime: 20_000,
   });

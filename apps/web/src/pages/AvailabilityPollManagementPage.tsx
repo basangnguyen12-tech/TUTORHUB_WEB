@@ -576,6 +576,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.shareMode}</span>
             <select
+              className="th-field__control"
               onChange={(event) =>
                 setShareMode(
                   event.target
@@ -592,6 +593,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.rangeStart}</span>
             <input
+              className="th-field__control"
               onChange={(event) => setRangeStart(event.target.value)}
               required
               type="date"
@@ -601,6 +603,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.rangeEnd}</span>
             <input
+              className="th-field__control"
               onChange={(event) => setRangeEnd(event.target.value)}
               required
               type="date"
@@ -610,6 +613,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.workingStart}</span>
             <input
+              className="th-field__control"
               onChange={(event) => setWorkingStart(event.target.value)}
               required
               step={900}
@@ -620,6 +624,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.workingEnd}</span>
             <input
+              className="th-field__control"
               onChange={(event) => setWorkingEnd(event.target.value)}
               required
               step={900}
@@ -630,6 +635,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.duration}</span>
             <input
+              className="th-field__control"
               max={480}
               min={15}
               onChange={(event) => setDuration(Number(event.target.value))}
@@ -642,6 +648,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.granularity}</span>
             <select
+              className="th-field__control"
               onChange={(event) =>
                 setGranularity(Number(event.target.value) as 15 | 30 | 60)
               }
@@ -655,6 +662,7 @@ function PollCreateEditor({
           <label>
             <span>{strings.deadline}</span>
             <input
+              className="th-field__control"
               onChange={(event) => setDeadline(event.target.value)}
               required
               type="datetime-local"
@@ -1305,6 +1313,7 @@ function PollDetail({
             <label className="availability-poll-management__inline-action">
               <span>{strings.deadline}</span>
               <input
+                className="th-field__control"
                 onChange={(event) => setReopenDeadline(event.target.value)}
                 type="datetime-local"
                 value={reopenDeadline}
@@ -1369,6 +1378,7 @@ function PollDetail({
                     <label>
                       <span>{strings.shareParticipant}</span>
                       <select
+                        className="th-field__control"
                         onChange={(event) =>
                           setParticipantID(event.target.value)
                         }
@@ -1390,6 +1400,7 @@ function PollDetail({
                   <label>
                     <span>{strings.shareExpiry}</span>
                     <input
+                      className="th-field__control"
                       onChange={(event) => setShareExpiry(event.target.value)}
                       type="datetime-local"
                       value={shareExpiry}
@@ -1432,6 +1443,7 @@ function PollDetail({
                     </p>
                     <input
                       aria-label={strings.share}
+                      className="th-field__control"
                       readOnly
                       value={shareSecret.share_url}
                     />
@@ -1515,6 +1527,7 @@ function PollDetail({
             <label>
               <span>{strings.selectedTime}</span>
               <select
+                className="th-field__control"
                 onChange={(event) => setSelectedSlotID(event.target.value)}
                 value={effectiveSelectedSlotID}
               >
@@ -1534,6 +1547,7 @@ function PollDetail({
             <label>
               <span>{strings.finalizeOutcome}</span>
               <select
+                className="th-field__control"
                 onChange={(event) =>
                   setOutcomeType(
                     event.target.value as "study_meeting" | "class_session",
@@ -1658,6 +1672,7 @@ function StudyMeetingPanel({
         <label>
           <span>{strings.startsAt}</span>
           <input
+            className="th-field__control"
             onChange={(event) => setStartsAt(event.target.value)}
             required
             type="datetime-local"
@@ -1667,6 +1682,7 @@ function StudyMeetingPanel({
         <label>
           <span>{strings.endsAt}</span>
           <input
+            className="th-field__control"
             onChange={(event) => setEndsAt(event.target.value)}
             required
             type="datetime-local"

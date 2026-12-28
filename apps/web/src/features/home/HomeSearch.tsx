@@ -1,9 +1,11 @@
 import type { AuthorizedSearchResult } from "@tutorhub/api-client";
-import { CalendarDays, FileText, Search, X } from "lucide-react";
+import { CalendarDays, FileText } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentType } from "react";
 import { Link } from "react-router";
 import { isHomeSearchReady, useHomeSearch } from "../../app/homeDashboard";
 import { useI18n, type TranslationKey } from "../../app/i18n";
+import { useSearchMode } from "../../app/searchMode";
+import { SearchField } from "../../components/SearchField";
 import { MessagesIcon } from "../../components/SidebarNavIcons";
 import type { HomeFormatters } from "./homeFormat";
 import { RetryButton, SkeletonRows } from "./HomeParts";
@@ -23,10 +25,13 @@ export function HomeSearch({
   const inputID = useId();
   const hintID = useId();
   const searchRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const [searchText, setSearchText] = useState("");
   const [settledTerm, setSettledTerm] = useState("");
   const [dismissed, setDismissed] = useState(false);
+  const { areaProps, fieldProps } = useSearchMode(searchText, (value) => {
+    setSearchText(value);
+    setDismissed(false);
+  });
   const term = searchText.trim();
 
   // The request waits for a short pause in typing.
@@ -60,64 +65,31 @@ export function HomeSearch({
     };
   }, [open]);
 
-  const clear = () => {
-    setSearchText("");
-    setDismissed(false);
-    inputRef.current?.focus();
-  };
-
   return (
     <div
+      {...areaProps}
       aria-label={t("home.search.title")}
       className="home-search"
-      onKeyDown={(event) => {
-        if (
-          event.key !== "Escape" ||
-          event.nativeEvent.isComposing ||
-          searchText === ""
-        ) {
-          return;
-        }
-        event.preventDefault();
-        clear();
-      }}
       ref={searchRef}
       role="search"
     >
-      <div className="home-search__field">
-        <Search aria-hidden="true" />
-        <label className="sr-only" htmlFor={inputID}>
-          {t("home.search.label")}
-        </label>
-        <input
-          aria-describedby={hintID}
-          autoComplete="off"
-          id={inputID}
-          maxLength={100}
-          onChange={(event) => {
-            setSearchText(event.target.value);
-            setDismissed(false);
-          }}
-          onFocus={() => setDismissed(false)}
-          placeholder={t("home.search.placeholder")}
-          ref={inputRef}
-          type="search"
-          value={searchText}
-        />
-        <span className="sr-only" id={hintID}>
-          {t("home.search.description")}
-        </span>
-        {searchText && (
-          <button
-            aria-label={t("home.search.clear")}
-            className="home-search__clear"
-            onClick={clear}
-            type="button"
-          >
-            <X aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      <label className="sr-only" htmlFor={inputID}>
+        {t("home.search.label")}
+      </label>
+      <SearchField
+        {...fieldProps}
+        aria-describedby={hintID}
+        clearLabel={t("home.search.clear")}
+        id={inputID}
+        maxLength={100}
+        onFocus={() => {
+          fieldProps.onFocus();
+          setDismissed(false);
+        }}
+      />
+      <span className="sr-only" id={hintID}>
+        {t("home.search.description")}
+      </span>
       <SearchResults
         busy={
           settledTerm !== term ||

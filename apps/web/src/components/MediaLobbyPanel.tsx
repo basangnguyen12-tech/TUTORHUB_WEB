@@ -449,6 +449,7 @@ export function MediaLobbyPanel({
         <DialogContent
           closeLabel={t("media.p404.closeDialog")}
           data-theme="dark"
+          icon={<UserRoundX />}
         >
           <DialogTitle>{t("media.p404.lobby.denyTitle")}</DialogTitle>
           <DialogDescription>

@@ -215,8 +215,9 @@
 
 .th-field {
   display: grid;
-  gap: var(--space-2);
   min-width: 0;
+  align-content: start;
+  gap: var(--space-2);
   color: var(--color-text);
   font-family: var(--font-family-sans);
 }
@@ -227,53 +228,99 @@
   line-height: var(--line-height-heading);
 }
 
+/*
+ * FIELD-PILL-01: every text field, select and text area is the search bar of
+ * Messages: a hairline pill on a faint fill. Its border turns ink on focus and
+ * is the only focus mark, so no second outline is drawn around it. A plain
+ * <input>, <select> or <textarea> gets the same look from `th-field__control`.
+ */
 .th-field__control,
 .th-select {
   width: 100%;
   min-width: 0;
   min-height: var(--control-height-md);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
+  margin: 0;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-full);
+  background-color: var(--field-fill);
+  color: var(--neutral-ink);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
   line-height: var(--line-height-body);
   transition:
     border-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .th-field__control {
-  padding: 8px var(--space-3);
+  padding: 0 var(--space-4);
+}
+
+.th-field__control::placeholder,
+.th-select[data-placeholder] {
+  color: var(--neutral-muted);
+  opacity: 1;
 }
 
 .th-field__control:hover:not(:disabled),
 .th-select:hover:not([data-disabled]) {
-  border-color: var(--color-accent);
+  border-color: var(--field-line-strong);
 }
 
-.th-field__control:focus-visible,
-.th-select:focus-visible {
-  border-color: var(--color-accent);
-  outline: 3px solid var(--color-focus);
-  outline-offset: 1px;
+/* The class twice over: pages have focus rings of their own for inputs and
+   buttons, and most of those stylesheets load after this one. */
+.th-field__control.th-field__control:is(:focus, :focus-visible),
+.th-select.th-select:is(:focus, :focus-visible, [data-state="open"]) {
+  border-color: var(--neutral-ink);
+  background-color: var(--color-surface);
+  outline: none;
 }
 
-.th-field__control[aria-invalid="true"] {
+.th-field__control.th-field__control[aria-invalid="true"],
+.th-select.th-select[aria-invalid="true"] {
   border-color: var(--color-danger);
 }
 
 .th-field__control:disabled,
 .th-select[data-disabled] {
-  background: var(--color-surface-subtle);
+  background-color: var(--color-surface-subtle);
   color: var(--color-text-subtle);
   cursor: not-allowed;
 }
 
-.th-field__textarea {
+/* Too tall for a pill: the corners keep the curve of a pill's ends. */
+.th-field__textarea,
+textarea.th-field__control {
   min-height: 112px;
+  padding: 10px var(--space-4);
+  border-radius: var(--radius-xl);
   resize: vertical;
+}
+
+/* A native select draws the same chevron as `Select`. */
+select.th-field__control:where(:not([multiple], [size])) {
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d5d5d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 14px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  text-overflow: ellipsis;
+  appearance: none;
+}
+
+:is(
+  [data-theme="dark"] select.th-field__control,
+  select.th-field__control[data-theme="dark"]
+):not([multiple], [size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4b4b4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* iOS zooms the page into any field with smaller text than this. */
+@supports (-webkit-touch-callout: none) {
+  .th-field__control {
+    font-size: 16px;
+  }
 }
 
 .th-field__hint,
@@ -295,13 +342,24 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 0 var(--space-3);
+  padding: 0 14px 0 var(--space-4);
   cursor: pointer;
+}
+
+/* The chosen option stays on one line: a second one would spill out. */
+.th-select > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .th-select svg {
   width: 16px;
   height: 16px;
+  flex: none;
+  color: var(--neutral-muted);
 }
 
 .th-select-content,
@@ -309,7 +367,7 @@
   z-index: var(--z-popover);
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
   color: var(--color-text);
   box-shadow: var(--shadow-md);
@@ -332,7 +390,7 @@
   display: flex;
   min-height: 34px;
   align-items: center;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   color: var(--color-text);
   font-family: var(--font-family-sans);
   font-size: var(--font-size-sm);
@@ -346,10 +404,15 @@
   padding: 6px 36px 6px 10px;
 }
 
+/* The calm grey row of the menus on Messages and Classrooms. */
 .th-select-item[data-highlighted],
 .th-menu-item[data-highlighted] {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  background: var(--neutral-selected);
+  color: var(--neutral-ink);
+}
+
+.th-select-item[data-state="checked"] {
+  font-weight: var(--font-weight-medium);
 }
 
 .th-select-item[data-disabled],
@@ -452,8 +515,8 @@
 
 /* A submenu trigger stays marked while its flyout is open (Zalo, macOS). */
 .th-menu-item[data-state="open"]:not([data-highlighted]) {
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  background: var(--neutral-selected);
+  color: var(--neutral-ink);
 }
 
 .th-menu-item__indicator {
@@ -493,37 +556,75 @@
   animation: th-fade-in var(--duration-base) var(--ease-standard);
 }
 
+/*
+ * FIELD-PILL-01: every dialog is the "start a direct conversation" card of
+ * Messages: a white card with a hairline and soft corners, a round icon above
+ * the title, tall pill fields and pill buttons with one ink action.
+ */
 .th-dialog-content {
   position: fixed;
   z-index: var(--z-modal);
   top: 50%;
   left: 50%;
-  width: min(520px, calc(100vw - 32px));
-  max-height: min(760px, calc(100dvh - 32px));
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--dialog-line);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  color: var(--neutral-ink);
+  box-shadow: var(--shadow-dialog);
   transform: translate(-50%, -50%);
   animation: th-dialog-in var(--duration-base) var(--ease-emphasized);
+}
+
+/* Forms with fields side by side. */
+.th-dialog-content--lg {
+  width: min(600px, calc(100vw - 32px));
+}
+
+/* A dialog with an icon stacks its parts at one distance. */
+.th-dialog-content--card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.th-dialog-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--neutral-selected);
+  color: var(--neutral-ink);
+  place-items: center;
+}
+
+.th-dialog-icon svg {
+  width: var(--icon-size-lg);
+  height: var(--icon-size-lg);
 }
 
 .th-dialog-title {
   margin: 0;
   padding-right: var(--space-8);
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
+  font-size: 17px;
+  font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-heading);
 }
 
 .th-dialog-description {
   margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+  color: var(--neutral-muted);
+  font-size: 13px;
   line-height: var(--line-height-body);
+}
+
+.th-dialog-content--card .th-dialog-description {
+  margin: 0;
 }
 
 .th-dialog-close,
@@ -544,12 +645,18 @@
   right: var(--space-4);
   width: 34px;
   height: 34px;
+  border-radius: var(--radius-full);
+  color: var(--neutral-muted);
 }
 
-.th-dialog-close:hover,
 .th-toast__close:hover {
   background: var(--color-surface-subtle);
   color: var(--color-text);
+}
+
+.th-dialog-close:hover {
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
 }
 
 .th-dialog-close svg,
@@ -565,9 +672,81 @@
   margin-top: var(--space-6);
 }
 
-/* Buttons in a dialog (not a side drawer) use a lighter label weight. */
-.th-dialog-content:not(.th-drawer-content) .th-button {
+/*
+ * Inside a dialog. `:where` keeps these rules as light as the ones they
+ * change, so a feature can still style its own control with a single class.
+ * Drawers without an icon are panels of a page or of the classroom, which
+ * bring their own buttons.
+ */
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  :is(.th-button, .th-dialog-close):focus-visible {
+  outline: 2px solid var(--neutral-ink);
+  outline-offset: 2px;
+}
+
+/* Fields stand a little taller than those in a toolbar. */
+:where(.th-dialog-content) :is(.th-field__control:not(textarea), .th-select) {
+  min-height: 44px;
+}
+
+:where(.th-dialog-content) .th-field__label {
+  color: var(--neutral-ink);
+  font-size: 13px;
+}
+
+/* Pills with a lighter label: one ink action, hairline for the rest, no lift
+   on hover. */
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button {
+  border-radius: var(--radius-full);
+  box-shadow: none;
   font-weight: var(--font-weight-medium);
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button:hover:not(:disabled) {
+  transform: none;
+}
+
+:where(.th-dialog-footer) .th-button {
+  min-height: var(--control-height-md);
+  padding: 0 18px;
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button--primary {
+  background: var(--neutral-primary);
+  color: var(--neutral-primary-ink);
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button--primary:is(:hover, :active):not(:disabled) {
+  background: var(--neutral-primary-hover);
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button--secondary {
+  border-color: var(--neutral-line);
+  background: transparent;
+  color: var(--neutral-ink);
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button--secondary:hover:not(:disabled) {
+  border-color: var(--neutral-line-strong);
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button--quiet {
+  color: var(--neutral-muted);
+}
+
+:where(.th-dialog-content:not(.th-drawer-content), .th-dialog-content--card)
+  .th-button--quiet:hover:not(:disabled) {
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
 }
 
 .th-dialog-content.th-drawer-content {
@@ -591,6 +770,24 @@
   left: 0;
   border-width: 0 1px 0 0;
   animation: th-drawer-left-in var(--duration-slow) var(--ease-emphasized);
+}
+
+/* A drawer with an icon is a dialog card that slides in from the side: it
+   keeps the card's corners and stands clear of the edges of the window. */
+.th-dialog-content--card.th-drawer-content {
+  top: var(--space-3);
+  bottom: var(--space-3);
+  max-height: none;
+  border-width: 1px;
+  border-radius: var(--radius-xl);
+}
+
+.th-dialog-content--card.th-drawer-content--right {
+  right: var(--space-3);
+}
+
+.th-dialog-content--card.th-drawer-content--left {
+  left: var(--space-3);
 }
 
 .th-tooltip-content {
@@ -915,5 +1112,17 @@
   .th-tabs-list,
   .th-toast {
     border: 1px solid CanvasText;
+  }
+
+  /* Borders keep one system colour here, so a field needs a focus outline. */
+  .th-field__control.th-field__control:is(:focus, :focus-visible),
+  .th-select.th-select:is(:focus, :focus-visible, [data-state="open"]) {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  select.th-field__control:where(:not([multiple], [size])) {
+    background-image: none;
+    appearance: auto;
   }
 }

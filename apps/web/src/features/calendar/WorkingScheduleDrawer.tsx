@@ -11,7 +11,7 @@ import {
   DrawerTitle,
   TextField,
 } from "@tutorhub/ui";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { Clock, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 
@@ -240,6 +240,7 @@ export function WorkingScheduleDrawer({
       <DrawerContent
         className="calendar-working-schedule"
         closeLabel={t("calendar.workingSchedule.close")}
+        icon={<Clock />}
       >
         <DrawerTitle>{t("calendar.workingSchedule.title")}</DrawerTitle>
         <DrawerDescription>
@@ -307,6 +308,7 @@ export function WorkingScheduleDrawer({
                           <span>{t("calendar.workingSchedule.starts")}</span>
                           <input
                             aria-label={`${t(weekdayKeys[weekday])} ${t("calendar.workingSchedule.starts")}`}
+                            className="th-field__control"
                             onChange={(event) =>
                               updateInterval(
                                 weekday,
@@ -324,6 +326,7 @@ export function WorkingScheduleDrawer({
                           <span>{t("calendar.workingSchedule.ends")}</span>
                           <input
                             aria-label={`${t(weekdayKeys[weekday])} ${t("calendar.workingSchedule.ends")}`}
+                            className="th-field__control"
                             onChange={(event) =>
                               updateInterval(
                                 weekday,
@@ -439,6 +442,7 @@ export function WorkingScheduleDrawer({
                     <span>{t("calendar.workingSchedule.date")}</span>
                     <input
                       aria-label={t("calendar.workingSchedule.date")}
+                      className="th-field__control"
                       onChange={(event) =>
                         setDraft((current) =>
                           current
@@ -463,6 +467,7 @@ export function WorkingScheduleDrawer({
                     <span>{t("calendar.workingSchedule.kind")}</span>
                     <select
                       aria-label={t("calendar.workingSchedule.kind")}
+                      className="th-field__control"
                       onChange={(event) => {
                         const kind = event.target
                           .value as ExceptionDraft["kind"];
@@ -516,6 +521,7 @@ export function WorkingScheduleDrawer({
                         >
                           <input
                             aria-label={t("calendar.workingSchedule.starts")}
+                            className="th-field__control"
                             onChange={(event) =>
                               setDraft((current) =>
                                 current
@@ -549,6 +555,7 @@ export function WorkingScheduleDrawer({
                           />
                           <input
                             aria-label={t("calendar.workingSchedule.ends")}
+                            className="th-field__control"
                             onChange={(event) =>
                               setDraft((current) =>
                                 current

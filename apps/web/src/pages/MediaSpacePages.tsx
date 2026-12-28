@@ -1818,6 +1818,7 @@ function PrejoinStudioFrame({
           <span className="visually-hidden">{t("shell.language")}</span>
           <select
             aria-label={t("shell.language")}
+            className="th-field__control"
             onChange={(event) =>
               setLanguage(event.target.value as typeof language)
             }

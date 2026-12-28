@@ -212,6 +212,7 @@ export function ExternalCalendarRSVPPage() {
                 <label className="external-calendar-rsvp-card__note">
                   <span>{t("calendar.externalRSVP.noteLabel")}</span>
                   <textarea
+                    className="th-field__control"
                     maxLength={500}
                     onChange={(event) => {
                       respond.reset();

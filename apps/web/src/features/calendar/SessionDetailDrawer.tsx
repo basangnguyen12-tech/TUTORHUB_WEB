@@ -6,7 +6,7 @@ import {
   DrawerTitle,
   StatusBadge,
 } from "@tutorhub/ui";
-import { Pencil } from "lucide-react";
+import { CalendarDays, Pencil } from "lucide-react";
 import { useMemo } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import { MediaSpaceLaunchAction } from "../../components/MediaSpaceLaunchAction";
@@ -90,6 +90,7 @@ export function SessionDetailDrawer({
       <DrawerContent
         className="calendar-session-detail"
         closeLabel={t("calendar.closeSessionDetails")}
+        icon={<CalendarDays />}
       >
         <DrawerTitle>{item.title}</DrawerTitle>
         <DrawerDescription>

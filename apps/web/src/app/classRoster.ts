@@ -31,6 +31,17 @@ export function normalizeRosterSearch(value: string) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
 }
 
+type RosterKey = ReturnType<typeof classEnrollmentQueryKeys.roster>;
+
+/** The same class and status, whatever text its members are searched by. */
+function sameRosterButSearch(left: RosterKey, right: RosterKey) {
+  return (
+    left[1] === right[1] &&
+    left[3] === right[3] &&
+    left[5].status === right[5].status
+  );
+}
+
 function shouldRetryRosterQuery(failureCount: number, error: Error) {
   return (
     failureCount < 1 &&
@@ -50,13 +61,14 @@ export function useClassRoster(
   enabled: boolean,
 ) {
   const normalizedSearch = normalizeRosterSearch(search);
+  const queryKey = classEnrollmentQueryKeys.roster(
+    tenantID ?? "inactive",
+    classID ?? "invalid",
+    normalizedSearch,
+    status,
+  );
   return useInfiniteQuery({
-    queryKey: classEnrollmentQueryKeys.roster(
-      tenantID ?? "inactive",
-      classID ?? "invalid",
-      normalizedSearch,
-      status,
-    ),
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
       listClassRoster(
         classID ?? "",
@@ -71,6 +83,11 @@ export function useClassRoster(
     enabled: enabled && Boolean(tenantID && classID),
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     initialPageParam: undefined as string | undefined,
+    // Typing in the search keeps the last members up until the next arrive.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && sameRosterButSearch(previousQuery.queryKey, queryKey)
+        ? previous
+        : undefined,
     retry: shouldRetryRosterQuery,
     staleTime: 15_000,
   });

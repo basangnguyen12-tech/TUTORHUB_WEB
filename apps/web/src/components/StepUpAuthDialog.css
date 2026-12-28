@@ -2,8 +2,7 @@
 
 .step-up__body {
   display: grid;
-  gap: 18px;
-  margin-top: 20px;
+  gap: 16px;
 }
 
 .step-up__methods {
@@ -12,8 +11,8 @@
 }
 
 .step-up__methods-label {
-  color: var(--color-text);
-  font-size: 14px;
+  color: var(--neutral-ink);
+  font-size: 13px;
   font-weight: var(--font-weight-semibold);
 }
 
@@ -31,8 +30,8 @@
 .step-up__intro,
 .step-up__notice {
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: 14px;
+  color: var(--neutral-muted);
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -51,10 +50,10 @@
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--color-danger);
-  border-radius: var(--radius-sm);
+  border-radius: 14px;
   background: var(--color-danger-soft);
   color: var(--color-text);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.45;
 }
 

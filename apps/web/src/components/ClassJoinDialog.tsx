@@ -156,6 +156,7 @@ export function ClassJoinDialog({
       <DialogContent
         className="classin-dialog classin-join-dialog"
         closeLabel={t("classInvitation.closeDialog")}
+        icon={<KeyRound />}
       >
         <DialogTitle>{t("classInvitation.title")}</DialogTitle>
         <DialogDescription>
@@ -211,12 +212,9 @@ export function ClassJoinDialog({
               {errorMessage}
             </p>
           )}
-          <div className="classin-join-form__guide">
-            <span aria-hidden="true" className="classin-join-form__glyph">
-              <KeyRound />
-            </span>
-            <p id={hintID}>{t("classInvitation.tokenHint")}</p>
-          </div>
+          <p className="classin-join-form__hint" id={hintID}>
+            {t("classInvitation.tokenHint")}
+          </p>
         </form>
       </DialogContent>
     </Dialog>

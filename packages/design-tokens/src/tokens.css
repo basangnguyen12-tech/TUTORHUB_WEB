@@ -45,6 +45,8 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  /* Dialogs, and fields too tall to be a pill: the end curve of a 40px pill. */
+  --radius-xl: 20px;
   --radius-full: 999px;
   --control-height-sm: 32px;
   --control-height-md: 40px;
@@ -90,6 +92,27 @@
   --color-info-soft: #e4f3f7;
   --color-focus: rgb(24 93 152 / 32%);
 
+  /* FIELD-PILL-01: fields, dialogs and dialog buttons share the neutral look of
+     the Messages search bar: ink on white, hairline borders, faint washes.
+     Contrast on the surface (WCAG 2.1 AA): ink 19.4:1, muted 6.6:1; the label
+     of the ink button 19.4:1. */
+  --neutral-ink: #0d0d0d;
+  --neutral-muted: #5d5d5d;
+  --neutral-line: rgb(0 0 0 / 14%);
+  --neutral-line-strong: rgb(0 0 0 / 28%);
+  --neutral-field: rgb(0 0 0 / 2%);
+  --neutral-hover: rgb(0 0 0 / 4%);
+  --neutral-selected: rgb(0 0 0 / 7%);
+  --neutral-primary: #0d0d0d;
+  --neutral-primary-hover: #2f2f2f;
+  --neutral-primary-ink: #ffffff;
+  /* The same washes as solid colours, so a field looks alike on a white page,
+     a grey card and a tinted sidebar. */
+  --field-fill: color-mix(in srgb, #000000 2%, var(--color-surface));
+  --field-line: color-mix(in srgb, #000000 14%, var(--field-fill));
+  --field-line-strong: color-mix(in srgb, #000000 28%, var(--field-fill));
+  --dialog-line: rgb(0 0 0 / 6%);
+
   /* Calendar - Warm Academic semantic palette. These tokens are scoped by
      meaning so the Calendar feature does not depend on physical color names. */
   --color-calendar-canvas: #fdfdf5;
@@ -110,6 +133,7 @@
   --shadow-sm: 0 1px 2px rgb(22 27 36 / 7%);
   --shadow-md: 0 8px 24px rgb(22 27 36 / 10%);
   --shadow-lg: 0 18px 48px rgb(22 27 36 / 16%);
+  --shadow-dialog: 0 12px 48px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 4%);
 
   /* Motion */
   --duration-instant: 80ms;
@@ -163,6 +187,21 @@
   --color-info: #75c5dc;
   --color-info-soft: #183b47;
   --color-focus: rgb(121 184 232 / 42%);
+  /* Ink 14.2:1 and muted 8.1:1 on the surface; the ink button's label 16.4:1. */
+  --neutral-ink: #ececec;
+  --neutral-muted: #b4b4b4;
+  --neutral-line: rgb(255 255 255 / 16%);
+  --neutral-line-strong: rgb(255 255 255 / 30%);
+  --neutral-field: rgb(255 255 255 / 4%);
+  --neutral-hover: rgb(255 255 255 / 6%);
+  --neutral-selected: rgb(255 255 255 / 10%);
+  --neutral-primary: #ececec;
+  --neutral-primary-hover: #d4d4d4;
+  --neutral-primary-ink: #0d0d0d;
+  --field-fill: color-mix(in srgb, #ffffff 4%, var(--color-surface));
+  --field-line: color-mix(in srgb, #ffffff 16%, var(--field-fill));
+  --field-line-strong: color-mix(in srgb, #ffffff 30%, var(--field-fill));
+  --dialog-line: rgb(255 255 255 / 8%);
   --color-calendar-canvas: #171813;
   --color-calendar-surface-alt: #23251e;
   --color-calendar-ink: #f4f3e7;
@@ -179,6 +218,7 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 28%);
   --shadow-md: 0 8px 24px rgb(0 0 0 / 34%);
   --shadow-lg: 0 18px 48px rgb(0 0 0 / 44%);
+  --shadow-dialog: 0 16px 56px rgb(0 0 0 / 50%);
 }
 
 @media (prefers-reduced-motion: reduce) {

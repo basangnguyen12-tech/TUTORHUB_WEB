@@ -18,7 +18,7 @@
 .calendar-recurring-scope {
   display: grid;
   gap: 0.55rem;
-  margin: 0.75rem 0;
+  margin: 0;
 }
 
 .calendar-recurring-create {
@@ -30,22 +30,22 @@
   display: grid;
   gap: 0.6rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0.5rem 0 0.8rem;
 }
 
 .calendar-recurring-create__fields label {
   display: grid;
-  gap: 0.25rem;
-  font-size: 0.82rem;
+  gap: 0.5rem;
 }
 
 .calendar-recurring-scope {
-  border: 1px solid var(--th-color-border, #d7d0c4);
-  border-radius: 0.7rem;
-  padding: 0.75rem;
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  font-size: 14px;
+  padding: 0.75rem 1rem;
 }
 
 .calendar-recurring-scope legend {
+  font-size: 13px;
   font-weight: var(--font-weight-semibold);
   padding: 0 0.25rem;
 }
@@ -64,20 +64,21 @@
 }
 
 .calendar-recurring-scope__error {
-  color: var(--th-color-danger, #a12828);
-  margin: 0.7rem 0 0;
+  color: var(--color-danger);
+  font-size: 13px;
+  margin: 0;
 }
 
 .calendar-recurring-preview {
-  background: var(--th-color-surface-subtle, #f7f1e7);
-  border: 1px solid var(--th-color-border, #d7d0c4);
-  border-radius: 0.7rem;
-  margin-top: 0.75rem;
-  padding: 0.75rem;
+  background: var(--neutral-field);
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  font-size: 14px;
+  padding: 0.75rem 1rem;
 }
 
 .calendar-recurring-preview h3 {
-  font-size: 0.95rem;
+  font-size: 13px;
   margin: 0 0 0.55rem;
 }
 
@@ -103,18 +104,15 @@
   display: grid !important;
 }
 
-.calendar-recurring-override-reason textarea {
-  border: 1px solid var(--th-color-border, #d7d0c4);
-  border-radius: 0.55rem;
-  font: inherit;
-  padding: 0.55rem;
-  resize: vertical;
+.calendar-recurring-override-reason textarea.th-field__control {
+  min-height: 84px;
 }
 
 .calendar-series-summary {
   display: grid;
   gap: 0.6rem;
-  margin: 1rem 0;
+  font-size: 14px;
+  margin: 0;
 }
 
 .calendar-series-summary div {
@@ -234,7 +232,6 @@
 }
 
 .calendar-mini-month__day:focus-visible,
-.calendar-filter-search input:focus-visible,
 .calendar-filter-group input:focus-visible {
   outline: 3px solid var(--calendar-focus);
   outline-offset: 2px;
@@ -245,37 +242,11 @@
   padding-top: 1rem;
 }
 
-.calendar-filter-search > label,
 .calendar-filter-group legend {
   font-size: 0.78rem;
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0.035em;
   text-transform: uppercase;
-}
-
-.calendar-filter-search > div {
-  align-items: center;
-  display: grid;
-  gap: 0.35rem;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  margin-top: 0.45rem;
-}
-
-.calendar-filter-search svg {
-  height: 1rem;
-  width: 1rem;
-}
-
-.calendar-filter-search input {
-  background: var(--calendar-surface);
-  border: 1px solid var(--calendar-border-strong);
-  border-radius: 0.5rem;
-  color: inherit;
-  font: inherit;
-  min-height: 2.35rem;
-  min-width: 0;
-  padding: 0.45rem 0.6rem;
-  width: 100%;
 }
 
 .calendar-filter-group {
@@ -356,6 +327,13 @@
 .calendar-content {
   min-height: 34rem;
   padding: 1rem;
+}
+
+/* The last sessions, while a new search looks for its own. A quick answer
+   comes before the fade, so typing does not make the page flicker. */
+.calendar-content[aria-busy="true"] {
+  opacity: 0.62;
+  transition: opacity 120ms ease 200ms;
 }
 
 .calendar-content > .th-state-view,
@@ -670,26 +648,16 @@
 }
 
 .calendar-session-context {
-  align-items: end;
-  display: flex;
+  display: grid;
   gap: 0.75rem;
 }
 
+/* Labels as in the shared fields of the dialog around them. */
 .calendar-session-context label {
   display: grid;
-  flex: 1;
-  font-size: 0.86rem;
+  font-size: 13px;
   font-weight: var(--font-weight-semibold);
-  gap: 0.4rem;
-}
-
-.calendar-session-context select {
-  background: var(--calendar-surface, #fffdf6);
-  border: 1px solid var(--calendar-border);
-  border-radius: 0.55rem;
-  color: inherit;
-  min-height: 2.75rem;
-  padding: 0.55rem 0.7rem;
+  gap: 0.5rem;
 }
 
 .calendar-surface--compact .calendar-agenda-item {
@@ -697,36 +665,51 @@
   padding-block: 0.45rem;
 }
 
-.calendar-preferences {
-  background: var(--calendar-canvas, #fdfdf5);
-  max-width: min(31rem, 100vw);
-  overflow-y: auto;
-  width: 100%;
+/* Every calendar drawer is a white dialog card (FIELD-PILL-01): the calendar's
+   own colours give way to the neutral lines, inks and washes of the card. */
+.calendar-preferences,
+.calendar-session-detail,
+.calendar-working-schedule {
+  --calendar-accent: var(--neutral-ink);
+  --calendar-border: var(--neutral-line);
+  --calendar-canvas: transparent;
+  --calendar-focus: var(--neutral-ink);
+  --calendar-ink: var(--neutral-ink);
+  --calendar-muted: var(--neutral-muted);
+  --calendar-surface: var(--neutral-field);
+  --color-calendar-accent-soft: var(--neutral-selected);
 }
 
-.calendar-session-detail {
-  --calendar-border: var(--color-calendar-border, #d8d6c5);
-  --calendar-muted: var(--color-calendar-muted, #65655d);
-  background: var(--calendar-canvas, #fdfdf5);
-  color: var(--color-calendar-ink, #282828);
-  overflow-y: auto;
+.th-dialog-content.calendar-preferences {
+  width: min(27.5rem, calc(100vw - 24px));
 }
 
+/* Wide enough for the four fields that add a guest. */
 .th-dialog-content.calendar-session-detail {
-  width: min(52rem, calc(100vw - 24px));
+  width: min(44rem, calc(100vw - 24px));
+}
+
+.th-dialog-content.calendar-working-schedule {
+  width: min(33rem, calc(100vw - 24px));
 }
 
 .calendar-session-detail__summary {
   display: grid;
   gap: 1rem;
-  margin: 1.5rem 0 0;
+  margin: 0.5rem 0 0;
 }
 
 .calendar-session-detail__summary > div {
   border-bottom: 1px solid var(--calendar-border);
   display: grid;
   gap: 0.35rem;
+  justify-items: start;
   padding-bottom: 1rem;
+}
+
+.calendar-session-detail__summary > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .calendar-session-detail__summary dt {
@@ -765,6 +748,14 @@
 .calendar-participation h4,
 .calendar-participation p {
   margin: 0;
+}
+
+.calendar-participation h3 {
+  font-size: 15px;
+}
+
+.calendar-participation h4 {
+  font-size: 14px;
 }
 
 .calendar-participation__heading {
@@ -1048,24 +1039,23 @@
 
 .calendar-audience-editor__external-form > label {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.5rem;
 }
 
 .calendar-audience-editor__external-form > label > span {
-  color: var(--calendar-muted);
-  font-size: 0.76rem;
+  font-size: 13px;
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
 }
 
-.calendar-audience-editor__external-form select,
-.calendar-audience-editor__external-actions select {
-  background: var(--calendar-surface, #fffdf6);
-  border: 1px solid var(--calendar-border);
-  border-radius: 0.55rem;
-  color: var(--calendar-ink);
-  font: inherit;
-  min-height: 2.45rem;
-  padding: 0.45rem 0.6rem;
+/* A button beside a field is as tall as the field. */
+.calendar-audience-editor__search > .th-button,
+.calendar-audience-editor__external-form > .th-button {
+  min-height: 44px;
+}
+
+.calendar-audience-editor__external-actions .th-field__control {
+  width: auto;
 }
 
 .calendar-audience-editor__external-actions {
@@ -1149,18 +1139,9 @@
 
 .calendar-scheduling-assistant__controls label {
   display: grid;
-  font-size: 0.78rem;
+  font-size: 13px;
   font-weight: var(--font-weight-semibold);
-  gap: 0.35rem;
-}
-
-.calendar-scheduling-assistant__controls select {
-  background: var(--calendar-canvas, #fdfdf5);
-  border: 1px solid var(--calendar-border);
-  border-radius: 0.55rem;
-  color: inherit;
-  min-height: 2.5rem;
-  padding: 0.4rem 0.55rem;
+  gap: 0.5rem;
 }
 
 .calendar-scheduling-assistant__search {
@@ -1168,6 +1149,7 @@
   display: flex;
   gap: 0.6rem;
   justify-content: flex-end;
+  min-height: 44px;
 }
 
 .calendar-scheduling-assistant__search > span {
@@ -1365,7 +1347,6 @@
 .calendar-preferences__form {
   display: grid;
   gap: 1rem;
-  margin-top: 1.25rem;
 }
 
 .calendar-preferences__feedback {
@@ -1391,20 +1372,13 @@
   margin-top: 0.5rem;
 }
 
-.calendar-working-schedule {
-  --calendar-border: var(--color-calendar-border, #d8d6c5);
-  --calendar-muted: var(--color-calendar-muted, #65655d);
-  background: var(--calendar-canvas, #fdfdf5);
-  color: var(--color-calendar-ink, #282828);
-  max-width: min(46rem, 100vw);
-  overflow-y: auto;
-  width: 100%;
-}
-
 .calendar-working-schedule__form {
   display: grid;
   gap: 1.5rem;
-  margin-top: 1.25rem;
+}
+
+.calendar-working-schedule__form h3 {
+  font-size: 15px;
 }
 
 .calendar-working-schedule__form section {
@@ -1430,9 +1404,9 @@
 
 .calendar-working-schedule__days fieldset,
 .calendar-working-schedule__exception {
-  background: var(--calendar-surface, #fffdf6);
+  background: var(--calendar-surface);
   border: 1px solid var(--calendar-border);
-  border-radius: 0.8rem;
+  border-radius: 14px;
   display: grid;
   gap: 0.65rem;
   margin: 0;
@@ -1440,6 +1414,7 @@
 }
 
 .calendar-working-schedule__days legend {
+  font-size: 14px;
   font-weight: var(--font-weight-semibold);
   padding-inline: 0.35rem;
 }
@@ -1457,16 +1432,6 @@
   font-size: 0.82rem;
   font-weight: var(--font-weight-semibold);
   gap: 0.35rem;
-}
-
-.calendar-working-schedule input,
-.calendar-working-schedule select {
-  background: var(--calendar-canvas, #fdfdf5);
-  border: 1px solid var(--calendar-border);
-  border-radius: 0.55rem;
-  color: inherit;
-  min-height: 2.6rem;
-  padding: 0.45rem 0.6rem;
 }
 
 .calendar-working-schedule__section-heading {

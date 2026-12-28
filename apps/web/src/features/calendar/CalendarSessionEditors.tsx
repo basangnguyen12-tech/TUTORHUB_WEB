@@ -15,7 +15,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { RotateCw } from "lucide-react";
+import { CalendarClock, CalendarPlus, Repeat2, RotateCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useClassList } from "../../app/classes";
 import {
@@ -81,7 +81,10 @@ export function CalendarQuickCreate({
   if (classesQuery.isPending || (!selectedClass && classesQuery.isFetching)) {
     return (
       <Dialog onOpenChange={(nextOpen) => !nextOpen && close()} open>
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<CalendarPlus />}
+        >
           <DialogTitle>{t("classSession.createTitle")}</DialogTitle>
           <DialogDescription>{t("calendar.loadingClasses")}</DialogDescription>
           <SkeletonGroup label={t("calendar.loadingClasses")}>
@@ -96,7 +99,10 @@ export function CalendarQuickCreate({
   if (classesQuery.isError) {
     return (
       <Dialog onOpenChange={(nextOpen) => !nextOpen && close()} open>
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<CalendarPlus />}
+        >
           <DialogTitle>{t("classSession.createTitle")}</DialogTitle>
           <ErrorState
             actions={
@@ -119,7 +125,10 @@ export function CalendarQuickCreate({
   if (!selectedClass) {
     return (
       <Dialog onOpenChange={(nextOpen) => !nextOpen && close()} open>
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<CalendarPlus />}
+        >
           <DialogTitle>{t("classSession.createTitle")}</DialogTitle>
           <EmptyState
             description={t("calendar.noSchedulableClassDescription")}
@@ -139,6 +148,7 @@ export function CalendarQuickCreate({
           <label htmlFor="calendar-session-class">
             {t("calendar.classLabel")}
             <select
+              className="th-field__control"
               id="calendar-session-class"
               onChange={(event) => setClassID(event.target.value)}
               value={selectedClass.id}
@@ -163,6 +173,7 @@ export function CalendarQuickCreate({
               <label>
                 Tần suất
                 <select
+                  className="th-field__control"
                   onChange={(event) =>
                     setFrequency(
                       event.target
@@ -180,6 +191,7 @@ export function CalendarQuickCreate({
               <label>
                 Mỗi
                 <input
+                  className="th-field__control"
                   min={1}
                   max={366}
                   onChange={(event) =>
@@ -192,6 +204,7 @@ export function CalendarQuickCreate({
               <label>
                 Số buổi
                 <input
+                  className="th-field__control"
                   min={1}
                   max={512}
                   onChange={(event) =>
@@ -307,7 +320,10 @@ export function CalendarSessionEdit({
     if (seriesDetail.isPending) {
       return (
         <Dialog onOpenChange={(open) => !open && close()} open>
-          <DialogContent closeLabel={t("classSession.closeDialog")}>
+          <DialogContent
+            closeLabel={t("classSession.closeDialog")}
+            icon={<Repeat2 />}
+          >
             <DialogTitle>Lịch học lặp</DialogTitle>
             <DialogDescription>
               {t("calendar.loadingSession")}
@@ -323,7 +339,10 @@ export function CalendarSessionEdit({
     if (seriesDetail.isError || !seriesDetail.data) {
       return (
         <Dialog onOpenChange={(open) => !open && close()} open>
-          <DialogContent closeLabel={t("classSession.closeDialog")}>
+          <DialogContent
+            closeLabel={t("classSession.closeDialog")}
+            icon={<Repeat2 />}
+          >
             <DialogTitle>Lịch học lặp</DialogTitle>
             <ErrorState
               actions={
@@ -345,7 +364,10 @@ export function CalendarSessionEdit({
     const series = seriesDetail.data;
     return (
       <Dialog onOpenChange={(open) => !open && close()} open>
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<Repeat2 />}
+        >
           <DialogTitle>{series.title}</DialogTitle>
           <DialogDescription>
             Chuỗi {series.rule.frequency}, mỗi {series.rule.interval}. Đang hiển
@@ -387,7 +409,10 @@ export function CalendarSessionEdit({
   if (detail.isPending) {
     return (
       <Dialog onOpenChange={(open) => !open && close()} open>
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<CalendarClock />}
+        >
           <DialogTitle>{t("classSession.editTitle")}</DialogTitle>
           <SkeletonGroup label={t("calendar.loadingSession")}>
             <Skeleton height="3rem" />
@@ -401,7 +426,10 @@ export function CalendarSessionEdit({
   if (detail.isError || !detail.data) {
     return (
       <Dialog onOpenChange={(open) => !open && close()} open>
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<CalendarClock />}
+        >
           <DialogTitle>{t("classSession.editTitle")}</DialogTitle>
           <ErrorState
             actions={

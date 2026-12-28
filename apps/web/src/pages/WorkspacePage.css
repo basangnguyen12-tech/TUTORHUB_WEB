@@ -149,8 +149,7 @@
 }
 
 /* ---------- Shared pieces ---------- */
-.workspace-management
-  :is(a, .th-button, .th-field__control, .th-select):focus-visible {
+.workspace-management :is(a, .th-button):focus-visible {
   outline: 2px solid var(--ws-focus);
   outline-offset: 2px;
 }
@@ -286,11 +285,6 @@
   background: var(--color-warning-soft);
 }
 
-.th-dialog-content > .ws-notice,
-.ws-dialog-form {
-  margin-top: 18px;
-}
-
 .workspace-management .tenant-operation-notice {
   border-color: color-mix(in srgb, var(--color-warning) 34%, transparent);
   border-radius: 10px;
@@ -303,7 +297,7 @@
 
 .ws-dialog-form {
   display: grid;
-  gap: 18px;
+  gap: 14px;
 }
 
 .ws-dialog-form > p {
@@ -311,8 +305,8 @@
 }
 
 .ws-dialog-form > p[role="status"] {
-  color: var(--color-text-muted);
-  font-size: 14px;
+  color: var(--neutral-muted);
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -1171,7 +1165,7 @@ html:has(.ws-controls[data-changed]) {
 
 .ws-quota .th-field__control {
   min-height: 34px;
-  padding: 4px 10px;
+  padding: 0 12px;
   appearance: textfield;
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;

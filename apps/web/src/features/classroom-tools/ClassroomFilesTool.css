@@ -669,27 +669,18 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
 }
 .th-dialog-content.classroom-study-export {
   z-index: calc(var(--z-modal, 800) + 2);
-  box-sizing: border-box;
-  border-color: #64748b;
-  background: #192130;
-  color: #f1f5f9;
-}
-.classroom-study-export .th-dialog-description {
-  margin-bottom: 12px;
-  color: #d1d9e5;
-}
-.classroom-study-export .th-button--secondary {
-  border-color: #8794a7;
-  background: #263449;
-  color: #f1f5f9;
 }
 .classroom-study-export label {
   display: flex;
   gap: 8px;
   align-items: center;
   min-height: 28px;
+  font-size: 14px;
 }
 .classroom-study-export p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -732,7 +723,7 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   box-sizing: border-box;
   padding: 0 6px;
   border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 8px;
+  border-radius: 999px;
   background: rgb(0 0 0 / 28%);
   color: #f3f4f6;
   color-scheme: dark;
@@ -1135,9 +1126,9 @@ h3.classroom-files-library__title:focus:not(:focus-visible) {
   height: 30px;
   box-sizing: border-box;
   flex: 1 1 180px;
-  padding: 0 10px;
+  padding: 0 14px;
   border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 9px;
+  border-radius: 999px;
   background: rgb(0 0 0 / 28%);
   color: #f3f4f6;
   color-scheme: dark;

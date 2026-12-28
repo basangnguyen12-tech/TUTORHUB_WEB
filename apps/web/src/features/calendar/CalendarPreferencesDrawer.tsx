@@ -9,7 +9,7 @@ import {
   SelectField,
   TextField,
 } from "@tutorhub/ui";
-import { Save } from "lucide-react";
+import { Save, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import {
@@ -107,6 +107,7 @@ export function CalendarPreferencesDrawer({
       <DrawerContent
         className="calendar-preferences"
         closeLabel={t("calendar.closePreferences")}
+        icon={<SlidersHorizontal />}
       >
         <DrawerTitle>{t("calendar.preferencesTitle")}</DrawerTitle>
         <DrawerDescription>

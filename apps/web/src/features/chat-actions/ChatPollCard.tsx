@@ -409,6 +409,7 @@ export function ChatPollCard({
             </label>
             <input
               autoFocus
+              className="th-field__control"
               disabled={busy !== null}
               id={newOptionID}
               maxLength={CHAT_POLL_OPTION_MAX}

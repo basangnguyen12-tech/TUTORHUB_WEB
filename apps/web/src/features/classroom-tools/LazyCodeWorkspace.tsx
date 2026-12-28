@@ -20,6 +20,7 @@ import {
   FileDown,
   FileJson,
   FileUp,
+  FileX2,
   MessageSquareCode,
   MoreHorizontal,
   Pause,
@@ -2778,6 +2779,7 @@ function CodeWorkspace({
             className="classroom-code-dialog"
             closeLabel={t("classroomTools.code.cancel")}
             data-theme="dark"
+            icon={<FileX2 />}
           >
             <DialogTitle>
               {t("classroomTools.code.closeConfirmTitle", {

@@ -25,6 +25,7 @@ import {
   Mail,
   RefreshCw,
   Settings,
+  ShieldCheck,
   Smartphone,
 } from "lucide-react";
 import {
@@ -1134,6 +1135,7 @@ export function StepUpAuthDialog({
       <DialogContent
         className="step-up"
         closeLabel={t("stepUp.closeLabel")}
+        icon={<ShieldCheck />}
         onCloseAutoFocus={(event) => {
           // Controlled dialogs have no trigger: return focus to whatever
           // opened the step-up (the blocked action), then resume it.

@@ -435,7 +435,7 @@ export default function LavieVoiceModeDialog({
             <div className="lavie-live__field">
               <label htmlFor={voiceID}>{t("lavie.liveVoiceLabel")}</label>
               <select
-                className="lavie-live__select"
+                className="th-field__control"
                 id={voiceID}
                 onChange={(event) => {
                   const next = LAVIE_VOICES.find(

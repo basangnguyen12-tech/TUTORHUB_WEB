@@ -1,0 +1,123 @@
+/*
+ * SEARCH-FIELD-01: the search bar shared by Messages, Overview, Classrooms,
+ * Calendar and the class members. Every other field of the app copies its look
+ * through the `--field-*` and `--neutral-*` tokens (FIELD-PILL-01).
+ */
+:root {
+  /* As wide in a toolbar as it is over the conversation list. */
+  --search-field-width: 311px;
+}
+
+.search-field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.search-field__icon {
+  position: absolute;
+  left: 16px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  color: var(--neutral-muted);
+  pointer-events: none;
+}
+
+.search-field input {
+  width: 100%;
+  height: 40px;
+  padding: 0 40px 0 42px;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--field-fill);
+  color: var(--neutral-ink);
+  font: inherit;
+  font-size: 14px;
+  appearance: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.search-field input::placeholder {
+  color: var(--neutral-muted);
+  opacity: 1;
+}
+
+.search-field input::-webkit-search-cancel-button,
+.search-field input::-webkit-search-decoration {
+  display: none;
+  appearance: none;
+}
+
+.search-field input:hover {
+  border-color: var(--field-line-strong);
+}
+
+.search-field[data-active] input,
+.search-field input:focus {
+  border-color: var(--neutral-ink);
+  background: var(--color-surface);
+}
+
+/* The class twice over: each page has a focus ring of its own for inputs and
+   buttons, and some of those stylesheets load after this one. */
+.search-field.search-field input:focus-visible {
+  outline: none;
+}
+
+.search-field__clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--neutral-muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+.search-field__clear:hover {
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
+}
+
+.search-field.search-field .search-field__clear:focus-visible {
+  outline: 2px solid var(--neutral-ink);
+  outline-offset: 2px;
+}
+
+.search-field__clear svg {
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+}
+
+/* iOS zooms the page into any field with smaller text than this. */
+@supports (-webkit-touch-callout: none) {
+  .search-field input {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-field input {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .search-field input {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .search-field.search-field input:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

@@ -364,6 +364,7 @@ export default function LavieMistakeNotebookDialog({
       <DialogContent
         className="conversations-dialog lavie-dialog lavie-learning-dialog lavie-notebook"
         closeLabel={t("lavie.learningClose")}
+        icon={<NotebookPen />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (skipReturnFocus.current) return;
@@ -402,7 +403,7 @@ export default function LavieMistakeNotebookDialog({
                 {t("lavie.subjectFilter")}
               </label>
               <select
-                className="lavie-learning-dialog__select"
+                className="th-field__control lavie-learning-dialog__select"
                 id={subjectID}
                 onChange={(event) => {
                   const next = event.target.value;

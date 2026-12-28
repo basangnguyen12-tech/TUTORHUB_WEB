@@ -49,6 +49,15 @@ const checks = [
   ["light muted", light, "--color-text-muted", "--color-surface", 4.5],
   ["light primary", light, "--color-accent-contrast", "--color-accent", 4.5],
   ["light danger", light, "--color-danger", "--color-surface", 4.5],
+  ["light field text", light, "--neutral-ink", "--color-surface", 4.5],
+  ["light field hint", light, "--neutral-muted", "--color-surface", 4.5],
+  [
+    "light ink button",
+    light,
+    "--neutral-primary-ink",
+    "--neutral-primary-hover",
+    4.5,
+  ],
   [
     "light calendar body",
     light,
@@ -95,6 +104,15 @@ const checks = [
   ["dark muted", dark, "--color-text-muted", "--color-surface", 4.5],
   ["dark primary", dark, "--color-accent-contrast", "--color-accent", 4.5],
   ["dark danger", dark, "--color-danger", "--color-surface", 4.5],
+  ["dark field text", dark, "--neutral-ink", "--color-surface", 4.5],
+  ["dark field hint", dark, "--neutral-muted", "--color-surface", 4.5],
+  [
+    "dark ink button",
+    dark,
+    "--neutral-primary-ink",
+    "--neutral-primary-hover",
+    4.5,
+  ],
   [
     "dark calendar body",
     dark,

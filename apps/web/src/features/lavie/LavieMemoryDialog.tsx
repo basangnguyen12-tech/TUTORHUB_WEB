@@ -22,7 +22,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from "@tutorhub/ui";
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Brain, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import { useLavieMemories } from "./lavieLearningQueries";
@@ -83,7 +83,7 @@ function SubjectSelect({
   const { t } = useI18n();
   return (
     <select
-      className="lavie-learning-dialog__select"
+      className="th-field__control lavie-learning-dialog__select"
       id={id}
       onChange={(event) => {
         const next = event.target.value;
@@ -163,6 +163,7 @@ export default function LavieMemoryDialog({
       <DialogContent
         className="conversations-dialog lavie-dialog lavie-learning-dialog"
         closeLabel={t("lavie.learningClose")}
+        icon={<Brain />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (returnFocus?.isConnected) returnFocus.focus();
@@ -386,7 +387,7 @@ function MemoryContent({
         </label>
         <textarea
           aria-describedby={counterID}
-          className="lavie-learning-dialog__textarea"
+          className="th-field__control lavie-learning-dialog__textarea"
           id={contentID}
           onChange={(event) => setContent(event.target.value)}
           placeholder={t("lavie.memoryContentPlaceholder")}
@@ -571,7 +572,7 @@ function MemoryRow({
           <textarea
             aria-describedby={`${editID}-counter`}
             autoFocus
-            className="lavie-learning-dialog__textarea"
+            className="th-field__control lavie-learning-dialog__textarea"
             id={`${editID}-content`}
             onChange={(event) => setContent(event.target.value)}
             rows={3}

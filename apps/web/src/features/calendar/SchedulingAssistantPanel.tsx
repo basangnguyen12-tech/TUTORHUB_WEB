@@ -266,6 +266,7 @@ export function SchedulingAssistantPanel({
         <label>
           {t("calendar.schedulingAssistant.range")}
           <select
+            className="th-field__control"
             onChange={(event) => {
               const nextHorizon = Number(event.target.value) as SearchHorizon;
               setHorizon(nextHorizon);
@@ -289,6 +290,7 @@ export function SchedulingAssistantPanel({
         <label>
           {t("calendar.schedulingAssistant.step")}
           <select
+            className="th-field__control"
             onChange={(event) =>
               setStep(Number(event.target.value) as SearchStep)
             }

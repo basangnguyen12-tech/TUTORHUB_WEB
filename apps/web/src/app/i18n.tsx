@@ -473,8 +473,6 @@ const messages = {
     "calendar.sidebarLabel": "Điều hướng và bộ lọc lịch",
     "calendar.miniMonthLabel": "Lịch tháng nhỏ",
     "calendar.searchLabel": "Tìm trong lịch",
-    "calendar.searchPlaceholder": "Tên buổi học hoặc lớp học",
-    "calendar.applySearch": "Tìm",
     "calendar.filterType": "Loại lịch",
     "calendar.filterClass": "Lớp học",
     "calendar.filterStatus": "Trạng thái",
@@ -739,7 +737,8 @@ const messages = {
     "conversations.headerDescription":
       "Trò chuyện trực tiếp, trao đổi lớp và phòng học trong workspace hiện tại.",
     "conversations.searchLabel": "Tìm cuộc trò chuyện",
-    "conversations.searchPlaceholder": "Tìm kiếm",
+    "search.placeholder": "Tìm kiếm",
+    "search.clear": "Xóa từ khóa",
     "conversations.searchClear": "Xóa tìm kiếm",
     "conversations.shortcutsTitle": "Lối tắt",
     "conversations.shortcutDirect": "Nhắn tin trực tiếp bằng email",
@@ -2854,13 +2853,11 @@ const messages = {
       "Kết nối Internet để kiểm tra và tham gia lớp học.",
     "classRoster.title": "Danh sách lớp",
     "classRoster.description":
-      "Tìm thành viên, xem vai trò và quản lý quyền trong phạm vi lớp học.",
+      "Tìm thành viên theo tên hoặc email, xem vai trò và quản lý quyền trong phạm vi lớp học.",
     "classRoster.loadedCount": "Đã tải {count} thành viên",
     "classRoster.archivedNotice":
       "Lớp đã lưu trữ: danh sách vẫn xem được nhưng mọi thay đổi đều bị khóa.",
     "classRoster.searchLabel": "Tìm thành viên",
-    "classRoster.searchPlaceholder": "Tên hiển thị hoặc email",
-    "classRoster.searchAction": "Tìm kiếm",
     "classRoster.statusFilter": "Lọc theo trạng thái",
     "classRoster.statusAll": "Tất cả trạng thái",
     "classRoster.statusInvited": "Đã mời",
@@ -2883,6 +2880,7 @@ const messages = {
     "classRoster.emptyTitle": "Chưa có thành viên enrollment",
     "classRoster.emptyDescription":
       "Chủ lớp được hiển thị riêng; hãy thêm học viên hoặc tạo liên kết tham gia.",
+    "classRoster.filteredEmptyTitle": "Không tìm thấy thành viên phù hợp",
     "classRoster.filteredEmptyDescription":
       "Không có thành viên nào khớp từ khóa và trạng thái hiện tại.",
     "classRoster.bulkTitle": "Thao tác hàng loạt",
@@ -3206,7 +3204,6 @@ const messages = {
     "classroom.filterAll": "Tất cả",
     "classroom.filterPinned": "Đã ghim",
     "classroom.searchLabel": "Tìm lớp học",
-    "classroom.searchPlaceholder": "Tìm lớp học...",
     "classroom.searchClear": "Xóa từ khóa tìm kiếm",
     "classroom.searchEmptyTitle": "Không tìm thấy lớp phù hợp",
     "classroom.searchEmptyDescription":
@@ -4118,7 +4115,6 @@ const messages = {
     "home.search.description":
       "Nhập ít nhất 2 ký tự để tìm phiên học, cuộc trò chuyện và tệp bạn được xem.",
     "home.search.label": "Từ khóa tìm kiếm",
-    "home.search.placeholder": "Tìm phiên học, cuộc trò chuyện hoặc tệp...",
     "home.search.clear": "Xóa từ khóa",
     "home.search.loading": "Đang tìm...",
     "home.search.error": "Chưa tìm được lúc này. Bạn thử lại nhé.",
@@ -6561,8 +6557,6 @@ const messages = {
     "calendar.sidebarLabel": "Calendar navigation and filters",
     "calendar.miniMonthLabel": "Mini month calendar",
     "calendar.searchLabel": "Search calendar",
-    "calendar.searchPlaceholder": "Session or class name",
-    "calendar.applySearch": "Search",
     "calendar.filterType": "Calendar type",
     "calendar.filterClass": "Class",
     "calendar.filterStatus": "Status",
@@ -6832,7 +6826,8 @@ const messages = {
     "conversations.headerDescription":
       "Direct chats, class conversations and room chats in the current workspace.",
     "conversations.searchLabel": "Search conversations",
-    "conversations.searchPlaceholder": "Search",
+    "search.placeholder": "Search",
+    "search.clear": "Clear search",
     "conversations.searchClear": "Clear search",
     "conversations.shortcutsTitle": "Shortcuts",
     "conversations.shortcutDirect": "Message a member by email",
@@ -8957,13 +8952,11 @@ const messages = {
       "Connect to the internet to check and join the class.",
     "classRoster.title": "Class roster",
     "classRoster.description":
-      "Find members, review roles, and manage permissions within this class.",
+      "Find members by name or email, review roles, and manage permissions within this class.",
     "classRoster.loadedCount": "{count} members loaded",
     "classRoster.archivedNotice":
       "This class is archived: the roster remains readable, but all changes are locked.",
     "classRoster.searchLabel": "Find a member",
-    "classRoster.searchPlaceholder": "Display name or email",
-    "classRoster.searchAction": "Search",
     "classRoster.statusFilter": "Filter by status",
     "classRoster.statusAll": "All statuses",
     "classRoster.statusInvited": "Invited",
@@ -8986,6 +8979,7 @@ const messages = {
     "classRoster.emptyTitle": "No enrollment-backed members",
     "classRoster.emptyDescription":
       "The owner is shown separately; add a learner or create a join link.",
+    "classRoster.filteredEmptyTitle": "No matching members",
     "classRoster.filteredEmptyDescription":
       "No members match the current search and status filter.",
     "classRoster.bulkTitle": "Bulk actions",
@@ -9309,7 +9303,6 @@ const messages = {
     "classroom.filterAll": "All",
     "classroom.filterPinned": "Pinned",
     "classroom.searchLabel": "Search classes",
-    "classroom.searchPlaceholder": "Search classes...",
     "classroom.searchClear": "Clear search",
     "classroom.searchEmptyTitle": "No matching classes",
     "classroom.searchEmptyDescription":
@@ -10219,7 +10212,6 @@ const messages = {
     "home.search.description":
       "Type at least 2 characters to find sessions, conversations and files you can open.",
     "home.search.label": "Search terms",
-    "home.search.placeholder": "Find a session, conversation or file...",
     "home.search.clear": "Clear search",
     "home.search.loading": "Searching...",
     "home.search.error": "Search did not work just now. Try again.",

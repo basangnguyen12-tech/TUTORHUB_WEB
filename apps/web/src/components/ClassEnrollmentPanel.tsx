@@ -21,7 +21,14 @@ import {
   StatusBadge,
   TextField,
 } from "@tutorhub/ui";
-import { Copy, Link2, RefreshCw, UserPlus, XCircle } from "lucide-react";
+import {
+  Copy,
+  Link2,
+  Link2Off,
+  RefreshCw,
+  UserPlus,
+  XCircle,
+} from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   useClassInviteCodes,
@@ -296,7 +303,10 @@ export function ClassEnrollmentPanel({
           }}
           open={Boolean(revokeTarget)}
         >
-          <DialogContent closeLabel={t("classEnrollment.closeDialog")}>
+          <DialogContent
+            closeLabel={t("classEnrollment.closeDialog")}
+            icon={<Link2Off />}
+          >
             <DialogTitle>{t("classEnrollment.revokeConfirmTitle")}</DialogTitle>
             <DialogDescription>
               {t("classEnrollment.revokeConfirmDescription")}
@@ -506,7 +516,10 @@ function CreateInviteCodeDialog({
           {t("classEnrollment.createAction")}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={t("classEnrollment.closeDialog")}>
+      <DialogContent
+        closeLabel={t("classEnrollment.closeDialog")}
+        icon={<Link2 />}
+      >
         <DialogTitle>{t("classEnrollment.createTitle")}</DialogTitle>
         <DialogDescription>
           {t("classEnrollment.createDescription")}

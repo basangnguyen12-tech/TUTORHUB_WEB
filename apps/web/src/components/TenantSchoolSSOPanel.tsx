@@ -700,7 +700,10 @@ function ConnectionCard({
       </section>
 
       <Dialog onOpenChange={setEnforceConfirmOpen} open={enforceConfirmOpen}>
-        <DialogContent closeLabel={t("schoolSSO.dialogCloseLabel")}>
+        <DialogContent
+          closeLabel={t("schoolSSO.dialogCloseLabel")}
+          icon={<KeyRound />}
+        >
           <DialogTitle>{t("schoolSSO.enforceConfirmTitle")}</DialogTitle>
           <DialogDescription>
             {t("schoolSSO.enforceConfirmDescription", {
@@ -736,7 +739,10 @@ function ConnectionCard({
         }}
         open={disableTarget !== null}
       >
-        <DialogContent closeLabel={t("schoolSSO.dialogCloseLabel")}>
+        <DialogContent
+          closeLabel={t("schoolSSO.dialogCloseLabel")}
+          icon={<Globe />}
+        >
           <DialogTitle>
             {t("schoolSSO.disableConfirmTitle", {
               domain: disableTarget?.domain ?? "",

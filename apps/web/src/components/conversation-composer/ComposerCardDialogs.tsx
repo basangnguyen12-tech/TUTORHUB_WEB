@@ -19,6 +19,8 @@ import {
 import { foldSearchText } from "../../app/conversationPreferences";
 import { useConversations } from "../../app/conversations";
 import { useI18n } from "../../app/i18n";
+import { IdCardIcon } from "../ConversationToolIcons";
+import { ClassroomIcon } from "../SidebarNavIcons";
 import {
   INSTANT_CLASS_DURATIONS,
   INSTANT_CLASS_TITLE_MAX,
@@ -97,6 +99,7 @@ export function ContactCardDialog({
       <DialogContent
         className="conversations-dialog composer-card-dialog"
         closeLabel={t("conversations.screenshotClose")}
+        icon={<IdCardIcon />}
       >
         <DialogTitle>{t("conversations.contactCardDialogTitle")}</DialogTitle>
         <DialogDescription>
@@ -285,6 +288,7 @@ export function InstantClassDialog({
       <DialogContent
         className="conversations-dialog composer-card-dialog"
         closeLabel={t("conversations.screenshotClose")}
+        icon={<ClassroomIcon />}
       >
         <DialogTitle>
           {t("conversations.instantClassDialogTitle", { minutes: duration })}

@@ -141,6 +141,7 @@ function QuizQuestion({
           <span className="visually-hidden">{t("lavie.quizYourAnswer")}</span>
           <input
             autoComplete="off"
+            className="th-field__control"
             onChange={(event) => onAnswer(event.target.value)}
             placeholder={t("lavie.quizYourAnswer")}
             type="text"

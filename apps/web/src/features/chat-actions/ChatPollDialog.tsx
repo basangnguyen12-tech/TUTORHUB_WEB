@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@tutorhub/ui";
-import { Plus, Settings, X } from "lucide-react";
+import { BarChart3, Plus, Settings, X } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import {
@@ -274,6 +274,7 @@ export function ChatPollDialog({
       <DialogContent
         className="conversations-dialog chat-poll-dialog"
         closeLabel={t("conversations.screenshotClose")}
+        icon={<BarChart3 />}
         onCloseAutoFocus={(event) => {
           if (returnFocus) {
             event.preventDefault();
@@ -299,6 +300,7 @@ export function ChatPollDialog({
             <textarea
               aria-describedby={counterID}
               autoFocus
+              className="th-field__control"
               disabled={pending}
               id={questionID}
               maxLength={CHAT_POLL_QUESTION_MAX}
@@ -333,6 +335,7 @@ export function ChatPollDialog({
                   <input
                     aria-describedby={showOptionsHint ? hintID : undefined}
                     aria-label={label}
+                    className="th-field__control"
                     disabled={pending}
                     maxLength={CHAT_POLL_OPTION_MAX}
                     onChange={(event) => setOption(index, event.target.value)}
@@ -454,6 +457,7 @@ export function ChatPollDialog({
                             ? true
                             : undefined
                         }
+                        className="th-field__control"
                         disabled={pending}
                         id={customID}
                         max={toDateTimeLocalValue(

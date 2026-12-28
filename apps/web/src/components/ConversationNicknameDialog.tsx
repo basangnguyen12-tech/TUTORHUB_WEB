@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@tutorhub/ui";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import {
   NICKNAME_MAX_LENGTH,
@@ -83,6 +83,7 @@ export function ConversationNicknameDialog({
       <DialogContent
         className="conversations-dialog composer-card-dialog conversation-nickname-dialog"
         closeLabel={t("conversationInfo.nicknameClose")}
+        icon={<Pencil />}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           input.current?.focus();

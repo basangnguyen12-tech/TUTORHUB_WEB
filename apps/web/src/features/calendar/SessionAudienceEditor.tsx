@@ -508,6 +508,7 @@ export function SessionAudienceEditor({
           <label>
             <span>{t("calendar.audienceEditor.externalRole")}</span>
             <select
+              className="th-field__control"
               onChange={(event) =>
                 setExternalDraft((current) => ({
                   ...current,
@@ -568,6 +569,7 @@ export function SessionAudienceEditor({
                       aria-label={t("calendar.audienceEditor.roleChoices", {
                         name: attendee.display_name,
                       })}
+                      className="th-field__control"
                       onChange={(event) =>
                         updateExternalRole(
                           attendee.email,

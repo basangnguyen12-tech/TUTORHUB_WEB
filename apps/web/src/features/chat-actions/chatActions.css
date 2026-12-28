@@ -985,22 +985,9 @@
   gap: 8px;
 }
 
-.chat-poll-card__add input {
-  min-width: 0;
-  height: 34px;
+.chat-poll-card__add .th-field__control {
+  min-height: 36px;
   flex: 1 1 auto;
-  padding: 0 10px;
-  border: 1px solid var(--msg-line);
-  border-radius: 8px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
-  font-size: 13.5px;
-}
-
-.chat-poll-card__add input::placeholder {
-  color: var(--msg-muted);
-  opacity: 1;
 }
 
 .chat-poll-card__confirm {
@@ -1227,7 +1214,6 @@
 .chat-poll-dialog__form {
   display: grid;
   gap: 12px;
-  margin-top: 12px;
 }
 
 .chat-poll-dialog__label {
@@ -1241,57 +1227,23 @@
   position: relative;
 }
 
-.chat-poll-dialog__question textarea,
-.chat-poll-dialog__option input {
-  width: 100%;
-  border: 1px solid var(--neutral-line);
-  background: var(--neutral-field);
-  color: var(--neutral-ink);
-  font: inherit;
-  font-size: 14px;
-  transition: border-color 140ms ease;
-}
-
-.chat-poll-dialog__question textarea {
+/* Room for the counter in the corner, and for the key that removes an
+   option. */
+.chat-poll-dialog__question .th-field__control {
+  display: block;
   min-height: 96px;
-  padding: 10px 12px 28px;
-  border-radius: 12px;
+  padding-bottom: 28px;
   line-height: 1.45;
-  resize: vertical;
 }
 
-.chat-poll-dialog__option input {
-  height: 40px;
-  padding: 0 40px 0 14px;
-  border-radius: 10px;
-}
-
-.chat-poll-dialog__question textarea::placeholder,
-.chat-poll-dialog__option input::placeholder {
-  color: var(--neutral-muted);
-  opacity: 1;
-}
-
-.chat-poll-dialog__question textarea:hover,
-.chat-poll-dialog__option input:hover {
-  border-color: var(--neutral-line-strong);
-}
-
-/* One hairline border that turns ink on focus, like the other conversation
-   dialogs: no second outline around the field. */
-.conversations-dialog .chat-poll-dialog__question textarea:focus,
-.conversations-dialog
-  .chat-poll-dialog__option
-  input:is(:focus, :focus-visible) {
-  border-color: var(--neutral-ink);
-  background: transparent;
-  outline: none;
+.chat-poll-dialog__option .th-field__control {
+  padding-right: 44px;
 }
 
 .chat-poll-dialog__counter {
   position: absolute;
-  right: 12px;
-  bottom: 8px;
+  right: 18px;
+  bottom: 9px;
   color: var(--neutral-muted);
   font-size: 12px;
   pointer-events: none;
@@ -1468,26 +1420,8 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.chat-poll-deadline__custom input {
+.chat-poll-deadline__custom .th-field__control {
   width: min(100%, 260px);
-  height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 10px;
-  background: var(--neutral-field);
-  color: var(--neutral-ink);
-  color-scheme: light dark;
-  font: inherit;
-  font-size: 14px;
-}
-
-.conversations-dialog .chat-poll-deadline__custom input:focus {
-  border-color: var(--neutral-ink);
-  outline: none;
-}
-
-.chat-poll-deadline__custom input[aria-invalid="true"] {
-  border-color: var(--color-danger);
 }
 
 @media (max-width: 420px) {
@@ -1575,7 +1509,6 @@
   min-height: 0;
   flex: 1 1 auto;
   gap: 12px;
-  margin-top: 16px;
   grid-template-rows: auto auto auto minmax(0, 1fr);
 }
 
@@ -1657,39 +1590,14 @@
   display: grid;
 }
 
-.chat-forward-dialog__note textarea {
-  min-height: 56px;
+.chat-forward-dialog__note .th-field__control {
+  min-height: 60px;
   max-height: 120px;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px 14px 20px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 14px;
-  background: var(--neutral-field);
-  color: var(--neutral-ink);
-  font: inherit;
-  font-size: 14px;
+  padding-bottom: 20px;
   line-height: 1.4;
-  resize: vertical;
 }
 
-.chat-forward-dialog__note textarea::placeholder {
-  color: var(--neutral-muted);
-}
-
-.chat-forward-dialog__note textarea:hover {
-  border-color: var(--neutral-line-strong);
-}
-
-/* One 2 px ring, like the search pill's focused state. */
-.chat-forward-dialog__note textarea:focus-visible {
-  border-color: var(--neutral-ink);
-  outline: none;
-  background: transparent;
-  box-shadow: 0 0 0 1px var(--neutral-ink);
-}
-
-.chat-forward-dialog__note textarea[readonly] {
+.chat-forward-dialog__note .th-field__control[readonly] {
   cursor: progress;
 }
 
@@ -1832,7 +1740,6 @@
   display: grid;
   min-height: 12rem;
   max-height: min(24rem, 60dvh);
-  margin-top: 16px;
   border: 1px solid var(--neutral-line);
   border-radius: 14px;
   grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr);
@@ -1971,7 +1878,6 @@
 }
 
 .chat-poll-voters-dialog__question {
-  margin: 4px 0 0;
   color: var(--neutral-muted);
   font-size: 13.5px;
   overflow-wrap: anywhere;
@@ -2007,7 +1913,6 @@
 .chat-poll-voters-dialog__hidden {
   display: grid;
   gap: 12px;
-  margin-top: 16px;
 }
 
 .chat-poll-voters-dialog__reason {
@@ -2090,7 +1995,7 @@
 .chat-details-dialog__list {
   display: grid;
   gap: 10px;
-  margin: 16px 0 0;
+  margin: 0;
 }
 
 .chat-details-dialog__list > div {
@@ -2128,6 +2033,21 @@
   padding: 10px 8px;
   border-bottom: 1px solid var(--msg-line);
   grid-template-columns: 40px minmax(0, 1fr) 40px;
+}
+
+/* The Board is a panel of the page, so it dresses its own buttons. */
+.chat-board .th-button {
+  border-color: var(--neutral-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--neutral-ink);
+}
+
+.chat-board .th-button:hover:not(:disabled) {
+  border-color: var(--neutral-line-strong);
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
+  transform: none;
 }
 
 .conversations-dialog .th-dialog-title.chat-board__title {

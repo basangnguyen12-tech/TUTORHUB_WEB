@@ -11,7 +11,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, useLocation, useNavigationType } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   CalendarDisplayPreference,
@@ -161,6 +161,7 @@ function LocationProbe() {
     <>
       <output data-testid="location">{location.search}</output>
       <output data-testid="pathname">{location.pathname}</output>
+      <output data-testid="navigation">{useNavigationType()}</output>
     </>
   );
 }
@@ -226,6 +227,58 @@ describe("CalendarPage", () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("searches as someone types, keeps the last sessions up meanwhile and stays out of the history", async () => {
+    const searches: (string | null)[] = [];
+    const late = deferredResponse();
+    const fetchMock = vi.fn().mockImplementation((request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/api/v1/calendar/preferences/display")) {
+        return Promise.resolve(jsonResponse(preference));
+      }
+      if (url.pathname.endsWith("/api/v1/calendar/items")) {
+        const search = url.searchParams.get("search");
+        searches.push(search);
+        return search
+          ? late.promise
+          : Promise.resolve(jsonResponse({ items: [item], next_cursor: null }));
+      }
+      return Promise.reject(new Error(`Unexpected request: ${request.url}`));
+    });
+    renderCalendar(fetchMock);
+    await screen.findByRole("heading", { name: "Linear algebra" });
+
+    const field = screen.getByRole("searchbox", { name: "Search calendar" });
+    fireEvent.change(field, { target: { value: "geo" } });
+    fireEvent.change(field, { target: { value: "geometry " } });
+    await waitFor(() => expect(searches).toEqual([null, "geometry"]));
+    expect(screen.getByTestId("location")).toHaveTextContent("search=geometry");
+    expect(screen.getByTestId("navigation")).toHaveTextContent("REPLACE");
+    expect(field).toHaveValue("geometry ");
+    expect(
+      screen.getByRole("heading", { name: "Linear algebra" }),
+    ).toBeVisible();
+    const content = document.querySelector(".calendar-content");
+    expect(content).toHaveAttribute("aria-busy", "true");
+
+    late.resolve(
+      jsonResponse({
+        items: [{ ...item, title: "Geometry" }],
+        next_cursor: null,
+      }),
+    );
+    await screen.findByRole("heading", { name: "Geometry" });
+    expect(content).not.toHaveAttribute("aria-busy");
+    expect(
+      screen.queryByRole("heading", { name: "Linear algebra" }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    expect(
+      await screen.findByRole("heading", { name: "Linear algebra" }),
+    ).toBeVisible();
   });
 
   it("loads the tenant-scoped projection and keeps view changes in URL state", async () => {

@@ -44,10 +44,9 @@ import {
   Pin,
   RefreshCw,
   School,
-  Search,
   SquarePen,
+  Trash2,
   Video,
-  X,
 } from "lucide-react";
 import {
   Fragment,
@@ -125,6 +124,7 @@ import { chatPollSummary } from "../features/chat-actions/chatPoll";
 import { useMenuAfterClose } from "../features/chat-actions/useMenuAfterClose";
 import { chatMarkupToPlainText } from "../features/chat-format/chatMarkup";
 import { cardPreviewText } from "../components/conversation-composer/composerCards";
+import { SearchField } from "../components/SearchField";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
 import { lavieEnabled } from "../features/lavie/lavieAccess";
 import { LaviePinnedEntry, LavieRoute } from "../features/lavie/LavieEntry";
@@ -1457,21 +1457,13 @@ export function ConversationsPage() {
             onBlur={handleSearchAreaBlur}
             onKeyDown={handleSearchAreaKeyDown}
           >
-            <div
-              aria-label={t("conversations.searchLabel")}
-              className="conversation-search"
-              data-active={shortcutsOpen || searching ? "true" : undefined}
-              role="search"
-            >
-              <Search
-                aria-hidden="true"
-                className="conversation-search__icon"
-              />
+            <div aria-label={t("conversations.searchLabel")} role="search">
               <label className="visually-hidden" htmlFor="conversation-search">
                 {t("conversations.searchLabel")}
               </label>
-              <input
-                autoComplete="off"
+              <SearchField
+                active={shortcutsOpen || searching}
+                clearLabel={t("conversations.searchClear")}
                 id="conversation-search"
                 onChange={(event) => {
                   setQuery(event.target.value);
@@ -1481,26 +1473,15 @@ export function ConversationsPage() {
                     setShortcutsOpen(true);
                   }
                 }}
+                onClear={closeSearch}
                 onFocus={() => {
                   if (!suppressShortcutsOnFocus.current) {
                     setShortcutsOpen(true);
                   }
                 }}
-                placeholder={t("conversations.searchPlaceholder")}
                 ref={searchInput}
-                type="search"
                 value={query}
               />
-              {(searching || shortcutsOpen) && (
-                <button
-                  aria-label={t("conversations.searchClear")}
-                  className="conversation-search__clear"
-                  onClick={closeSearch}
-                  type="button"
-                >
-                  <X aria-hidden="true" />
-                </button>
-              )}
             </div>
             {panelOpen && renderShortcuts("panel")}
           </div>
@@ -1754,15 +1735,13 @@ export function ConversationsPage() {
         <DialogContent
           className="conversations-dialog"
           closeLabel={t("conversations.closeDialog")}
+          icon={<Mail />}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             createTrigger.current?.focus();
           }}
         >
           <form className="conversations-dialog__form" onSubmit={submitDirect}>
-            <span aria-hidden="true" className="conversations-dialog__icon">
-              <Mail />
-            </span>
             <DialogTitle>{t("conversations.createDialogTitle")}</DialogTitle>
             <DialogDescription>
               {t("conversations.createDialogDescription")}
@@ -1816,6 +1795,7 @@ export function ConversationsPage() {
         <DialogContent
           className="conversations-dialog conversations-dialog--delete"
           closeLabel={t("conversations.closeDialog")}
+          icon={<Trash2 />}
           onCloseAutoFocus={(event) => {
             const deletedID = deleteConfirmed.current;
             if (!deletedID) return;

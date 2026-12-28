@@ -8,7 +8,14 @@ import {
   DialogTitle,
   Skeleton,
 } from "@tutorhub/ui";
-import { Check, Info, LoaderCircle, Paperclip, Search } from "lucide-react";
+import {
+  Check,
+  Forward,
+  Info,
+  LoaderCircle,
+  Paperclip,
+  Search,
+} from "lucide-react";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   useConversations,
@@ -255,6 +262,7 @@ export function ChatForwardDialog({
         className="conversations-dialog composer-card-dialog chat-forward-dialog"
         closeLabel={t("chatActions.forwardClose")}
         data-theme={theme}
+        icon={<Forward />}
         onCloseAutoFocus={(event) => {
           if (returnFocus) {
             event.preventDefault();
@@ -314,6 +322,7 @@ export function ChatForwardDialog({
             </label>
             <textarea
               aria-describedby={noteCounterID}
+              className="th-field__control"
               id={noteID}
               maxLength={CHAT_FORWARD_NOTE_MAX}
               onChange={(event) => setNote(event.target.value)}

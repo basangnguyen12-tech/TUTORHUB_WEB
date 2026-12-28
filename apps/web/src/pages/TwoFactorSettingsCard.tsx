@@ -251,6 +251,7 @@ function RecoveryCodesDialog({
       <DialogContent
         className="mfa-codes"
         hideClose
+        icon={<KeySquare />}
         // The codes must not disappear by accident before they are saved.
         onEscapeKeyDown={(event) => {
           if (!acknowledged) event.preventDefault();
@@ -789,6 +790,7 @@ export function TwoFactorSettingsCard({
       >
         <DialogContent
           closeLabel={t("security.dialogCloseLabel")}
+          icon={confirmAction === "disable" ? <ShieldOff /> : <KeySquare />}
           onCloseAutoFocus={(event) => {
             // After turning the app off, its buttons are gone: stay in the card.
             if (!focusHeadingRef.current) return;

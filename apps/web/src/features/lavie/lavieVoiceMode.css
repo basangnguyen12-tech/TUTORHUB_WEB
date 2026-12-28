@@ -189,17 +189,6 @@
   color: #fbbf24;
 }
 
-.lavie-live__select {
-  height: 40px;
-  padding: 0 10px;
-  border: 1px solid var(--neutral-line);
-  border-radius: 10px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
-  font-size: 14px;
-}
-
 .lavie-live__hint {
   margin: 0;
   color: var(--msg-muted);
@@ -460,7 +449,6 @@
 @media (forced-colors: active) {
   .lavie-live__badge,
   .lavie-live__mode,
-  .lavie-live__select,
   .lavie-live__captions,
   .lavie-live__control {
     border: 1px solid ButtonText;

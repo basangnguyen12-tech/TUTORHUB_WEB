@@ -409,7 +409,10 @@ export function MembershipInvitationPanel({
         }}
         open={Boolean(revokeTarget)}
       >
-        <DialogContent closeLabel={t("invitation.dialogCloseLabel")}>
+        <DialogContent
+          closeLabel={t("invitation.dialogCloseLabel")}
+          icon={<UserMinus />}
+        >
           <DialogTitle>{t("invitation.revokeConfirmTitle")}</DialogTitle>
           <DialogDescription>
             {t("invitation.revokeConfirmDescription", {
@@ -581,7 +584,10 @@ function CreateInvitationDialog({
           {t("invitation.createAction")}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={t("invitation.dialogCloseLabel")}>
+      <DialogContent
+        closeLabel={t("invitation.dialogCloseLabel")}
+        icon={<MailPlus />}
+      >
         <DialogTitle>{t("invitation.createTitle")}</DialogTitle>
         <DialogDescription>
           {t("invitation.createDescription")}

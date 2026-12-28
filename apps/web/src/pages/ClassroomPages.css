@@ -185,21 +185,28 @@
   color: var(--ci-ink);
 }
 
+/* A field pill that holds its own button: the look of the shared fields. */
 .classin-pill-bar {
   display: flex;
-  min-height: 44px;
+  min-height: 46px;
   align-items: center;
-  gap: 8px;
-  padding: 4px 4px 4px 14px;
-  border: 1px solid var(--ci-control);
+  gap: 10px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--field-line);
   border-radius: 999px;
-  background: var(--ci-surface);
+  background: var(--field-fill);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.classin-pill-bar:hover {
+  border-color: var(--field-line-strong);
 }
 
 .classin-pill-bar:focus-within {
-  border-color: var(--ci-ink);
-  outline: 2px solid var(--ci-focus);
-  outline-offset: 2px;
+  border-color: var(--neutral-ink);
+  background: var(--color-surface);
 }
 
 .classin-pill-bar[data-invalid="true"] {
@@ -207,10 +214,10 @@
 }
 
 .classin-pill-bar__icon {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
   flex: none;
-  color: var(--ci-muted);
+  color: var(--neutral-muted);
 }
 
 .classin-pill-bar__input {
@@ -220,12 +227,13 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ci-ink);
+  color: var(--neutral-ink);
   font-size: 14px;
 }
 
 .classin-pill-bar__input::placeholder {
-  color: var(--ci-muted);
+  color: var(--neutral-muted);
+  opacity: 1;
 }
 
 .classin-pill-bar .classin-pill-bar__input:focus-visible {
@@ -352,67 +360,8 @@
 }
 
 .classroom-search {
-  display: flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 12px;
-  border: 1px solid var(--ci-control);
-  border-radius: 999px;
-  background: var(--ci-surface);
-}
-
-.classroom-search:focus-within {
-  border-color: var(--ci-ink);
-  outline: 2px solid var(--ci-focus);
-  outline-offset: 2px;
-}
-
-.classroom-search > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--ci-muted);
-}
-
-.classroom-search input {
-  width: clamp(140px, 22vw, 240px);
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ci-ink);
-  font-size: 13.5px;
-}
-
-.classroom-search input::placeholder {
-  color: var(--ci-muted);
-}
-
-.classroom-page .classroom-search input:focus-visible {
-  outline: 0;
-}
-
-.classroom-search input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.classroom-search__clear {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--ci-chip);
-  color: var(--ci-ink);
-}
-
-.classroom-search__clear svg {
-  width: 14px;
-  height: 14px;
+  width: var(--search-field-width);
+  max-width: 100%;
 }
 
 .th-button.classroom-primary-action {
@@ -934,24 +883,7 @@
 }
 
 /* ---------- Create class dialog (ref-07) ---------- */
-.th-dialog-content.classin-dialog {
-  border: 1px solid var(--ci-line);
-  border-radius: 18px;
-  background: var(--ci-surface);
-  color: var(--ci-ink);
-  box-shadow: 0 24px 64px rgb(15 23 42 / 0.18);
-}
-
-.classin-dialog .th-dialog-title {
-  font-size: 17px;
-  font-weight: var(--font-weight-semibold);
-}
-
-.classin-dialog .th-dialog-description {
-  color: var(--ci-muted);
-  font-size: 13px;
-}
-
+/* The card itself is the shared dialog (FIELD-PILL-01). */
 .th-dialog-content.class-create-dialog {
   width: min(460px, calc(100vw - 32px));
 }
@@ -959,11 +891,6 @@
 .classin-create-form {
   display: grid;
   gap: 16px;
-  margin-top: 18px;
-}
-
-.classin-dialog .th-field__control {
-  border-radius: 12px;
 }
 
 .classin-dialog__footer {
@@ -976,7 +903,8 @@
 }
 
 .classin-dialog__footer .th-button {
-  border-radius: 999px;
+  min-height: 40px;
+  padding: 0 18px;
 }
 
 .classin-disclosure {
@@ -1111,10 +1039,6 @@
   width: min(520px, calc(100vw - 32px));
 }
 
-.classin-cover-dialog .class-cover-picker {
-  margin-top: 16px;
-}
-
 .classin-cover-dialog .class-cover-picker__option .class-cover-art {
   height: 56px;
 }
@@ -1127,33 +1051,14 @@
 .classin-join-form {
   display: grid;
   gap: 12px;
-  margin-top: 18px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.classin-join-form__guide {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 28px 12px 10px;
-  color: var(--ci-muted);
-  font-size: 13px;
-  line-height: 1.55;
-  text-align: center;
-}
-
-.classin-join-form__guide p {
-  max-width: 34ch;
+.classin-join-form__hint {
   margin: 0;
-}
-
-.classin-join-form__glyph {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--ci-chip);
-  color: var(--ci-ink);
+  color: var(--neutral-muted);
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 /* ---------- Quick invite dialog (ref-06) ---------- */
@@ -1164,7 +1069,7 @@
 .classin-invite-email {
   display: grid;
   gap: 8px;
-  margin: 18px 0 14px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .classin-action-card {
@@ -1228,16 +1133,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.classin-input {
-  width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--ci-control);
-  border-radius: 12px;
-  background: var(--ci-surface);
-  color: var(--ci-ink);
-}
-
 .classin-invite-link__form .th-button.classin-cta {
   justify-self: end;
 }
@@ -1255,7 +1150,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
-  margin-top: 18px;
 }
 
 @media (min-width: 720px) {
@@ -1444,7 +1338,6 @@
 .public-session__created {
   display: grid;
   gap: 14px;
-  margin-top: 18px;
 }
 
 .public-session__summary {
@@ -1501,8 +1394,8 @@
 .public-session-join__list {
   display: grid;
   gap: 10px;
-  margin-top: 18px;
-  padding-top: 14px;
+  margin-top: 6px;
+  padding-top: 16px;
   border-top: 1px solid var(--ci-line);
 }
 
@@ -2444,12 +2337,10 @@
     width: 100%;
   }
 
+  /* Takes what the status filter leaves of their row. */
   .classroom-search {
-    flex: 1 1 auto;
-  }
-
-  .classroom-search input {
-    width: 100%;
+    width: auto;
+    flex: 1 1 180px;
   }
 
   .classroom-toolbar__end > .th-button.classroom-primary-action {
@@ -2498,7 +2389,6 @@
 
 @media (forced-colors: active) {
   .class-card,
-  .classroom-search,
   .classin-pill-bar,
   .classin-chip-group,
   .classroom-detail .class-session-card,
@@ -2522,6 +2412,7 @@
   .classin-chip[aria-pressed="true"],
   .classroom-tabs .classroom-tabs__trigger[data-state="active"],
   .classin-segmented input:checked + span,
+  .classin-pill-bar:focus-within,
   .class-cover-picker__option:has(input:checked) .class-cover-art {
     outline: 2px solid Highlight;
     outline-offset: 1px;

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { School, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "./Button";
 import {
@@ -33,19 +34,39 @@ export const ModalDialog: Story = {
       <DialogTrigger asChild>
         <Button>Mở hộp thoại</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent icon={<School />}>
         <DialogTitle>Tạo lớp học</DialogTitle>
         <DialogDescription>
           Nhập thông tin cơ bản. Bạn có thể bổ sung thành viên sau.
         </DialogDescription>
-        <div style={{ marginTop: "var(--space-5)" }}>
-          <TextField label="Tên lớp" placeholder="Cơ sở An toàn thông tin" />
-        </div>
+        <TextField label="Tên lớp" placeholder="Cơ sở An toàn thông tin" />
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="secondary">Hủy</Button>
           </DialogClose>
           <Button>Tạo lớp</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  ),
+};
+
+export const ConfirmDialog: Story = {
+  render: () => (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="secondary">Xóa lớp</Button>
+      </DialogTrigger>
+      <DialogContent icon={<Trash2 />}>
+        <DialogTitle>Xóa lớp học?</DialogTitle>
+        <DialogDescription>
+          Thành viên sẽ không vào được phòng học và tài liệu của lớp nữa.
+        </DialogDescription>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="secondary">Hủy</Button>
+          </DialogClose>
+          <Button variant="danger">Xóa lớp</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -58,7 +79,7 @@ export const SideDrawer: Story = {
       <DrawerTrigger asChild>
         <Button variant="secondary">Mở bảng cấu hình</Button>
       </DrawerTrigger>
-      <DrawerContent>
+      <DrawerContent icon={<SlidersHorizontal />}>
         <DrawerTitle>Cấu hình phòng học</DrawerTitle>
         <DrawerDescription>
           Điều chỉnh quyền camera, micro và chia sẻ màn hình.

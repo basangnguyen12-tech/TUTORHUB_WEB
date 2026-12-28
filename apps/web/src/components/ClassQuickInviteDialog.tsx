@@ -179,6 +179,7 @@ export default function ClassQuickInviteDialog({
       <DialogContent
         className="classin-dialog classin-invite-dialog"
         closeLabel={t("classInvite.close")}
+        icon={<UserPlus />}
       >
         <DialogTitle>{t("classInvite.title")}</DialogTitle>
         <DialogDescription>
@@ -357,7 +358,7 @@ export default function ClassQuickInviteDialog({
                         usageError ? `${usageID}-error` : undefined
                       }
                       aria-invalid={usageError || undefined}
-                      className="classin-input"
+                      className="th-field__control"
                       disabled={!active}
                       id={usageID}
                       inputMode="numeric"

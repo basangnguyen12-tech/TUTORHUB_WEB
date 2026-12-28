@@ -613,6 +613,7 @@ export default function LavieArtifactPanel({
           <label className="lavie-artifact-panel__picker" htmlFor={switcherID}>
             <span>{t("lavie.artifactSwitchLabel")}</span>
             <select
+              className="th-field__control"
               id={switcherID}
               onChange={(event) => {
                 const next = artifacts.find(
@@ -638,6 +639,7 @@ export default function LavieArtifactPanel({
           <label className="lavie-artifact-panel__picker" htmlFor={versionID}>
             <span>{t("lavie.artifactVersionLabel")}</span>
             <select
+              className="th-field__control"
               id={versionID}
               onChange={(event) =>
                 onSelect({

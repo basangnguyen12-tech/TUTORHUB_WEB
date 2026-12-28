@@ -28,6 +28,7 @@ import {
   RefreshCw,
   School,
   Search,
+  Trash2,
 } from "lucide-react";
 import {
   useId,
@@ -932,6 +933,7 @@ export function LavieThreadSidebar({
         <DialogContent
           className="conversations-dialog conversations-dialog--delete"
           closeLabel={t("lavie.cancel")}
+          icon={<Trash2 />}
           onCloseAutoFocus={(event) => {
             if (!deleted.current) return;
             deleted.current = null;

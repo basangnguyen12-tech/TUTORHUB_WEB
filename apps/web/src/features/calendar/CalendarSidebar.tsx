@@ -1,7 +1,9 @@
 import { Button } from "@tutorhub/ui";
-import { Search, X } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
+import { useMemo, type FormEvent } from "react";
 import { useI18n } from "../../app/i18n";
+import { useAppliedSearch, useSearchMode } from "../../app/searchMode";
+import { SearchField } from "../../components/SearchField";
 import { miniMonthDays } from "./dateRange";
 import {
   hasActiveCalendarFilters,
@@ -15,7 +17,11 @@ interface CalendarSidebarProps {
   items: readonly CalendarItemViewModel[];
   weekStartsOn: 0 | 1;
   onDateChange: (date: string) => void;
-  onFiltersChange: (filters: CalendarFilters) => void;
+  /** `replace` keeps typing from filling the browser's history. */
+  onFiltersChange: (
+    filters: CalendarFilters,
+    options?: { replace?: boolean },
+  ) => void;
 }
 
 function toggleValue(values: readonly string[], value: string) {
@@ -34,12 +40,11 @@ export function CalendarSidebar({
 }: CalendarSidebarProps) {
   const { language, t } = useI18n();
   const locale = language === "vi" ? "vi-VN" : "en-US";
-  const [searchDraft, setSearchDraft] = useState({
-    source: filters.search,
-    value: filters.search,
-  });
-  const search =
-    searchDraft.source === filters.search ? searchDraft.value : filters.search;
+  const { applyNow, setText, text } = useAppliedSearch(
+    filters.search,
+    (search) => onFiltersChange({ ...filters, search }, { replace: true }),
+  );
+  const { areaProps, fieldProps } = useSearchMode(text, setText);
   const monthDays = miniMonthDays(date, weekStartsOn);
   const selectedDate = new Date(`${date}T12:00:00Z`);
   const monthTitle = new Intl.DateTimeFormat(locale, {
@@ -79,7 +84,7 @@ export function CalendarSidebar({
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onFiltersChange({ ...filters, search: search.trim().slice(0, 200) });
+    applyNow();
   };
 
   return (
@@ -119,27 +124,18 @@ export function CalendarSidebar({
         </div>
       </section>
 
-      <form className="calendar-filter-search" onSubmit={submitSearch}>
-        <label htmlFor="calendar-search">{t("calendar.searchLabel")}</label>
-        <div>
-          <Search aria-hidden="true" />
-          <input
-            id="calendar-search"
-            maxLength={200}
-            onChange={(event) =>
-              setSearchDraft({
-                source: filters.search,
-                value: event.target.value,
-              })
-            }
-            placeholder={t("calendar.searchPlaceholder")}
-            type="search"
-            value={search}
-          />
-          <Button size="sm" type="submit" variant="secondary">
-            {t("calendar.applySearch")}
-          </Button>
-        </div>
+      <form
+        {...areaProps}
+        className="calendar-filter-search"
+        onSubmit={submitSearch}
+        role="search"
+      >
+        <SearchField
+          {...fieldProps}
+          aria-label={t("calendar.searchLabel")}
+          clearLabel={t("search.clear")}
+          maxLength={200}
+        />
       </form>
 
       <fieldset className="calendar-filter-group">

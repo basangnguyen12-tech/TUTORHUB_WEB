@@ -149,8 +149,7 @@
 }
 
 /* ---------- Shared pieces ---------- */
-.profile-settings
-  :is(a, .th-button, .th-field__control, .th-select):focus-visible {
+.profile-settings :is(a, .th-button):focus-visible {
   outline: 2px solid var(--ps-focus);
   outline-offset: 2px;
 }
@@ -1574,10 +1573,10 @@ svg.ps-choice__art {
 }
 
 .mfa-codes__warning {
-  margin: 16px 0 0;
+  margin: 0;
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--color-warning-soft);
   color: var(--color-text);
   font-size: 13.5px;
@@ -1588,20 +1587,20 @@ svg.ps-choice__art {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 8px 16px;
-  margin: 16px 0;
+  margin: 0;
   padding: 14px 14px 14px 36px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface-subtle);
-  color: var(--color-text);
+  border: 1px solid var(--neutral-line);
+  border-radius: 14px;
+  background: var(--neutral-field);
+  color: var(--neutral-ink);
 }
 
 .mfa-codes__ack {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-top: 16px;
-  color: var(--color-text);
+  margin-top: 4px;
+  color: var(--neutral-ink);
   font-size: 14px;
   line-height: 1.45;
 }

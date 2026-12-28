@@ -3792,6 +3792,7 @@ function LeaveRoomControl({
     <DialogContent
       closeLabel={t("media.p405.leaveCancel")}
       data-theme="dark"
+      icon={<PhoneOff />}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         triggerRef.current?.focus();

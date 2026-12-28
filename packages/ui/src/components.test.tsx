@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { Settings } from "lucide-react";
+import { Link2, Settings } from "lucide-react";
 import { Button, IconButton } from "./Button";
 import {
   Dialog,
@@ -9,8 +9,11 @@ import {
   DialogDescription,
   DialogTitle,
   DialogTrigger,
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
 } from "./Dialog";
-import { TextField } from "./Field";
+import { TextAreaField, TextField } from "./Field";
 import { SelectField } from "./Select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./Tabs";
 
@@ -59,6 +62,23 @@ describe("TextField", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Tên không hợp lệ");
   });
+
+  // FIELD-PILL-01: plain <input>, <select> and <textarea> elements of the web
+  // app take the look of the shared fields from this one class.
+  it("draws single-line and multi-line fields with the shared field class", () => {
+    render(
+      <>
+        <TextField label="Tên lớp" />
+        <TextAreaField label="Mô tả" />
+      </>,
+    );
+
+    expect(screen.getByLabelText("Tên lớp")).toHaveClass("th-field__control");
+    expect(screen.getByLabelText("Mô tả")).toHaveClass(
+      "th-field__control",
+      "th-field__textarea",
+    );
+  });
 });
 
 describe("SelectField", () => {
@@ -104,6 +124,58 @@ describe("Dialog", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mở cấu hình" })).toHaveFocus();
+  });
+
+  it("draws the icon above the title as decoration and stacks a card", () => {
+    render(
+      <Dialog open>
+        <DialogContent icon={<Link2 data-testid="link-icon" />} size="lg">
+          <DialogTitle>Tạo liên kết</DialogTitle>
+          <DialogDescription>Liên kết chỉ hiện một lần.</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Tạo liên kết" });
+    expect(dialog).toHaveAccessibleDescription("Liên kết chỉ hiện một lần.");
+    expect(dialog).toHaveClass(
+      "th-dialog-content--card",
+      "th-dialog-content--lg",
+    );
+    const badge = screen.getByTestId("link-icon").parentElement;
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+    expect(badge).toBe(dialog.firstElementChild);
+  });
+
+  it("leaves a dialog without an icon to its own layout", () => {
+    render(
+      <Dialog open>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Trình xem</DialogTitle>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Trình xem" });
+    expect(dialog).not.toHaveClass("th-dialog-content--card");
+    expect(dialog.querySelector(".th-dialog-icon")).toBeNull();
+  });
+
+  it("gives a drawer the same icon", () => {
+    render(
+      <Drawer open>
+        <DrawerContent aria-describedby={undefined} icon={<Settings />}>
+          <DrawerTitle>Tùy chọn</DrawerTitle>
+        </DrawerContent>
+      </Drawer>,
+    );
+
+    const drawer = screen.getByRole("dialog", { name: "Tùy chọn" });
+    expect(drawer).toHaveClass(
+      "th-drawer-content--right",
+      "th-dialog-content--card",
+    );
+    expect(drawer.querySelector(".th-dialog-icon")).not.toBeNull();
   });
 });
 

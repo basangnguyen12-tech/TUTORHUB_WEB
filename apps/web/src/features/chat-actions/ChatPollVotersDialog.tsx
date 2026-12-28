@@ -11,6 +11,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@tutorhub/ui";
+import { UsersRound } from "lucide-react";
 import {
   useId,
   useRef,
@@ -183,6 +184,7 @@ export function ChatPollVotersDialog({
       <DialogContent
         className="conversations-dialog chat-reaction-dialog chat-poll-voters-dialog"
         closeLabel={t("chatActions.detailsClose")}
+        icon={<UsersRound />}
         onCloseAutoFocus={(event) => {
           if (returnFocus) {
             event.preventDefault();

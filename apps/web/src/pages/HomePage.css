@@ -325,9 +325,6 @@
 
 /* ---------- Header ---------- */
 .home-header {
-  position: relative;
-  /* Search results float over the blocks below. */
-  z-index: 1;
   display: grid;
   gap: 16px 32px;
 }
@@ -362,89 +359,12 @@
 }
 
 /* ---------- Search ---------- */
+/* Only the search is lifted, for its results to float over the blocks below:
+   a lifted header would lose the sharper text smoothing of the page. */
 .home-search {
   position: relative;
+  z-index: 1;
   min-width: 0;
-}
-
-.home-search__field {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  gap: 10px;
-  padding: 0 6px 0 15px;
-  border: 1px solid var(--home-control);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-}
-
-.home-search__field > svg {
-  width: var(--icon-size-md);
-  height: var(--icon-size-md);
-  flex: none;
-}
-
-.home-search__field input {
-  width: 100%;
-  min-width: 0;
-  height: 38px;
-  flex: 1 1 auto;
-  padding: 0;
-  border: 0;
-  appearance: none;
-  background: transparent;
-  color: var(--color-text);
-  font-size: 14px;
-  text-overflow: ellipsis;
-}
-
-.home-search__field input:focus-visible {
-  outline: 2px solid var(--home-focus);
-}
-
-/* The whole pill carries the ring where the browser can say so. */
-@supports selector(:has(*)) {
-  .home-search__field:has(input:focus-visible) {
-    outline: 2px solid var(--home-focus);
-    outline-offset: -1px;
-  }
-
-  .home-search__field input:focus-visible {
-    outline: none;
-  }
-}
-
-.home-search__field input::placeholder {
-  color: var(--color-text-muted);
-  opacity: 1;
-}
-
-.home-search__field input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.home-search__clear {
-  display: inline-grid;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--color-text-muted);
-}
-
-.home-search__clear:hover {
-  background: var(--home-hover);
-  color: var(--color-text);
-}
-
-.home-search__clear > svg {
-  width: var(--icon-size-sm);
-  height: var(--icon-size-sm);
 }
 
 .home-results {
@@ -505,8 +425,10 @@
   list-style: none;
 }
 
+/* A quick answer comes before the fade, so typing does not make it flicker. */
 .home-results__list[aria-busy="true"] {
   opacity: 0.62;
+  transition: opacity 120ms ease 200ms;
 }
 
 .home-result {
@@ -1228,7 +1150,7 @@ li.home-class:hover {
 @container home (min-width: 660px) {
   .home-header {
     align-items: center;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 352px);
+    grid-template-columns: minmax(0, 1fr) var(--search-field-width);
   }
 
   .home-results {
@@ -1336,15 +1258,6 @@ li.home-class:hover {
     overflow-wrap: anywhere;
   }
 
-  .home-search__field {
-    min-height: 44px;
-  }
-
-  /* 16px keeps iOS from zooming in on focus. */
-  .home-search__field input {
-    font-size: 16px;
-  }
-
   .home-pill,
   .home-dashboard .th-button.home-cta {
     min-height: 40px;
@@ -1394,8 +1307,7 @@ li.home-class:hover {
     forced-color-adjust: none;
   }
 
-  .home-row a:focus-visible::after,
-  .home-search__field:has(input:focus-visible) {
+  .home-row a:focus-visible::after {
     outline-color: Highlight;
   }
 }

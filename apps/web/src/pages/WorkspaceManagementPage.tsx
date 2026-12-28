@@ -806,7 +806,10 @@ function WorkspaceCreateDialog() {
           {t("workspace.createAnotherAction")}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={t("workspace.createCloseLabel")}>
+      <DialogContent
+        closeLabel={t("workspace.createCloseLabel")}
+        icon={<Building2 />}
+      >
         <DialogTitle>{t("workspace.createAnotherTitle")}</DialogTitle>
         <DialogDescription>
           {t("workspace.createAnotherDescription")}
@@ -1120,7 +1123,10 @@ function WorkspaceArchivePanel({
             {t("workspace.archiveAction")}
           </Button>
         </DialogTrigger>
-        <DialogContent closeLabel={t("workspace.archiveCloseLabel")}>
+        <DialogContent
+          closeLabel={t("workspace.archiveCloseLabel")}
+          icon={<Archive />}
+        >
           <DialogTitle>{t("workspace.archiveConfirmTitle")}</DialogTitle>
           <DialogDescription>
             {t("workspace.archiveConfirmDescription", { name: tenant.name })}

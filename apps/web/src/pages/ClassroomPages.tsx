@@ -33,12 +33,12 @@ import {
   FolderOpen,
   Globe,
   ImagePlus,
+  LogOut,
   Pin,
   PinOff,
   Plus,
   Power,
   RotateCw,
-  Search,
   Settings,
   Share2,
   ShieldCheck,
@@ -46,7 +46,6 @@ import {
   User,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import {
   lazy,
@@ -89,6 +88,7 @@ import {
   useClassSessionList,
 } from "../app/classSessions";
 import { useI18n, type TranslationKey } from "../app/i18n";
+import { useSearchMode } from "../app/searchMode";
 import { useSession } from "../app/session";
 import {
   tenantOperationAvailability,
@@ -117,6 +117,8 @@ import {
 } from "../components/classSessionAgenda";
 import { LavieMark } from "../components/LavieMark";
 import { MediaSpaceLaunchAction } from "../components/MediaSpaceLaunchAction";
+import { SearchField } from "../components/SearchField";
+import { ClassroomIcon } from "../components/SidebarNavIcons";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
 import "./ClassroomPages.css";
 
@@ -282,6 +284,7 @@ export function ClassroomListPage() {
     );
   };
   const [search, setSearch] = useState("");
+  const searchMode = useSearchMode(search, setSearch);
   const statusFilter: ClassStatusFilter = filter === "pinned" ? "all" : filter;
   const classesQuery = useClassList(activeTenant?.id, statusFilter);
   const capabilitiesQuery = useTenantCapabilities(activeTenant?.id);
@@ -372,27 +375,17 @@ export function ClassroomListPage() {
                 ]}
                 value={filter}
               />
-              <div className="classroom-search" role="search">
-                <Search aria-hidden="true" />
-                <input
+              <div
+                {...searchMode.areaProps}
+                className="classroom-search"
+                role="search"
+              >
+                <SearchField
+                  {...searchMode.fieldProps}
                   aria-label={t("classroom.searchLabel")}
-                  autoComplete="off"
+                  clearLabel={t("classroom.searchClear")}
                   maxLength={200}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t("classroom.searchPlaceholder")}
-                  type="search"
-                  value={search}
                 />
-                {search && (
-                  <button
-                    aria-label={t("classroom.searchClear")}
-                    className="classroom-search__clear"
-                    onClick={() => setSearch("")}
-                    type="button"
-                  >
-                    <X aria-hidden="true" />
-                  </button>
-                )}
               </div>
             </div>
             <div className="classroom-toolbar__end">
@@ -1460,6 +1453,7 @@ function ClassCoverDialog({
       <DialogContent
         className="classin-dialog classin-cover-dialog"
         closeLabel={t("classroom.coverClose")}
+        icon={<ImagePlus />}
       >
         <DialogTitle>{t("classroom.coverDialogTitle")}</DialogTitle>
         <DialogDescription>
@@ -1573,7 +1567,10 @@ function LeaveClassAction({ classroom }: { classroom: ClassroomClass }) {
         }}
         open={open}
       >
-        <DialogContent closeLabel={t("classEnrollment.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classEnrollment.closeDialog")}
+          icon={<LogOut />}
+        >
           <DialogTitle>{t("classEnrollment.leaveTitle")}</DialogTitle>
           <DialogDescription>
             {t("classEnrollment.leaveDescription")}
@@ -1750,6 +1747,7 @@ function CreateClassDialog({
       <DialogContent
         className="classin-dialog class-create-dialog"
         closeLabel={t("classroom.closeCreate")}
+        icon={<ClassroomIcon />}
       >
         <DialogTitle>{t("classroom.createTitle")}</DialogTitle>
         <DialogDescription className="visually-hidden">

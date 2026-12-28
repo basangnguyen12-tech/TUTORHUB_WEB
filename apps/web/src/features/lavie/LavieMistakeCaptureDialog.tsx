@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@tutorhub/ui";
+import { NotebookPen } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useI18n, type TranslationKey } from "../../app/i18n";
 import { invalidateLavieMistakes } from "./lavieLearningQueries";
@@ -147,6 +148,7 @@ export default function LavieMistakeCaptureDialog({
       <DialogContent
         className="conversations-dialog lavie-dialog lavie-learning-dialog"
         closeLabel={t("lavie.learningClose")}
+        icon={<NotebookPen />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (returnFocus?.isConnected) returnFocus.focus();
@@ -167,7 +169,7 @@ export default function LavieMistakeCaptureDialog({
               {t("lavie.subjectLabel")}
             </label>
             <select
-              className="lavie-learning-dialog__select"
+              className="th-field__control lavie-learning-dialog__select"
               id={`${formID}-subject`}
               onChange={(event) => {
                 const next = event.target.value;
@@ -203,14 +205,14 @@ export default function LavieMistakeCaptureDialog({
                 {field === "topic" ? (
                   <input
                     {...shared}
-                    className="lavie-learning-dialog__input"
+                    className="th-field__control lavie-learning-dialog__input"
                     onChange={(event) => set(field, event.target.value)}
                     type="text"
                   />
                 ) : (
                   <textarea
                     {...shared}
-                    className="lavie-learning-dialog__textarea"
+                    className="th-field__control lavie-learning-dialog__textarea"
                     onChange={(event) => set(field, event.target.value)}
                     placeholder={
                       field === "mistake_summary"

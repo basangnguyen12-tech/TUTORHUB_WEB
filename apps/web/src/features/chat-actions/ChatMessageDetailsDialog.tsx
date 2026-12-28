@@ -6,6 +6,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@tutorhub/ui";
+import { Info } from "lucide-react";
 import { useI18n } from "../../app/i18n";
 import {
   chatReactionEmoji,
@@ -63,6 +64,7 @@ export function ChatMessageDetailsDialog({
       <DialogContent
         className="conversations-dialog chat-details-dialog"
         closeLabel={t("chatActions.detailsClose")}
+        icon={<Info />}
         onCloseAutoFocus={(event) => {
           if (returnFocus) {
             event.preventDefault();

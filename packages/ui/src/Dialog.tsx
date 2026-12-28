@@ -1,6 +1,10 @@
 import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import {
+  forwardRef,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from "react";
 import { cx } from "./utils";
 
 export const Dialog = DialogPrimitive.Root;
@@ -38,11 +42,27 @@ export interface DialogContentProps extends ComponentPropsWithoutRef<
 > {
   closeLabel?: string;
   hideClose?: boolean;
+  /**
+   * What the dialog is about, drawn in a round badge above its title. Every
+   * confirmation and form has one; viewers and palettes with a layout of
+   * their own go without.
+   */
+  icon?: ReactNode;
+  /** `lg` is for forms with fields side by side. */
+  size?: "md" | "lg";
 }
 
 export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
   function DialogContent(
-    { children, className, closeLabel = "Đóng", hideClose = false, ...props },
+    {
+      children,
+      className,
+      closeLabel = "Đóng",
+      hideClose = false,
+      icon,
+      size = "md",
+      ...props
+    },
     ref,
   ) {
     return (
@@ -50,9 +70,19 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
         <DialogPrimitive.Overlay className="th-dialog-overlay" />
         <DialogPrimitive.Content
           {...props}
-          className={cx("th-dialog-content", className)}
+          className={cx(
+            "th-dialog-content",
+            size === "lg" && "th-dialog-content--lg",
+            Boolean(icon) && "th-dialog-content--card",
+            className,
+          )}
           ref={ref}
         >
+          {icon && (
+            <span aria-hidden="true" className="th-dialog-icon">
+              {icon}
+            </span>
+          )}
           {children}
           {!hideClose && (
             <DialogPrimitive.Close

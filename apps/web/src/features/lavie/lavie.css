@@ -2137,6 +2137,12 @@
     border: 1px solid CanvasText;
   }
 
+  .lavie-search__field:focus-within,
+  .lavie-share__search:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
   .lavie-search__option[data-active="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
@@ -3258,29 +3264,7 @@ button.lavie-cite:focus-visible {
 }
 
 .lavie-dialog .lavie-policy__textarea {
-  width: 100%;
-  min-height: 72px;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid var(--neutral-line-strong);
-  border-radius: 10px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
-  font-size: 14px;
-  resize: vertical;
-}
-
-.lavie-dialog .lavie-policy__textarea:focus-visible,
-.lavie-dialog .lavie-policy__datetime:focus-visible,
-.lavie-share__search input:focus-visible {
-  outline: 2px solid var(--msg-focus);
-  outline-offset: 1px;
-}
-
-.lavie-dialog .lavie-policy__textarea[aria-invalid="true"],
-.lavie-dialog .lavie-policy__datetime[aria-invalid="true"] {
-  border-color: var(--color-danger);
+  min-height: 76px;
 }
 
 /* Class documents dialog. */
@@ -3289,7 +3273,7 @@ button.lavie-cite:focus-visible {
 }
 
 .lavie-class-docs__body {
-  margin: 12px 0;
+  margin: 0;
 }
 
 .lavie-class-docs__list {
@@ -3459,10 +3443,6 @@ button.lavie-cite:focus-visible {
   gap: 16px;
 }
 
-.lavie-policy-dialog__body {
-  margin-top: 12px;
-}
-
 .lavie-policy__section {
   display: grid;
   min-width: 0;
@@ -3576,13 +3556,6 @@ button.lavie-cite:focus-visible {
 
 .lavie-policy__datetime {
   max-width: 260px;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--neutral-line-strong);
-  border-radius: 10px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
 }
 
 .lavie-policy__counter {
@@ -3649,41 +3622,58 @@ button.lavie-cite:focus-visible {
 .lavie-share__form {
   display: grid;
   gap: 12px;
-  margin-top: 12px;
 }
 
+/* The "Send contact card" search pill; its border is the focus indicator. */
 .lavie-share__search {
   display: flex;
+  min-height: 44px;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  border: 1px solid var(--neutral-line-strong);
+  gap: 10px;
+  padding: 0 16px;
+  border: 1px solid var(--field-line);
   border-radius: 999px;
+  background: var(--field-fill);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.lavie-share__search:hover {
+  border-color: var(--field-line-strong);
+}
+
+.lavie-share__search:focus-within {
+  border-color: var(--neutral-ink);
+  background: var(--color-surface);
 }
 
 .lavie-share__search svg {
-  width: 16px;
-  height: 16px;
-  color: var(--msg-muted);
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
+  flex: none;
+  color: var(--neutral-muted);
 }
 
 .lavie-share__search input {
   min-width: 0;
-  min-height: 36px;
+  height: 40px;
   flex: 1 1 auto;
+  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--msg-ink);
+  color: var(--neutral-ink);
   font: inherit;
+  font-size: 14px;
 }
 
-.lavie-share__search input:focus-visible {
+.lavie-share__search input::placeholder {
+  color: var(--neutral-muted);
+  opacity: 1;
+}
+
+.conversations-dialog .lavie-share__search input:focus-visible {
   outline: none;
-}
-
-.lavie-share__search:focus-within {
-  outline: 2px solid var(--msg-focus);
-  outline-offset: 1px;
 }
 
 .lavie-share__targets {
@@ -4869,32 +4859,8 @@ button.lavie-cite:focus-visible {
   font-weight: var(--font-weight-semibold);
 }
 
-.lavie-action-card__input {
-  width: 100%;
-  min-width: 0;
-  min-height: 36px;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1px solid var(--neutral-line-strong);
-  border-radius: 10px;
-  background: var(--msg-surface);
-  color: var(--msg-ink);
-  font: inherit;
-  font-size: 14px;
-}
-
-textarea.lavie-action-card__input {
-  min-height: 88px;
-  resize: vertical;
-}
-
-.lavie-action-card__input:focus-visible {
-  outline: 2px solid var(--msg-focus);
-  outline-offset: 1px;
-}
-
-.lavie-action-card__input[aria-invalid="true"] {
-  border-color: var(--color-danger);
+.lavie-action-card textarea.th-field__control {
+  min-height: 92px;
 }
 
 .lavie-action-card__problem,

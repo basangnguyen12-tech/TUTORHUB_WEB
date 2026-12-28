@@ -303,7 +303,6 @@ textarea:focus-visible {
   --app-sidebar-switch-on: #4f46e5;
   /* Keeps the off track at 3:1 against the sidebar (WCAG 1.4.11). */
   --app-sidebar-switch-ring: #85858f;
-  --app-sidebar-search-focus: #818cf8;
 
   position: sticky;
   top: 0;
@@ -801,41 +800,39 @@ textarea:focus-visible {
   color: var(--app-sidebar-accent);
 }
 
-/* NAV-SIDEBAR-SAAS-04: search bar (opens the command menu). */
+/* NAV-SIDEBAR-SAAS-04: search bar (opens the command menu). A button that
+   looks like the search pill of the pages (FIELD-PILL-01). */
 .app-sidebar__search {
   display: flex;
   width: 100%;
-  height: 38px;
+  height: 40px;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
-  padding: 0 6px 0 10px;
-  border: 1px solid var(--app-sidebar-card-border);
-  border-radius: 10px;
-  background: var(--app-sidebar-card);
-  color: var(--app-sidebar-muted);
-  font-size: 13.5px;
+  padding: 0 9px 0 16px;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--field-fill);
+  color: var(--neutral-muted);
+  font-size: 14px;
   font-weight: var(--font-weight-regular);
   line-height: 1.2;
   text-align: left;
   cursor: pointer;
   transition:
     border-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
 .app-sidebar__search:hover {
-  border-color: var(--app-sidebar-switch-off);
-  color: var(--app-sidebar-soft);
+  border-color: var(--field-line-strong);
 }
 
 .app-sidebar__search:focus-visible {
-  border-color: var(--app-sidebar-search-focus);
-  box-shadow: 0 0 0 3px rgb(99 102 241 / 18%);
-  outline: 2px solid var(--app-sidebar-accent);
-  outline-offset: 2px;
+  border-color: var(--neutral-ink);
+  background: var(--color-surface);
+  outline: none;
 }
 
 .app-sidebar__search-icon {
@@ -1503,6 +1500,12 @@ textarea:focus-visible {
     outline-offset: -3px;
   }
 
+  .class-files__transfer input[type="file"]:focus-visible,
+  .workspace-slug-field:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
   .app-navigation__link:focus-visible,
   .app-switcher__choose:focus-visible,
   .app-sidebar__footer:focus-visible,
@@ -1678,7 +1681,6 @@ textarea:focus-visible {
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-radius: 14px;
   transform: translate(-50%, 0);
   animation: workspace-command-in var(--duration-base) var(--ease-emphasized);
 }
@@ -1695,65 +1697,79 @@ textarea:focus-visible {
   }
 }
 
+/* The search pill of the pages, as wide as the palette; its border is the
+   focus indicator. */
 .workspace-command__field {
   display: flex;
-  min-height: 54px;
+  min-height: 44px;
   flex: none;
   align-items: center;
   gap: 10px;
-  padding: 0 14px 0 16px;
-  border-bottom: 1px solid var(--color-border);
+  margin: 14px 14px 8px;
+  padding: 0 9px 0 16px;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--field-fill);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.workspace-command__field:hover {
+  border-color: var(--field-line-strong);
 }
 
 .workspace-command__field:focus-within {
-  box-shadow: inset 0 -2px 0 var(--color-accent);
+  border-color: var(--neutral-ink);
+  background: var(--color-surface);
 }
 
 .workspace-command__field-icon {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
   flex: none;
-  color: var(--color-text-muted);
+  color: var(--neutral-muted);
 }
 
 .workspace-command__input {
   min-width: 0;
-  height: 52px;
+  height: 42px;
   flex: 1 1 auto;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-text);
+  color: var(--neutral-ink);
   font-size: 15px;
 }
 
 .workspace-command__input::placeholder {
-  color: var(--color-text-subtle);
+  color: var(--neutral-muted);
+  opacity: 1;
 }
 
-/* The field's accent underline is the focus indicator. */
 .workspace-command__input:focus-visible {
   outline: none;
 }
 
 .workspace-command__esc {
   flex: none;
-  padding: 2px 7px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface-subtle);
-  color: var(--color-text-muted);
+  padding: 3px 10px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--neutral-muted);
   font-size: 11px;
   font-weight: var(--font-weight-medium);
   line-height: 16px;
 }
 
 .workspace-command__esc:hover {
-  color: var(--color-text);
+  background: var(--neutral-hover);
+  color: var(--neutral-ink);
 }
 
 .workspace-command__esc:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--neutral-ink);
   outline-offset: 2px;
 }
 
@@ -1762,11 +1778,11 @@ textarea:focus-visible {
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px;
+  padding: 0 8px 8px;
 }
 
 .workspace-command__body:focus-visible {
-  outline: 2px solid var(--color-focus);
+  outline: 2px solid var(--neutral-ink);
   outline-offset: -2px;
 }
 
@@ -1796,17 +1812,16 @@ textarea:focus-visible {
   min-height: 40px;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  color: var(--color-text);
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--neutral-ink);
   font-size: 14px;
   line-height: 1.3;
   cursor: pointer;
 }
 
 .workspace-command__option[data-active="true"] {
-  background: var(--color-surface-subtle);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+  background: var(--neutral-selected);
 }
 
 .workspace-command__option-icon {
@@ -1817,7 +1832,7 @@ textarea:focus-visible {
 }
 
 .workspace-command__option[data-active="true"] .workspace-command__option-icon {
-  color: var(--color-accent);
+  color: var(--neutral-ink);
 }
 
 .workspace-command__option-label {
@@ -1881,16 +1896,16 @@ textarea:focus-visible {
 .workspace-command__retry {
   flex: none;
   padding: 2px 8px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 6px;
+  border: 1px solid var(--neutral-line);
+  border-radius: 999px;
   background: var(--color-surface);
-  color: var(--color-text);
+  color: var(--neutral-ink);
   font-size: 12px;
   font-weight: var(--font-weight-medium);
 }
 
 .workspace-command__retry:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--neutral-ink);
   outline-offset: 2px;
 }
 
@@ -1912,7 +1927,6 @@ textarea:focus-visible {
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-radius: 14px;
 }
 
 .sidebar-help__header {
@@ -1930,9 +1944,9 @@ textarea:focus-visible {
   height: 40px;
   flex: none;
   place-items: center;
-  border-radius: 10px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
+  border-radius: 999px;
+  background: var(--neutral-selected);
+  color: var(--neutral-ink);
 }
 
 .sidebar-help__badge svg {
@@ -1942,8 +1956,6 @@ textarea:focus-visible {
 
 .sidebar-help__header .th-dialog-title {
   padding-right: 0;
-  font-size: 18px;
-  font-weight: var(--font-weight-semibold);
 }
 
 .sidebar-help__header .th-dialog-description {
@@ -2337,13 +2349,7 @@ textarea:focus-visible {
 
 .language-select select {
   min-width: max-content;
-  min-height: 38px;
-  padding: 0 32px 0 10px;
   white-space: nowrap;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
 }
 
 .workspace-switch-error {
@@ -2548,55 +2554,61 @@ textarea:focus-visible {
   font-weight: var(--font-weight-semibold);
 }
 
-.workspace-form > label > input,
+/* The two fields of the form are as tall as its button. */
+.workspace-form .th-field__control,
 .workspace-slug-field {
-  width: 100%;
   min-height: 46px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
 }
 
-.workspace-form > label > input {
-  padding: 0 13px;
-}
-
-.workspace-form > label > input::placeholder {
-  color: var(--color-text-muted);
-}
-
+/* A field pill with a fixed part in front of what is typed. */
 .workspace-slug-field {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   overflow: hidden;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--field-fill);
+  color: var(--neutral-ink);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.workspace-slug-field:hover {
+  border-color: var(--field-line-strong);
+}
+
+.workspace-slug-field:focus-within {
+  border-color: var(--neutral-ink);
+  background: var(--color-surface);
 }
 
 .workspace-slug-field > span {
-  align-self: stretch;
   display: inline-flex;
   align-items: center;
-  padding: 0 0 0 13px;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: var(--font-weight-medium);
+  padding: 0 0 0 16px;
+  color: var(--neutral-muted);
+  font-size: 14px;
+  font-weight: var(--font-weight-regular);
 }
 
 .workspace-slug-field input {
   min-width: 0;
-  min-height: 44px;
+  height: 44px;
   flex: 1;
   border: 0;
-  padding: 0 13px 0 2px;
+  padding: 0 16px 0 2px;
   background: transparent;
-  color: var(--color-text);
-  outline: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--font-weight-regular);
 }
 
-.workspace-slug-field:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-soft);
+.workspace-slug-field input:focus-visible {
+  outline: none;
 }
 
 .workspace-form > small {
@@ -3757,9 +3769,10 @@ textarea:focus-visible {
 }
 
 .class-management__lifecycle-warning {
-  margin: 18px 0 !important;
+  margin: 0;
   padding: 12px 14px;
-  border-left: 3px solid var(--color-warning);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 34%, transparent);
+  border-radius: 12px;
   background: var(--color-warning-soft);
   color: var(--color-text);
   font-size: 13px;
@@ -4489,7 +4502,6 @@ textarea:focus-visible {
 
   .language-select select {
     min-height: 36px;
-    padding-left: 8px;
   }
 
   .connectivity-notice {
@@ -4748,8 +4760,7 @@ textarea:focus-visible {
 
 .class-session-form {
   display: grid;
-  gap: 16px;
-  margin-top: 18px;
+  gap: 14px;
 }
 
 .class-session-form__grid {
@@ -4758,21 +4769,16 @@ textarea:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.class-session-form .th-field__textarea {
+  min-height: 84px;
+}
+
 .class-session-form__select {
-  color: var(--color-text-strong);
+  color: var(--neutral-ink);
   display: grid;
   font-size: 13px;
   font-weight: var(--font-weight-semibold);
-  gap: 6px;
-}
-
-.class-session-form__select select {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-strong);
-  min-height: 42px;
-  padding: 0 10px;
+  gap: 8px;
 }
 
 @media (max-width: 680px) {
@@ -4867,15 +4873,15 @@ textarea:focus-visible {
 
 @media (max-width: 480px) {
   .language-select select {
-    padding: 0 26px 0 6px;
+    padding: 0 30px 0 12px;
+    background-position: right 10px center;
     font-size: 12px;
   }
 }
 
 .workspace-create-dialog__form {
   display: grid;
-  gap: 18px;
-  padding-top: 18px;
+  gap: 14px;
 }
 
 .workspace-create-dialog__form > [role="alert"] {
@@ -5204,18 +5210,6 @@ textarea:focus-visible {
 
 .external-calendar-rsvp-card__note {
   display: grid;
-}
-
-.external-calendar-rsvp-card__note textarea {
-  width: 100%;
-  resize: vertical;
-  padding: 11px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  line-height: 1.5;
 }
 
 .external-calendar-rsvp-card__note small,
@@ -5762,11 +5756,11 @@ textarea:focus-visible {
   width: 100%;
   min-width: 0;
   min-height: 42px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
+  padding: 0 14px;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--field-fill);
+  color: var(--neutral-ink);
 }
 
 .media-p403-device-controls fieldset {
@@ -6210,9 +6204,9 @@ textarea:focus-visible {
 .media-p405-device-panel select {
   width: 100%;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 14px;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--color-surface-raised);
   color: var(--color-text);
 }
@@ -7162,7 +7156,7 @@ textarea:focus-visible {
   height: 36px;
   margin: 2px 16px 8px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--color-surface-raised);
 }
 
@@ -7173,7 +7167,7 @@ textarea:focus-visible {
 
 .media-p406-people__search-icon {
   position: absolute;
-  left: 11px;
+  left: 13px;
   width: 16px;
   height: 16px;
   color: var(--color-text-muted);
@@ -7184,7 +7178,7 @@ textarea:focus-visible {
   width: 100%;
   min-width: 0;
   height: 100%;
-  padding: 0 38px 0 35px;
+  padding: 0 38px 0 38px;
   border: 0;
   border-radius: inherit;
   appearance: none;
@@ -8473,8 +8467,10 @@ textarea:focus-visible {
 
 .class-roster__filters {
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(190px, 240px) auto;
-  align-items: end;
+  grid-template-columns:
+    minmax(0, var(--search-field-width))
+    minmax(190px, 240px);
+  align-items: center;
   gap: 12px;
 }
 
@@ -8536,6 +8532,13 @@ textarea:focus-visible {
   overflow-x: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* The last members, while a new search looks for its own. A quick answer
+   comes before the fade, so typing does not make the list flicker. */
+.class-roster__table-wrap[aria-busy="true"] {
+  opacity: 0.62;
+  transition: opacity 120ms ease 200ms;
 }
 
 .class-roster__table {
@@ -8697,7 +8700,10 @@ textarea:focus-visible {
   gap: 6px;
 }
 
-.class-enrollments__list li span {
+/* The two plain lines of a row; its badge and its button keep their own
+   colours. */
+.class-enrollments__list li > span,
+.class-enrollments__list .status-badge + span {
   color: var(--color-text-muted);
   font-size: 12px;
 }
@@ -8705,13 +8711,13 @@ textarea:focus-visible {
 .class-enrollments__create-form,
 .class-enrollments__one-time-link {
   display: grid;
-  gap: 18px;
-  margin-top: 20px;
+  gap: 14px;
 }
 
 .class-enrollments__one-time-link > p {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--neutral-muted);
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -8757,7 +8763,6 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .class-roster__filters > button,
   .class-roster__bulk > button,
   .class-roster__bulk .th-select {
     width: 100%;
@@ -9247,15 +9252,6 @@ textarea:focus-visible {
   font-weight: var(--font-weight-semibold);
 }
 
-.notification-preferences__quiet-hours input {
-  min-height: 42px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
 .notification-preferences__timezone,
 .notification-preferences__validation {
   grid-column: 1 / -1;
@@ -9360,13 +9356,42 @@ textarea:focus-visible {
   font-weight: var(--font-weight-semibold);
 }
 
+/* The native file field as a pill: its own key first, then the file name. */
 .class-files__transfer input[type="file"] {
   min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  height: 40px;
+  padding: 0 14px 0 4px;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--field-fill);
+  color: var(--neutral-muted);
+  font-size: 14px;
+  line-height: 38px;
+}
+
+.class-files__transfer input[type="file"]:hover:not(:disabled) {
+  border-color: var(--field-line-strong);
+}
+
+.class-files__transfer input[type="file"]:focus-visible {
+  border-color: var(--neutral-ink);
   background: var(--color-surface);
-  color: var(--color-text);
+  outline: none;
+}
+
+.class-files__transfer input[type="file"]::file-selector-button {
+  height: 30px;
+  margin: 0 12px 0 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--neutral-selected);
+  color: var(--neutral-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 30px;
+  cursor: pointer;
 }
 
 .class-files__progress {

@@ -19,13 +19,11 @@ import {
   ErrorState,
   ForbiddenState,
   Select,
-  SelectField,
   Skeleton,
   SkeletonGroup,
   StatusBadge,
-  TextField,
 } from "@tutorhub/ui";
-import { ChevronDown, RefreshCw, Search, UsersRound } from "lucide-react";
+import { ChevronDown, RefreshCw, UsersRound } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   useBulkMutateClassRoster,
@@ -38,8 +36,10 @@ import {
   type RosterBulkChoice,
 } from "../app/classRosterCapabilities";
 import { useI18n, type TranslationKey } from "../app/i18n";
+import { useAppliedSearch, useSearchMode } from "../app/searchMode";
 import { useSession } from "../app/session";
 import { shouldConcealTenantScopedData } from "../app/tenantDataAccess";
+import { SearchField } from "./SearchField";
 
 const maximumBulkSelection = 50;
 
@@ -144,10 +144,14 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
   const { t } = useI18n();
   const tenantID = useSession().currentUser?.active_tenant?.id;
   const canManage = classroom.viewer_access.can_manage_enrollments;
-  const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<RosterStatusFilter>("all");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const { applyNow, setText, text } = useAppliedSearch(search, (value) => {
+    setSelected(new Set());
+    setSearch(value);
+  });
+  const { areaProps, fieldProps } = useSearchMode(text, setText);
   const [bulkChoice, setBulkChoice] = useState<BulkChoice>("suspend");
   const [pending, setPending] = useState<PendingRosterOperation | null>(null);
   const [feedback, setFeedback] = useState<RosterFeedback | null>(null);
@@ -232,8 +236,7 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSelected(new Set());
-    setSearch(searchDraft);
+    applyNow();
   };
 
   const toggleSelected = (userID: string, checked: boolean) => {
@@ -379,7 +382,8 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
           <h2 id="class-roster-title">{t("classRoster.title")}</h2>
           <p>{t("classRoster.description")}</p>
         </div>
-        <span className="class-roster__count">
+        {/* Announced, because the list changes while someone types. */}
+        <span className="class-roster__count" role="status">
           <UsersRound aria-hidden="true" />
           {t("classRoster.loadedCount", { count: members.length })}
         </span>
@@ -391,19 +395,17 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
         </p>
       )}
 
-      <form className="class-roster__filters" onSubmit={submitSearch}>
-        <TextField
-          autoComplete="off"
-          label={t("classRoster.searchLabel")}
-          maxLength={200}
-          onChange={(event) => setSearchDraft(event.target.value)}
-          placeholder={t("classRoster.searchPlaceholder")}
-          type="search"
-          value={searchDraft}
-        />
-        <SelectField
+      <div className="class-roster__filters">
+        <form {...areaProps} onSubmit={submitSearch} role="search">
+          <SearchField
+            {...fieldProps}
+            aria-label={t("classRoster.searchLabel")}
+            clearLabel={t("search.clear")}
+            maxLength={200}
+          />
+        </form>
+        <Select
           ariaLabel={t("classRoster.statusFilter")}
-          label={t("classRoster.statusFilter")}
           onValueChange={(value) => {
             setSelected(new Set());
             setStatus(value as RosterStatusFilter);
@@ -418,10 +420,7 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
           ]}
           value={status}
         />
-        <Button leadingIcon={<Search />} type="submit" variant="secondary">
-          {t("classRoster.searchAction")}
-        </Button>
-      </form>
+      </div>
 
       {feedback && (
         <p
@@ -476,7 +475,11 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
               ? t("classRoster.filteredEmptyDescription")
               : t("classRoster.emptyDescription")
           }
-          title={t("classRoster.emptyTitle")}
+          title={
+            search || status !== "all"
+              ? t("classRoster.filteredEmptyTitle")
+              : t("classRoster.emptyTitle")
+          }
         />
       )}
 
@@ -526,7 +529,10 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
             </p>
           )}
 
-          <div className="class-roster__table-wrap">
+          <div
+            aria-busy={roster.isPlaceholderData || undefined}
+            className="class-roster__table-wrap"
+          >
             <table className="class-roster__table">
               <thead>
                 <tr>
@@ -674,7 +680,10 @@ export function ClassRosterPanel({ classroom }: { classroom: ClassroomClass }) {
         }}
         open={Boolean(pending)}
       >
-        <DialogContent closeLabel={t("classRoster.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classRoster.closeDialog")}
+          icon={<UsersRound />}
+        >
           <DialogTitle>{t("classRoster.confirmTitle")}</DialogTitle>
           <DialogDescription>
             {pending?.displayName

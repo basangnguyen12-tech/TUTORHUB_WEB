@@ -7,6 +7,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@tutorhub/ui";
+import { Smile } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -187,6 +188,7 @@ export function ChatReactionDetailsDialog({
       <DialogContent
         className="conversations-dialog chat-reaction-dialog"
         closeLabel={t("chatActions.detailsClose")}
+        icon={<Smile />}
         onCloseAutoFocus={(event) => {
           if (returnFocus) {
             event.preventDefault();

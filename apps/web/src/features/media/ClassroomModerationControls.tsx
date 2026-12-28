@@ -20,6 +20,7 @@ import {
   MoreVertical,
   Pencil,
   PencilOff,
+  PhoneOff,
   Unlock,
   UserMinus,
   UserPlus,
@@ -262,6 +263,7 @@ export function ClassroomEndRoomDialog({
       <DialogContent
         closeLabel={t("media.p407.cancel")}
         data-theme="dark"
+        icon={<PhoneOff />}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocusRef.current?.focus();
@@ -498,6 +500,7 @@ export function ClassroomParticipantModerationMenu({
         <DialogContent
           closeLabel={t("media.p407.cancel")}
           data-theme="dark"
+          icon={<UserMinus />}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             trigger.current?.focus();

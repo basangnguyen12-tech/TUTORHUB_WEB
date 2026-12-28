@@ -27,6 +27,8 @@ import {
 import {
   ArrowUpDown,
   CalendarClock,
+  CalendarPlus,
+  CalendarX2,
   Pencil,
   Plus,
   RotateCw,
@@ -633,7 +635,10 @@ export function ClassSessionPanel({
         }}
         open={Boolean(cancelTarget)}
       >
-        <DialogContent closeLabel={t("classSession.closeDialog")}>
+        <DialogContent
+          closeLabel={t("classSession.closeDialog")}
+          icon={<CalendarX2 />}
+        >
           <DialogTitle>{t("classSession.cancelConfirmTitle")}</DialogTitle>
           <DialogDescription>
             {t("classSession.cancelConfirmDescription")}
@@ -774,7 +779,11 @@ export function ClassSessionEditorDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent closeLabel={t("classSession.closeDialog")}>
+      <DialogContent
+        closeLabel={t("classSession.closeDialog")}
+        icon={isEditing ? <CalendarClock /> : <CalendarPlus />}
+        size="lg"
+      >
         <DialogTitle>
           {isEditing
             ? t("classSession.editTitle")
@@ -824,34 +833,37 @@ export function ClassSessionEditorDialog({
               value={endsAt}
             />
           </div>
-          <TextField
-            id="class-session-timezone"
-            label={t("classSession.timezoneLabel")}
-            maxLength={100}
-            name="timezone"
-            onChange={(event) => setTimezone(event.target.value)}
-            required
-            value={timezone}
-          />
-          <label
-            className="class-session-form__select"
-            htmlFor="class-session-overlap"
-          >
-            {t("classSession.overlapLabel")}
-            <select
-              id="class-session-overlap"
-              onChange={(event) =>
-                setOverlapChoice(event.target.value as OverlapChoice | "")
-              }
-              value={overlapChoice}
+          <div className="class-session-form__grid">
+            <TextField
+              id="class-session-timezone"
+              label={t("classSession.timezoneLabel")}
+              maxLength={100}
+              name="timezone"
+              onChange={(event) => setTimezone(event.target.value)}
+              required
+              value={timezone}
+            />
+            <label
+              className="class-session-form__select"
+              htmlFor="class-session-overlap"
             >
-              <option value="">—</option>
-              <option value="earlier">
-                {t("classSession.overlapEarlier")}
-              </option>
-              <option value="later">{t("classSession.overlapLater")}</option>
-            </select>
-          </label>
+              {t("classSession.overlapLabel")}
+              <select
+                className="th-field__control"
+                id="class-session-overlap"
+                onChange={(event) =>
+                  setOverlapChoice(event.target.value as OverlapChoice | "")
+                }
+                value={overlapChoice}
+              >
+                <option value="">—</option>
+                <option value="earlier">
+                  {t("classSession.overlapEarlier")}
+                </option>
+                <option value="later">{t("classSession.overlapLater")}</option>
+              </select>
+            </label>
+          </div>
           {(formError || error) && (
             <p className="form-error" role="alert">
               {formError ? t(formError) : t(sessionErrorKey(error))}
