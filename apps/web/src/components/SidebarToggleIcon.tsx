@@ -6,7 +6,7 @@ export interface SidebarToggleIconProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
- * NAV-SIDEBAR-SAAS-02: Claude-style sidebar toggle — a landscape rounded
+ * NAV-SIDEBAR-SAAS-02: SaaS studio-style sidebar toggle — a landscape rounded
  * frame (no divider reaching its edges, no chevron) with a short, detached
  * bar placed on the target direction (`side="left"` when collapsing/opening
  * leftward, `side="right"` when expanding/collapsing rightward).

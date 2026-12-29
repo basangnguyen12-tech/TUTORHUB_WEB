@@ -30,7 +30,7 @@ Audit phát hiện V1 có cấu hình endpoint phân tán, một số giá trị
 | Exam/question bank | `client/exam`, server DAO/service | Chuẩn hóa domain/API; không bê DAO trực tiếp | P2 |
 | QuizHub | `client/quizhub`, `resources/tse/quiz.html` | Port game engine có test deterministic | P2 |
 | Home/Reels/Locket | `HomeTab`, `home-social`, `locket-web`, DAO | Di chuyển sau classroom; có moderation/privacy | P3 |
-| AI coding agent | `client/ai/agent`, tool/patch/permission/MCP | Không chạy tool local từ web; thiết kế sandbox riêng | P3+ |
+| Công cụ tự động hóa thực thi lệnh | `client/ai/agent`, tool/patch/permission/MCP | Không chạy tool local từ web; thiết kế sandbox riêng | P3+ |
 | Secure Exam | `client/exam`, `tutorhub_lockdown`, `rust-core` | Giữ native product/companion; web chỉ orchestration | Native |
 | Admin/upgrade | `Admin*`, `UpgradeDialog`, `web-admin` | Viết lại sau tenant/billing foundation | P3 |
 

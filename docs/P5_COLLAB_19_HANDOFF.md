@@ -1,6 +1,6 @@
 # P5-COLLAB-19 closure handoff
 
-> Mục đích: điểm bàn giao ngắn gọn để một task Codex mới có thể tiếp tục P5-COLLAB-19 mà không cần dựa vào lịch sử hội thoại dài.
+> Mục đích: điểm bàn giao ngắn gọn để phiên làm việc tiếp theo có thể tiếp tục P5-COLLAB-19 mà không cần dựa vào lịch sử hội thoại dài.
 >
 > Kiểm tra gần nhất: **2026-09-17**. Không ghi secret hoặc giá trị từ bất kỳ file `.env*.local` nào vào tài liệu này.
 
@@ -92,9 +92,9 @@ cùng cleanup PASS sau recovery làm closure, vì vậy P5-COLLAB-19 được ch
 ## 5. Trình tự đã thực thi
 
 1. Đọc các nguồn chuẩn:
-   - `AGENTS.md`;
    - `README.md`;
-   - `docs/AGENT_COORDINATION.md`;
+   - `README.md`;
+   - `docs/DEVELOPMENT.md`;
    - `docs/PROJECT_STATE.md`;
    - `docs/MASTER_PLAN.md`;
    - `docs/PHASE_5_BACKLOG.md`;

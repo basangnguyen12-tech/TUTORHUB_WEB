@@ -3,7 +3,7 @@
  * Messages tokens (--msg-*, --neutral-*) from ConversationsPage.css, so light
  * and dark themes and their contrast pairs carry over.
  *
- * LAVIE-UI-REDESIGN-01: a calm AI studio (Claude / ChatGPT / Teams Copilot
+ * LAVIE-UI-REDESIGN-01: a calm AI studio (modern AI studio
  * hierarchy): a neutral studio sidebar, a borderless header, one greeting
  * line, a single elevated composer card and a flat editorial answer column.
  * Contrast pairs (WCAG 2.1 AA, light / dark):
@@ -102,7 +102,7 @@
   flex-direction: column;
 }
 
-/* Borderless, Copilot/Claude-style: empty on a new chat. */
+/* Borderless, Modern studio-style: empty on a new chat. */
 .lavie-chat__header {
   display: flex;
   min-height: 52px;
@@ -433,7 +433,7 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* High-contrast round primary (ChatGPT / Claude): send ↑ and stop ■. */
+/* High-contrast round primary (AI studio): send ↑ and stop ■. */
 .lavie-composer__send {
   display: inline-flex;
   width: 34px;
@@ -1083,13 +1083,13 @@
 }
 
 /* ---------- History ---------- */
-/* LAVIE-SIDEBAR-02: the studio sidebar after Claude and ChatGPT.
+/* LAVIE-SIDEBAR-02: the studio sidebar after modern AI studios.
    One icon axis for the column and its rail: the 8px inset plus 11px of row
    padding puts every 18px icon (1.75 stroke, as in the app sidebar) at
    x 19–37, the centre of the 56px rail, and both share this vertical rhythm,
    so collapsing hides the labels and nothing else moves. Rows are flat (no
    card around "new chat"); search is a row that opens the search panel
-   (LAVIE-SEARCH-01); the section headings fold like Claude's
+   (LAVIE-SEARCH-01); the section headings fold like the studio's
    "Pinned ⌄ / Recents ⌄". */
 /* Fills the column and the phone drawer, so the footer sits at the bottom. */
 .lavie-history {
@@ -1118,7 +1118,7 @@
   padding: 0 4px 2px 6px;
 }
 
-/* Claude: the sidebar toggle first, on the icon axis, where the rail keeps it. */
+/* Layout: the sidebar toggle first, on the icon axis, where the rail keeps it. */
 .lavie-history__brand[data-toggle] {
   padding-left: 2px;
 }
@@ -1300,7 +1300,7 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* Claude: the label with a chevron after it; the label stays on the axis. */
+/* Layout: the label with a chevron after it; the label stays on the axis. */
 .lavie-history__fold {
   display: inline-flex;
   min-height: 28px;
@@ -1633,7 +1633,7 @@
 }
 
 /* ---------- Search panel (LAVIE-SEARCH-01) ---------- */
-/* The Claude / ChatGPT search palette in the Messages dialog look: the
+/* The AI studio search palette in the Messages dialog look: the
    `.conversations-dialog` shell and the "Send contact card" pill field, type
    filters as pills, grouped one-line results, a footer of keys. It opens
    near the top at a fixed height, so typing never makes it jump.
@@ -1787,7 +1787,7 @@
   height: 18px;
 }
 
-/* Type filters: Claude's "All · Artifacts · …" pills. */
+/* Type filters: the studio's "All · Artifacts · …" pills. */
 .lavie-search__tabs {
   display: flex;
   gap: 4px;
@@ -1984,7 +1984,7 @@
   color: var(--lavie-accent);
 }
 
-/* Claude: the active row shows the key that opens it. */
+/* Layout: the active row shows the key that opens it. */
 .lavie-search__enter {
   display: none;
   width: 24px;
@@ -3026,7 +3026,7 @@ button.lavie-cite:focus-visible {
 }
 
 /* Class picker in the tray under the welcome composer (a ghost control,
-   like Claude's project picker). */
+   like the studio's project picker). */
 .lavie-class-picker {
   display: flex;
   min-width: 0;

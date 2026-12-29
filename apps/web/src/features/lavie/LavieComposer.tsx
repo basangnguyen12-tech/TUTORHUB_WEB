@@ -234,7 +234,7 @@ export interface LavieComposerProps {
   /** LAVIE-06B: 🎨 picture generation, only while it is on. */
   image?: LavieComposerImage | null;
   /**
-   * LAVIE-UI-REDESIGN-01: the context tray joined under the box (Claude's
+   * LAVIE-UI-REDESIGN-01: the context tray joined under the box (the studio's
    * "Project or folder", ChatGPT's "Choose project · Files"): the class of a
    * new chat and its documents.
    */
@@ -412,7 +412,7 @@ export function LavieComposer({
           </div>
         ) : (
           <div className="lavie-composer__bar">
-            {/* LAVIE-UI-REDESIGN-01 (ChatGPT/Claude order): `+` and the
+            {/* LAVIE-UI-REDESIGN-01 (AI studio order): `+` and the
               tools on the left, mode, voice and send on the right; the DOM
               order is the visual (and Tab) order. */}
             {attach && (

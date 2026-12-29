@@ -405,7 +405,7 @@ reader; 10-cycle processor/worker/track/object-URL cleanup. Bất kỳ gate nào
   `2263941 B/s`, free RAM tối thiểu `6201416 KiB`; tải vẫn `50/50`, TTM p95 `8679 ms`, health
   `132/132`, cleanup `0`. Metric host không thay provider dashboard.
 - Actual isolated key rotation PASS; evidence ghi lúc `2026-08-15T22:34:12+07:00` trên project label
-  `tutorhub-v2-p411-load`. Owner thao tác dashboard, Codex chạy probe bằng hai file local Git-ignored
+  `tutorhub-v2-p411-load`. Owner thao tác dashboard, script kiểm thử chạy probe bằng hai file local Git-ignored
   trong process riêng và không in credential. Key mới pre-revoke tạo room rồi cleanup về `0`; sau khi
   owner revoke key cũ, old-key probe trả `P4_11_REVOKED_CREDENTIAL typed_unavailable=true
   room_created=false`; new-key probe lặp lại trả `P4_11_POST_ROTATION create=true cleanup_zero=true`.

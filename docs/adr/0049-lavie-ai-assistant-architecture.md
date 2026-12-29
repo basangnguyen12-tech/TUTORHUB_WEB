@@ -9,7 +9,7 @@
 
 ## Context
 
-TutorHub cần một trợ lý AI trong Tab Tin nhắn với trải nghiệm ngang ChatGPT/Claude.ai: chat streaming, artifact chạy trực tiếp, đọc ảnh/tệp, xuất tệp, giọng nói và tạo ảnh. Trợ lý này phải phục vụ học sinh dưới 18 tuổi, chạy trên hạ tầng alpha hiện có và giữ cô lập theo tenant. Hạ tầng gồm Cloudflare Pages + Pages Function proxy, Go Core API trên Render Free (không có durable worker), Neon (runtime role không có `DELETE`) và B2.
+TutorHub cần một trợ lý AI trong Tab Tin nhắn với trải nghiệm ngang các trợ lý AI phổ biến: chat streaming, artifact chạy trực tiếp, đọc ảnh/tệp, xuất tệp, giọng nói và tạo ảnh. Trợ lý này phải phục vụ học sinh dưới 18 tuổi, chạy trên hạ tầng alpha hiện có và giữ cô lập theo tenant. Hạ tầng gồm Cloudflare Pages + Pages Function proxy, Go Core API trên Render Free (không có durable worker), Neon (runtime role không có `DELETE`) và B2.
 
 Nghiên cứu LAVIE-00 rút ra năm dữ kiện ràng buộc quyết định:
 

@@ -37,7 +37,7 @@ Thứ tự tài liệu có thẩm quyền:
 
 1. ADR có trạng thái `Accepted`.
 2. `docs/PROJECT_STATE.md` mới nhất.
-3. `docs/AGENT_COORDINATION.md`.
+3. `docs/DEVELOPMENT.md`.
 4. Tài liệu này.
 5. Backlog phase và tài liệu chuyên đề.
 
@@ -168,7 +168,7 @@ Vertical slice bắt buộc:
 - Webinar/broadcast hàng nghìn người.
 - Recording production không giới hạn.
 - Reels, Locket và social feed đầy đủ.
-- AI coding agent chạy lệnh trên máy người dùng.
+- Công cụ tự động hóa thực thi lệnh chạy lệnh trên máy người dùng.
 - Billing đa quốc gia.
 - Migration toàn bộ V1 trong một lần.
 - Mobile và desktop production.

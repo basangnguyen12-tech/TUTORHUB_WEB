@@ -1,12 +1,12 @@
 # ADR-0012: Quản trị `main` trong giai đoạn một người duy trì
 
-- Trạng thái: Accepted (bổ sung cơ chế Antigravity điều phối đa coding agent bởi [ADR-0038](0038-antigravity-orchestrated-multi-agent-workflow.md))
+- Trạng thái: Accepted 
 - Ngày: 2026-07-16
 - Phạm vi: development, staging và private alpha
 
 ## Bối cảnh
 
-TutorHub V2 hiện do một coding agent duy trì theo chỉ đạo trực tiếp của chủ dự án.
+TutorHub V2 hiện do nhóm phát triển duy trì theo chỉ đạo trực tiếp của chủ dự án.
 GitHub chủ yếu được dùng để lưu mã nguồn, lịch sử thay đổi và chạy hậu kiểm CI. Quy
 trình pull request bắt buộc, approval độc lập và required checks trước merge làm tăng
 thời gian thao tác nhưng chưa tạo được review độc lập thực chất khi chỉ có một người

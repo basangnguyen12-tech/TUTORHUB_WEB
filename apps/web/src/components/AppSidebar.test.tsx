@@ -256,7 +256,7 @@ describe("AppSidebar", () => {
         .closest(".app-sidebar__header")!
         .contains(screen.getByTestId("workspace-switcher")),
     ).toBe(true);
-    // NAV-SIDEBAR-SAAS-02: the Claude glyph, never lucide's panel icons.
+    // NAV-SIDEBAR-SAAS-02: the custom studio glyph, never lucide's panel icons.
     expect(
       collapse.querySelector('svg.sidebar-toggle-icon[data-side="left"]'),
     ).not.toBeNull();
@@ -1077,7 +1077,7 @@ describe("useSidebarCounts", () => {
 });
 
 describe("SidebarToggleIcon", () => {
-  it("draws the Claude frame with a detached bar on the panel side", () => {
+  it("draws the studio sidebar frame with a detached bar on the panel side", () => {
     const { container, rerender } = render(<SidebarToggleIcon />);
     const icon = container.querySelector("svg")!;
     expect(icon).toHaveAttribute("viewBox", "0 0 24 24");

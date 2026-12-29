@@ -45,7 +45,7 @@ V2 không phải bản chuyển giao diện Java sang trình duyệt. Đây là 
 
 - Secure Exam khóa hệ điều hành.
 - Reels/Locket và mạng xã hội đầy đủ.
-- AI coding agent và thực thi lệnh trên máy người dùng.
+- Công cụ tự động hóa thực thi lệnh và thực thi lệnh trên máy người dùng.
 - Breakout room nâng cao, webinar quy mô lớn và livestream CDN.
 - Billing production, marketplace và thanh toán đa quốc gia.
 - Migration toàn bộ dữ liệu V1 trong một lần.

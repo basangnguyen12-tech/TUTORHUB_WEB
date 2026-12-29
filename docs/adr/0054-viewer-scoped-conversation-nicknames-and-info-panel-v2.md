@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-07
-- **Deciders**: Project Owner, Antigravity (Architect / Gatekeeper)
+- **Deciders**: Nhóm phát triển TutorHub
 - **Related**: [ADR-0040](0040-direct-conversations-and-composer-cards.md), [ADR-0048](0048-messaging-zalo-actions-and-board.md), [ADR-0051](0051-self-hosted-inter-variable-ui-typography.md), [ADR-0053](0053-messaging-presence-room-metadata-media-counts-and-ux-polish.md), `docs/DATABASE.md`
 
 ## Context

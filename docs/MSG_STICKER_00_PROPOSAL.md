@@ -2,7 +2,7 @@
 
 - Trạng thái: **Đã duyệt (Approved — chuẩn hóa tại [ADR-0047](adr/0047-sticker-packs-and-message-embeds.md))**
 - Ngày: 2026-11-28
-- Người soạn: Claude Code (worker), thẩm định & chốt kiến trúc bởi Antigravity cùng chủ dự án
+- Người soạn: Nhóm phát triển, thẩm định & chốt kiến trúc bởi Trưởng nhóm kỹ thuật cùng chủ dự án
 - Liên quan: ADR-0042 (chat phòng học, kiểm duyệt đăng tin), ADR-0046 (`message_embeds`),
   checkpoint `ROOM-CHAT-EMOJI-02`, `MSG-COMPOSER-TOOLS-01`
 
@@ -65,7 +65,7 @@ thước, cắt khung tĩnh). Hiện repo chưa có trang hoặc file thông bá
 
 ### 3.2 Contract (OpenAPI)
 
-- **Đọc danh mục**: `GET /api/v1/conversations/sticker-packs` (đường dẫn để Antigravity chốt).
+- **Đọc danh mục**: `GET /api/v1/conversations/sticker-packs` (đường dẫn để Trưởng nhóm kỹ thuật chốt).
   Yêu cầu session, feature `conversations` và `chat_stickers`. Trả về `catalog_version` + các pack
   có sticker `active`, kèm `ETag` và `Cache-Control: private, max-age=300`. Khi feature bị tắt,
   trả lỗi có cấu trúc để web ẩn tab.
@@ -192,7 +192,7 @@ thước, cắt khung tĩnh). Hiện repo chưa có trang hoặc file thông bá
 
 | Mã                     | Nội dung                                                                                                                                                                                           | Phụ thuộc                                      |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| ADR-0047               | Antigravity chốt mục 3.1–3.5                                                                                                                                                                       | —                                              |
+| ADR-0047               | Trưởng nhóm kỹ thuật chốt mục 3.1–3.5                                                                                                                                                                       | —                                              |
 | MSG-STICKER-01 (API)   | Migration `000060`, manifest + `go:embed`, feature control, `GET sticker-packs`, embed `sticker`, OpenAPI. Test Go: tenant, idempotency, retired/removed/unknown, feature tắt, phòng tạm khóa chat | ADR-0047                                       |
 | MSG-STICKER-02 (asset) | Script sinh, tuyển bộ Noto, `_headers`, ghi nguồn CC BY                                                                                                                                            | Chốt định dạng manifest; chạy song song với 01 |
 | MSG-STICKER-03 (web)   | `ChatExpressionPicker`, tab Sticker, hiển thị trong luồng, preview/tìm kiếm, "Gần đây", i18n, test Vitest/Playwright, a11y                                                                         | Contract của 01, file của 02                   |

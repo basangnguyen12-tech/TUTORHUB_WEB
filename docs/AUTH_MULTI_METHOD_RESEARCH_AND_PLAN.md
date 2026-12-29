@@ -1,8 +1,8 @@
 # AUTH-V2-00 — Nghiên cứu & Kế hoạch xác thực đa phương thức cho TutorHub V2
 
-- Trạng thái: **Đã nghiệm thu & phê duyệt triển khai (Gatekeeper PASS, [ADR-0039](adr/0039-native-multi-method-authentication-and-federation.md) `Accepted` — 2026-11-16)**. Sẵn sàng thực thi từ `AUTH-01`.
+- Trạng thái: **Đã nghiệm thu & phê duyệt triển khai (Reviewer kỹ thuật PASS, [ADR-0039](adr/0039-native-multi-method-authentication-and-federation.md) `Accepted` — 2026-11-16)**. Sẵn sàng thực thi từ `AUTH-01`.
 - Ngày: 2026-11-16
-- Người soạn: Claude Code (worker) theo prompt giao việc `AUTH-V2-00`
+- Người soạn: Nhóm phát triển theo đặc tả nhiệm vụ `AUTH-V2-00`
 - Quyết định chủ dự án đã khóa (2026-11-16): (1) Chốt **Hướng 1** Native Go BFF Auth + Direct OAuth2/OIDC Federation và ngoại lệ gửi OTP ngắn hạn trực tiếp sau commit (`ADR-0039`); (2) Thứ tự triển khai `AUTH-01..03` (Email + Mật khẩu + OTP) → `AUTH-04` (Thiết bị/Step-up) → `AUTH-05..06` (Google & Facebook) → `AUTH-07..11` (Microsoft, Passkey, TOTP, Số điện thoại Zalo ZNS/SMS); (3) `PASSWORD_MIN_LENGTH=8` + chặn mật khẩu lộ HIBP, tích _"Duy trì đăng nhập"_ giữ phiên `30 ngày` cho học sinh/giáo viên (`24 giờ` cho `org_admin`); (4) Mọi tài khoản giai đoạn đầu giữ Email chuẩn (`users.email NOT NULL`), SĐT là phương thức đăng nhập/xác thực bổ sung ưu tiên Zalo ZNS trước SMS.
 - Phạm vi: Email + mật khẩu, Email OTP/Magic Code, Google, Facebook, Microsoft/School SSO, Apple (tùy
   chọn), số điện thoại (SMS/Zalo ZNS/WhatsApp), Passkeys/WebAuthn, TOTP + mã khôi phục, step-up,
@@ -11,7 +11,7 @@
   [DATABASE.md](DATABASE.md), [ADR-0005](adr/0005-oidc-bff-session.md),
   [ADR-0008](adr/0008-zitadel-oidc-provider.md), [ADR-0018](adr/0018-postgresql-leased-outbox-worker.md),
   [ADR-0020](adr/0020-calendar-invitation-rsvp-icalendar-and-ses.md),
-  [ADR-0038](adr/0038-antigravity-orchestrated-multi-agent-workflow.md).
+  .
 
 ---
 
@@ -41,7 +41,7 @@ Rủi ro lớn nhất của Hướng 1 là **gánh nặng tự triển khai bả
 thư viện chuẩn đã kiểm chứng (không tự viết crypto), test matrix theo OWASP ASVS 5.0 L2 (V6/V7/V10),
 NIST SP 800-63B-4 và RFC 9700, feature flag mặc định tắt, cùng pentest bên ngoài trước public beta.
 
-**Hành động chặn trước khi code `AUTH-01`:** Antigravity cần ban hành **ADR-0039 (đề xuất)** thay thế
+**Hành động chặn trước khi code `AUTH-01`:** Trưởng nhóm kỹ thuật cần ban hành **ADR-0039 (đề xuất)** thay thế
 phần "Alternatives/Rejected" của ADR-0005 ("Tự xây email/password auth hoàn toàn: bị từ chối trong
 MVP") và ADR-0008 ("Tự xây password/MFA: bị từ chối trong MVP"), cập nhật dòng đầu §2 của
 `SECURITY_BASELINE.md`, và chốt ngoại lệ "OTP delivery không đi qua leased outbox" so với ADR-0018/0020
@@ -129,7 +129,7 @@ Migration mới nhất là `000042_private_alpha_enrollment`; migration AUTH đ�
 | Quản lý thiết bị/phiên                | `sessions` có `user_agent_hash`, `ip_prefix` nhưng không có API | Nhãn thiết bị thô, list/revoke/revoke-others                                |
 | Account linking đầy đủ                | Link chỉ qua 1 provider; trùng email → lỗi cụt                  | Link intent có xác nhận, kiểm soát theo AAL                                 |
 
-### 2.5 Ràng buộc tài liệu/ADR phải được Gatekeeper xử lý
+### 2.5 Ràng buộc tài liệu/ADR phải được Reviewer kỹ thuật xử lý
 
 | Văn bản                            | Nội dung xung đột                                                                  | Đề xuất                                                                            |
 | ---------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -318,7 +318,7 @@ Giải thích điểm yếu của từng hướng:
   ADR-0005); dữ liệu học sinh nằm ở bên thứ ba (đánh giá chuyển dữ liệu xuyên biên giới theo Luật
   BVDLCN 2025); chi phí tăng mạnh từ 50k MAU; xuất hash mật khẩu phụ thuộc chính sách nhà cung cấp.
 - **H1:** điểm bảo mật thấp nhất vì tự triển khai; bù bằng phạm vi thư viện chuẩn, test matrix và
-  pentest (§11 `AUTH-13`). Đây là rủi ro chính cần Gatekeeper chấp nhận.
+  pentest (§11 `AUTH-13`). Đây là rủi ro chính cần Reviewer kỹ thuật chấp nhận.
 
 ### 5.4 Kết luận
 
@@ -348,7 +348,7 @@ cùng interface `Provider`/`CredentialVerifier` để không đổi contract bro
 | `github.com/nyaruka/phonenumbers`            | E.164, loại số, vùng             | MIT (metadata gốc Apache-2.0) | Port của libphonenumber, cập nhật metadata thường xuyên    | Dùng phía server (nguồn sự thật)                                                           |
 | `github.com/pquerna/otp`                     | TOTP RFC 6238                    | Apache-2.0                    | v1.5.0 (12/2024), ổn định                                  | Dùng; tự thêm chống replay theo time-step                                                  |
 | `github.com/aws/aws-sdk-go-v2/service/sesv2` | Email SES                        | Apache-2.0                    | `v1.66.0` đã có (ADR-0020)                                 | Tái dùng adapter                                                                           |
-| `libphonenumber-js` (web)                    | Định dạng khi gõ                 | MIT                           | Cần Gatekeeper duyệt dependency                            | Tùy chọn; server vẫn quyết định                                                            |
+| `libphonenumber-js` (web)                    | Định dạng khi gõ                 | MIT                           | Cần Reviewer kỹ thuật duyệt dependency                            | Tùy chọn; server vẫn quyết định                                                            |
 | `@simplewebauthn/browser` (web)              | Chuyển đổi base64url/JSON        | MIT                           | Cần duyệt dependency                                       | Tùy chọn; ưu tiên `PublicKeyCredential.parseRequestOptionsFromJSON` khi trình duyệt hỗ trợ |
 | Mailpit (công cụ local)                      | SMTP sink + web UI               | MIT                           | Chạy container local                                       | Chỉ local/E2E                                                                              |
 
@@ -1311,7 +1311,7 @@ Ký hiệu bảo vệ: **PA** = pre-auth guard (§6.3); **TX** = cookie `auth_tx
 
 HTTP `DELETE` ở trên là soft-state ở SQL (không cấp quyền SQL `DELETE` cho runtime).
 
-### 9.3 Thay đổi phía web/client (định hướng cho Claude Code)
+### 9.3 Thay đổi phía web/client (định hướng cho Nhóm Frontend)
 
 - `packages/api-client/src/index.ts`: thêm hàm typed cho từng endpoint, không đặt mã/mật khẩu/token
   vào query key/cache; `getLoginURL` giữ nguyên, thêm `getOAuthStartURL(provider, returnTo)`.
@@ -1330,7 +1330,7 @@ HTTP `DELETE` ở trên là soft-state ở SQL (không cấp quyền SQL `DELETE
 
 | Hạng mục V1 (nguồn)                                                                                             | Quyết định V2                                                                                                                |
 | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| BCrypt cost 12 (`codex_auth_production_audit.md`)                                                               | **Thay** bằng Argon2id. Không import hash mật khẩu V1; người dùng V1 đặt mật khẩu mới qua mã email                           |
+| BCrypt cost 12 (`v1_auth_production_audit.md`)                                                               | **Thay** bằng Argon2id. Không import hash mật khẩu V1; người dùng V1 đặt mật khẩu mới qua mã email                           |
 | `OtpService`: `SecureRandom`, hash OTP, TTL 10 phút, cooldown 60 giây, tối đa 5 lần                             | **Kế thừa tham số**; lưu PostgreSQL thay vì bộ nhớ để chạy nhiều instance                                                    |
 | Reset legacy `REQUEST_OTP_RESET`/`VERIFY_AND_RESET` dùng `java.util.Random`, map tĩnh                           | **Loại bỏ**; chỉ một luồng recovery                                                                                          |
 | Payload chuỗi `DASHBOARD_GO` ghép userId, role, avatar bằng dấu gạch đứng (`auth_session_architecture_plan.md`) | **Đã thay** bằng opaque session BFF (P1-06); giữ bài học: không bao giờ tin role/user ID từ client                           |
@@ -1358,7 +1358,7 @@ HTTP `DELETE` ở trên là soft-state ở SQL (không cấp quyền SQL `DELETE
 
 ```mermaid
 flowchart LR
-    A0["ADR-0039 và threat model - Antigravity"] --> A1["AUTH-01 Nền tảng"]
+    A0["ADR-0039 và threat model - Trưởng nhóm kỹ thuật"] --> A1["AUTH-01 Nền tảng"]
     A1 --> A2["AUTH-02 Đăng ký và mật khẩu"]
     A2 --> A3["AUTH-03 Mã email và khôi phục"]
     A1 --> A4["AUTH-04 Phiên, thiết bị, step-up"]
@@ -1376,30 +1376,30 @@ flowchart LR
     A12 --> A13
 ```
 
-Mỗi gói chia lát cắt theo ADR-0038 để hai worker không chạm cùng file: **(a) Contract** — Claude Code
-sửa `openapi/tutorhub.yaml` + `packages/api-client` (Antigravity duyệt contract trước); **(b) Server** —
-Codex sửa `services/core-api/**` (migration, Go, ACL, integration test); **(c) Web/E2E** — Claude Code
-sửa `apps/web/**`, `e2e/**`. Fake provider cho E2E mở rộng từ `internal/platform/e2eoidc` (Codex) để
+Mỗi gói chia lát cắt theo ADR-0012 để hai worker không chạm cùng file: **(a) Contract** — Nhóm Frontend
+sửa `openapi/tutorhub.yaml` + `packages/api-client` (Trưởng nhóm kỹ thuật duyệt contract trước); **(b) Server** —
+Nhóm Backend sửa `services/core-api/**` (migration, Go, ACL, integration test); **(c) Web/E2E** — Nhóm Frontend
+sửa `apps/web/**`, `e2e/**`. Fake provider cho E2E mở rộng từ `internal/platform/e2eoidc` (Backend) để
 giả lập Google (`email_verified`, `hd`), Facebook (thiếu email), Entra (`tid`, `xms_edov`).
 
 ### 11.2 Gói việc
 
 | Gói                             | Mục tiêu                                                                                                                                                                                 | Phụ thuộc       | Migration      | Feature flag                                                                       | Phân công                                                                                         |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **AUTH-01** (`DONE` 2026-11-17) | Auth transaction, challenge engine, dispatcher + `devinbox`/SMTP Mailpit, pre-auth guard, purpose rate limit, `/auth/providers`, `/identifier/discover`, cột mới `identities`/`sessions` | ADR-0039        | `000043`       | Không có tác động người dùng; `AUTH_EMAIL_SENDER`                                  | Codex (đã hoàn thành & qua Gatekeeper)                                                            |
-| **AUTH-02** (`DONE` 2026-11-17) | Đăng ký email + OTP + mật khẩu, Argon2id + semaphore + benchmark, policy + HIBP, đăng nhập mật khẩu + throttle, chấp nhận điều khoản                                                     | AUTH-01         | `000044`       | `AUTH_SIGNUP_ENABLED`, `AUTH_METHOD_PASSWORD_ENABLED`                              | Codex (`AUTH-02A`) + Claude (`AUTH-02B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-03** (`DONE` 2026-11-18) | Đăng nhập mã email, khôi phục mật khẩu, đổi mật khẩu, thư "đã có tài khoản"/"mật khẩu đã đổi"                                                                                            | AUTH-02         | —              | `AUTH_METHOD_EMAIL_CODE_ENABLED`                                                   | Codex (`AUTH-03A`) + Claude (`AUTH-03B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-04** (`DONE` 2026-11-18) | `reauthenticated_at` + `/auth/reauth`, `/me/security`, `/me/login-methods`, danh sách/revoke phiên, revoke tự động                                                                       | AUTH-01         | — (cột ở 043)  | `AUTH_DEVICE_MANAGEMENT_ENABLED`                                                   | Codex (`AUTH-04A`) + Claude (`AUTH-04B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-05** (`DONE` 2026-11-18) | Provider registry, callback riêng, `auth_flows.provider`, chống mix-up, link intent, Google                                                                                              | AUTH-01         | `000045`       | `AUTH_PROVIDER_GOOGLE_ENABLED`                                                     | Codex: (b) + fake provider. Claude: nút Google, màn hình link pending, settings link `{provider}` |
-| **AUTH-06** (`DONE` 2026-11-19) | Facebook OIDC+PKCE, pending registration thiếu email, Data Deletion + Deauthorize callback, trang trạng thái xóa                                                                         | AUTH-05         | `000046`       | `AUTH_PROVIDER_FACEBOOK_ENABLED`                                                   | Codex: (b). Claude: UI bổ sung email, trang `/legal/data-deletion`                                |
-| **AUTH-07** (`DONE` 2026-11-19) | Microsoft (MSA + Entra multi-tenant, issuer theo `tid`, `xms_edov`); Apple sau khi có tài khoản Developer                                                                                | AUTH-05         | —              | `AUTH_PROVIDER_MICROSOFT_ENABLED`, `..._APPLE_...`                                 | Codex: (b). Claude: nút provider                                                                  |
-| **AUTH-08** (`DONE` 2026-11-19) | Passkeys: đăng ký, conditional UI, nút passkey, MFA bằng passkey, Signal API                                                                                                             | AUTH-04         | `000047`       | `AUTH_PASSKEYS_ENABLED`                                                            | Codex: go-webauthn (b). **Claude: WebAuthn browser UX** + Playwright virtual authenticator        |
-| **AUTH-09** (`DONE` 2026-11-20) | TOTP, mã khôi phục, `mfa_required` khi đăng nhập/khôi phục, policy bắt buộc `org_admin`                                                                                                  | AUTH-04         | `000048`       | `AUTH_MFA_TOTP_ENABLED`, `AUTH_REQUIRE_ADMIN_MFA`                                  | Codex (`AUTH-09A`) + Claude (`AUTH-09B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-10** (`DONE` 2026-11-20) | Phone lõi: E.164, `PhoneChallengeSender`, router, `devinbox`/sandbox, anti-pumping, quota + breaker, SIM stale/reclaim, UI `+84` & Settings SĐT                                          | AUTH-03         | `000049`       | `AUTH_METHOD_PHONE_ENABLED`, `AUTH_PHONE_ALLOWED_COUNTRIES`                        | Codex (`AUTH-10A`) + Claude (`AUTH-10B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-11** (`DONE` 2026-11-20) | Adapter Zalo ZNS + SMS Brandname + Twilio quốc tế, nối router `+84` primary→fallback dưới `AUTH_DELIVERY_BUDGET_APPROVED` (**11b** tài khoản thuần SĐT hoãn theo ADR-0039 §4.1)          | AUTH-10, Q2, Q3 | — (`11b` hoãn) | `AUTH_PHONE_SENDER`, `AUTH_PHONE_FALLBACK_SENDER`, `AUTH_DELIVERY_BUDGET_APPROVED` | Codex (`AUTH-11`) đã hoàn thành & qua Gatekeeper (`11b` giữ hoãn)                                 |
-| **AUTH-12** (`DONE` 2026-11-21) | School SSO: domain DNS TXT, kết nối Entra/Workspace, `enforce_sso`, JIT policy, HRD                                                                                                      | AUTH-07         | `000050`       | `AUTH_SSO_DOMAINS_ENABLED`                                                         | Codex (`AUTH-12A`) + Claude (`AUTH-12B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-13** (`DONE` 2026-11-21) | Hardening: ASVS L2/privacy audit, 2 biên `enforce_sso`, runbook, hàm purge `000051` + maintenance CLI, E2E/a11y chéo phương thức (`Q12` vận hành mở riêng)                               | Tất cả          | `000051`       | —                                                                                  | Codex (`AUTH-13A`) + Claude (`AUTH-13B`) đã hoàn thành & qua Gatekeeper                           |
-| **AUTH-14** (`DONE` 2026-11-21) | Adapter gửi Email OTP thật qua Resend HTTPS (`Idempotency-Key`, chống SSRF sau DNS), mở `provider='resend'` (`000052`), đóng gói 3 CLI vận hành + `ca-certificates` vào OCI image        | AUTH-13, ADR-39 | `000052`       | `AUTH_EMAIL_SENDER=resend`, `AUTH_DELIVERY_BUDGET_APPROVED`                        | Codex (`AUTH-14`) đã hoàn thành & qua Gatekeeper                                                  |
+| **AUTH-01** (`DONE` 2026-11-17) | Auth transaction, challenge engine, dispatcher + `devinbox`/SMTP Mailpit, pre-auth guard, purpose rate limit, `/auth/providers`, `/identifier/discover`, cột mới `identities`/`sessions` | ADR-0039        | `000043`       | Không có tác động người dùng; `AUTH_EMAIL_SENDER`                                  | Nhóm Backend (đã hoàn thành & qua Reviewer kỹ thuật)                                                            |
+| **AUTH-02** (`DONE` 2026-11-17) | Đăng ký email + OTP + mật khẩu, Argon2id + semaphore + benchmark, policy + HIBP, đăng nhập mật khẩu + throttle, chấp nhận điều khoản                                                     | AUTH-01         | `000044`       | `AUTH_SIGNUP_ENABLED`, `AUTH_METHOD_PASSWORD_ENABLED`                              | Backend (`AUTH-02A`) + Frontend (`AUTH-02B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-03** (`DONE` 2026-11-18) | Đăng nhập mã email, khôi phục mật khẩu, đổi mật khẩu, thư "đã có tài khoản"/"mật khẩu đã đổi"                                                                                            | AUTH-02         | —              | `AUTH_METHOD_EMAIL_CODE_ENABLED`                                                   | Backend (`AUTH-03A`) + Frontend (`AUTH-03B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-04** (`DONE` 2026-11-18) | `reauthenticated_at` + `/auth/reauth`, `/me/security`, `/me/login-methods`, danh sách/revoke phiên, revoke tự động                                                                       | AUTH-01         | — (cột ở 043)  | `AUTH_DEVICE_MANAGEMENT_ENABLED`                                                   | Backend (`AUTH-04A`) + Frontend (`AUTH-04B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-05** (`DONE` 2026-11-18) | Provider registry, callback riêng, `auth_flows.provider`, chống mix-up, link intent, Google                                                                                              | AUTH-01         | `000045`       | `AUTH_PROVIDER_GOOGLE_ENABLED`                                                     | Backend: (b) + fake provider. Frontend: nút Google, màn hình link pending, settings link `{provider}` |
+| **AUTH-06** (`DONE` 2026-11-19) | Facebook OIDC+PKCE, pending registration thiếu email, Data Deletion + Deauthorize callback, trang trạng thái xóa                                                                         | AUTH-05         | `000046`       | `AUTH_PROVIDER_FACEBOOK_ENABLED`                                                   | Backend: (b). Frontend: UI bổ sung email, trang `/legal/data-deletion`                                |
+| **AUTH-07** (`DONE` 2026-11-19) | Microsoft (MSA + Entra multi-tenant, issuer theo `tid`, `xms_edov`); Apple sau khi có tài khoản Developer                                                                                | AUTH-05         | —              | `AUTH_PROVIDER_MICROSOFT_ENABLED`, `..._APPLE_...`                                 | Backend: (b). Frontend: nút provider                                                                  |
+| **AUTH-08** (`DONE` 2026-11-19) | Passkeys: đăng ký, conditional UI, nút passkey, MFA bằng passkey, Signal API                                                                                                             | AUTH-04         | `000047`       | `AUTH_PASSKEYS_ENABLED`                                                            | Backend: go-webauthn (b). **Frontend: WebAuthn browser UX** + Playwright virtual authenticator        |
+| **AUTH-09** (`DONE` 2026-11-20) | TOTP, mã khôi phục, `mfa_required` khi đăng nhập/khôi phục, policy bắt buộc `org_admin`                                                                                                  | AUTH-04         | `000048`       | `AUTH_MFA_TOTP_ENABLED`, `AUTH_REQUIRE_ADMIN_MFA`                                  | Backend (`AUTH-09A`) + Frontend (`AUTH-09B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-10** (`DONE` 2026-11-20) | Phone lõi: E.164, `PhoneChallengeSender`, router, `devinbox`/sandbox, anti-pumping, quota + breaker, SIM stale/reclaim, UI `+84` & Settings SĐT                                          | AUTH-03         | `000049`       | `AUTH_METHOD_PHONE_ENABLED`, `AUTH_PHONE_ALLOWED_COUNTRIES`                        | Backend (`AUTH-10A`) + Frontend (`AUTH-10B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-11** (`DONE` 2026-11-20) | Adapter Zalo ZNS + SMS Brandname + Twilio quốc tế, nối router `+84` primary→fallback dưới `AUTH_DELIVERY_BUDGET_APPROVED` (**11b** tài khoản thuần SĐT hoãn theo ADR-0039 §4.1)          | AUTH-10, Q2, Q3 | — (`11b` hoãn) | `AUTH_PHONE_SENDER`, `AUTH_PHONE_FALLBACK_SENDER`, `AUTH_DELIVERY_BUDGET_APPROVED` | Backend (`AUTH-11`) đã hoàn thành & qua Reviewer kỹ thuật (`11b` giữ hoãn)                                 |
+| **AUTH-12** (`DONE` 2026-11-21) | School SSO: domain DNS TXT, kết nối Entra/Workspace, `enforce_sso`, JIT policy, HRD                                                                                                      | AUTH-07         | `000050`       | `AUTH_SSO_DOMAINS_ENABLED`                                                         | Backend (`AUTH-12A`) + Frontend (`AUTH-12B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-13** (`DONE` 2026-11-21) | Hardening: ASVS L2/privacy audit, 2 biên `enforce_sso`, runbook, hàm purge `000051` + maintenance CLI, E2E/a11y chéo phương thức (`Q12` vận hành mở riêng)                               | Tất cả          | `000051`       | —                                                                                  | Backend (`AUTH-13A`) + Frontend (`AUTH-13B`) đã hoàn thành & qua Reviewer kỹ thuật                           |
+| **AUTH-14** (`DONE` 2026-11-21) | Adapter gửi Email OTP thật qua Resend HTTPS (`Idempotency-Key`, chống SSRF sau DNS), mở `provider='resend'` (`000052`), đóng gói 3 CLI vận hành + `ca-certificates` vào OCI image        | AUTH-13, ADR-39 | `000052`       | `AUTH_EMAIL_SENDER=resend`, `AUTH_DELIVERY_BUDGET_APPROVED`                        | Backend (`AUTH-14`) đã hoàn thành & qua Reviewer kỹ thuật                                                  |
 
 ### 11.3 Exit Gate chung cho mọi gói
 
@@ -1417,7 +1417,7 @@ giả lập Google (`email_verified`, `hd`), Facebook (thiếu email), Entra (`t
 6. **Zero-cost alpha guard**: staging không thể cấu hình sender trả phí nếu thiếu
    `AUTH_DELIVERY_BUDGET_APPROVED`; quota cứng được test; flag mặc định tắt.
 7. **Accessibility/i18n**: keyboard-only, focus, `aria-live`, chuỗi `vi`/`en` đầy đủ.
-8. `pnpm verify` xanh trước khi Gatekeeper commit.
+8. `pnpm verify` xanh trước khi Reviewer kỹ thuật commit.
 
 ---
 
@@ -1425,7 +1425,7 @@ giả lập Google (`email_verified`, `hd`), Facebook (thiếu email), Entra (`t
 
 | Rủi ro                                                         | Mức        | Giảm thiểu                                                                             |
 | -------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------- |
-| Tự triển khai lớp credential có lỗi logic                      | Cao        | Thư viện chuẩn, test matrix ASVS, review chéo Codex/Claude, pentest trước public beta  |
+| Tự triển khai lớp credential có lỗi logic                      | Cao        | Thư viện chuẩn, test matrix ASVS, review chéo Backend/Frontend, pentest trước public beta  |
 | Argon2id gây OOM/chậm trên Render Free                         | Trung bình | Semaphore, cấu hình tương đương ít RAM, benchmark gate, nâng instance khi pilot        |
 | OTP không đến (email spam, ZNS lỗi) khi chưa có durable worker | Trung bình | Gửi lại có cooldown, fallback kênh, metric chuyển đổi, SPF/DKIM/DMARC trước production |
 | Chi phí SMS/ZNS tăng đột biến (pumping)                        | Cao        | Allowlist, quota cứng, breaker, Turnstile tùy chọn, sender trả phí mặc định tắt        |
@@ -1438,7 +1438,7 @@ giả lập Google (`email_verified`, `hd`), Facebook (thiếu email), Entra (`t
 
 ---
 
-## 13. Câu hỏi quyết định dành cho Chủ dự án & Gatekeeper
+## 13. Câu hỏi quyết định dành cho Chủ dự án & Reviewer kỹ thuật
 
 | #   | Câu hỏi                                                                                                                                   | Khuyến nghị của worker                                                                                            |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

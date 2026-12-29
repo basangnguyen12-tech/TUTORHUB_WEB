@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Đọc `AGENTS.md`, `docs/AGENT_COORDINATION.md` và `docs/PROJECT_STATE.md` trước khi nhận task. Không đưa secret hoặc dữ liệu người dùng vào issue.
+        Đọc `README.md`, `docs/DEVELOPMENT.md` và `docs/PROJECT_STATE.md` trước khi nhận task. Không đưa secret hoặc dữ liệu người dùng vào issue.
 
   - type: input
     id: task_id
@@ -20,8 +20,8 @@ body:
   - type: input
     id: owner
     attributes:
-      label: Owner / agent
-      placeholder: codex, claude, gemini hoặc tên thành viên
+      label: Thành viên phụ trách
+      placeholder: Tên thành viên phụ trách
     validations:
       required: true
 
@@ -29,7 +29,7 @@ body:
     id: branch
     attributes:
       label: Branch dự kiến
-      placeholder: codex/p1-02-web-shell
+      placeholder: feat/p1-02-web-shell
     validations:
       required: true
 
@@ -45,7 +45,7 @@ body:
     id: scope
     attributes:
       label: Phạm vi file / module dự kiến
-      description: Liệt kê vùng ownership để agent khác tránh sửa trùng.
+      description: Liệt kê vùng phụ trách để các thành viên khác tránh sửa trùng.
       placeholder: |
         - apps/web/src/routes
         - apps/web/src/app

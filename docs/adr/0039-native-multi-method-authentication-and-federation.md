@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-16
 - Supersedes (một phần): điều khoản "từ chối tự xây password/MFA trong MVP" tại [ADR-0005](0005-oidc-bff-session.md) và sự phụ thuộc bắt buộc vào ZITADEL Cloud làm IdP trung tâm duy nhất tại [ADR-0008](0008-zitadel-oidc-provider.md)
-- Related: [ADR-0012](0012-single-maintainer-direct-main-governance.md), [ADR-0018](0018-postgresql-leased-outbox-worker.md), [ADR-0020](0020-calendar-invitation-rsvp-icalendar-and-ses.md), [ADR-0038](0038-antigravity-orchestrated-multi-agent-workflow.md), [AUTH_MULTI_METHOD_RESEARCH_AND_PLAN.md](../AUTH_MULTI_METHOD_RESEARCH_AND_PLAN.md)
+- Related: [ADR-0012](0012-single-maintainer-direct-main-governance.md), [ADR-0018](0018-postgresql-leased-outbox-worker.md), [ADR-0020](0020-calendar-invitation-rsvp-icalendar-and-ses.md), [AUTH_MULTI_METHOD_RESEARCH_AND_PLAN.md](../AUTH_MULTI_METHOD_RESEARCH_AND_PLAN.md)
 
 ## Context
 

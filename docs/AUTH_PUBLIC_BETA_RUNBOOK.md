@@ -67,7 +67,7 @@
 
 ## Q12 — điều kiện gỡ ZITADEL ở staging
 
-- [ ] Gatekeeper nghiệm thu AUTH-05 và toàn bộ AUTH-13, bao gồm kiểm thử trình duyệt/a11y chéo phương thức.
+- [ ] Reviewer kỹ thuật nghiệm thu AUTH-05 và toàn bộ AUTH-13, bao gồm kiểm thử trình duyệt/a11y chéo phương thức.
 - [ ] Đối soát số tài khoản active chỉ còn đường ZITADEL, kể cả quản trị viên, theo đúng các cờ và chính sách trường đang áp dụng. Hỗ trợ chuyển đổi và thử đăng nhập bằng phương thức thay thế đến khi số còn lại bằng 0.
 - [ ] Lưu cấu hình rollback trong secret store. Tắt `AUTH_PROVIDER_OIDC_DEFAULT_ENABLED` ở staging, kiểm tra đăng nhập mới, MFA, khôi phục, callback và tỷ lệ lỗi. Khi có người dùng bị khóa, khôi phục cấu hình và đối soát lại.
 - [ ] Sau thời gian quan sát do owner phê duyệt, thu hồi credential và redirect URI staging cũ. CI/local tiếp tục dùng `cmd/e2e-oidc` và bật OIDC mặc định trong profile kiểm thử.

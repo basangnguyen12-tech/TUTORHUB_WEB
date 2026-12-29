@@ -1,7 +1,7 @@
 import type { LavieClass, LavieThread } from "@tutorhub/api-client";
 
 /**
- * LAVIE-SEARCH-01: pure rules of the Lavie search panel (Claude / ChatGPT
+ * LAVIE-SEARCH-01: pure rules of the Lavie search panel (AI studio
  * search palette): accent-insensitive matching, highlighted matches, date
  * labels and the result sections of each tab.
  */

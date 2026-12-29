@@ -12,7 +12,7 @@
 >
 > | Chủ đề          | v1                                     | v2 (Đã chốt)                                                                                                                                                                                           |
 > | :-------------- | :------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-> | Nhà cung cấp    | Gateway Codex Responses API, có Gemini | **OpenAI API chính thức** (chính) + **Anthropic** (dự phòng) khi mở cho học sinh; cho phép `LAVIE_OPENAI_BASE_URL` tùy chỉnh **chỉ khi chủ dự án test cá nhân** (`APP_ENV != production`); loại Gemini |
+> | Nhà cung cấp    | Gateway trung gian không chính thức | **OpenAI API chính thức** (chính) + **Anthropic** (dự phòng) khi mở cho học sinh; cho phép `LAVIE_OPENAI_BASE_URL` tùy chỉnh **chỉ khi chủ dự án test cá nhân** (`APP_ENV != production`); loại nhà cung cấp phụ |
 > | Chế độ mặc định | `⚡ Giải chi tiết`                     | Học sinh (`13+`): mặc định **`🎓 Gia sư`** (vẫn chuyển sang `⚡ Giải chi tiết` được trừ khi lớp/tổ chức khóa); giáo viên: `⚡ Giải chi tiết`                                                           |
 > | Giọng nói       | Web Speech + Whisper                   | STT phía server (`gpt-transcribe`); không dùng Web Speech recognition; voice realtime WebRTC trực tiếp                                                                                                 |
 > | Artifact        | Chưa có định dạng                      | Thẻ `<lavie-artifact>` thô trong luồng Markdown, parser phía server; sandbox ở origin riêng (`tutorhub-sandbox.pages.dev`)                                                                             |
@@ -25,15 +25,15 @@
 
 ## 1. Mục tiêu & Tầm nhìn Sản phẩm
 
-**Lavie AI** là trợ lý học tập và giảng dạy đa phương thức trong **Tab Tin nhắn** của TutorHub V2. Mục tiêu là trải nghiệm ngang **ChatGPT** và **Claude.ai**, trong môi trường giáo dục có kiểm soát quyền và an toàn cho học sinh:
+**Lavie AI** là trợ lý học tập và giảng dạy đa phương thức trong **Tab Tin nhắn** của TutorHub V2. Mục tiêu là trải nghiệm ngang **ChatGPT** và **studio AI hiện đại**, trong môi trường giáo dục có kiểm soát quyền và an toàn cho học sinh:
 
 1. **Điểm vào tối giản như Microsoft Teams Copilot**: mục **`✨ Lavie AI`** ghim ở đỉnh cột danh sách Tin nhắn.
-2. **Không gian làm việc sâu như Claude.ai**: lịch sử nhiều chủ đề, màn hình khởi đầu, **Panel `Artifacts`** bên phải chạy HTML/React/SVG/Mermaid/tài liệu/Python/SQL trong sandbox.
+2. **Không gian làm việc sâu như studio AI hiện đại**: lịch sử nhiều chủ đề, màn hình khởi đầu, **Panel `Artifacts`** bên phải chạy HTML/React/SVG/Mermaid/tài liệu/Python/SQL trong sandbox.
 3. **Đa phương thức**: đọc ảnh chụp đề bài và tệp (`PDF, DOCX, XLSX/CSV, mã nguồn`); xuất tệp (`.html, .md, .docx, .xlsx, .csv, .svg, .png, .pdf`, file code); nhập bằng giọng nói; nghe đọc câu trả lời; đàm thoại giọng nói; tạo ảnh (có kiểm soát).
 4. **Bản sắc sư phạm của TutorHub**:
    - Chế độ **`🎓 Gia sư` (Socratic)**: mặc định cho học sinh.
    - Chế độ **`⚡ Giải chi tiết`**: mặc định cho giáo viên.
-   - **Lavie trong lớp học**: hỏi tài liệu lớp có trích dẫn, chính sách của giáo viên, khóa thi, gửi thread cho giáo viên, đưa artifact vào lớp. Đây là lợi thế mà ChatGPT/Claude không có.
+   - **Lavie trong lớp học**: hỏi tài liệu lớp có trích dẫn, chính sách của giáo viên, khóa thi, gửi thread cho giáo viên, đưa artifact vào lớp. Đây là lợi thế mà các trợ lý AI độc lập không có.
 
 ---
 
@@ -78,7 +78,7 @@ Cột "Lát" chỉ lát cắt triển khai theo [§8](#8-lộ-trình-triển-kha
 
 ### `FR-LAVIE-02` — Chat streaming, chế độ sư phạm, hiển thị học thuật (Lát 01)
 
-1. **Màn hình chào kiểu Claude.ai**: lời chào theo buổi + tên hiển thị (chỉ ở client), ô nhập giữa màn hình, 4 chip gợi ý theo vai trò, nhãn **"Lavie là AI và có thể sai"**.
+1. **Màn hình chào kiểu studio AI hiện đại**: lời chào theo buổi + tên hiển thị (chỉ ở client), ô nhập giữa màn hình, 4 chip gợi ý theo vai trò, nhãn **"Lavie là AI và có thể sai"**.
 2. **Chế độ**:
 
    | Chế độ                 | Mặc định cho | Hành vi                                                                                                                                 |
@@ -272,7 +272,7 @@ Năng lực AI nằm sau các port trong `internal/modules/lavie`. Tên model th
 
 | Năng lực         | Port                        | Chính                                                                                            | Dự phòng                                | Ghi chú                                           |
 | :--------------- | :-------------------------- | :----------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------------------------------ |
-| Chat, code, tool | `ChatProvider`              | OpenAI Responses: `fast`=`gpt-6-luna`, `standard`=`gpt-6.1-terra`, `deep`=`gpt-6.2-sol`          | Anthropic Claude Haiku 5.5 / Sonnet 5.5 | Dev/CI/E2E: adapter `fake` tất định               |
+| Chat, code, tool | `ChatProvider`              | OpenAI Responses: `fast`=`gpt-6-luna`, `standard`=`gpt-6.1-terra`, `deep`=`gpt-6.2-sol`          | Mô hình dự phòng đa nhà cung cấp | Dev/CI/E2E: adapter `fake` tất định               |
 | Vision           | `ChatProvider`              | Cùng model chat (`input_image`)                                                                  | Anthropic vision                        | Ảnh đã resize và xóa EXIF ở client                |
 | Tạo ảnh          | `ImageProvider`             | `gpt-image-2` (moderation hai chiều)                                                             | Tắt                                     | Bật cho cả học sinh & giáo viên khi bật tính năng |
 | STT              | `TranscribeProvider`        | `gpt-transcribe`                                                                                 | `gpt-4o-mini-transcribe`                | Không Web Speech recognition; không lưu audio     |
@@ -305,5 +305,5 @@ Mỗi lát triển khai khép kín: Migration → OpenAPI → Go → Web → Uni
 1. `pnpm verify` (`format:check`, `api:check`, `lint`, `typecheck`, unit Web/UI/API-client, Go unit + integration PostgreSQL 17 kiểm tra grants chính xác và IDOR) đạt `PASS`.
 2. Các cổng bundle (`check-client-bundle-security`, `check-classroom-tools-bundle`, `check-whiteboard-performance-bundle`, **`check-lavie-bundle`**) đạt `PASS`: `0` lộ secret, entry `+0` byte.
 3. Playwright E2E với FakeProvider phủ các luồng của lát, kiểm tra trợ năng axe (`0` lỗi serious) và luồng chỉ dùng bàn phím.
-4. Smoke staging do Gatekeeper chạy (stream dài không bị buffer, Dừng, kill switch, usage/cost) trước khi bật cho tenant.
+4. Smoke staging do Reviewer kỹ thuật chạy (stream dài không bị buffer, Dừng, kill switch, usage/cost) trước khi bật cho tenant.
 5. Trước khi mở cho học sinh thật: `LAVIE-EVAL-01` đạt mục tiêu `NFR-LAVIE-10` và hoàn tất các việc pháp lý `NFR-LAVIE-09`.

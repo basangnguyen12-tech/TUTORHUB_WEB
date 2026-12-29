@@ -57,16 +57,16 @@ import {
 import type { LavieAnnounce } from "./LavieMessageItem";
 
 /*
- * LAVIE-SIDEBAR-02: the studio sidebar after Claude and ChatGPT.
+ * LAVIE-SIDEBAR-02: the studio sidebar after modern AI studios.
  * - Every icon of the column (sidebar toggle, new chat, tools, back link)
  *   sits on one vertical axis, 18px with a 1.75 stroke like the app sidebar,
  *   and the collapsed rail (`LavieSidebarRail`) draws the same icons at the
  *   same size and position, so collapsing only hides the labels.
  * - Flat rows: new chat, search, the mistake notebook and learning memory.
- * - LAVIE-SEARCH-01: search is a row like Claude's "Search", not a field;
+ * - LAVIE-SEARCH-01: search is a row like the studio's "Search", not a field;
  *   it opens the search panel (`LavieSearchDialog`, also on Ctrl/⌘ K).
  * - Sections: Pinned, class spaces (their "Projects"), Recents; each heading
- *   folds its section (Claude's "Pinned ⌄ / Recents ⌄"), remembered here.
+ *   folds its section (the studio's "Pinned ⌄ / Recents ⌄"), remembered here.
  */
 
 /** UI-only flags (no user data): the sidebar sections the user folded. */
@@ -274,7 +274,7 @@ function LavieLearningButtons({
 const CLASS_SPACES_SHOWN = 5;
 
 /**
- * LAVIE-UI-REDESIGN-01: the user's classes, like Projects in Claude and
+ * LAVIE-UI-REDESIGN-01: the user's classes, like workspace folders in modern AI studios and
  * ChatGPT. One click opens a new conversation in that class
  * (`?class=<id>`, the same link the class page uses).
  */
@@ -415,7 +415,7 @@ export interface LavieSidebarRailProps {
 }
 
 /**
- * LAVIE-SIDEBAR-02: the collapsed sidebar (Claude / ChatGPT icon rail). It
+ * LAVIE-SIDEBAR-02: the collapsed sidebar (AI studio icon rail). It
  * reuses the column's classes and vertical rhythm, so the sidebar toggle,
  * new chat and the other icons keep their size and position when the
  * labels are hidden. Each icon names itself in a tooltip.
@@ -553,7 +553,7 @@ export interface LavieThreadSidebarProps {
   /** LAVIE-UI-REDESIGN-01: the class spaces (absent: not shown). */
   classes?: LavieSidebarClasses;
   /**
-   * The column's own collapse button (Claude: at the top left, where the
+   * The column's own collapse button (Layout: at the top left, where the
    * rail keeps it). Absent in the phone drawer, which has a close button.
    */
   collapse?: {

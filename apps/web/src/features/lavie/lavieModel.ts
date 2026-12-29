@@ -149,7 +149,7 @@ export function branchPosition(message: LavieMessage) {
 export type LavieThreadGroup = "pinned" | "recent";
 
 /**
- * LAVIE-SIDEBAR-02 (Claude / ChatGPT "Pinned" + "Recents"): pinned chats
+ * LAVIE-SIDEBAR-02 (AI studio "Pinned" + "Recents"): pinned chats
  * first, then one list in the server's recency order, with no date buckets.
  */
 export function groupLavieThreads(

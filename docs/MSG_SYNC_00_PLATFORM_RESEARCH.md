@@ -1,9 +1,9 @@
 # MSG-SYNC-00-RESEARCH — Đối sánh Zalo, Telegram, Messenger, Teams cho toàn bộ thao tác tin nhắn
 
-- Trạng thái: Báo cáo nghiên cứu (đầu vào để Antigravity viết ADR-0048 v2). Không sửa mã, OpenAPI hay migration.
+- Trạng thái: Báo cáo nghiên cứu (đầu vào để Trưởng nhóm kỹ thuật viết ADR-0048 v2). Không sửa mã, OpenAPI hay migration.
 - Ngày: 2026-11-29
 - Base: `main@2c8d83b`
-- Người thực hiện: Claude Code (worker, ADR-0038)
+- Người thực hiện: Nhóm phát triển
 - Phạm vi: Reactions, Polls, Pins & Bảng tin, Reply/Thu hồi/Gỡ kiểm duyệt/Xóa phía tôi, Multi-select & Forward, đồng bộ thời gian thực, ràng buộc DB `tutorhub_runtime`, phân lát triển khai.
 
 ## 0. Cách đọc báo cáo và độ tin cậy nguồn
@@ -713,7 +713,7 @@ PollEmbed:
 | —                                                                            | **BỔ SUNG**  | Gỡ kiểm duyệt (`deletion_kind`, `deleted_by_user_id`), hạn thu hồi 24 giờ, `can_moderate_messages` cho `class` |
 | —                                                                            | **BỔ SUNG**  | Endpoint `context` để nhảy tới tin sâu; `Conversation.last_message`                                            |
 | —                                                                            | **BỔ SUNG**  | Tùy chọn Zalo: thời hạn, ẩn kết quả khi chưa bầu, thêm phương án, khóa                                         |
-| Trạng thái ADR `Accepted` trong khi chủ dự án yêu cầu dừng                   | **SỬA**      | Đề nghị Antigravity đưa về `Proposed`/thay bằng v2 sau báo cáo này                                             |
+| Trạng thái ADR `Accepted` trong khi chủ dự án yêu cầu dừng                   | **SỬA**      | Đề nghị Trưởng nhóm kỹ thuật đưa về `Proposed`/thay bằng v2 sau báo cáo này                                             |
 
 ## 12. Mảng 8 — Phân lát triển khai sạch
 
@@ -755,7 +755,7 @@ Lý do thứ tự:
 
 - **Cần bấm thử trên Zalo thật (các mục `[?]`)**: trần tin ghim (3 hay 10), có tạo bình chọn trong 1-1 không, có thả cảm xúc lên thẻ bình chọn/danh thiếp không, preview danh sách khi có người thả cảm xúc (1-1 vs nhóm), nút trên thanh chọn nhiều, chuyển tiếp thẻ bình chọn, giá trị mặc định của từng công tắc trong "Tạo bình chọn", "Xóa chỉ ở phía tôi" có đồng bộ PC ↔ điện thoại không, trưởng/phó nhóm hiển thị dòng gì khi gỡ tin của thành viên.
 - **Tranh chấp hàng nóng**: mọi cảm xúc/phiếu khóa `conversations FOR UPDATE` để cấp `activity_seq`; lớp 100 học sinh bấm cùng lúc sẽ xếp hàng (mỗi transaction vài ms). Cần đo trong load test; phương án dự phòng là bảng con `conversation_activity` hoặc sequence riêng.
-- **ADR-0040 (xóa dữ liệu nhà cung cấp danh tính)**: hàng cảm xúc/phiếu/ghim giữ `user_id`; projection đã ẩn danh khi thành viên rời (`active_member: false`), nhưng Antigravity cần xác nhận không mâu thuẫn quy trình erasure.
+- **ADR-0040 (xóa dữ liệu nhà cung cấp danh tính)**: hàng cảm xúc/phiếu/ghim giữ `user_id`; projection đã ẩn danh khi thành viên rời (`active_member: false`), nhưng Trưởng nhóm kỹ thuật cần xác nhận không mâu thuẫn quy trình erasure.
 - **Gỡ kiểm duyệt xóa bằng chứng**: `content = NULL` không cho phép quản trị xem lại vụ việc; cần ADR an toàn trẻ em riêng nếu yêu cầu lưu vết.
 - **Merge delta vào infinite query**: logic upsert nhiều trang + cửa sổ `context` tách rời dễ lỗi; cần unit test cho mọi trường hợp (tin mới, tin cũ ngoài cửa sổ, tombstone, `reset_required`).
 - **Backfill `deletion_kind`** chạy trên toàn bảng `messages` khi migrate — cần đo thời gian trên bản sao dữ liệu staging (không chạy trên shared staging khi chưa được cấp phép).

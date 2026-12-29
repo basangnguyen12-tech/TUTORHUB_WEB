@@ -57,7 +57,7 @@ import { UserAvatar } from "./UserAvatar";
  * icon + label items, desktop icon-rail collapse, mobile drawer). Which items
  * show is still decided by `getVisibleNavigationItems`; this file only groups
  * and renders them. NAV-SIDEBAR-SAAS-02: white SaaS workspace popover and the
- * Claude-style collapse glyph. NAV-SIDEBAR-SAAS-03: the collapse toggle sits
+ * SaaS studio-style collapse glyph. NAV-SIDEBAR-SAAS-03: the collapse toggle sits
  * beside the workspace card; on the icon rail the logo itself expands the
  * sidebar (the toggle glyph shows through on hover/focus), the active item is
  * a white card and the account row carries a connection dot.

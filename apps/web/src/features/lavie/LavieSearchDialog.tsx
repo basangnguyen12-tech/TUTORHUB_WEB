@@ -54,7 +54,7 @@ import {
 } from "./lavieSearchModel";
 
 /*
- * LAVIE-SEARCH-01: the studio search panel, after the Claude and ChatGPT
+ * LAVIE-SEARCH-01: the studio search panel, after the modern AI studios
  * search palettes and in the Messages dialog look (`.conversations-dialog`,
  * as in "Send contact card"): one search field on top, type filters below
  * it, grouped results with the match highlighted, and a footer of keys.

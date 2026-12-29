@@ -78,7 +78,7 @@ const anonymousGreetings = {
 } as const satisfies Record<string, TranslationKey>;
 
 /**
- * Claude.ai / ChatGPT-style start screen (LAVIE-UI-REDESIGN-01): one
+ * Modern AI studio start screen (LAVIE-UI-REDESIGN-01): one
  * greeting line by time of day with the user's display name (rendered in the
  * browser only), the composer with its class tray, and four role-based
  * starters. The AI disclosure (ADR-0049 §7) sits at the bottom edge of the

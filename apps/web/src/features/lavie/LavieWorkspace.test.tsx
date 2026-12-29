@@ -694,7 +694,7 @@ describe("LavieWorkspace", () => {
   });
 });
 
-// LAVIE-SIDEBAR-02: the Claude / ChatGPT sidebar and its icon rail.
+// LAVIE-SIDEBAR-02: the AI studio sidebar and its icon rail.
 describe("LavieWorkspace sidebar", () => {
   afterEach(() => {
     cleanup();
@@ -732,7 +732,7 @@ describe("LavieWorkspace sidebar", () => {
     expect(
       within(recents).getByRole("link", { name: "Phương trình bậc hai" }),
     ).toBeInTheDocument();
-    // LAVIE-SEARCH-01: a Search row like Claude's, no search field.
+    // LAVIE-SEARCH-01: a Search row like the studio's, no search field.
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(
       within(history).getByRole("button", { name: "Tìm kiếm" }),

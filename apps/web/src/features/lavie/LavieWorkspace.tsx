@@ -487,7 +487,7 @@ export function LavieWorkspace() {
     setSearchState({ open: true, tenantID });
   };
 
-  // Ctrl/⌘ K opens the search panel (Claude, ChatGPT), unless another
+  // Ctrl/⌘ K opens the search panel (AI studio), unless another
   // dialog holds the keyboard.
   useEffect(() => {
     const handleKey = (event: globalThis.KeyboardEvent) => {

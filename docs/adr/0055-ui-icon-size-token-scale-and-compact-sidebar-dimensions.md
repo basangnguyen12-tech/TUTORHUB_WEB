@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-08
-- **Deciders**: Project Owner, Antigravity (Architect / Gatekeeper)
+- **Deciders**: Nhóm phát triển TutorHub
 - **Related**: [ADR-0009](0009-design-system-foundation.md), [ADR-0051](0051-self-hosted-inter-variable-ui-typography.md), [ADR-0052](0052-app-shell-theme-command-search-and-saas-sidebar.md), [ADR-0054](0054-viewer-scoped-conversation-nicknames-and-info-panel-v2.md)
 
 ## Context

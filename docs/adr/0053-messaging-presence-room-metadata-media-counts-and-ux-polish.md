@@ -12,7 +12,7 @@
 
 ## Context
 
-Following the deployment of `MSG-LAVIE-UI-SYNC-01` and `MSG-INFO-PANEL-01`, a product UX audit (`.tmp/msg-ux-review-01/HANDOFF_ANTIGRAVITY.md`) identified three backend/contract gaps alongside seven frontend layout and interaction issues on `/app/messages`:
+Following the deployment of `MSG-LAVIE-UI-SYNC-01` and `MSG-INFO-PANEL-01`, a product UX audit (`.tmp/msg-ux-review-01/UX_REVIEW_NOTES.md`) identified three backend/contract gaps alongside seven frontend layout and interaction issues on `/app/messages`:
 
 1. **Hardcoded fake online status (`D1`)**: `ConversationsPage.tsx` unconditionally renders a green presence dot and `"Đang hoạt động"` on every non-read-only `direct` conversation even when the other participant is offline, because `Conversation` has no server-backed presence signal. Conversely, exposing raw second-granularity `last_seen_at` timestamps without opt-out or reciprocity would create an unacceptable surveillance risk for minor students.
 2. **Indistinguishable room conversations (`D2`)**: Multiple ended classroom sessions share the exact same class title and cover art as the main class conversation, hiding their `kind` label behind `.visually-hidden` once a message preview exists and mixing ended room transcripts into the active chat list without authoritative session start/end metadata.

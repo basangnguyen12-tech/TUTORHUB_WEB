@@ -65,7 +65,7 @@ Không tạo worker grant hay maintenance credential cho migration này.
 
 ## 1. Nạp URL trong cùng PowerShell process
 
-Không dựa vào biến đã nhập ở một PowerShell khác vì process của Codex có thể không kế thừa.
+Không dựa vào biến đã nhập ở một PowerShell khác vì tiến trình dòng lệnh có thể không kế thừa.
 Chạy loader và mọi command database tiếp theo trong cùng một PowerShell process. Đoạn này
 chỉ in trạng thái, không in giá trị:
 
