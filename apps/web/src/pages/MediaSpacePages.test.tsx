@@ -898,6 +898,31 @@ describe("MediaSpacePreJoinPage P4-03 boundaries", () => {
     liveKitMocks.unpublishTrack.mockClear();
   });
 
+  it("keeps the active classroom connected after the initial 5-minute join token TTL elapses", async () => {
+    let fakeNow = Date.parse("2030-08-03T00:00:00Z");
+    vi.spyOn(Date, "now").mockImplementation(() => fakeNow);
+
+    putCanonicalRoomEscrow(undefined, {
+      expires_at: "2030-08-03T00:05:00Z",
+    });
+    renderCanonicalRoom();
+
+    await screen.findByRole("heading", { name: "TutorHub classroom" });
+    expect(liveKitMocks.roomDisconnect).not.toHaveBeenCalled();
+
+    // Advance wall clock well past the initial 5-minute join token TTL and force re-renders.
+    fakeNow = Date.parse("2030-08-03T00:30:00Z");
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+
+    expect(
+      screen.getByRole("heading", { name: "TutorHub classroom" }),
+    ).toBeVisible();
+    expect(liveKitMocks.roomDisconnect).not.toHaveBeenCalled();
+  });
+
   it("keeps whiteboard fail-closed while capabilities load and enables only exact true", async () => {
     const capabilities =
       createDeferred<ReturnType<typeof tenantCapabilitiesWithWhiteboard>>();

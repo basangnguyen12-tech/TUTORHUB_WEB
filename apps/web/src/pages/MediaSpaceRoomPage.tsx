@@ -196,18 +196,27 @@ function MediaSpaceRoomSession({
       wipe();
     };
   }, [filesSession, snippetBridge]);
-  const [handoff, setHandoff] = useState(() => {
+  const [initialHandoff] = useState(() => {
     if (!spaceId || !roomInstanceId || !tenantId || !userId) {
       clearMediaRoomEscrow();
-      return null;
+      return { handoff: null, expiredAtIntake: false };
     }
-    return takeMediaRoomEscrow({
+    const claimed = takeMediaRoomEscrow({
       tenantId,
       userId,
       spaceId,
       roomInstanceId,
     });
+    return {
+      handoff: claimed,
+      // Chỉ kiểm tra hạn vé kết nối lúc mới nhận bàn giao từ Pre-Join; khi đã vào phòng,
+      // kết nối WebRTC của LiveKit vẫn duy trì xuyên suốt buổi học sau khi TTL vé ban đầu trôi qua.
+      expiredAtIntake: Boolean(
+        claimed && credentialExpired(claimed.credential.expires_at),
+      ),
+    };
   });
+  const [handoff, setHandoff] = useState(initialHandoff.handoff);
   const handoffMatchesScope = Boolean(
     handoff &&
     handoff.scope.tenantId === tenantId &&
@@ -215,9 +224,7 @@ function MediaSpaceRoomSession({
     handoff.scope.spaceId === spaceId &&
     handoff.scope.roomInstanceId === roomInstanceId,
   );
-  const handoffExpired = Boolean(
-    handoff && credentialExpired(handoff.credential.expires_at),
-  );
+  const handoffExpired = Boolean(handoff && initialHandoff.expiredAtIntake);
   const activeRoom = mediaSpace.data?.active_room_instance;
   const roomLive = roomStatus === "connected" || roomStatus === "reconnecting";
   const viewerOperations = mediaP404ViewerOperations(
