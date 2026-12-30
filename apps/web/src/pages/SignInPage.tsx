@@ -1,3 +1,8 @@
+// Tệp SignInPage.tsx cài đặt giao diện Xác thực đa phương thức tại /sign-in:
+//   - Đăng nhập bằng mật khẩu, mã OTP 6 số gửi qua email/điện thoại, Google, Microsoft, SSO tên miền trường học và sinh trắc học Passkey.
+//   - Quy trình đăng ký tài khoản 3 bước có xác nhận điều khoản sử dụng và quy trình khôi phục mật khẩu an toàn.
+//   - Tuân thủ nguyên tắc không lưu thông tin nhạy cảm vào Web Storage và giữ thông báo trung lập chống dò tài khoản.
+
 import {
   APIRequestError,
   buildOAuthStartURL,
@@ -92,15 +97,9 @@ import { SignInSlider } from "./SignInSlider";
 import type { SignInLegalTab } from "./signInLegalContent";
 import "./SignInPage.css";
 
-/**
- * UI-AUTH-04: "Remember Me" is gone and nothing typed on this page is kept in
- * Web Storage. The key an earlier build wrote is only ever removed.
- */
 const LEGACY_REMEMBERED_EMAIL_KEY = "tutorhub.remembered_email";
-/** RFC 5321 address limit, also used for usernames. */
 const IDENTIFIER_MAX_LENGTH = 320;
 const OTP_COOLDOWN_SECONDS = 60;
-/** Upper bound for client-side Retry-After locks; the server stays authoritative. */
 const MAX_RETRY_AFTER_SECONDS = 3600;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_PATTERN = /^\d{6}$/;
@@ -167,7 +166,6 @@ const en = {
   termsJoin: " and ",
   privacyPolicy: "Privacy Policy",
   createAccount: "Create Account",
-  // UI-AUTH-07: three-step sign-up (email + terms -> code -> name + password).
   signUpEmailHeading: "Email",
   signUpEmailPlaceholder: "Please enter your email",
   signUpGetCode: "Get code",
@@ -263,7 +261,6 @@ const en = {
     "Enter your email to receive a 6-digit code, then choose a new password.",
   passwordResetDone:
     "Your password has been reset and all your sessions were signed out. Please log in again with your new password.",
-  // Names the action every login button shares ("sign in"), not "continue".
   socialLegalLead: "By signing in, you agree to the ",
   socialLegalTail: " of TutorHub.",
   callbackSignupDisabled:
@@ -547,10 +544,7 @@ const CALLBACK_ERROR_COPY: Record<CallbackErrorCode | "unknown", CopyKey> = {
   unknown: "callbackUnknown",
 };
 
-/**
- * Standard multi-colour Google "G" (Sign in with Google branding guidelines):
- * fixed colours, square aspect ratio, always on the button's white fill.
- */
+// GoogleMark vẽ biểu trưng chuẩn của nút Đăng nhập bằng Google.
 function GoogleMark() {
   return (
     <svg
@@ -583,10 +577,7 @@ function GoogleMark() {
   );
 }
 
-/**
- * Facebook "f" logo (Meta Facebook Login guidelines): the approved mark in
- * its primary colours, unmodified, placed before the call to action.
- */
+// FacebookMark vẽ biểu trưng chuẩn của nút Đăng nhập bằng Facebook.
 function FacebookMark() {
   return (
     <svg
@@ -610,10 +601,7 @@ function FacebookMark() {
   );
 }
 
-/**
- * Microsoft logo (Sign in with Microsoft branding guidelines): four 9×9
- * squares in a 21×21 frame, official colours, never altered or recoloured.
- */
+// MicrosoftMark vẽ biểu trưng chuẩn của nút Đăng nhập bằng Microsoft.
 function MicrosoftMark() {
   return (
     <svg
@@ -652,16 +640,10 @@ type AuthFailure =
   | { kind: "passkeyUnsupported" }
   | { kind: "passkeyUnavailable" }
   | { kind: "passkeyFailed" }
-  /** AUTH-12B: 403 `auth_sso_required` (domain-level, never account-level). */
   | { kind: "ssoRequired" }
-  /**
-   * AUTH-13B: the same 403 after a factor that typed no email (passkey,
-   * phone code, a second step after OAuth): the notice never names one.
-   */
   | { kind: "ssoRequiredAccount" }
   | { kind: "generic" };
 
-/** AUTH-12A: the email's domain enforces school SSO (403). */
 const SSO_REQUIRED_CODE = "auth_sso_required";
 
 function isSsoRequired(failure: AuthFailure | null) {
@@ -676,9 +658,9 @@ function boundedRetryAfter(value: number | undefined) {
     : undefined;
 }
 
+// authFailureFrom chuẩn hóa lỗi mạng và mã lỗi RFC 9457 từ máy chủ sang trạng thái thông báo trên biểu mẫu.
 function authFailureFrom(error: unknown): AuthFailure {
   if (!(error instanceof APIRequestError)) {
-    // fetch() rejects with a TypeError (or AbortError) when the network fails.
     return { kind: "network" };
   }
   switch (error.status) {
@@ -711,7 +693,7 @@ function authFailureFrom(error: unknown): AuthFailure {
   }
 }
 
-/** AUTH-08A passkey problem contract for the discoverable sign-in. */
+// passkeyFailureFrom phân loại kết quả lỗi hoặc hủy thao tác từ hộp thoại khóa sinh trắc học WebAuthn của trình duyệt.
 function passkeyFailureFrom(error: unknown): AuthFailure {
   if (!(error instanceof APIRequestError)) return { kind: "network" };
   switch (error.status) {
@@ -721,14 +703,12 @@ function passkeyFailureFrom(error: unknown): AuthFailure {
         : { kind: "passkeyFailed" };
     case 403:
       if (error.problem?.code === SSO_REQUIRED_CODE) {
-        // A discoverable passkey names no address: the account-level notice.
         return { kind: "ssoRequiredAccount" };
       }
       return error.problem?.code === "auth_passkey_clone_detected"
         ? { kind: "passkeyClone" }
         : { kind: "passkeyFailed" };
     case 404:
-      // The deployment turned passkeys off (or the RP is misconfigured).
       return { kind: "passkeyUnavailable" };
     case 429:
     case 503:
@@ -791,12 +771,11 @@ function failureText(c: SignInCopy, failure: AuthFailure) {
   }
 }
 
-/** Drops the identifier an earlier "Remember Me" build kept (never read). */
 function clearLegacyRememberedEmail() {
   try {
     window.localStorage.removeItem(LEGACY_REMEMBERED_EMAIL_KEY);
   } catch {
-    // Storage may be unavailable (private mode or policy); nothing to clear.
+    // Bỏ qua khi không truy cập được localStorage.
   }
 }
 
@@ -825,10 +804,6 @@ function useCountdown() {
   return { remaining, reset, start };
 }
 
-/**
- * UI-AUTH-04: the eye button reveals a password only while it is held. Every
- * caller also conceals it again on submit and whenever it switches away.
- */
 function usePasswordReveal() {
   const [visible, setVisible] = useState(false);
   const conceal = useCallback(() => setVisible(false), []);
@@ -836,7 +811,6 @@ function usePasswordReveal() {
     if (!visible) {
       return;
     }
-    // Switching windows mid-hold may never deliver the release event.
     window.addEventListener("blur", conceal);
     return () => window.removeEventListener("blur", conceal);
   }, [conceal, visible]);
@@ -844,18 +818,13 @@ function usePasswordReveal() {
 }
 
 interface PasswordRevealButtonProps {
-  /** id of the password input the button reveals. */
   controls: string;
   onConceal: () => void;
   onReveal: () => void;
   visible: boolean;
 }
 
-/**
- * Press-and-hold reveal: the password shows only while the pointer (mouse,
- * touch, pen) or Space/Enter is held down and hides again on release, cancel,
- * blur or window switch. Shared by the log-in and sign-up password fields.
- */
+// PasswordRevealButton hiển thị nút con mắt nhấn-giữ để xem tạm mật khẩu và tự che lại ngay khi nhả chuột hoặc rời ô.
 function PasswordRevealButton({
   controls,
   onConceal,
@@ -870,7 +839,6 @@ function PasswordRevealButton({
       aria-pressed={visible}
       className="sign-in-input-group__toggle"
       onBlur={onConceal}
-      // Long-press on touch screens would open the context menu.
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key === " " || event.key === "Enter") {
@@ -884,7 +852,6 @@ function PasswordRevealButton({
         }
       }}
       onLostPointerCapture={onConceal}
-      // Keep focus (and the caret) in the password field on click.
       onMouseDown={(event) => event.preventDefault()}
       onPointerCancel={onConceal}
       onPointerDown={(event) => {
@@ -894,7 +861,7 @@ function PasswordRevealButton({
         try {
           event.currentTarget.setPointerCapture(event.pointerId);
         } catch {
-          // Capture is best effort; release on the button still hides.
+          // Bỏ qua nếu thiết bị con trỏ không hỗ trợ setPointerCapture.
         }
         onReveal();
       }}
@@ -911,7 +878,6 @@ function PasswordRevealButton({
   );
 }
 
-/** How long the passkey button waits for an aborted autofill request. */
 const CONDITIONAL_ABORT_GRACE_MS = 1000;
 
 interface BackgroundPasskeyRequest {
@@ -920,15 +886,11 @@ interface BackgroundPasskeyRequest {
 }
 
 interface PasskeySignInOptions {
-  /** Passkey autofill may run (the password form is showing). */
   conditional: boolean;
-  /** `passkeys_enabled` and this browser supports WebAuthn. */
   enabled: boolean;
   keepSignedIn: boolean;
   onAuthenticated: () => Promise<void>;
-  /** AUTH-09B: a passkey without user verification needs a second step. */
   onMfaRequired: (methods: readonly MFAMethod[]) => void;
-  /** AUTH-13B: the account must use school SSO (403 `auth_sso_required`). */
   onSsoRequired?: () => void;
 }
 
@@ -937,29 +899,7 @@ type PasskeyVerifyOutcome =
   | { kind: "mfa"; methods: readonly MFAMethod[] }
   | { kind: "failed"; failure: AuthFailure };
 
-/**
- * AUTH-08B discoverable passkey sign-in for LoginForm.
- *
- * - Autofill (conditional mediation) starts in the background while the
- *   password form shows and `isConditionalMediationAvailable()` is true. One
- *   AbortController covers the options fetch and the browser request; it is
- *   aborted on unmount, on leaving the password form, and before the button
- *   opens the modal prompt (waiting for the aborted request to settle, so the
- *   browser never sees two pending requests).
- * - Background failures before the user picks a passkey stay silent. Once a
- *   picked passkey reached the server, autofill is not re-armed (a stale
- *   passkey must not loop against the API); a cancelled modal re-arms it.
- * - A 401 `auth_invalid_passkey` with `unknown_credential: true` signals the
- *   authenticator (Signal API) with the options' rpId and the credential ID
- *   that was sent. Nothing is persisted in Web Storage.
- * - AUTH-09B: a passkey without user verification answers `mfa_required`;
- *   the form moves to the second step (`onMfaRequired`), and
- *   `stopBackground()` lets another first factor cancel autofill first.
- * - AUTH-13B: a 403 `auth_sso_required` (the server already consumed the
- *   transaction) holds autofill for the rest of this form's life, so a
- *   method switch never re-arms it against the same refusal, and hands over
- *   to `onSsoRequired`. The button still works for another passkey.
- */
+// usePasskeySignIn điều phối đăng nhập bằng Passkey (cả gợi ý tự điền nền lẫn bấm nút mở khóa sinh trắc học).
 function usePasskeySignIn({
   conditional,
   enabled,
@@ -1003,7 +943,6 @@ function usePasskeySignIn({
     [lockStart],
   );
 
-  /** POST /verify: signed in, a second step is needed, or a failure. */
   const verify = useCallback(
     async (
       options: PasskeyRequestOptions,
@@ -1028,13 +967,11 @@ function usePasskeySignIn({
     [],
   );
 
-  /** Hands a verified first factor to the second step (never awaited). */
   const requireMfa = useCallback((methods: readonly MFAMethod[]) => {
     setPending(false);
     onMfaRequiredRef.current(methods);
   }, []);
 
-  /** The session cookie exists: hand off CSRF + /me (retryable). */
   const finish = useCallback(async () => {
     setFailure(null);
     setPending(true);
@@ -1070,11 +1007,8 @@ function usePasskeySignIn({
           signal: controller.signal,
         });
       } catch {
-        // Nothing was asked of the user yet: a cancel, an abort or a
-        // background failure (offline, 429, 503) stays silent.
         return;
       }
-      // The user picked a passkey from autofill (unless the button won).
       if (controller.signal.aborted || runningRef.current) return;
       runningRef.current = true;
       setCancelled(false);
@@ -1111,7 +1045,6 @@ function usePasskeySignIn({
     verify,
   ]);
 
-  /** Aborts passkey autofill and waits (briefly) for it to settle. */
   const stopBackground = useCallback(async () => {
     const background = backgroundRef.current;
     if (!background) return;
@@ -1156,7 +1089,6 @@ function usePasskeySignIn({
       } catch (error) {
         const kind = classifyCeremonyError(error);
         if (kind === "cancelled") {
-          // A gentle notice, never an error banner; autofill comes back.
           setPending(false);
           setCancelled(true);
           setRearm((value) => value + 1);
@@ -1210,27 +1142,17 @@ type StartEmailChallenge = (
   options: APIRequestOptions,
 ) => Promise<AuthSignupChallengeResponse>;
 
-/**
- * The server binds one pending auth transaction to one browser cookie. This
- * ref records which mounted flow (login code or recovery) issued it last, so a
- * flow whose transaction was replaced starts a new one instead of resending
- * the other flow's code.
- */
 type TransactionOwnerRef = RefObject<symbol | null>;
 
 type ChallengeOutcome =
   "sent" | "invalidEmail" | "ssoRequired" | "failed" | "stale";
 
-/**
- * Shared start → resend → expiry state for the native email-code login and
- * password recovery flows. Notices stay account-neutral by construction.
- */
+// useEmailChallenge quản lý vòng đời yêu cầu mã OTP email, bộ đếm ngược gửi lại mã và thời hạn hiệu lực.
 function useEmailChallenge(
   startChallenge: StartEmailChallenge,
   ownerRef: TransactionOwnerRef,
 ) {
   const [ownerToken] = useState(() => Symbol("auth-transaction"));
-  /** Bumped whenever the email changes so a late response is discarded. */
   const generationRef = useRef(0);
   const [challenge, setChallenge] = useState<SignUpChallenge | null>(null);
   const [expired, setExpired] = useState(false);
@@ -1239,7 +1161,6 @@ function useEmailChallenge(
   const cooldown = useCountdown();
   const { reset: resetCooldown, start: startCooldown } = cooldown;
 
-  // Remind the user to resend once the server-side code lifetime has passed.
   useEffect(() => {
     if (!challenge) return;
     const timer = window.setTimeout(
@@ -1249,7 +1170,6 @@ function useEmailChallenge(
     return () => window.clearTimeout(timer);
   }, [challenge]);
 
-  /** A code belongs to one email: editing the address forces a new request. */
   const invalidate = useCallback(() => {
     generationRef.current += 1;
     setChallenge(null);
@@ -1265,11 +1185,9 @@ function useEmailChallenge(
       return startChallenge({ email }, options);
     }
     try {
-      // The destination and purpose stay bound to the server transaction.
       return await resendAuthChallenge(options);
     } catch (error) {
       if (error instanceof APIRequestError && error.status === 400) {
-        // The transaction ended (TTL, restart or recovery): start a new one.
         return startChallenge({ email }, options);
       }
       throw error;
@@ -1291,7 +1209,6 @@ function useEmailChallenge(
       });
       setExpired(false);
       startCooldown(result.cooldown_seconds);
-      // Uniform wording: never reveal whether the address has an account.
       setNotice({
         kind: "sent",
         minutes: Math.max(1, Math.ceil(result.expires_in_seconds / 60)),
@@ -1351,20 +1268,13 @@ function challengeButtonLabel(c: SignInCopy, code: EmailChallenge) {
   return code.challenge ? c.resendCode : c.getCode;
 }
 
-/** Validates the code step shared by the email-code login and recovery. */
 function codeErrorFor(code: EmailChallenge, otp: string): CopyKey | undefined {
   if (!code.challenge) return "errorCodeRequired";
   if (code.expired) return "errorCodeExpired";
   return OTP_PATTERN.test(otp.trim()) ? undefined : "errorOtp";
 }
 
-/**
- * AUTH-12B Home Realm Discovery. `/auth/identifier/discover` answers at the
- * domain level only (never whether an account exists), so every outcome
- * below is safe to show for any typed address.
- */
 export interface SchoolSSOOptions {
-  /** Server re-validates it; only same-origin SPA paths are sent. */
   returnTo: string;
 }
 
@@ -1381,6 +1291,7 @@ type SchoolSSOState =
   | { kind: "none" }
   | { kind: "failed"; failure: AuthFailure };
 
+// useSchoolSSO phát hiện tên miền trường học bắt buộc đăng nhập một lần (Home Realm Discovery) và chuyển hướng sang nhà cung cấp SSO.
 function useSchoolSSO(
   options: SchoolSSOOptions | undefined,
   beforeRedirect?: () => Promise<void>,
@@ -1428,7 +1339,6 @@ function useSchoolSSO(
     [returnTo],
   );
 
-  /** A typed address changed: any earlier answer belongs to another domain. */
   const reset = useCallback(() => {
     generationRef.current += 1;
     setState((current) =>
@@ -1440,10 +1350,7 @@ function useSchoolSSO(
     async (email: string, route: SchoolSSORoute) => {
       if (returnTo === undefined) return;
       setRedirecting(true);
-      // Passkey autofill must not keep a WebAuthn request open behind us.
       await beforeRedirect?.();
-      // A full-page navigation (never fetch): the server sets the flow
-      // cookie, checks the domain again and adds the provider's `hd`.
       window.location.assign(
         buildOAuthStartURL(
           route.provider,
@@ -1502,7 +1409,6 @@ function SchoolSSONotice({ sso }: { sso: SchoolSSO }) {
   }
   return (
     <div className="sign-in-sso">
-      {/* Always mounted so assistive tech observes each answer. */}
       <p
         aria-live="polite"
         className={
@@ -1539,11 +1445,6 @@ function SchoolSSONotice({ sso }: { sso: SchoolSSO }) {
   );
 }
 
-/**
- * AUTH-13B: a page that embeds LoginForm without Home Realm Discovery
- * (/account-link) names the path where school SSO starts. Every alert inside
- * the form then points there instead of at a button this page lacks.
- */
 const SchoolSSOFallbackContext = createContext<string | undefined>(undefined);
 
 interface FormAlertProps {
@@ -1592,14 +1493,13 @@ function FormAlert({ failure, onRetrySession }: FormAlertProps) {
   );
 }
 
+// SignInPage là thành phần gốc của trang Đăng nhập / Đăng ký, kiểm tra phiên hiện có và nạp danh sách phương thức xác thực máy chủ bật.
 export function SignInPage() {
   const location = useLocation();
-  // The OAuth callback parked a provider identity for explicit linking.
   const linkTarget = linkPendingTarget(location.search);
   if (linkTarget) {
     return <Navigate replace to={linkTarget} />;
   }
-  // A new Facebook subject must verify an email before an account exists.
   const registrationTarget = registrationPendingTarget(location.search);
   if (registrationTarget) {
     return <Navigate replace to={registrationTarget} />;
@@ -1607,14 +1507,9 @@ export function SignInPage() {
   return <SignInScreen />;
 }
 
-/**
- * A wide screen with a precise pointer: the side-by-side layout on a desktop
- * or laptop. Touch screens never match, so no on-screen keyboard pops up.
- */
 const DESKTOP_FIELD_AUTOFOCUS_QUERY =
   "(min-width: 960px) and (hover: hover) and (pointer: fine)";
 
-/** On a desktop the page opens with the caret in the first field. */
 function prefersFieldAutofocus() {
   return (
     typeof window.matchMedia === "function" &&
@@ -1622,6 +1517,7 @@ function prefersFieldAutofocus() {
   );
 }
 
+// SignInScreen bố trí khung hai cột (trình chiếu giới thiệu bên trái và biểu mẫu xác thực ưu tiên bàn phím bên phải).
 function SignInScreen() {
   const c = useSignInCopy();
   const {
@@ -1638,17 +1534,12 @@ function SignInScreen() {
   const [focusFormOnMount, setFocusFormOnMount] = useState(
     prefersFieldAutofocus,
   );
-  // Read once: the fixed code survives removing it from the address bar.
   const [callbackError] = useState(() => readCallbackError(location.search));
-  // AUTH-09B: an OAuth callback parked a first factor for a second step.
   const [resumePendingMfa] = useState(
     () => new URLSearchParams(location.search).get("mfa") === "pending",
   );
   const heroTitleId = useId();
 
-  // AUTH-07B: a provider link started from Settings (so a session exists)
-  // whose provider withheld a trusted email ends here; the guidance on what to
-  // do next belongs to Settings, where the link was started.
   const linkEmailUnverified =
     callbackError === "email_unverified" && sessionStatus === "authenticated";
   useEffect(() => {
@@ -1661,7 +1552,6 @@ function SignInScreen() {
     searchParams.has("error") || searchParams.has("mfa");
   useEffect(() => {
     if (!hasTransientParam || linkEmailUnverified) return;
-    // Router-aware history.replaceState: keeps the protected `from` state.
     void navigate(
       {
         hash: location.hash,
@@ -1683,7 +1573,6 @@ function SignInScreen() {
   const startSignIn = useCallback(() => signIn(returnTo), [returnTo, signIn]);
   const startProviderSignIn = useCallback(
     (provider: "facebook" | "google" | "microsoft") => {
-      // A full-page navigation (never fetch): the server sets the flow cookie.
       window.location.assign(
         buildOAuthStartURL(
           provider,
@@ -1709,7 +1598,6 @@ function SignInScreen() {
   const finishNativeSignIn = useCallback(
     async (options?: NativeSignInOptions) => {
       await completeNativeSignIn();
-      // A second step after OAuth carries the server-validated destination.
       void navigate(
         options?.returnTo ? sanitizeReturnTo(options.returnTo) : returnTo,
         { replace: true },
@@ -1720,7 +1608,6 @@ function SignInScreen() {
 
   const providers =
     providersState.status === "ready" ? providersState.providers : null;
-  // AUTH-12B: Home Realm Discovery only while the deployment enables it.
   const ssoDomainsEnabled = providers?.sso_domains_enabled === true;
   const schoolSSO = useMemo<SchoolSSOOptions | undefined>(
     () => (ssoDomainsEnabled ? { returnTo } : undefined),
@@ -1734,11 +1621,6 @@ function SignInScreen() {
 
   return (
     <main className="sign-in">
-      {/*
-        The account panel comes first in the DOM, so Tab and screen readers
-        reach the form before the slideshow. CSS still shows the hero on the
-        left on wide screens and hides it below 960px.
-      */}
       <section
         aria-busy={providersState.status === "loading" || undefined}
         aria-label={c.panelLabel}
@@ -1803,13 +1685,11 @@ function SignInScreen() {
               onMicrosoftSignIn={startMicrosoftSignIn}
               onPasswordReset={resetAfterPasswordRecovery}
               onSignIn={startSignIn}
-              // A signed-in visitor gets no background passkey request.
               passkeyAutofill={sessionStatus === "unauthenticated"}
               passkeysEnabled={providers?.passkeys_enabled === true}
               passwordMinLength={passwordMinLengthFor(providers)}
               phoneAllowedCountries={providers?.phone_allowed_countries}
               phoneEnabled={providers?.phone_enabled === true}
-              // Older servers omit the flag: absence means recovery is off.
               recoveryEnabled={providers?.password_recovery_enabled === true}
               resumePendingMfa={resumePendingMfa}
               schoolSSO={schoolSSO}
@@ -1860,6 +1740,7 @@ function SignInScreen() {
   );
 }
 
+// LoginImageSlider hiển thị khung hình minh họa tính năng nền tảng trên màn hình rộng.
 function LoginImageSlider() {
   const c = useSignInCopy();
   return (
@@ -1880,13 +1761,10 @@ function LoginImageSlider() {
   );
 }
 
-/** AUTH-09B: what a finished second step tells the page. */
 export interface NativeSignInOptions {
-  /** Server-validated local path from the first factor (e.g. OAuth). */
   returnTo?: string;
 }
 
-/** Same search string without `error` and `mfa` (other params are kept). */
 function searchWithoutTransientParams(search: string) {
   const params = new URLSearchParams(searchWithoutCallbackError(search));
   params.delete("mfa");
@@ -1896,70 +1774,24 @@ function searchWithoutTransientParams(search: string) {
 
 export interface LoginFormProps {
   autoFocus: boolean;
-  /** `email_code_enabled`: offers "log in with an email code". */
   emailCodeEnabled: boolean;
   mode: LoginMode;
-  /** Runs after the server issued a native session: CSRF, /me, navigation. */
   onAuthenticated: (options?: NativeSignInOptions) => Promise<void>;
-  /** Starts the Facebook flow when `social.facebookFederation` is on. */
   onFacebookSignIn?: () => void;
-  /** Starts the Google flow when `social.googleFederation` is on. */
   onGoogleSignIn?: () => void;
-  /** Starts the Microsoft flow; rendered only when `social.microsoft`. */
   onMicrosoftSignIn?: () => void;
-  /** Drops client session state after a recovery revoked every session. */
   onPasswordReset: () => Promise<void>;
-  /** Redirects to the default OIDC portal (BFF `/api/v1/auth/login`). */
   onSignIn: () => void;
-  /**
-   * `passkeys_enabled` (AUTH-08B): offers "Sign in with a passkey" and
-   * passkey autofill when this browser supports WebAuthn.
-   */
   passkeysEnabled?: boolean;
-  /**
-   * Whether passkey autofill may start in the background (default true);
-   * /sign-in turns it off while a session already exists.
-   */
   passkeyAutofill?: boolean;
   passwordMinLength: number;
-  /**
-   * `phone_allowed_countries` (AUTH-10B); the first region is the default.
-   * Phone sign-in needs at least one region.
-   */
   phoneAllowedCountries?: readonly string[];
-  /** `phone_enabled` (AUTH-10B): offers "Log in with a phone number". */
   phoneEnabled?: boolean;
-  /** `password_recovery_enabled`: the dialog runs the native recovery. */
   recoveryEnabled: boolean;
-  /**
-   * AUTH-09B: `/sign-in?mfa=pending` — load the parked second step
-   * (`GET /auth/mfa`) instead of asking for a first factor.
-   */
   resumePendingMfa?: boolean;
-  /**
-   * AUTH-12B: `sso_domains_enabled` — offers "Sign in with school SSO"
-   * (Home Realm Discovery) and turns 403 `auth_sso_required` into a route to
-   * the school's provider. /account-link omits it.
-   */
   schoolSSO?: SchoolSSOOptions;
-  /**
-   * AUTH-13B: where school SSO starts when this page offers no Home Realm
-   * Discovery (/account-link passes `/sign-in`). A 403 `auth_sso_required`
-   * then links there instead of naming a button the page does not have.
-   */
   schoolSSOFallbackPath?: string;
-  /**
-   * UI-AUTH-04: how long a native session lasts. "persistent" (default,
-   * /sign-in) always sends `keep_signed_in: true` with no checkbox; the server
-   * still decides the final length (ADR-0039 §3.3: 30 days, 24 hours for
-   * `org_admin`). "optIn" (/account-link) keeps the unchecked "Keep me signed
-   * in" checkbox.
-   */
   sessionPersistence?: "persistent" | "optIn";
-  /**
-   * UI-AUTH-04: the consent line ("By signing in, you agree to…") closes the
-   * panel even without social buttons (default true). /account-link omits it.
-   */
   showLegalNotice?: boolean;
   social: SocialAvailability;
 }
@@ -1978,12 +1810,8 @@ type LoginField = "identifier" | "password";
 type LoginErrors = Partial<Record<LoginField, CopyKey>>;
 type LoginMethod = "password" | "emailCode" | "phone";
 
-/**
- * Password / email-code / phone-code login with recovery. Exported for
- * /account-link, which signs in in place (no social buttons, no navigation).
- */
+// LoginForm kết xuất biểu mẫu đăng nhập đa phương thức và chuyển bước sang xác thực hai lớp (MFA) khi tài khoản yêu cầu.
 export function LoginForm(props: LoginFormProps) {
-  // AUTH-13B: only a page without Home Realm Discovery names a fallback.
   const ssoFallbackPath =
     props.schoolSSO === undefined ? props.schoolSSOFallbackPath : undefined;
   return (
@@ -2028,16 +1856,11 @@ function LoginFormBody({
   const focusIdentifierOnCloseRef = useRef(false);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  /**
-   * UI-AUTH-04: the eye button reveals the password only while it is held;
-   * also back to hidden on submit and every switch.
-   */
   const {
     conceal: concealPassword,
     setVisible: setPasswordVisible,
     visible: passwordVisible,
   } = usePasswordReveal();
-  /** Only read with `sessionPersistence="optIn"` (/account-link). */
   const [keepSignedInChecked, setKeepSignedInChecked] = useState(false);
   const [errors, setErrors] = useState<LoginErrors>({});
   const [failure, setFailure] = useState<AuthFailure | null>(null);
@@ -2060,16 +1883,9 @@ function LoginFormBody({
   const [refocusAfterMfa, setRefocusAfterMfa] = useState(0);
   const [identifierFocusRequest, setIdentifierFocusRequest] = useState(0);
   const [ssoRefused, setSsoRefused] = useState(false);
-  /** The first factor's address, for Home Realm Discovery after step two. */
   const [mfaIdentifier, setMfaIdentifier] = useState("");
   const optInSession = sessionPersistence === "optIn";
-  /**
-   * UI-AUTH-04 (option A): /sign-in always asks for a persistent session; the
-   * server caps it (30 days, 24 hours for `org_admin`). /account-link keeps
-   * the opt-in checkbox it had.
-   */
   const keepSignedIn = optInSession ? keepSignedInChecked : true;
-  /** AUTH-12B: this page offers Home Realm Discovery ("school SSO"). */
   const hrdHere = schoolSSO !== undefined;
   const isPassword = mode === "password";
   const phoneCountries = phoneCountryOptions(phoneAllowedCountries);
@@ -2077,11 +1893,9 @@ function LoginFormBody({
   const usesEmailCode = emailCodeEnabled && method === "emailCode";
   const usesPhone = phoneAvailable && method === "phone";
   const passkeysActive = passkeysEnabled && webAuthnSupported;
-  /** Native methods (and passkeys) issue a first-party session that honours keep-signed-in. */
   const nativeSession =
     usesEmailCode || usesPhone || isPassword || passkeysActive;
 
-  /** Shows the second step; every typed first-factor secret is dropped. */
   const showMfaChallenge = useCallback(
     (
       methods: readonly MFAMethod[],
@@ -2103,13 +1917,6 @@ function LoginFormBody({
     [concealPassword],
   );
 
-  /**
-   * AUTH-13B: a passkey, a phone code or a second step reached an account
-   * whose school requires SSO (403 `auth_sso_required`). The server already
-   * consumed that transaction, so the form returns to the identifier field —
-   * the only place school SSO starts — and drops every typed secret.
-   * `notice` is null when the caller shows its own alert (the passkey area).
-   */
   function openSchoolSSOEntry(notice: AuthFailure | null) {
     setSsoRefused(true);
     setPassword("");
@@ -2123,8 +1930,6 @@ function LoginFormBody({
   }
 
   const passkey = usePasskeySignIn({
-    // Autofill belongs to the password form: never under the email-code or
-    // phone form, the recovery dialog, the second step, or after a school SSO refusal.
     conditional:
       passkeyAutofill &&
       !ssoRefused &&
@@ -2136,14 +1941,12 @@ function LoginFormBody({
     keepSignedIn: nativeSession && keepSignedIn,
     onAuthenticated,
     onMfaRequired: showMfaChallenge,
-    // The passkey area shows its own alert; open the school SSO entry.
     onSsoRequired: () => openSchoolSSOEntry(null),
   });
   const stopPasskeyAutofill = passkey.stopBackground;
   const sso = useSchoolSSO(schoolSSO, stopPasskeyAutofill);
   const discoverSchoolSSO = sso.discover;
 
-  /** A password or emailed code passed: cancel autofill, then step two. */
   const enterMfa = useCallback(
     async (methods: readonly MFAMethod[], verifiedIdentifier: string) => {
       setMfaIdentifier(verifiedIdentifier);
@@ -2153,7 +1956,6 @@ function LoginFormBody({
     [showMfaChallenge, stopPasskeyAutofill],
   );
 
-  // `/sign-in?mfa=pending`: read the parked transaction (methods + lifetime).
   useEffect(() => {
     if (pendingMfaAttempt === 0) return;
     const controller = new AbortController();
@@ -2178,7 +1980,6 @@ function LoginFormBody({
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof APIRequestError && error.status === 404) {
-          // auth_mfa_unavailable: expired, used, or the feature is off.
           setMfa(null);
           setFailure({ kind: "mfaExpired" });
           return;
@@ -2189,12 +1990,10 @@ function LoginFormBody({
     return () => controller.abort();
   }, [pendingMfaAttempt]);
 
-  // Leaving the second step returns the caret to the first factor.
   useEffect(() => {
     if (refocusAfterMfa > 0) identifierRef.current?.focus();
   }, [refocusAfterMfa]);
 
-  // AUTH-13B: school SSO starts from the identifier field.
   useEffect(() => {
     if (identifierFocusRequest > 0) identifierRef.current?.focus();
   }, [identifierFocusRequest]);
@@ -2205,11 +2004,6 @@ function LoginFormBody({
     setRefocusAfterMfa((value) => value + 1);
   }
 
-  /**
-   * AUTH-13B: the school turned `enforce_sso` on while this second step was
-   * pending. The step is dead; back to the identifier with the notice, and
-   * Home Realm Discovery right away when the first factor typed an email.
-   */
   function leaveMfaForSchoolSSO() {
     const email = EMAIL_PATTERN.test(mfaIdentifier) ? mfaIdentifier : "";
     setSsoRefused(true);
@@ -2229,7 +2023,6 @@ function LoginFormBody({
     if (autoFocus) identifierRef.current?.focus();
   }, [autoFocus]);
 
-  // UI-AUTH-04: a device that used the old "Remember Me" keeps nothing.
   useEffect(() => {
     clearLegacyRememberedEmail();
   }, []);
@@ -2246,8 +2039,6 @@ function LoginFormBody({
     setPassword("");
     setPasswordVisible(false);
     setMethodSwitched(true);
-    // AUTH-10B: passkey autofill is cancelled before the phone form can
-    // send a code (leaving the password form also aborts it).
     if (next === "phone") void stopPasskeyAutofill();
     setMethod(next);
   }
@@ -2256,7 +2047,7 @@ function LoginFormBody({
     try {
       await onPasswordReset();
     } catch {
-      // The server already revoked every session; never sign the user in here.
+      // Lỗi gửi yêu cầu đặt lại mật khẩu đã được luồng xác thực cấp cha xử lý.
     }
     setPassword("");
     setPasswordVisible(false);
@@ -2289,7 +2080,6 @@ function LoginFormBody({
     try {
       await onAuthenticated();
     } catch {
-      // The session cookie exists; retry only the CSRF + /me hand-off.
       setFailure({ kind: "session" });
       setSubmitting(false);
     }
@@ -2321,7 +2111,6 @@ function LoginFormBody({
       );
     } catch (error) {
       const next = authFailureFrom(error);
-      // A malformed identifier gets the same generic answer as a wrong password.
       const shown: AuthFailure =
         next.kind === "badRequest" ? { kind: "invalidCredentials" } : next;
       if (shown.kind === "invalidCredentials") {
@@ -2329,8 +2118,6 @@ function LoginFormBody({
         passwordRef.current?.focus();
       }
       if (shown.kind === "ssoRequired") {
-        // The password is never usable for this domain: drop it and offer
-        // the school's provider for the same address.
         setPassword("");
         if (EMAIL_PATTERN.test(trimmed)) void discoverSchoolSSO(trimmed);
       }
@@ -2343,14 +2130,12 @@ function LoginFormBody({
 
     setPassword("");
     if (result.status === "mfa_required") {
-      // The password is right; the session exists only after step two.
       await enterMfa(result.methods, trimmed);
       return;
     }
     await finishSession();
   }
 
-  /** "Sign in with school SSO": discovery for the typed school email. */
   function checkSchoolSSO() {
     const trimmed = identifier.trim();
     if (!EMAIL_PATTERN.test(trimmed)) {
@@ -2367,7 +2152,6 @@ function LoginFormBody({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // UI-AUTH-04: a submitted password is never left on screen.
     setPasswordVisible(false);
     if (mode === "oidc") {
       setPassword("");
@@ -2400,13 +2184,10 @@ function LoginFormBody({
   const showMicrosoft = social.microsoft && onMicrosoftSignIn !== undefined;
   const showSocial = social.facebook || social.google || showMicrosoft;
   const usesOtp = usesEmailCode || usesPhone;
-  /** UI-AUTH-04: "Log in with OTP" opens the email code, else the phone code. */
   const otpEntry: LoginMethod = emailCodeEnabled ? "emailCode" : "phone";
   const showOtpChannels = usesOtp && emailCodeEnabled && phoneAvailable;
   const showSchoolSSOButton = sso.enabled && !usesOtp;
 
-  // UI-AUTH-04: /sign-in has no checkbox (always persistent) and nothing is
-  // remembered on the device; /account-link keeps its opt-in checkbox.
   const keepSignedInOption = optInSession ? (
     <div className="sign-in-form__options">
       <label className="sign-in-check" title={keepSignedInHint}>
@@ -2492,7 +2273,6 @@ function LoginFormBody({
   return (
     <div className="sign-in-form">
       {showOtpChannels ? (
-        // UI-AUTH-04: both OTP channels are on; pick one above its form.
         <div
           aria-label={c.otpChannelLabel}
           className="sign-in-form__channels"
@@ -2557,7 +2337,6 @@ function LoginFormBody({
             setPasswordResetDone(false);
             await enterMfa(methods, "");
           }}
-          // AUTH-13B: leaving the phone form also drops the typed number.
           onSchoolSSORequired={() =>
             openSchoolSSOEntry({ kind: "ssoRequiredAccount" })
           }
@@ -2594,7 +2373,6 @@ function LoginFormBody({
                 }
                 aria-invalid={errors.identifier ? true : undefined}
                 aria-label={c.identifierLabel}
-                // `webauthn` lets the browser offer passkeys in this field.
                 autoComplete={
                   passkeysEnabled ? "username webauthn" : "username"
                 }
@@ -2671,7 +2449,6 @@ function LoginFormBody({
         </form>
       )}
 
-      {/* UI-AUTH-04: "Forgot password" | "Log in with OTP" under the button. */}
       <Dialog onOpenChange={setRecoverOpen} open={recoverOpen}>
         <div className="sign-in-form__utility">
           <DialogTrigger asChild>
@@ -2694,7 +2471,6 @@ function LoginFormBody({
           className="sign-in-recover"
           hideClose
           onCloseAutoFocus={(event) => {
-            // After a reset the next step is logging in, not reopening recovery.
             if (!focusIdentifierOnCloseRef.current) return;
             focusIdentifierOnCloseRef.current = false;
             event.preventDefault();
@@ -2717,7 +2493,6 @@ function LoginFormBody({
       </Dialog>
 
       {sso.enabled ? (
-        // AUTH-12B answers sit right above "Or", next to the provider list.
         <div className="sign-in-form__sso-notice">
           <SchoolSSONotice sso={sso} />
         </div>
@@ -2729,7 +2504,6 @@ function LoginFormBody({
             <span>{c.or}</span>
           </div>
 
-          {/* UI-AUTH-04 order: Google, Microsoft, then Facebook. */}
           <div className="sign-in-form__social">
             {social.google ? (
               <button
@@ -2781,8 +2555,6 @@ function LoginFormBody({
           <div className="sign-in-form__secondary-actions">
             {passkeysActive ? (
               <button
-                // aria-disabled (not disabled) while waiting keeps keyboard
-                // focus on the button when the device prompt is closed.
                 aria-disabled={passkey.pending || undefined}
                 className="sign-in-form__text-action"
                 disabled={passkey.lockRemaining > 0}
@@ -2826,7 +2598,6 @@ function LoginFormBody({
             ) : null}
           </div>
           {passkeysActive ? (
-            // Always mounted so assistive tech observes the cancel notice.
             <p
               aria-live="polite"
               className="sign-in-form__passkey-notice"
@@ -2869,7 +2640,6 @@ function LoginFormBody({
           </p>
           <SignInLegalDialog
             activeTab={legalTab}
-            // Reading the terms here is informational; nothing is recorded.
             onAccept={() => undefined}
             onOpenChange={setLegalOpen}
             onTabChange={setLegalTab}
@@ -2883,25 +2653,18 @@ function LoginFormBody({
 }
 
 interface EmailCodeLoginFormProps {
-  /** AUTH-12B: the typed address changed (a school SSO answer is stale). */
   onEmailEdited?: () => void;
-  /** AUTH-12B: the address's domain enforces school SSO. */
   onSchoolSSORequired?: (email: string) => void;
   autoFocus: boolean;
   initialEmail: string;
   keepSignedIn: boolean;
-  /** Optional status shown above the fields (e.g. after a password reset). */
   notice: ReactNode;
-  /** Runs after the server issued a native session: CSRF, /me, navigation. */
   onAuthenticated: () => Promise<void>;
-  /** AUTH-09B: the code was right but the account has a second factor. */
   onMfaRequired: (
     methods: readonly MFAMethod[],
     email: string,
   ) => Promise<void>;
-  /** Called once the code was accepted, before the session hand-off. */
   onVerified: (email: string) => void;
-  /** /account-link's opt-in keep-signed-in checkbox (none on /sign-in). */
   options: ReactNode;
   transactionOwnerRef: TransactionOwnerRef;
 }
@@ -2909,7 +2672,7 @@ interface EmailCodeLoginFormProps {
 type EmailCodeField = "email" | "otp";
 type EmailCodeErrors = Partial<Record<EmailCodeField, CopyKey>>;
 
-/** AUTH-03: start → 6-digit code → verify, with the same neutral notices as sign-up. */
+// EmailCodeLoginForm xử lý luồng đăng nhập không mật khẩu bằng mã xác thực 6 chữ số gửi qua email.
 function EmailCodeLoginForm({
   autoFocus,
   initialEmail,
@@ -2965,8 +2728,6 @@ function EmailCodeLoginForm({
     } else if (outcome === "failed" || outcome === "ssoRequired") {
       emailRef.current?.focus();
       if (outcome === "ssoRequired") {
-        // AUTH-13B: an alert (with a way to school SSO where this page has
-        // none), not the code hint.
         setFailure({ kind: "ssoRequired" });
         onSchoolSSORequired?.(trimmedEmail);
       }
@@ -2991,7 +2752,6 @@ function EmailCodeLoginForm({
     try {
       await onAuthenticated();
     } catch {
-      // The session cookie exists; retry only the CSRF + /me hand-off.
       setFailure({ kind: "session" });
       setSubmitting(false);
     }
@@ -3013,7 +2773,6 @@ function EmailCodeLoginForm({
     } catch (error) {
       const next = authFailureFrom(error);
       if (next.kind === "badRequest" || next.kind === "invalidCredentials") {
-        // One answer for a wrong, used or expired code (no account oracle).
         setOtp("");
         setFailure({ kind: "codeInvalid" });
         otpRef.current?.focus();
@@ -3029,7 +2788,6 @@ function EmailCodeLoginForm({
 
     setOtp("");
     if (result.status === "mfa_required") {
-      // The code is right; the session exists only after step two.
       setSubmitting(false);
       await onMfaRequired(result.methods, trimmedEmail);
       return;
@@ -3107,7 +2865,6 @@ function EmailCodeLoginForm({
               setEmail(event.target.value);
               clearError("email");
               onEmailEdited?.();
-              // A school SSO notice belongs to the previous address.
               if (isSsoRequired(failure)) setFailure(null);
               if (code.challenge || code.requesting) {
                 code.invalidate();
@@ -3189,14 +2946,9 @@ function EmailCodeLoginForm({
   );
 }
 
-/**
- * UI-AUTH-07: sign-up runs in three steps (ClassIn style) inside one form:
- * email + terms → emailed code → name + password.
- */
 type SignUpStep = "email" | "code" | "account";
 type SignUpField = "fullName" | "email" | "otp" | "password" | "terms";
 type SignUpErrors = Partial<Record<SignUpField, CopyKey>>;
-/** Step 3 order; the email and the code were validated on earlier steps. */
 const ACCOUNT_FIELD_ORDER: readonly SignUpField[] = [
   "fullName",
   "password",
@@ -3206,14 +2958,10 @@ const ACCOUNT_FIELD_ORDER: readonly SignUpField[] = [
 interface SignUpFormProps {
   autoFocus: boolean;
   mode: SignUpMode;
-  /** Runs after the server issued a native session: CSRF, /me, navigation. */
   onAuthenticated: () => Promise<void>;
-  /** Redirects to the default OIDC portal (BFF `/api/v1/auth/login`). */
   onSignIn: () => void;
-  /** Reloads `/auth/providers` after the server reports new legal terms. */
   onTermsChanged: () => void;
   passwordMinLength: number;
-  /** AUTH-12B: route a school SSO domain to its provider. */
   schoolSSO?: SchoolSSOOptions;
   termsVersion: string | null;
 }
@@ -3223,7 +2971,6 @@ interface SignUpChallenge {
   id: string;
 }
 
-/** A sign-up code belongs to the address it was requested for. */
 type SignUpCodeChallenge = SignUpChallenge & { email: string };
 
 type CodeNotice =
@@ -3231,6 +2978,7 @@ type CodeNotice =
   | { kind: "sent"; minutes: number }
   | { kind: "failure"; failure: AuthFailure };
 
+// SignUpForm điều phối quy trình đăng ký tài khoản mới qua 3 bước: nhập email & đồng ý điều khoản -> xác minh OTP -> đặt họ tên & mật khẩu.
 function SignUpForm({
   autoFocus,
   mode,
@@ -3258,12 +3006,10 @@ function SignUpForm({
   const passwordRef = useRef<HTMLInputElement>(null);
   const termsRef = useRef<HTMLInputElement>(null);
   const legalReturnFocusRef = useRef<HTMLElement | null>(null);
-  /** Bumped whenever the email changes so a late code response is discarded. */
   const codeRequestGenerationRef = useRef(0);
   const sso = useSchoolSSO(schoolSSO);
   const discoverSchoolSSO = sso.discover;
   const [step, setStep] = useState<SignUpStep>("email");
-  /** Focus moves only after the requested step has rendered its field. */
   const [focusRequest, setFocusRequest] = useState<{
     field: SignUpField;
     seq: number;
@@ -3278,7 +3024,6 @@ function SignUpForm({
     visible: passwordVisible,
   } = usePasswordReveal();
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  /** The server announced new terms: consent is asked again on step 3. */
   const [termsReconsent, setTermsReconsent] = useState(false);
   const [errors, setErrors] = useState<SignUpErrors>({});
   const [codeNotice, setCodeNotice] = useState<CodeNotice | null>(null);
@@ -3311,7 +3056,6 @@ function SignUpForm({
     fieldRefs[focusRequest.field].current?.focus();
   }, [focusRequest]);
 
-  // Remind the user to resend once the server-side code lifetime has passed.
   useEffect(() => {
     if (!challenge) return;
     const timer = window.setTimeout(
@@ -3325,7 +3069,6 @@ function SignUpForm({
     setFocusRequest((current) => ({ field, seq: (current?.seq ?? 0) + 1 }));
   }
 
-  /** Every step change hides the password again and moves focus. */
   function goToStep(next: SignUpStep, focus: SignUpField) {
     concealPassword();
     setStep(next);
@@ -3341,7 +3084,6 @@ function SignUpForm({
     });
   }
 
-  /** A code belongs to one email: editing the address forces a new request. */
   function invalidateChallenge() {
     codeRequestGenerationRef.current += 1;
     setChallenge(null);
@@ -3360,21 +3102,15 @@ function SignUpForm({
       return startEmailSignup({ email: trimmedEmail }, options);
     }
     try {
-      // The destination stays bound to the encrypted server transaction.
       return await resendAuthChallenge(options);
     } catch (error) {
       if (error instanceof APIRequestError && error.status === 400) {
-        // The sign-up transaction ended (TTL or restart): start a new one.
         return startEmailSignup({ email: trimmedEmail }, options);
       }
       throw error;
     }
   }
 
-  /**
-   * "email" (step 1) always opens a new sign-up transaction; "code" (Resend
-   * on step 2) resends within the current one.
-   */
   async function sendCode(trimmedEmail: string, origin: "email" | "code") {
     const generation = ++codeRequestGenerationRef.current;
     const isStale = () => generation !== codeRequestGenerationRef.current;
@@ -3388,7 +3124,6 @@ function SignUpForm({
               { baseUrl: getApiBaseUrl() },
             )
           : await requestChallenge(trimmedEmail);
-      // The email was edited meanwhile: this code belongs to the old address.
       if (isStale()) return;
       setChallenge({
         email: trimmedEmail,
@@ -3412,7 +3147,6 @@ function SignUpForm({
       if (retryAfter) cooldown.start(retryAfter);
       setCodeNotice({ kind: "failure", failure: next });
       if (next.kind === "ssoRequired") {
-        // School SSO starts from the email step.
         void discoverSchoolSSO(trimmedEmail);
         goToStep("email", "email");
         return;
@@ -3467,7 +3201,6 @@ function SignUpForm({
     try {
       await onAuthenticated();
     } catch {
-      // The account and session exist; retry only the CSRF + /me hand-off.
       setFailure({ kind: "session" });
       setSubmitting(false);
     }
@@ -3477,7 +3210,6 @@ function SignUpForm({
     concealPassword();
     switch (next.kind) {
       case "termsChanged":
-        // Stay on step 3 so the verified code is not lost.
         setAcceptedTerms(false);
         setTermsReconsent(true);
         setErrors({ terms: "errorTermsChanged" });
@@ -3485,14 +3217,12 @@ function SignUpForm({
         requestFocus("terms");
         return;
       case "passwordPolicy":
-        // Keep name, email and code; only the rejected password is cleared.
         setPassword("");
         setErrors({ password: "errorPasswordPolicy" });
         requestFocus("password");
         return;
       case "badRequest":
       case "invalidCredentials":
-        // Wrong or expired code (account-neutral): enter it again.
         setOtp("");
         setErrors({});
         setFailure({ kind: "signUpFailed" });
@@ -3523,7 +3253,6 @@ function SignUpForm({
           challenge_id: challengeId,
           code: otp.trim(),
           display_name: fullName.trim(),
-          // UI-AUTH-04 policy on /sign-in; the server caps the session length.
           keep_signed_in: true,
           password,
           terms_version: version,
@@ -3559,7 +3288,6 @@ function SignUpForm({
     }
     if (!isNative || requestingCode) return;
     if (challenge && !challengeExpired && challenge.email === trimmedEmail) {
-      // Back from step 2 with the same address: the code is still valid.
       goToStep("code", "otp");
       return;
     }
@@ -3589,14 +3317,12 @@ function SignUpForm({
     concealPassword();
     if (submitting || submitLock.remaining > 0) return;
     if (isNative && challengeExpired) {
-      // The code expired while the name and password were typed.
       setErrors({ otp: "errorCodeExpired" });
       goToStep("code", "otp");
       return;
     }
     const nextErrors: SignUpErrors = {};
     if (!fullName.trim()) nextErrors.fullName = "errorFullName";
-    // Count code points like the server (which counts runes after NFKC).
     if (Array.from(password).length < passwordMinLength) {
       nextErrors.password = "errorPassword";
     }
@@ -3728,7 +3454,6 @@ function SignUpForm({
       challenge !== null &&
       !challengeExpired &&
       challenge.email === trimmedEmail;
-    // A Retry-After or cooldown lock only matters when a new code is needed.
     const locked = isNative && cooldown.remaining > 0 && !reusableChallenge;
     const ready = EMAIL_PATTERN.test(trimmedEmail) && acceptedTerms;
     const label = requestingCode
@@ -3807,8 +3532,6 @@ function SignUpForm({
         >
           {label}
         </button>
-        {/* UI-AUTH-08: under the main button, as on Log In, so the idle
-            (always-mounted) status keeps "Get code" on Log In's line. */}
         <SchoolSSONotice sso={sso} />
       </>
     );
@@ -3835,7 +3558,6 @@ function SignUpForm({
     return (
       <>
         <h2 className="visually-hidden">{c.signUpCodeHeading}</h2>
-        {/* UI-AUTH-08: "<" and the instructions share one header row. */}
         <div className="sign-in-form__step-header">
           {backButton(c.signUpBackToEmail, backToEmail)}
           {instructions ? (
@@ -3885,8 +3607,6 @@ function SignUpForm({
             </button>
           </div>
           {errorFor("otp")}
-          {/* Always mounted (live region); under the field like step 1's, so
-              an idle notice adds no empty row above the code field. */}
           <div aria-live="polite">
             {notice ? (
               <p
@@ -3925,7 +3645,6 @@ function SignUpForm({
         : c.createAccount;
     return (
       <>
-        {/* UI-AUTH-08: "<" and the step title share one header row. */}
         <div className="sign-in-form__step-header">
           {backButton(c.signUpBackToCode, backToCode)}
           <div className="sign-in-form__step-title">
@@ -4063,6 +3782,7 @@ const RECOVER_FIELD_ORDER: readonly RecoverField[] = [
   "newPassword",
 ];
 
+// RecoverPasswordForm điều phối hộp thoại đặt lại mật khẩu qua mã xác minh email và thu hồi các phiên cũ.
 function RecoverPasswordForm({ onSignIn }: { onSignIn: () => void }) {
   const c = useSignInCopy();
   const ids = {
@@ -4291,23 +4011,14 @@ function RecoverPasswordForm({ onSignIn }: { onSignIn: () => void }) {
 }
 
 interface NativeRecoverPasswordFormProps {
-  /** Only if the server unexpectedly issues a session after step two. */
   onAuthenticated: (options?: NativeSignInOptions) => Promise<void>;
-  /** Clears client state, closes the dialog and asks the user to log in. */
   onPasswordReset: () => Promise<void>;
   passkeysEnabled: boolean;
   passwordMinLength: number;
-  /** AUTH-12B: a school SSO domain cannot reset a local password. */
   schoolSSO?: SchoolSSOOptions;
   transactionOwnerRef: TransactionOwnerRef;
 }
 
-/**
- * AUTH-03 recovery: start → 6-digit code → new password. The server revokes
- * every session on success and this flow never signs the user in. AUTH-09B:
- * an account with TOTP or a passkey must pass a second step before the new
- * password is saved (`mfa_required` → `password_reset`).
- */
 function NativeRecoverPasswordForm({
   onAuthenticated,
   onPasswordReset,
@@ -4341,7 +4052,6 @@ function NativeRecoverPasswordForm({
     methods: readonly MFAMethod[];
   } | null>(null);
 
-  /** The emailed code was used by the server: request a fresh one. */
   function leaveMfa(notice: AuthFailure | null) {
     setMfa(null);
     code.invalidate();
@@ -4410,7 +4120,6 @@ function NativeRecoverPasswordForm({
       const next = authFailureFrom(error);
       switch (next.kind) {
         case "passwordPolicy":
-          // Keep the email and code; only the rejected password is cleared.
           setNewPassword("");
           setErrors({ newPassword: "errorPasswordPolicy" });
           focusField("newPassword");
@@ -4439,7 +4148,6 @@ function NativeRecoverPasswordForm({
     setNewPassword("");
     setSubmitting(false);
     if (result.status === "mfa_required") {
-      // Nothing changed yet: the new password waits for step two.
       if (result.methods.length === 0) {
         setFailure({ kind: "mfaRequired" });
         return;
@@ -4457,7 +4165,6 @@ function NativeRecoverPasswordForm({
     if (!EMAIL_PATTERN.test(email.trim())) nextErrors.email = "errorEmail";
     const otpError = codeErrorFor(code, otp);
     if (otpError) nextErrors.otp = otpError;
-    // Count code points like the server (which counts runes after NFKC).
     if (Array.from(newPassword).length < passwordMinLength) {
       nextErrors.newPassword = "errorPassword";
     }
@@ -4496,7 +4203,6 @@ function NativeRecoverPasswordForm({
         onExpired={() => leaveMfa({ kind: "mfaRecoveryExpired" })}
         onPasswordReset={onPasswordReset}
         onSsoRequired={() => {
-          // AUTH-13B: nothing was reset; the address now needs school SSO.
           leaveMfa({ kind: "ssoRequired" });
           void discoverSchoolSSO(email.trim());
         }}

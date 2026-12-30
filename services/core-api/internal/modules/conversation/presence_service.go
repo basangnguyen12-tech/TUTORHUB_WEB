@@ -1,3 +1,6 @@
+// Tệp presence_service.go cài đặt dịch vụ quản lý trạng thái hoạt động (Online / Hoạt động gần đây)
+// đảm bảo quyền riêng tư: giới hạn ghi CSDL tối đa 1 lần/phút cho mỗi thành viên, áp dụng quy tắc đối ứng
+// (tắt chia sẻ thì cũng không xem được trạng thái người khác) và cập nhật nền không làm chậm thao tác gửi tin.
 package conversation
 
 import (
@@ -5,10 +8,7 @@ import (
 	"fmt"
 )
 
-// RecordPresence is the foreground heartbeat (at most 30 per actor per
-// minute). The repository writes last_active_at at most once a minute and
-// only while the viewer shares presence; the response is the viewer's own
-// configuration, never anyone else's activity.
+// RecordPresence ghi nhận nhịp hoạt động khi người dùng đang mở trang Tin nhắn (tối đa ghi CSDL 1 lần/phút).
 func (service *Service) RecordPresence(
 	ctx context.Context,
 	access AccessContext,
@@ -26,14 +26,11 @@ func (service *Service) RecordPresence(
 	if err != nil {
 		return PresenceState{}, err
 	}
-	// The heartbeat already wrote; a send right after it need not touch.
 	_ = service.presenceTouches.allow(access.TenantID, access.ActorID)
 	return withHeartbeatCadence(state), nil
 }
 
-// UpdatePresence turns the viewer's activity sharing on or off. Turning it
-// off also hides every other member's status from the viewer
-// (reciprocity, applied when conversations are projected).
+// UpdatePresence bật hoặc tắt tùy chọn chia sẻ trạng thái hoạt động của chính người dùng.
 func (service *Service) UpdatePresence(
 	ctx context.Context,
 	access AccessContext,
@@ -55,10 +52,7 @@ func (service *Service) UpdatePresence(
 	return withHeartbeatCadence(state), nil
 }
 
-// touchPresence piggybacks a successful send or read: at most one database
-// attempt per actor per minute in this process, in its own short
-// transaction after the message work committed. Failures are ignored and
-// never logged, so presence can neither fail nor slow a message.
+// touchPresence cập nhật hoạt động trong một giao dịch ngắn tách rời ngay sau khi gửi hoặc đọc tin nhắn thành công.
 func (service *Service) touchPresence(ctx context.Context, access AccessContext) {
 	if service == nil || service.presenceTouches == nil {
 		return
@@ -69,6 +63,7 @@ func (service *Service) touchPresence(ctx context.Context, access AccessContext)
 	_ = service.repository.TouchPresence(ctx, access)
 }
 
+// withHeartbeatCadence đính kèm chu kỳ gửi nhịp chuẩn để trình duyệt tự điều chỉnh bộ đếm.
 func withHeartbeatCadence(state PresenceState) PresenceState {
 	state.HeartbeatAfterMS = PresenceHeartbeatInterval.Milliseconds()
 	return state

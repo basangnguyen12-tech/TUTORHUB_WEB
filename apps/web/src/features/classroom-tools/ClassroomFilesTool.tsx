@@ -1,3 +1,6 @@
+// Tệp ClassroomFilesTool.tsx là lớp vỏ tải lười cho công cụ Tài liệu & Trình chiếu PDF đồng bộ trong phòng học:
+// nạp kho tài liệu lớp, trình đọc PDF.js, lớp chú thích Yjs và cầu nối cắt vùng tài liệu sang Bảng trắng.
+
 import { Button } from "@tutorhub/ui";
 import { RefreshCw } from "lucide-react";
 import {
@@ -16,44 +19,22 @@ import type { ClassroomFilesSession } from "./filesSession";
 import { FilesChatContext, type FilesChatActions } from "./filesChatContext";
 import { ClassroomToolActionsContext } from "./toolActions";
 
-/**
- * ROOM-TOOLS-FILES-01B / ADR-0045 §1, §3: the Documents (`Tài liệu`) tool's
- * stage content. Only this small wrapper lives in the room chunk; the room
- * library, the pdf.js viewer and the whiteboard snippet encoder load through
- * `React.lazy` (`LazyDocumentViewer-*`), adding 0 bytes to the entry chunk.
- */
 export interface ClassroomFilesToolProps {
   readonly chatActions?: FilesChatActions;
   readonly actorID: string;
-  /**
-   * ROOM-TOOLS-FILES-02B: `classroom_pdf_collaboration` is on as well
-   * ("Trình chiếu lớp", page-scoped ink, laser). Off keeps Slice 1 exactly
-   * and never requests `/pdf-presentation`.
-   */
   readonly collaborationEnabled?: boolean;
-  /** The viewer's display name for presence. */
   readonly displayName?: string;
-  /**
-   * `classroom_files_tool` and `file_uploads` are both on. `undefined` while
-   * tenant capabilities load; `false` (off or unreadable) renders feature-off.
-   */
   readonly enabled?: boolean;
   readonly mediaSpaceID: string;
-  /** The server roster (8-tone presence) shared with the Code tool. */
   readonly presenceRoster?: CodePresenceRoster | null;
   readonly session: ClassroomFilesSession;
-  /** Room bridge for "Đưa sang Bảng trắng"; absent hides the action. */
   readonly snippetBridge?: WhiteboardSnippetBridge;
   readonly tenantID: string;
-  /**
-   * Display hint from the polled whiteboard projection: `false` when the
-   * viewer can only watch the board. The whiteboard re-checks on insert.
-   */
   readonly whiteboardCanEdit?: boolean;
-  /** `classroom_whiteboards` is on for the tenant. */
   readonly whiteboardEnabled?: boolean;
 }
 
+// loadViewer tải gói mã nguồn của kho tài liệu phòng học và trình chiếu PDF khi công cụ được kích hoạt.
 function loadViewer() {
   return import("./LazyDocumentViewer");
 }
@@ -79,6 +60,7 @@ class FilesToolErrorBoundary extends Component<
   }
 }
 
+// ClassroomFilesTool kiểm tra quyền sử dụng công cụ Tài liệu của phòng học và kết xuất giao diện trình chiếu.
 export function ClassroomFilesTool({
   chatActions,
   enabled,
@@ -87,7 +69,6 @@ export function ClassroomFilesTool({
   const { t } = useI18n();
   const headerSlot = useContext(ClassroomHeaderSlotContext);
   const toolActions = useContext(ClassroomToolActionsContext);
-  // A new lazy component per attempt, so Retry really re-imports the chunk.
   const [attempt, setAttempt] = useState(0);
   const [Viewer, setViewer] = useState(() => lazy(loadViewer));
 

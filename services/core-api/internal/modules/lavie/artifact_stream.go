@@ -1,3 +1,4 @@
+// Tệp artifact_stream.go tách và lưu trữ các phiên bản sản phẩm tương tác (Artifacts: HTML, SVG, mã nguồn, trắc nghiệm) từ luồng trả lời.
 package lavie
 
 import (

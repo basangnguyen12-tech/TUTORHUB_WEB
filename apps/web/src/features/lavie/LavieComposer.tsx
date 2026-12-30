@@ -1,3 +1,7 @@
+// Tệp LavieComposer.tsx cài đặt khung soạn câu hỏi đa phương thức của Lavie AI:
+// hỗ trợ tự giãn chiều cao, dán/kéo thả ảnh và tệp, chọn lớp học & tài liệu PDF đính kèm, chuyển chế độ học thuật,
+// bật yêu cầu tạo hình ảnh minh họa, ghi âm chuyển giọng nói thành văn bản và mở cuộc gọi thoại trực tiếp.
+
 import type { LavieImageAspectRatio, LavieMode } from "@tutorhub/api-client";
 import {
   Menu,
@@ -45,7 +49,6 @@ import {
   type LavieDeepAllowance,
 } from "./lavieModel";
 
-// LAVIE-UI-REDESIGN-01: one monochrome icon set (no amber bolt).
 const modeIcons: Record<LavieMode, ReactNode> = {
   tutor: <GraduationCap aria-hidden="true" />,
   solve: <ListChecks aria-hidden="true" />,
@@ -64,29 +67,20 @@ const modeDescriptions: Record<LavieMode, TranslationKey> = {
   deep: "lavie.modeDeepDescription",
 };
 
-/** LAVIE-05B: 🎤 dictation and 🎧 live voice (absent ⇒ voice is off). */
 export interface LavieComposerVoice {
-  /** The recording strip while dictating; it takes the toolbar's place. */
   panel: ReactNode | null;
-  /** Microphone problems and dictation failures, above the box. */
   notice: ReactNode | null;
-  /** Why 🎤 cannot start now (exam lock, no voice time left…). */
   dictateDisabledReason: string | null;
-  /** Why 🎧 cannot start now. */
   talkDisabledReason: string | null;
   onDictate: () => void;
   onTalk: (opener: HTMLButtonElement) => void;
-  /** Escape while dictating; true when it was handled (cancelled). */
   onEscape: () => boolean;
 }
 
-/** LAVIE-06B: 🎨 explicit picture generation (absent ⇒ off for the tenant). */
 export interface LavieComposerImage {
   active: boolean;
   ratio: LavieImageAspectRatio;
-  /** Pictures left today; null while the usage is unknown. */
   remaining: { count: number; limit: number } | null;
-  /** Why 🎨 cannot be used now (exam lock, offline, none left…). */
   lockedReason: string | null;
   onToggle: (active: boolean) => void;
   onRatioChange: (ratio: LavieImageAspectRatio) => void;
@@ -98,7 +92,7 @@ const ratioLabels: Record<LavieImageAspectRatio, TranslationKey> = {
   "9:16": "lavie.imageRatioPortrait",
 };
 
-/** The chip of an active 🎨 request: ratio radios, what is left, ✕. */
+// ImageModeChip hiển thị thẻ tùy chọn tỷ lệ khung hình và số lượt tạo ảnh còn lại trong ngày khi bật chế độ vẽ ảnh.
 function ImageModeChip({
   image,
   lockedID,
@@ -195,25 +189,14 @@ function ImageModeChip({
 }
 
 export interface LavieComposerProps {
-  /** LAVIE-02B: `+`, paste and drop of files; absent ⇒ text only. */
   attach?: LavieAttachControl | null;
-  /** Chips of the files and quote going with the next question. */
   attachments?: ReactNode;
-  /** Files are still being read or uploaded: sending waits. */
   filesBusy?: boolean;
-  /** A ready file or a quote: the question may have no text. */
   hasSources?: boolean;
   busy: boolean;
   deep: LavieDeepAllowance | null;
-  /** Why sending is blocked right now (offline, busy elsewhere…), if it is. */
   blockedReason?: string | null;
-  /**
-   * LAVIE-03B (02B follow-up): sending waits on what `notice` already says
-   * (the 429 countdown). The field points at that notice instead of
-   * repeating it in a second line.
-   */
   blockedByNotice?: boolean;
-  /** ID of the element in `notice` that explains the wait. */
   noticeID?: string;
   mode: LavieMode;
   notice?: ReactNode;
@@ -222,25 +205,17 @@ export interface LavieComposerProps {
   onSend: () => void;
   onStop: () => void;
   solveLocked: boolean;
-  /** LAVIE-04B: why "Full solution" is unavailable (class, exam…). */
   solveLockedReason?: string | null;
-  /** LAVIE-04B: extra composer tools (class documents) after `+`. */
   tools?: ReactNode;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   variant: "welcome" | "dock";
-  /** LAVIE-05B: voice controls, only while `lavie_voice` is on. */
   voice?: LavieComposerVoice | null;
-  /** LAVIE-06B: 🎨 picture generation, only while it is on. */
   image?: LavieComposerImage | null;
-  /**
-   * LAVIE-UI-REDESIGN-01: the context tray joined under the box (the studio's
-   * "Project or folder", ChatGPT's "Choose project · Files"): the class of a
-   * new chat and its documents.
-   */
   context?: ReactNode;
 }
 
+// LavieComposer kết xuất ô nhập câu hỏi, khay ngữ cảnh lớp học/tài liệu và thanh công cụ gửi/dừng luồng trả lời.
 export function LavieComposer({
   attach = null,
   attachments,
@@ -287,18 +262,15 @@ export function LavieComposer({
         : null;
   const canSend =
     !busy &&
-    // LAVIE-06B: a picture needs a description, and 🎨 must be usable.
     (imageActive ? !empty && !image?.lockedReason : !empty || hasSources) &&
     !tooLong &&
     !blockedReason &&
     !blockedByNotice &&
     !filesBusy &&
-    // LAVIE-05B: the question waits for the dictation to finish.
     !voice?.panel;
   const deepExhausted = deep !== null && deep.remaining === 0;
   const numbers = new Intl.NumberFormat(language === "vi" ? "vi-VN" : "en-US");
 
-  // Grows with its content up to 40% of the viewport, then scrolls inside.
   useLayoutEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
@@ -321,7 +293,6 @@ export function LavieComposer({
     if (canSend) onSend();
   };
 
-  // A picture pasted on its own becomes an attachment.
   const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!attach) return;
     const files = pastedFiles(event.clipboardData);
@@ -412,9 +383,6 @@ export function LavieComposer({
           </div>
         ) : (
           <div className="lavie-composer__bar">
-            {/* LAVIE-UI-REDESIGN-01 (AI studio order): `+` and the
-              tools on the left, mode, voice and send on the right; the DOM
-              order is the visual (and Tab) order. */}
             {attach && (
               <LavieAttachButton
                 disabledReason={attach.disabledReason}
@@ -441,7 +409,6 @@ export function LavieComposer({
                 className="lavie-composer__image"
                 data-tooltip={image.lockedReason ?? t("lavie.imageToggleLabel")}
                 onClick={() => {
-                  // Turning 🎨 off is always allowed; on only when usable.
                   if (!imageActive && image.lockedReason) {
                     setImageExplain(true);
                     return;
@@ -616,7 +583,6 @@ export function LavieComposer({
           {t("lavie.tooLong", { limit: numbers.format(LAVIE_TEXT_LIMIT) })}
         </p>
       )}
-      {/* The welcome screen shows the disclosure at the pane's bottom edge. */}
       {variant === "dock" && (
         <p className="lavie-composer__hint">{t("lavie.disclaimer")}</p>
       )}

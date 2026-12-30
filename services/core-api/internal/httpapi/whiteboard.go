@@ -1,3 +1,6 @@
+// Tệp whiteboard.go xử lý mặt phẳng điều khiển (Control Plane) cho công cụ Bảng trắng cộng tác trong phòng học:
+// tạo/mở tài liệu bảng trắng gắn với phòng học, cấp vé trao đổi kết nối WebSocket Yjs,
+// phân quyền vẽ/chỉ xem và quản lý bản chụp lưu trữ (snapshot), xuất/khôi phục bảng trắng.
 package httpapi
 
 import (
@@ -90,6 +93,7 @@ func whiteboardResponseHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// collection tạo mới hoặc liệt kê tài liệu bảng trắng thuộc quyền truy cập của người dùng.
 func (handlers whiteboardHandlers) collection(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		handlers.resolve(w, r)
@@ -124,6 +128,7 @@ func (handlers whiteboardHandlers) collection(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, status, result.Document)
 }
 
+// resolve tìm bảng trắng đang gắn với không gian phòng học trực tuyến hiện tại.
 func (handlers whiteboardHandlers) resolve(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, false)
 	if !ok {
@@ -142,6 +147,7 @@ func (handlers whiteboardHandlers) resolve(w http.ResponseWriter, r *http.Reques
 	writeJSON(handlers.logger, w, http.StatusOK, document)
 }
 
+// resource trả về trạng thái điều khiển và thế hệ hiện hành của tài liệu bảng trắng.
 func (handlers whiteboardHandlers) resource(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeWhiteboardMethodProblem(w, r, http.MethodGet)
@@ -159,6 +165,7 @@ func (handlers whiteboardHandlers) resource(w http.ResponseWriter, r *http.Reque
 	writeJSON(handlers.logger, w, http.StatusOK, document)
 }
 
+// capabilities trả về tập quyền thao tác bảng trắng (vẽ, điều phối, chỉ xem) của người tham dự.
 func (handlers whiteboardHandlers) capabilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeWhiteboardMethodProblem(w, r, http.MethodGet)
@@ -176,6 +183,7 @@ func (handlers whiteboardHandlers) capabilities(w http.ResponseWriter, r *http.R
 	writeJSON(handlers.logger, w, http.StatusOK, capabilities)
 }
 
+// transition thực hiện các chuyển đổi trạng thái bảng trắng (tạm dừng, tiếp tục, khóa vẽ, đóng bảng).
 func (handlers whiteboardHandlers) transition(operation string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -217,6 +225,7 @@ func (handlers whiteboardHandlers) transition(operation string) http.Handler {
 	})
 }
 
+// grantExchange cấp vé ủy quyền một lần ngắn hạn để trình duyệt bắt tay vào máy chủ đồng bộ WebSocket Yjs.
 func (handlers whiteboardHandlers) grantExchange(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeWhiteboardMethodProblem(w, r, http.MethodPost)
@@ -247,6 +256,7 @@ func (handlers whiteboardHandlers) grantExchange(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, http.StatusOK, credential)
 }
 
+// snapshots tạo hoặc liệt kê các bản chụp lưu mốc trạng thái của bảng trắng.
 func (handlers whiteboardHandlers) snapshots(w http.ResponseWriter, r *http.Request) {
 	principal, documentID, ok := handlers.resourcePrincipal(w, r, r.Method == http.MethodPost)
 	if !ok {
@@ -292,6 +302,7 @@ func (handlers whiteboardHandlers) snapshots(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// export xuất dữ liệu bảng trắng ra gói tệp an toàn để lưu trữ.
 func (handlers whiteboardHandlers) export(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeWhiteboardMethodProblem(w, r, http.MethodPost)
@@ -336,6 +347,7 @@ func (handlers whiteboardHandlers) validateImport(w http.ResponseWriter, r *http
 	writeJSON(handlers.logger, w, http.StatusOK, result)
 }
 
+// restore khôi phục nội dung bảng trắng từ một mốc bản chụp đã lưu trước đó.
 func (handlers whiteboardHandlers) restore(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeWhiteboardMethodProblem(w, r, http.MethodPost)
@@ -483,7 +495,6 @@ func (handlers whiteboardHandlers) writeProblem(w http.ResponseWriter, r *http.R
 		status, code = http.StatusServiceUnavailable, "whiteboard_artifact_unavailable"
 		title, detail = "Whiteboard artifact workflow unavailable", "Snapshot and export processing is not available in this environment."
 	case errors.Is(err, collaboration.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
-		// Keep the privacy-safe default.
 	default:
 		handlers.logger.Error(
 			"whiteboard request failed",

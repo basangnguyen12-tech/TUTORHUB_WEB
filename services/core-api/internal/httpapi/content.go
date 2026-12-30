@@ -1,3 +1,7 @@
+// Tệp content.go xử lý quy trình tải học liệu ba bước trực tiếp lên kho lưu trữ Backblaze B2:
+//  1. Tạo ý định tải tệp (Upload Intent) và kiểm tra hạn mức dung lượng của tổ chức.
+//  2. Cấp URL ký sẵn ngắn hạn (đơn phần hoặc đa phần Multipart) để trình duyệt đẩy thẳng tệp lên B2.
+//  3. Hoàn tất tải tệp (Finalize) sau khi máy chủ đối chiếu khớp kích thước, kiểu MIME và mã băm SHA-256.
 package httpapi
 
 import (
@@ -99,6 +103,7 @@ func fileResponseHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// createIntent khởi tạo bản ghi ý định tải tệp mới và kiểm tra quyền tải học liệu trong lớp học.
 func (handlers contentHandlers) createIntent(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -147,6 +152,7 @@ func (handlers contentHandlers) createIntent(w http.ResponseWriter, r *http.Requ
 	writeJSON(handlers.logger, w, status, result.File)
 }
 
+// resource trả về siêu dữ liệu chi tiết hoặc xóa mềm một tệp học liệu.
 func (handlers contentHandlers) resource(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -177,6 +183,7 @@ func (handlers contentHandlers) resource(w http.ResponseWriter, r *http.Request)
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
+// list liệt kê danh sách tệp học liệu của lớp học hoặc các tệp gần đây trong workspace.
 func (handlers contentHandlers) list(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -225,6 +232,7 @@ func (handlers contentHandlers) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(handlers.logger, w, http.StatusOK, response)
 }
 
+// finalize đối chiếu siêu dữ liệu thực tế trên B2 (kích thước, kiểu tệp, SHA-256) để kích hoạt tệp cho lớp sử dụng.
 func (handlers contentHandlers) finalize(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -267,6 +275,7 @@ func (handlers contentHandlers) finalize(w http.ResponseWriter, r *http.Request)
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
+// uploadCapability cấp URL ký sẵn có thời hạn ngắn để trình duyệt tải thẳng tệp đơn lên Backblaze B2.
 func (handlers contentHandlers) uploadCapability(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -306,6 +315,7 @@ func (handlers contentHandlers) uploadCapability(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, http.StatusOK, capability)
 }
 
+// downloadCapability kiểm tra quyền đọc học liệu của thành viên và cấp URL ký sẵn để tải hoặc xem tệp PDF.
 func (handlers contentHandlers) downloadCapability(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -336,6 +346,7 @@ func (handlers contentHandlers) downloadCapability(w http.ResponseWriter, r *htt
 	writeJSON(handlers.logger, w, http.StatusOK, capability)
 }
 
+// multipartCollection khởi tạo phiên tải lên phân mảnh (Multipart Upload) cho các tệp học liệu dung lượng lớn.
 func (handlers contentHandlers) multipartCollection(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -362,6 +373,7 @@ func (handlers contentHandlers) multipartCollection(w http.ResponseWriter, r *ht
 	writeJSON(handlers.logger, w, http.StatusCreated, upload)
 }
 
+// multipartPartCapability cấp URL ký sẵn cho từng mảnh dữ liệu trong phiên tải lên đa phần.
 func (handlers contentHandlers) multipartPartCapability(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -402,6 +414,7 @@ func (handlers contentHandlers) multipartPartCapability(w http.ResponseWriter, r
 	writeJSON(handlers.logger, w, http.StatusOK, capability)
 }
 
+// multipartComplete ghép các mảnh đã tải trên B2 và hoàn tất xác minh tệp học liệu.
 func (handlers contentHandlers) multipartComplete(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -442,6 +455,7 @@ func (handlers contentHandlers) multipartComplete(w http.ResponseWriter, r *http
 	writeJSON(handlers.logger, w, http.StatusOK, result)
 }
 
+// multipartAbort hủy phiên tải lên đa phần đang dở và giải phóng các mảnh tạm trên kho lưu trữ.
 func (handlers contentHandlers) multipartAbort(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)

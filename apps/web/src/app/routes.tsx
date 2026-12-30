@@ -1,4 +1,8 @@
-/* eslint-disable react-refresh/only-export-components -- The exported route configuration is intentionally colocated with its guard. */
+/* eslint-disable react-refresh/only-export-components -- Cấu hình định tuyến được đặt chung tệp với các thành phần bảo vệ quyền truy cập tuyến đường. */
+// Tệp routes.tsx định nghĩa sơ đồ định tuyến trung tâm của ứng dụng Web (React Router):
+//   - Tách gói tải lười (lazy-loading) cho các phân hệ nặng như Đăng nhập, Lịch, Tin nhắn, Phòng học WebRTC.
+//   - Bảo vệ các tuyến đường cần đăng nhập (ProtectedRoute), cần workspace đang hoạt động (WorkspaceRoute)
+//     và kiểm tra quyền hạn/cờ tính năng trước khi hiển thị trang.
 
 import { Navigate, Outlet, type RouteObject, useLocation } from "react-router";
 import type { CurrentUser } from "@tutorhub/api-client";
@@ -103,10 +107,10 @@ export interface NavigationItem {
   labelKey: TranslationKey;
   requiredPermission?: CurrentUser["permissions"][number];
   showInSidebar?: boolean;
-  /** AUTH-09B: usable without an active workspace (account settings). */
   tenantless?: boolean;
 }
 
+// navigationItems khai báo danh sách các mục điều hướng chính trên thanh bên ứng dụng.
 export const navigationItems: readonly NavigationItem[] = [
   { to: "/app/home", labelKey: "nav.home" },
   {
@@ -125,31 +129,19 @@ export const navigationItems: readonly NavigationItem[] = [
   { to: "/app/settings", labelKey: "nav.settings", tenantless: true },
 ];
 
-/**
- * LAVIE-UI-REDESIGN-01: the Lavie AI studio entry (Teams-style dual entry:
- * this sidebar item plus the row pinned above the conversation list). It is
- * not in `navigationItems` because the tenant's `lavie_ai` capability, not a
- * permission, decides whether it shows; `AppSidebar` places it after
- * Messages. The path is repeated here so the entry chunk never imports
- * `features/lavie`.
- */
+// LAVIE_NAVIGATION_ITEM là mục điều hướng dẫn thẳng vào không gian trợ lý học thuật Lavie AI.
 export const LAVIE_NAVIGATION_ITEM: NavigationItem = {
   to: "/app/messages/lavie",
   labelKey: "nav.lavie",
 };
 
-/** `/app/messages/lavie` and its threads (`/app/messages/lavie/:threadId`). */
+// isLaviePath kiểm tra đường dẫn hiện tại có thuộc không gian Lavie AI hay không.
 export function isLaviePath(pathname: string) {
   const base = LAVIE_NAVIGATION_ITEM.to;
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-/**
- * AUTH-09B: paths that work without an active workspace, so a session that
- * has none (no membership yet, or an AAL1 `org_admin` whose workspace the
- * server hides under `AUTH_REQUIRE_ADMIN_MFA`) can still reach account
- * settings and set up two-step verification.
- */
+// isTenantlessPath xác định các trang vẫn cho phép mở khi người dùng chưa chọn hoặc chưa có workspace (ví dụ Thiết lập tài khoản).
 export function isTenantlessPath(pathname: string) {
   return navigationItems.some(
     (item) =>
@@ -158,6 +150,7 @@ export function isTenantlessPath(pathname: string) {
   );
 }
 
+// getVisibleNavigationItems lọc danh sách mục thanh bên theo quyền hạn thực tế của người dùng đang đăng nhập.
 export function getVisibleNavigationItems(
   permissions: CurrentUser["permissions"],
   { hasActiveTenant = true }: { hasActiveTenant?: boolean } = {},
@@ -171,6 +164,7 @@ export function getVisibleNavigationItems(
   );
 }
 
+// ProtectedRoute chặn người dùng chưa đăng nhập và chuyển hướng về trang /sign-in.
 function ProtectedRoute() {
   const session = useSession();
   const location = useLocation();
@@ -194,6 +188,7 @@ function ProtectedRoute() {
   return <Outlet />;
 }
 
+// WorkspaceRoute yêu cầu người dùng phải có workspace đang hoạt động hoặc điều hướng sang màn hình chọn/tạo tổ chức.
 function WorkspaceRoute() {
   const session = useSession();
   const location = useLocation();
@@ -202,8 +197,6 @@ function WorkspaceRoute() {
   if (!currentUser) {
     return <AuthenticationErrorPage />;
   }
-  // Account settings never need a workspace (AUTH-09B): this is where a
-  // workspace-less or AAL1 administrator session enables 2FA or a passkey.
   if (!currentUser.active_tenant && isTenantlessPath(location.pathname)) {
     return <Outlet />;
   }
@@ -217,6 +210,7 @@ function WorkspaceRoute() {
   return <Outlet />;
 }
 
+// PermissionRoute kiểm tra quyền cụ thể (ví dụ tenant.view) trước khi cho phép mở trang quản trị.
 function PermissionRoute({
   permission,
 }: {
@@ -308,6 +302,7 @@ function throwSystemError(): never {
   });
 }
 
+// createAppRoutes khởi tạo toàn bộ cây tuyến đường công khai và nội bộ của ứng dụng TutorHub.
 export function createAppRoutes(): RouteObject[] {
   return [
     {
@@ -344,8 +339,6 @@ export function createAppRoutes(): RouteObject[] {
                   path: "messages",
                   element: <ConversationsPage />,
                 },
-                // LAVIE-01B: the same page element, so moving between the
-                // welcome screen and a thread never unmounts the chat.
                 {
                   path: "messages/lavie",
                   element: <ConversationsPage />,
@@ -414,9 +407,6 @@ export function createAppRoutes(): RouteObject[] {
               errorElement: <RouteErrorBoundary />,
             },
             {
-              // PREJOIN-UX-01: a focused full-viewport studio with its own thin
-              // header (back link, brand, workspace, language) instead of the
-              // sidebar AppShell, matching the room stage it hands off to.
               path: "media/spaces/:spaceId/prejoin",
               element: <MediaSpacePreJoinPage />,
               errorElement: <RouteErrorBoundary />,
@@ -451,7 +441,6 @@ export function createAppRoutes(): RouteObject[] {
       ),
     },
     {
-      // Public on purpose: the user may need to sign in on this screen.
       path: "/account-link",
       element: (
         <Suspense fallback={<LoadingScreen />}>
@@ -460,7 +449,6 @@ export function createAppRoutes(): RouteObject[] {
       ),
     },
     {
-      // Public: a new Facebook identity verifies an email before any session.
       path: "/complete-registration",
       element: (
         <Suspense fallback={<LoadingScreen />}>
@@ -469,7 +457,6 @@ export function createAppRoutes(): RouteObject[] {
       ),
     },
     {
-      // Public receipt URL handed to Meta's data deletion callback.
       path: "/legal/data-deletion",
       element: (
         <Suspense fallback={<LoadingScreen />}>

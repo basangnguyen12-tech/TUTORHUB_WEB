@@ -1,3 +1,7 @@
+// Tệp AppShell.tsx dựng khung bố cục chung (Layout Shell) cho toàn bộ các trang sau khi đăng nhập:
+// kết nối thanh điều hướng bên trái (AppSidebar), phím tắt toàn cục (Ctrl+K mở tìm kiếm nhanh, Ctrl+B thu gọn thanh bên),
+// hộp thoại Trợ giúp & phím tắt và vùng hiển thị nội dung trang con có khung tải lười mượt mà.
+
 import { Button, IconButton } from "@tutorhub/ui";
 import { Building2, Menu, RefreshCw, X } from "lucide-react";
 import {
@@ -46,17 +50,13 @@ import { RouteProgressBar } from "./RouteProgressBar";
 import { StepUpAuthDialog } from "./StepUpAuthDialog";
 import { SystemSettingsProvider } from "./SystemSettingsCard";
 
-// NAV-SIDEBAR-SAAS-04: loaded on first use to keep the entry chunk lean.
 const WorkspaceCommandDialog = lazy(() => import("./WorkspaceCommandDialog"));
 const SidebarHelpDialog = lazy(() => import("./SidebarHelpDialog"));
 
-/**
- * Typing targets keep their own Ctrl/⌘ shortcuts (bold in the chat composer,
- * code editors), so the shell's sidebar shortcut never fires inside them.
- */
 const EDITABLE_TARGET =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], .cm-editor';
 
+// isEditableTarget kiểm tra tiêu điểm bàn phím có đang nằm trong ô nhập liệu hoặc trình soạn mã hay không để tránh đè phím tắt.
 function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
   return (
@@ -65,7 +65,7 @@ function isEditableTarget(target: EventTarget | null) {
   );
 }
 
-/** A plain Ctrl/⌘ + `key` chord (no Alt, Shift, IME or auto-repeat). */
+// isModifierChord kiểm tra tổ hợp phím tắt Ctrl/Cmd + phím chữ cái chuẩn.
 function isModifierChord(event: KeyboardEvent, key: string) {
   return (
     !event.defaultPrevented &&
@@ -78,7 +78,6 @@ function isModifierChord(event: KeyboardEvent, key: string) {
   );
 }
 
-/** Same threshold as the drawer media query in styles.css. */
 const COMPACT_SIDEBAR_QUERY = "(max-width: 680px)";
 
 function subscribeCompactSidebar(onChange: () => void) {
@@ -95,7 +94,7 @@ function getCompactSidebarSnapshot() {
   );
 }
 
-/** True while the sidebar renders as the mobile drawer. */
+// useCompactSidebar theo dõi kích thước màn hình để chuyển thanh bên sang dạng ngăn kéo trên điện thoại (≤ 680px).
 function useCompactSidebar() {
   return useSyncExternalStore(
     subscribeCompactSidebar,
@@ -104,6 +103,7 @@ function useCompactSidebar() {
   );
 }
 
+// AppShell điều phối khung ứng dụng chính, trạng thái thanh bên, tìm kiếm nhanh Ctrl+K và khu vực hiển thị trang hiện hành.
 export function AppShell() {
   const { t } = useI18n();
   const session = useSession();
@@ -135,7 +135,6 @@ export function AppShell() {
   const restoreMenuFocus = useRef(false);
   const activeTenant = session.currentUser?.active_tenant;
   const currentUserID = session.currentUser?.user.id;
-  // AUTH-09B: without an active workspace only account settings render here.
   const visibleNavigationItems = getVisibleNavigationItems(
     session.currentUser?.permissions ?? [],
     { hasActiveTenant: Boolean(activeTenant) },
@@ -147,9 +146,6 @@ export function AppShell() {
   );
   const notificationEnabled =
     tenantCapabilities.data?.features.in_app_notifications?.enabled === true;
-  // LAVIE-UI-REDESIGN-01: the Lavie AI sidebar item, fail closed (hidden
-  // while capabilities load, on error and whenever `lavie_ai` is off). The
-  // studio route keeps its own gate; nothing from `features/lavie` loads here.
   const lavieEnabled =
     Boolean(activeTenant) &&
     !tenantCapabilities.isError &&
@@ -165,8 +161,6 @@ export function AppShell() {
     timezone: session.currentUser?.user.timezone,
     userID: currentUserID,
   });
-  // Language, connection, notifications and sign-out live in Settings >
-  // System now; the shell only tells that card whether notifications apply.
   const systemSettings = useMemo(
     () => ({ notificationTenantID }),
     [notificationTenantID],
@@ -227,8 +221,6 @@ export function AppShell() {
 
   const onLaviePage = lavieEnabled && isLaviePath(location.pathname);
 
-  // Ctrl/⌘ B folds the desktop sidebar unless a dialog or menu holds the
-  // keyboard or focus is in a typing target (bold in the composer).
   useEffect(() => {
     if (isCompact) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -249,8 +241,6 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isCompact, sidebarCollapsed, updateSidebarCollapsed]);
 
-  // Ctrl/⌘ K opens the command menu (and closes it again). The Lavie studio
-  // keeps the chord for its own thread search (ADR-0052 D2).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isModifierChord(event, "k") || onLaviePage) return;
@@ -267,13 +257,11 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [commandOpen, onLaviePage, openCommand]);
 
-  // The drawer only exists on narrow screens; widening the window closes it.
   if (wasCompact !== isCompact) {
     setWasCompact(isCompact);
     if (!isCompact) setIsNavigationOpen(false);
   }
 
-  // Focus goes back to the toggle once `inert` has left the workspace column.
   useEffect(() => {
     if (!isNavigationOpen && restoreMenuFocus.current) {
       restoreMenuFocus.current = false;
@@ -325,8 +313,6 @@ export function AppShell() {
       />
 
       <div className="app-workspace" inert={drawerActive || undefined}>
-        {/* Phones only (the sidebar is a drawer there): the drawer toggle and
-            the page name. Desktop has no top bar, so pages get the height. */}
         <header className="app-topbar">
           <div className="app-topbar__context">
             <IconButton
@@ -438,10 +424,6 @@ export function AppShell() {
             </section>
           )}
           <SystemSettingsProvider value={systemSettings}>
-            {/* LOADING-UX-01: a page chunk loading on first paint shows the
-                skeleton here instead of replacing the whole shell. Later
-                navigations run in a transition and keep the current page
-                up while the progress bar runs. */}
             <Suspense fallback={<PageSkeleton />}>
               <Outlet />
             </Suspense>
@@ -451,8 +433,6 @@ export function AppShell() {
 
       <StepUpAuthDialog {...stepUp.dialog} />
 
-      {/* Each lazy dialog has its own boundary, so loading one never hides
-          the other. */}
       <Suspense fallback={null}>
         {commandMounted && (
           <WorkspaceCommandDialog

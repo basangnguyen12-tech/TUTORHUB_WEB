@@ -1,3 +1,7 @@
+// Tệp main.ts là điểm khởi động của dịch vụ đồng bộ cộng tác thời gian thực (tutorhub-whiteboard-runtime):
+// nạp cấu hình môi trường, mở kết nối CSDL và kho lưu trữ B2, khởi chạy máy chủ WebSocket Hocuspocus/Yjs
+// phục vụ đồng thời Bảng trắng, Trình chiếu PDF và Không gian mã nguồn cộng tác, kèm cơ chế đóng an toàn khi nhận tín hiệu dừng.
+
 import { pathToFileURL } from "node:url";
 import { B2ArtifactObjectStore } from "./artifactObjectStore.js";
 import { ArtifactQueueError, PostgresArtifactQueue } from "./artifactQueue.js";
@@ -17,6 +21,7 @@ import { createCollaborationRuntime } from "./runtimeServer.js";
 import { B2PortableSnapshotStore } from "./snapshotStore.js";
 import { JsonSafeLogger } from "./telemetry.js";
 
+// run khởi tạo toàn bộ kết nối hạ tầng, bật cổng lắng nghe WebSocket/HTTP nội bộ và xử lý đóng dịch vụ an toàn.
 export async function run(): Promise<void> {
   if (process.versions.node !== RUNTIME_VERSIONS.node) {
     throw new Error("runtime_node_version_mismatch");
@@ -90,6 +95,7 @@ export async function run(): Promise<void> {
   process.once("SIGTERM", () => void shutdown());
 }
 
+// startupFailureCode phân loại mã lỗi khởi động để ghi nhận chẩn đoán vận hành mà không làm lộ thông tin nhạy cảm.
 export function startupFailureCode(error: unknown): string {
   if (error instanceof RuntimeConfigurationError) return error.code;
   if (error instanceof ProviderAuthorityGuardError) return error.code;

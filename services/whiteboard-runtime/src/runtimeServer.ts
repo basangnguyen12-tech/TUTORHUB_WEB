@@ -1,3 +1,8 @@
+// Tệp runtimeServer.ts cài đặt máy chủ đồng bộ trạng thái tài liệu cộng tác Yjs CRDT qua WebSocket:
+//   - Xác thực vé kết nối một lần với Core API, kiểm tra lại quyền thuê bao để chặn lỗ hổng TOCTOU.
+//   - Tách ngân sách dung lượng độc lập cho 3 loại tài liệu: Bảng trắng, Mã nguồn cộng tác và Chú thích PDF.
+//   - Kiểm soát quyền ghi/chỉ xem trên từng khung đồng bộ Yjs, lọc sạch dữ liệu con trỏ (awareness) và lưu bản chụp định kỳ.
+
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Server, type Connection } from "@hocuspocus/server";
@@ -79,6 +84,7 @@ class RuntimeSocketError extends Error {
   }
 }
 
+// createCollaborationRuntime khởi tạo máy chủ Hocuspocus/WebSocket cùng toàn bộ chốt kiểm quyền, hạn mức và lưu trữ Yjs.
 export function createCollaborationRuntime(
   config: RuntimeConfig,
   dependencies: RuntimeDependencies,
@@ -103,8 +109,6 @@ export function createCollaborationRuntime(
     config.maxDocumentBytes,
     config.maxUpdateBytes,
   );
-  // ROOM-TOOLS-CODE-02A: `code.workspace.v1` documents get a separate,
-  // stricter budget so code traffic can never consume whiteboard headroom.
   const codeMaxUpdateBytes = Math.min(
     CODE_WORKSPACE_MAX_UPDATE_BYTES,
     config.maxUpdateBytes,
@@ -113,8 +117,6 @@ export function createCollaborationRuntime(
     Math.min(CODE_WORKSPACE_MAX_DOCUMENT_BYTES, config.maxDocumentBytes),
     codeMaxUpdateBytes,
   );
-  // ROOM-TOOLS-FILES-02A: `pdf.annotations.v1` documents get their own
-  // 1 MiB / 32 KiB budget, isolated from whiteboard and code headroom.
   const pdfMaxUpdateBytes = Math.min(
     PDF_ANNOTATIONS_MAX_UPDATE_BYTES,
     config.maxUpdateBytes,
@@ -235,10 +237,6 @@ export function createCollaborationRuntime(
         ) {
           throw new RuntimeSocketError("grant_denied");
         }
-        // Close the exchange -> admission TOCTOU window. A revoke can land
-        // after the one-time credential is consumed but before this socket is
-        // reserved. Revalidate the exact authority lease synchronously so a
-        // revoked or unreachable control plane can never fail open.
         const validLeases = await dependencies.controlPlane.validateScopes([
           scope,
         ]);
@@ -388,11 +386,6 @@ export function createCollaborationRuntime(
       }
     },
     async beforeSync({ context, document, documentName, payload, type }) {
-      // y-protocols sync: 0 = SyncStep1 (state vector), 1 = SyncStep2 (diff),
-      // 2 = Update. Every client answers the server's SyncStep1 with a
-      // SyncStep2 that is usually empty or already contained in the document;
-      // that handshake frame carries no mutation and must not be treated as a
-      // write, otherwise view-only and read_only-mode readers are dropped.
       const isReadOnlySync =
         type === 0 ||
         (type === 1 &&
@@ -688,23 +681,18 @@ export function createCollaborationRuntime(
   };
 }
 
+// connectionKey tạo khóa định danh duy nhất cho mỗi cặp kết nối WebSocket và tài liệu đang mở.
 function connectionKey(socketId: string, documentName: string): string {
   return `${socketId}:${documentName}`;
 }
 
-/**
- * A SyncStep2 payload is non-mutating when every struct and delete it carries
- * is already present in the authoritative document. Oversized or malformed
- * payloads are never classified as read-only so they stay on the write path
- * (capability check, tenant operation quota and document budget).
- */
+// isNonMutatingSyncStep2 nhận diện khung bắt tay SyncStep2 rỗng hoặc không làm đổi dữ liệu để người chỉ xem không bị ngắt kết nối.
 export function isNonMutatingSyncStep2(
   document: Y.Doc,
   payload: Uint8Array,
   maxBytes: number,
 ): boolean {
   if (payload.byteLength > maxBytes) return false;
-  // Standard empty Yjs V1 update: zero struct clients, zero delete-set clients.
   if (payload.byteLength === 2 && payload[0] === 0 && payload[1] === 0) {
     return true;
   }
@@ -715,6 +703,7 @@ export function isNonMutatingSyncStep2(
   }
 }
 
+// rollbackPendingDocument thu hồi bộ nhớ tài liệu đang nạp dở nếu bước khởi tạo ban đầu thất bại.
 function rollbackPendingDocument(
   connections: Map<string, ActiveConnection>,
   documentName: string,
@@ -767,6 +756,7 @@ const FORBIDDEN_AWARENESS_FIELDS = [
   "tenantId",
 ] as const;
 
+// sanitizeAwarenessStates lọc bỏ các trường nhạy cảm khỏi gói tin trạng thái con trỏ trước khi phát cho phòng học.
 function sanitizeAwarenessStates(
   states: Map<number, Record<string, unknown>>,
   scope: CollaborationScope,
@@ -831,6 +821,7 @@ function policyDenial(error: RuntimePolicyError): {
   }
 }
 
+// closeWriters ngắt quyền ghi hoặc đóng kết nối của các phiên vừa bị giảng viên thu hồi quyền chỉnh sửa.
 function closeWriters(
   connections: Map<string, ActiveConnection>,
   mode: RuntimeMode,
@@ -847,6 +838,7 @@ function closeWriters(
   }
 }
 
+// closeInvalidScopes đóng ngay các kết nối WebSocket không còn khớp phạm vi phiên phòng học hợp lệ.
 function closeInvalidScopes(
   connections: Map<string, ActiveConnection>,
   validLeases: Set<string>,
@@ -863,6 +855,7 @@ function closeInvalidScopes(
   }
 }
 
+// handleHttpRequest phục vụ các điểm cuối kiểm tra sức khỏe (/live, /ready) và lệnh điều khiển nội bộ từ Core API.
 async function handleHttpRequest(
   request: IncomingMessage,
   response: ServerResponse,

@@ -1,3 +1,8 @@
+// Tệp ProfileSettingsPage.tsx cài đặt trang Thiết lập tài khoản & Bảo mật (/app/settings):
+//   - Khối tổng quan mức bảo vệ tài khoản (vòng trạng thái các lớp bảo vệ: Email, Mật khẩu, 2FA TOTP, Passkey) và tải lên/xóa ảnh đại diện.
+//   - Thiết lập ngôn ngữ tiếng Việt/tiếng Anh, giao diện Sáng/Tối, đổi mật khẩu, liên kết Google/Microsoft,
+//     quản lý khóa sinh trắc học Passkey, xác thực hai bước và thu hồi các phiên thiết bị đang đăng nhập.
+
 import {
   APIRequestError,
   type AccountSecurityResponse,
@@ -122,9 +127,7 @@ type RequestStepUp = (
   options?: StepUpRequestOptions,
 ) => void;
 
-/** Client-side floor only; the server enforces the deployment policy. */
 const DEFAULT_PASSWORD_MIN_LENGTH = 8;
-/** Upper bound for client-side Retry-After locks; the server stays authoritative. */
 const MAX_RETRY_AFTER_SECONDS = 3600;
 
 interface ProfileFormErrors {
@@ -148,6 +151,7 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
+// ProfileDetailsForm xử lý cập nhật tên hiển thị, múi giờ, tải lên ảnh đại diện mới hoặc gỡ ảnh đại diện hiện tại.
 function ProfileDetailsForm({ user }: { user: UserProfile }) {
   const { t } = useI18n();
   const session = useSession();
@@ -293,7 +297,7 @@ function ProfileDetailsForm({ user }: { user: UserProfile }) {
       }
       setFeedback(t("profile.saved"));
     } catch {
-      // Mutation state renders the actionable error below the form.
+      // Lỗi cập nhật hồ sơ đã được trạng thái mutation hiển thị trực tiếp trên biểu mẫu.
     }
   }
 
@@ -511,9 +515,6 @@ function classifyPasswordError(error: unknown): PasswordErrorOutcome {
         ? { field: "current", key: "profile.passwordInvalidCurrent" }
         : { failure: { kind: "reauth" } };
     case 403:
-      // `auth_recent_authentication_required` (or a legacy 403 without a
-      // code) means the session is older than the 10-minute step-up window;
-      // AUTH-09A `auth_assurance_required` needs an AAL2 factor instead.
       return code === "auth_verified_email_required"
         ? { failure: { kind: "verifiedEmail" } }
         : {
@@ -551,6 +552,7 @@ interface PasswordFormProps {
   status: MyPasswordStatusResponse;
 }
 
+// PasswordForm xử lý biểu mẫu đặt hoặc đổi mật khẩu có kiểm tra độ dài và tự động yêu cầu xác thực lại nếu phiên đã quá 10 phút.
 function PasswordForm({
   dateFormatter,
   onRequestStepUp,
@@ -590,7 +592,6 @@ function PasswordForm({
     if (hasPassword && !current) {
       errors.current = "profile.passwordCurrentRequired";
     }
-    // Count code points like the server (which counts runes after NFKC).
     if (Array.from(next).length < minLength) {
       errors.next = "profile.passwordTooShort";
     } else if (hasPassword && next === current) {
@@ -602,8 +603,6 @@ function PasswordForm({
   }
 
   function reauthenticate() {
-    // Native-only deployments have no portal to step up through: sign out so
-    // the user logs in again on /sign-in, then returns here within 10 minutes.
     if (providersQuery.data?.oidc_default_enabled) {
       session.signIn("/app/settings");
     } else {
@@ -611,10 +610,6 @@ function PasswordForm({
     }
   }
 
-  /**
-   * Sends one validated payload. After a step-up the same payload is sent
-   * again, so the user does not retype the form.
-   */
   async function submitPassword(
     payload: MyPasswordUpdateRequest,
     wasSet: boolean,
@@ -651,7 +646,6 @@ function PasswordForm({
       return;
     }
 
-    // Never keep a password in memory longer than the request needs it.
     setCurrent("");
     setNext("");
     setConfirm("");
@@ -853,6 +847,7 @@ function PasswordForm({
   );
 }
 
+// PasswordSettingsCard hiển thị thẻ trạng thái mật khẩu và mở biểu mẫu thay đổi mật khẩu.
 function PasswordSettingsCard({
   dateFormatter,
   onRequestStepUp,
@@ -926,9 +921,6 @@ function PasswordSettingsCard({
   );
 }
 
-/* ---------- AUTH-04B: security overview, sign-in methods, devices ---------- */
-
-/** Largest delay `setTimeout` accepts. */
 const MAX_TIMER_MS = 2_147_483_647;
 
 function boundedRetryAfter(seconds: number | undefined) {
@@ -937,7 +929,6 @@ function boundedRetryAfter(seconds: number | undefined) {
     : 0;
 }
 
-/** Counts down from a value fixed at mount (key the caller to restart). */
 function useCountdownFrom(initialSeconds: number) {
   const [remaining, setRemaining] = useState(initialSeconds);
 
@@ -952,7 +943,6 @@ function useCountdownFrom(initialSeconds: number) {
   return remaining;
 }
 
-/** True while `iso` lies in the future; flips once the instant passes. */
 function useStillFuture(iso: string | null | undefined) {
   const [lapsed, setLapsed] = useState<string | null>(null);
   const valid = Boolean(iso) && Number.isFinite(Date.parse(iso ?? ""));
@@ -978,7 +968,6 @@ interface SecurityQueryErrorProps {
   title: string;
 }
 
-/** Shared error, forbidden and Retry-After view for the security queries. */
 function SecurityQueryError({
   description,
   error,
@@ -1041,7 +1030,6 @@ const OAUTH_PROVIDER_NAMES: Readonly<Record<string, string>> = {
 
 type LoginMethodIdentity = MyLoginMethodsResponse["identities"][number];
 
-/** Google's documented issuer spellings (fallback for servers without a slug). */
 const GOOGLE_ISSUERS: ReadonlySet<string> = new Set([
   "https://accounts.google.com",
   "accounts.google.com",
@@ -1053,17 +1041,12 @@ const IDENTITY_PROVIDER_KEYS: Readonly<Record<string, TranslationKey>> = {
   microsoft: "profile.identityProviderMicrosoft",
 };
 
-/** Federated slugs stored as kind "oidc" identities (AUTH-05/06/07). */
 const OIDC_KIND_PROVIDER_SLUGS: ReadonlySet<string> = new Set([
   "facebook",
   "google",
   "microsoft",
 ]);
 
-/**
- * `/me/identities` names the provider by registry slug (AUTH-06A). Legacy
- * OIDC identities (slug `oidc`) and older servers fall back to the issuer.
- */
 function identityProviderLabel(
   identity: Pick<ExternalIdentity, "provider" | "provider_slug">,
   t: (key: TranslationKey, values?: Record<string, string | number>) => string,
@@ -1078,7 +1061,6 @@ function identityProviderLabel(
   return identity.provider;
 }
 
-/** An address that breaks after its "@" once the line is too short for it. */
 function EmailText({ children }: { children: string }) {
   const domainAt = children.indexOf("@") + 1;
   return (
@@ -1090,17 +1072,11 @@ function EmailText({ children }: { children: string }) {
   );
 }
 
-/** The provider an identity belongs to, when its own mark can be shown. */
 function identityBrand(slug: string | null | undefined, issuer?: string) {
   if (slug && OIDC_KIND_PROVIDER_SLUGS.has(slug)) return slug;
   return issuer && GOOGLE_ISSUERS.has(issuer) ? "google" : null;
 }
 
-/**
- * The official provider marks, unaltered and always on white as their brand
- * guidelines ask (the same drawings as the sign-in buttons). Any other way
- * to sign in gets a plain glyph.
- */
 function IdentityMark({
   brand,
   icon: Icon,
@@ -1161,8 +1137,6 @@ function loginMethodLabel(
   identity: LoginMethodIdentity,
   t: (key: TranslationKey, values?: Record<string, string | number>) => string,
 ) {
-  // AUTH-05/06/07 store Google, Facebook and Microsoft as kind "oidc" with
-  // their slug.
   const slug = identity.provider_slug;
   if (slug && OIDC_KIND_PROVIDER_SLUGS.has(slug)) {
     return t("security.kindOauth", {
@@ -1195,7 +1169,6 @@ const SESSION_AUTH_METHOD_KEYS: Readonly<Record<string, TranslationKey>> = {
   oidc: "security.authMethodFederated",
   passkey: "security.authMethodPasskey",
   password: "security.authMethodPassword",
-  // AUTH-10B: a session opened with an SMS code.
   phone_otp: "security.authMethodPhone",
   pwd: "security.authMethodPassword",
   totp: "security.authMethodTotp",
@@ -1206,17 +1179,12 @@ function sessionMethodsText(
   methods: readonly string[],
   t: (key: TranslationKey) => string,
 ) {
-  // Internal method codes never reach the UI: unknown ones get a generic name.
   const labels = methods.map((method) =>
     t(SESSION_AUTH_METHOD_KEYS[method] ?? "security.authMethodUnknown"),
   );
   return [...new Set(labels)].join(", ");
 }
 
-/**
- * Renders a translated line whose `{date}` placeholder becomes a semantic
- * <time> element, wherever the language places it.
- */
 function DateLine({
   formatter,
   template,
@@ -1236,6 +1204,7 @@ function DateLine({
   );
 }
 
+// LoginMethodsList liệt kê các phương thức đăng nhập đã liên kết với tài khoản (Email, Google, Microsoft, Điện thoại).
 function LoginMethodsList({
   dateFormatter,
 }: {
@@ -1266,7 +1235,6 @@ function LoginMethodsList({
 
   const { identities, password } = loginMethodsQuery.data;
   const passkeyCount = loginMethodsQuery.data.passkey_count ?? 0;
-  // AUTH-10B: the phone identity is described by its masked number.
   const phone = loginMethodsQuery.data.phone ?? null;
   if (!password.has_password && identities.length === 0 && passkeyCount === 0) {
     return (
@@ -1393,6 +1361,7 @@ function LoginMethodsList({
   );
 }
 
+// SecurityOverviewCard tổng hợp tình trạng bảo mật hiện tại và các phương thức đăng nhập của tài khoản.
 function SecurityOverviewCard({
   dateFormatter,
   onRequestStepUp,
@@ -1588,7 +1557,6 @@ function SecurityOverviewCard({
   );
 }
 
-/** One protection: green once it guards the account, plain until then. */
 function SecurityStatusItem({
   children,
   icon: Icon,
@@ -1664,6 +1632,7 @@ function useSessionFailureText() {
   };
 }
 
+// DeviceSessionsCard liệt kê toàn bộ thiết bị/trình duyệt đang đăng nhập và cho phép đăng xuất từ xa từng phiên hoặc mọi phiên khác.
 function DeviceSessionsCard({
   dateFormatter,
 }: {
@@ -1686,7 +1655,6 @@ function DeviceSessionsCard({
 
   const sessions = useMemo(() => {
     const list = sessionsQuery.data?.sessions ?? [];
-    // Keep the server's recency order but list this device first.
     return [
       ...list.filter((item) => item.is_current),
       ...list.filter((item) => !item.is_current),
@@ -1696,7 +1664,6 @@ function DeviceSessionsCard({
   const deviceName = (item: MySession) =>
     item.device_label?.trim() || t("security.sessionUnknownDevice");
 
-  /** Returns true when the targeted session no longer exists. */
   function applyFailure(
     error: unknown,
     target: (value: SessionFailure | null) => void,
@@ -1723,7 +1690,6 @@ function DeviceSessionsCard({
     } catch (error) {
       if (!applyFailure(error, setFailure)) return;
     }
-    // The row and its button are gone: keep keyboard focus inside the card.
     headingRef.current?.focus();
   }
 
@@ -1963,7 +1929,6 @@ function DeviceSessionsCard({
   );
 }
 
-/** A phone or a computer, read off the server's device label. */
 function DeviceIcon({ label }: { label: string | null }) {
   if (!label) return <MonitorSmartphone />;
   return /iphone|ipad|android|mobile|phone/i.test(label) ? (
@@ -1972,8 +1937,6 @@ function DeviceIcon({ label }: { label: string | null }) {
     <Monitor />
   );
 }
-
-/* ---------- AUTH-08B: passkeys ---------- */
 
 type PasskeyFailure =
   | { kind: "lastMethod" }
@@ -1995,7 +1958,6 @@ const PASSKEY_LABEL_ERRORS: Readonly<
   tooLong: "passkeys.nameTooLong",
 };
 
-/** Server problems and browser ceremony errors; a closed prompt is "cancelled". */
 function classifyPasskeyError(error: unknown): PasskeyFailure | "cancelled" {
   if (error instanceof APIRequestError) {
     const code = error.problem?.code;
@@ -2003,7 +1965,6 @@ function classifyPasskeyError(error: unknown): PasskeyFailure | "cancelled" {
       case 400:
         return { kind: "invalidName" };
       case 403: {
-        // AUTH-09A: with a second factor enrolled, passkey changes need AAL2.
         const requirement = stepUpRequirementFor(error);
         return requirement
           ? { kind: "reauthRequired", requireAal2: requirement.requireAal2 }
@@ -2045,7 +2006,6 @@ function classifyPasskeyError(error: unknown): PasskeyFailure | "cancelled" {
         return { kind: "generic" };
     }
   }
-  // fetch() rejects with a TypeError when the network fails.
   return { kind: "network" };
 }
 
@@ -2083,12 +2043,7 @@ function usePasskeyFailureText() {
   };
 }
 
-/**
- * Lists, adds, renames and removes the user's passkeys. Adding, renaming and
- * removing need a recent authentication: a 403
- * `auth_recent_authentication_required` opens the shared step-up dialog and
- * the action runs again exactly once after it succeeds.
- */
+// PasskeysCard cho phép xem danh sách, đăng ký thêm, đổi tên gợi nhớ hoặc xóa khóa sinh trắc học Passkey.
 function PasskeysCard({
   dateFormatter,
   onRequestStepUp,
@@ -2137,11 +2092,6 @@ function PasskeysCard({
     setFailure(null);
   }
 
-  /**
-   * Shows the outcome of a failed action. A recent-auth refusal requests the
-   * step-up (once; a refusal after it only shows the error with its own
-   * "Confirm it's you" button).
-   */
   function applyFailure(
     error: unknown,
     retry: StepUpRetry,
@@ -2177,7 +2127,6 @@ function PasskeysCard({
   function closeAdd() {
     setAdding(false);
     setAddError(null);
-    // The form (and its focus) is gone: hand focus back to its opener.
     window.setTimeout(() => addButtonRef.current?.focus(), 0);
   }
 
@@ -2248,8 +2197,6 @@ function PasskeysCard({
       setRemoveTarget(null);
       setFeedback(t("passkeys.removed"));
     } catch (error) {
-      // The confirmation already happened; close it so the step-up dialog
-      // or the explanation is what the user sees next.
       setRemoveTarget(null);
       applyFailure(error, () => runRemove(item, true), afterStepUp);
     } finally {
@@ -2495,7 +2442,6 @@ function PasskeysCard({
             closeLabel={t("security.dialogCloseLabel")}
             icon={<Fingerprint />}
             onCloseAutoFocus={(event) => {
-              // The removed row (and its button) is gone: stay in the card.
               if (!removedRef.current) return;
               removedRef.current = false;
               event.preventDefault();
@@ -2569,17 +2515,13 @@ function PasskeysCard({
   );
 }
 
-/* ---------- MGMT-UI-REDESIGN-01: page frame ---------- */
-
 interface Protection {
-  /** The card that turns it on; left out when this deployment has none. */
   fixIn?: string;
   id: string;
   label: string;
   on: boolean;
 }
 
-/** What guards the account, in the order the overview card lists it. */
 function accountProtections(
   security: AccountSecurityResponse,
   t: (key: TranslationKey, values?: Record<string, string | number>) => string,
@@ -2646,11 +2588,7 @@ interface SettingsSection {
   tone: MonogramTone;
 }
 
-/**
- * The avatar's ring has one arc per protection, green once it is on:
- * how safe the account is, before reading a word. Decorative, because the
- * list beside it says the same in text.
- */
+// ProtectionRing vẽ vòng cung trực quan quanh ảnh đại diện thể hiện số lớp bảo vệ an toàn đã kích hoạt trên tài khoản.
 function ProtectionRing({ protections }: { protections: Protection[] }) {
   const turn = 100;
   const length = protections.length * turn;
@@ -2677,18 +2615,13 @@ function ProtectionRing({ protections }: { protections: Protection[] }) {
   );
 }
 
-/**
- * Who is signed in and how well the account is protected. The session alone
- * is enough to draw it, so it shows while the profile loads, when it fails,
- * and without a workspace (AUTH-09B).
- */
+// AccountHero hiển thị thẻ thông tin định danh đầu trang Thiết lập cùng bảng tóm tắt Lớp bảo vệ tài khoản.
 function AccountHero({
   loading,
   protections,
   user,
 }: {
   loading: boolean;
-  /** `undefined` while loading, `null` when the server does not say. */
   protections: Protection[] | null | undefined;
   user: Pick<UserProfile, "avatar_url" | "display_name" | "email"> | undefined;
 }) {
@@ -2718,8 +2651,6 @@ function AccountHero({
             <Settings aria-hidden="true" />
             <span>{t("nav.settings")}</span>
           </span>
-          {/* Until the profile is in, the loading status speaks for the page;
-              the title joins the accessibility tree with what it names. */}
           <h1 aria-hidden={loading || undefined}>{t("profile.title")}</h1>
           <p className="ps-hero__account">
             {name && <strong>{name}</strong>}
@@ -2777,7 +2708,6 @@ function AccountHero({
                 ) : (
                   <CircleAlert aria-hidden="true" />
                 )}
-                {/* Only what still needs a hand is a link. */}
                 {fixIn && !on ? (
                   <a href={`#${fixIn}`}>
                     {label}
@@ -2808,7 +2738,6 @@ function roleKey(role: string): TranslationKey {
   }
 }
 
-/** The hue Home gives each role. */
 function roleTone(role: string): MonogramTone {
   switch (role) {
     case "org_admin":
@@ -2822,7 +2751,6 @@ function roleTone(role: string): MonogramTone {
   }
 }
 
-/** Related cards under one short coloured label; a stop of the jump rail. */
 function SettingsGroup({
   children,
   section: { icon: Icon, id, label, tone },
@@ -2838,7 +2766,6 @@ function SettingsGroup({
       data-tone={tone}
       id={id}
       role="group"
-      // A jump moves focus here, so the next Tab continues in the section.
       tabIndex={-1}
     >
       <p className="ps-group__label" id={labelID}>
@@ -2850,6 +2777,7 @@ function SettingsGroup({
   );
 }
 
+// ProfileSettingsPage điều phối bố cục mục lục điều hướng nhanh bên trái và 4 phân khu thiết lập cá nhân & bảo mật.
 export function ProfileSettingsPage() {
   const { language, t } = useI18n();
   const profileQuery = useProfileQuery();
@@ -2864,43 +2792,31 @@ export function ProfileSettingsPage() {
   const identityRetryRef = useRef<StepUpRetry | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
-  // The Google/Microsoft/OIDC link callback returns to
-  // /app/settings?identity=linked.
   const [identityFeedback, setIdentityFeedback] = useState<string | null>(() =>
     new URLSearchParams(location.search).get("identity") === "linked"
       ? t("profile.identityLinked")
       : null,
   );
-  // AUTH-07B: /sign-in forwards a signed-in `?error=email_unverified` here
-  // (a provider link whose provider withheld a trusted email, e.g. Microsoft
-  // without `xms_edov`). Only the fixed value is read, never echoed.
   const [linkEmailUnverified, setLinkEmailUnverified] = useState(
     () =>
       new URLSearchParams(location.search).get("identity") ===
       "email_unverified",
   );
-  // A missing capability flag means an older server: keep the new cards off
-  // so the page never calls endpoints that would answer 503.
   const deviceManagement =
     providersQuery.data?.device_management_enabled === true;
   const googleLinkEnabled =
     providersQuery.data?.oauth_providers.includes("google") === true;
   const microsoftLinkEnabled =
     providersQuery.data?.oauth_providers.includes("microsoft") === true;
-  // AUTH-08B: the passkey card and its endpoints exist only while enabled.
   const passkeysEnabled = providersQuery.data?.passkeys_enabled === true;
-  // AUTH-09B: the authenticator-app card exists only while TOTP is enabled.
   const totpEnabled = providersQuery.data?.mfa_totp_enabled === true;
   const passkeysQuery = useMyPasskeysQuery(passkeysEnabled);
   const passkeyCount = passkeysEnabled
     ? (passkeysQuery.data?.passkeys.length ?? 0)
     : 0;
-  // AUTH-10B: the phone card and its endpoints exist only while enabled.
   const phoneEnabled = providersQuery.data?.phone_enabled === true;
   const phoneCountries = providersQuery.data?.phone_allowed_countries ?? [];
   const phoneQuery = useMyPhoneQuery(phoneEnabled);
-  // The sign-in inventory (device management) shows the account's own email
-  // identity, which signs in with an emailed code or a verified password.
   const securityQuery = useMySecurityQuery(deviceManagement);
   const loginMethodsQuery = useMyLoginMethodsQuery(deviceManagement);
   const emailIdentity = loginMethodsQuery.data?.identities.find(
@@ -2913,8 +2829,6 @@ export function ProfileSettingsPage() {
         (providersQuery.data?.password_enabled === true &&
           emailIdentity.email_verified &&
           loginMethodsQuery.data?.password.has_password === true)),
-    // Enrolled passkeys count as a second factor even while sign-in with
-    // them is off (the server reads the same rows).
     enrolledPasskeys: securityQuery.data?.passkey_count ?? passkeyCount,
     hasTotp: securityQuery.data?.mfa_enabled === true,
     mfaTotpEnabled: totpEnabled,
@@ -2969,16 +2883,10 @@ export function ProfileSettingsPage() {
       const response = await beginIdentityLink.mutateAsync();
       window.location.assign(response.authorization_url);
     } catch (error) {
-      // Mutation state renders the actionable error in the identity section.
       handleIdentityError(error, handleBeginIdentityLink);
     }
   }
 
-  /**
-   * 403 `auth_recent_authentication_required` opens the shared step-up dialog
-   * and retries exactly once after it succeeds; a second refusal only shows
-   * the error (with its own "Confirm it's you" button).
-   */
   async function handleLinkProvider(
     provider: LinkableProvider,
     afterStepUp = false,
@@ -2988,7 +2896,6 @@ export function ProfileSettingsPage() {
     unlinkIdentity.reset();
     try {
       const response = await linkProviderIdentity.mutateAsync(provider);
-      // Full-page navigation to the provider; the server set the flow cookie.
       window.location.assign(response.authorization_url);
     } catch (error) {
       const retry = () => handleLinkProvider(provider, true);
@@ -3024,8 +2931,6 @@ export function ProfileSettingsPage() {
 
   const profile = profileQuery.isError ? undefined : profileQuery.data;
   const loaded = profile !== undefined;
-  // Everything about protection comes from the security query this page
-  // already runs; a server without it gets no claim at all.
   const protections = securityQuery.data
     ? accountProtections(securityQuery.data, t, {
         cardsOnPage: loaded,
@@ -3073,8 +2978,6 @@ export function ProfileSettingsPage() {
     },
   } satisfies Record<string, SettingsSection>;
   const hasSecurityCards = deviceManagement || totpEnabled || passkeysEnabled;
-  // The rail lists what is, or is about to be, on the page; a section that is
-  // still loading is named there but only becomes a link once it exists.
   const rail: { ready: boolean; section: SettingsSection }[] = [
     { ready: true, section: sections.system },
   ];
@@ -3155,7 +3058,6 @@ export function ProfileSettingsPage() {
             />
           )}
 
-          {/* Language, theme and sign-out never wait for the profile. */}
           <SettingsGroup section={sections.system}>
             <SystemSettingsCard />
           </SettingsGroup>
@@ -3288,9 +3190,6 @@ export function ProfileSettingsPage() {
                     {identities.length > 0 && (
                       <ul className="identity-list">
                         {identities.map((identity) => {
-                          // An active passkey, a password or a usable phone number is
-                          // another sign-in method (the server counts every way and
-                          // stays authoritative: 409 auth_last_identity).
                           const isLastIdentity =
                             identities.length === 1 && !anotherSignInMethod;
                           const isUnlinking =
@@ -3327,7 +3226,6 @@ export function ProfileSettingsPage() {
                                       : t("profile.identityUnverified")}
                                   </StatusBadge>
                                 </div>
-                                {/* Facebook may not share an email address. */}
                                 {identity.email ? (
                                   <p>
                                     <EmailText>{identity.email}</EmailText>

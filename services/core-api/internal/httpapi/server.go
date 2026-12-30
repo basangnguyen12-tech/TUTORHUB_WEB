@@ -1,3 +1,6 @@
+// Gói httpapi là tầng giao tiếp HTTP/SSE trung tâm của dịch vụ Go Core API:
+// đăng ký toàn bộ điểm cuối /api/v1/*, kiểm tra xác thực phiên HttpOnly, chống CSRF/Origin,
+// giới hạn tần suất (rate-limit), ghi nhật ký kiểm toán (audit) và chuyển lời gọi xuống 12 module nghiệp vụ.
 package httpapi
 
 import (
@@ -81,6 +84,9 @@ func NewHandler(cfg config.Config, logger *slog.Logger) http.Handler {
 	return NewHandlerWithOptions(cfg, logger, Options{})
 }
 
+// NewHandlerWithOptions khởi tạo bộ định tuyến HTTP tổng đài (ServeMux) kết nối toàn bộ phân hệ của hệ thống:
+// sức khỏe máy chủ, đăng nhập đa phương thức/Passkey/MFA, hồ sơ & ảnh đại diện, quản trị workspace,
+// lớp học, lịch & khảo sát giờ rảnh, phòng học WebRTC, bảng trắng/PDF/mã nguồn cộng tác, tin nhắn, tệp B2 và Lavie AI.
 func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Options) http.Handler {
 	logger = normalizeLogger(logger)
 	if options.Metrics == nil {
@@ -114,8 +120,8 @@ func NewHandlerWithOptions(cfg config.Config, logger *slog.Logger, options Optio
 		requireMethod(http.MethodGet, apiStatusHandler(cfg, logger, options.Clock)),
 	)
 	auth := newAuthHandlers(cfg, logger, options.Identity, options.Clock)
-	// Account settings and factor enrollment remain reachable when an existing
-	// administrator session must step up to use its workspace.
+	// Các tuyến thiết lập tài khoản và đăng ký nhân tố bảo mật vẫn truy cập được
+	// ngay cả khi phiên quản trị viên cần xác thực hai lớp bổ sung trước khi vào workspace.
 	accountAuth := auth
 	schoolSSOHandlers{auth: accountAuth, service: options.SchoolSSO}.register(mux, options.Audit)
 	auth.tenantAccess = true

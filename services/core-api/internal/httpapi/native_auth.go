@@ -1,3 +1,5 @@
+// Tệp native_auth.go xử lý các điểm cuối xác thực nội tại theo mô hình BFF + Cookie HttpOnly:
+// đăng ký tài khoản bằng email + mã OTP 6 chữ số, gửi lại mã xác thực và đăng nhập bằng mật khẩu Argon2id.
 package httpapi
 
 import (
@@ -48,6 +50,7 @@ type nativeAuthenticationResponse struct {
 	Methods []string `json:"methods,omitempty"`
 }
 
+// available kiểm tra phương thức xác thực tương ứng có đang được bật trên môi trường vận hành hay không.
 func (handlers nativeAuthHandlers) available(w http.ResponseWriter, r *http.Request, enabled bool) bool {
 	if enabled && handlers.service != nil {
 		return true
@@ -56,6 +59,7 @@ func (handlers nativeAuthHandlers) available(w http.ResponseWriter, r *http.Requ
 	return false
 }
 
+// allowIP áp dụng bộ giới hạn tần suất theo địa chỉ IP để chống vét cạn mật khẩu và lạm dụng gửi OTP.
 func (handlers nativeAuthHandlers) allowIP(w http.ResponseWriter, r *http.Request, actions ...InvitationRateLimitAction) bool {
 	prefix := identity.IPPrefix(r.RemoteAddr)
 	if prefix == "" {
@@ -84,6 +88,7 @@ func (handlers nativeAuthHandlers) allowDestination(ctx context.Context, normali
 	return decision.Allowed, nil
 }
 
+// startEmailSignup bắt đầu quy trình đăng ký bằng email, kiểm tra chấp nhận điều khoản và gửi mã OTP xác minh.
 func (handlers nativeAuthHandlers) startEmailSignup(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r, handlers.auth.config.Authentication.SignupEnabled) ||
 		!handlers.allowIP(w, r, AuthRateLimitSignupIP, AuthRateLimitOTPSendIP) {
@@ -114,13 +119,13 @@ func (handlers nativeAuthHandlers) startEmailSignup(w http.ResponseWriter, r *ht
 	handlers.writeChallenge(w, result)
 }
 
+// resendChallenge gửi lại mã xác thực OTP một lần trong phạm vi giao dịch đăng ký/đăng nhập đang mở.
 func (handlers nativeAuthHandlers) resendChallenge(w http.ResponseWriter, r *http.Request) {
 	auth := handlers.auth.config.Authentication
 	if !handlers.available(w, r, auth.SignupEnabled || auth.EmailCodeEnabled || auth.PhoneEnabled) ||
 		!handlers.allowIP(w, r, AuthRateLimitOTPSendIP) {
 		return
 	}
-	// An empty object prevents changing the encrypted destination mid-transaction.
 	if err := decodeJSONRequest(w, r, &struct{}{}, 512); err != nil {
 		handlers.writeError(w, r, identity.ErrAuthFoundationInput)
 		return
@@ -146,6 +151,7 @@ func (handlers nativeAuthHandlers) resendChallenge(w http.ResponseWriter, r *htt
 	handlers.writeChallenge(w, result)
 }
 
+// completeEmailSignup xác minh mã OTP, kiểm tra độ mạnh mật khẩu, tạo tài khoản mới và mở phiên đăng nhập.
 func (handlers nativeAuthHandlers) completeEmailSignup(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r, handlers.auth.config.Authentication.SignupEnabled) ||
 		!handlers.allowIP(w, r, AuthRateLimitOTPVerifyIP) {
@@ -173,6 +179,7 @@ func (handlers nativeAuthHandlers) completeEmailSignup(w http.ResponseWriter, r 
 	writeJSON(handlers.auth.logger, w, http.StatusCreated, nativeAuthenticationResponse{Status: "authenticated"})
 }
 
+// passwordLogin xác thực đăng nhập bằng mật khẩu Argon2id và chuyển sang bước MFA nếu tài khoản bật bảo mật 2 lớp.
 func (handlers nativeAuthHandlers) passwordLogin(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r, handlers.auth.config.Authentication.PasswordEnabled) ||
 		!handlers.allowIP(w, r, AuthRateLimitPasswordFailIP) {
@@ -238,6 +245,7 @@ func (handlers nativeAuthHandlers) writeChallenge(w http.ResponseWriter, result 
 	writeJSON(handlers.auth.logger, w, http.StatusAccepted, response)
 }
 
+// setSession gắn cookie phiên HttpOnly, Secure, SameSite=Lax xuống trình duyệt sau khi xác thực thành công.
 func (handlers nativeAuthHandlers) setSession(w http.ResponseWriter, result identity.NativeSessionResult) {
 	expires := result.ExpiresAt
 	if result.Persistent {
@@ -247,6 +255,7 @@ func (handlers nativeAuthHandlers) setSession(w http.ResponseWriter, result iden
 	handlers.auth.setCookie(w, handlers.auth.cookieNames.csrf, result.CSRFToken, expires)
 }
 
+// writeError trả thông báo lỗi đăng nhập chuẩn hóa, tuyệt đối không ghi mật khẩu hay mã OTP ra nhật ký máy chủ.
 func (handlers nativeAuthHandlers) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	status, title, detail := http.StatusInternalServerError, "Authentication failed", "The authentication request could not be completed."
 	code := ""
@@ -290,7 +299,6 @@ func (handlers nativeAuthHandlers) writeError(w http.ResponseWriter, r *http.Req
 		status, title, detail = http.StatusServiceUnavailable, "Authentication unavailable", "Please try again shortly."
 		w.Header().Set("Retry-After", "2")
 	}
-	// Do not log or echo err: downstream errors may contain password/OTP/PII.
 	writeCodedProblem(w, r, status, code, title, detail)
 }
 

@@ -1,3 +1,5 @@
+// Tệp media_signal.go xử lý danh sách người tham dự và các tín hiệu tương tác thời gian thực trong phòng học:
+// đồng bộ danh sách người đang ở trong phòng kèm thứ tự giơ tay phát biểu và gửi biểu cảm nổi (vỗ tay, thả tim...).
 package httpapi
 
 import (
@@ -45,6 +47,7 @@ func newMediaSignalHandlers(
 	return mediaSignalHandlers{logger: logger, auth: auth, service: service}
 }
 
+// participants trả về danh sách thành viên đang tham dự trong phòng kèm hàng đợi thứ tự giơ tay và cụm biểu cảm mới nhất.
 func (handlers mediaSignalHandlers) participants(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, false)
 	if !ok {
@@ -72,6 +75,7 @@ func (handlers mediaSignalHandlers) participants(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, http.StatusOK, snapshot)
 }
 
+// signal ghi nhận thao tác bật/tắt giơ tay, hạ tay bởi giảng viên hoặc thả biểu cảm qua Core API có kiểm quyền và giới hạn tần suất.
 func (handlers mediaSignalHandlers) signal(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, true)
 	if !ok {

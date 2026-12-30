@@ -1,3 +1,6 @@
+// Tệp LavieChat.tsx hiển thị luồng hội thoại chính của trợ lý học thuật Lavie AI:
+//   - Kết xuất danh sách câu hỏi, câu trả lời theo luồng SSE, trích dẫn tài liệu PDF và thẻ sản phẩm Artifacts.
+//   - Hiển thị trạng thái chính sách sử dụng AI của lớp học và điều phối khung nhập câu hỏi.
 import { useQueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,

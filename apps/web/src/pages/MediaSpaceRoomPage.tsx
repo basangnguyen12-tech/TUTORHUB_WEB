@@ -1,3 +1,8 @@
+// Tệp MediaSpaceRoomPage.tsx điều phối phiên kết nối vào Phòng học trực tuyến (/app/media/spaces/:spaceId/room):
+//   - Quản lý kết nối WebRTC tới LiveKit SFU, tự động khôi phục khi mạng chập chờn và đồng bộ danh sách người tham dự.
+//   - Kết nối và tự động mở sân khấu cộng tác theo người trình bày cho cả 3 công cụ: Bảng trắng Yjs, Không gian mã nguồn và Trình chiếu PDF.
+//   - Khởi tạo bộ điều khiển trò chuyện trong phòng, hàng đợi phòng chờ duyệt và quyền điều phối của giảng viên/trợ giảng.
+
 import {
   getMediaSpace,
   type MediaDiagnosticErrorCode,
@@ -87,13 +92,12 @@ import { useTenantCapabilities } from "../app/tenantCapabilities";
 import { useWhiteboardTool } from "../app/whiteboards";
 import "./ClassroomRoomStage.css";
 
-/** How often a connected room re-reads the whiteboard projection. */
 const whiteboardPollIntervalMs = 4_000;
-/** ROOM-TOOLS-CODE-02B: the shared code workspace projection poll. */
 const codeWorkspacePollIntervalMs = 4_000;
 const NO_EDITOR_GRANTS: readonly { readonly participant_key: string }[] = [];
 const NO_ANNOTATOR_GRANTS: readonly { readonly participant_key: string }[] = [];
 
+// MediaSpaceRoomPage kiểm tra thông tin vé kết nối phòng học từ bước chuẩn bị (Pre-Join) và khởi chạy phiên phòng học trực tuyến.
 export function MediaSpaceRoomPage() {
   const { spaceId, roomInstanceId } = useParams();
   const session = useSession();
@@ -117,6 +121,7 @@ export function MediaSpaceRoomPage() {
   );
 }
 
+// MediaSpaceRoomSession duy trì toàn bộ trạng thái thời gian thực của buổi học: luồng nghe nhìn LiveKit, 3 công cụ cộng tác, chat phòng và điều phối.
 function MediaSpaceRoomSession({
   displayName,
   organizationAdmin,
@@ -127,7 +132,6 @@ function MediaSpaceRoomSession({
   workspaceName,
 }: {
   displayName: string;
-  /** ROOM-TOOLS-CODE-03B: display hint only; the server enforces rights. */
   organizationAdmin: boolean;
   roomInstanceId: string | undefined;
   spaceId: string | undefined;
@@ -156,42 +160,29 @@ function MediaSpaceRoomSession({
   const tenantCapabilities = useTenantCapabilities(tenantId, Boolean(tenantId));
   const whiteboardEnabled =
     tenantCapabilities.data?.features.classroom_whiteboards?.enabled === true;
-  // ROOM-TOOLS-CODE-02A: the personal Code tool stays on by default but obeys
-  // the Ops kill-switch; a failed capability read fails closed.
   const codeToolEnabled = tenantCapabilities.data
     ? tenantCapabilities.data.features.classroom_code_tool?.enabled === true
     : tenantCapabilities.isError
       ? false
       : undefined;
-  // ROOM-TOOLS-CODE-02B: the shared "Chung lớp" mode needs both switches.
   const codeCollaborationEnabled =
     codeToolEnabled === true &&
     tenantCapabilities.data?.features.classroom_code_collaboration?.enabled ===
       true;
-  // ROOM-TOOLS-CODE-03B: durable snippets, the server draft and "Gửi bài cho
-  // GV" need both the Code tool and `code_snippet_library`.
   const codeLibraryEnabled =
     codeToolEnabled === true &&
     tenantCapabilities.data?.features.code_snippet_library?.enabled === true;
   const codeClassID = mediaSpaceClassID(mediaSpace.data?.source);
-  // ROOM-TOOLS-FILES-01B (ADR-0045): the Documents tool needs both
-  // `classroom_files_tool` and `file_uploads`; a failed read fails closed.
   const filesToolEnabled = tenantCapabilities.data
     ? tenantCapabilities.data.features.classroom_files_tool?.enabled === true &&
       tenantCapabilities.data.features.file_uploads?.enabled === true
     : tenantCapabilities.isError
       ? false
       : undefined;
-  // ROOM-TOOLS-FILES-02B (ADR-0045 Slice 2): the shared "Trình chiếu lớp"
-  // presentation, page-scoped annotations and laser need all three switches.
-  // Off (or unreadable) keeps Slice 1 exactly: no /pdf-presentation request.
   const pdfCollaborationEnabled =
     filesToolEnabled === true &&
     tenantCapabilities.data?.features.classroom_pdf_collaboration?.enabled ===
       true;
-  // Per-room-session Documents memory (open document, page, verified bytes
-  // in RAM only) and the "Đưa sang Bảng trắng" snippet bridge. Both are
-  // wiped on sign-out (clearPrivateSessionCache) and when the room unmounts.
   const [filesSession] = useState(createClassroomFilesSession);
   const [snippetBridge] = useState(createWhiteboardSnippetBridge);
   useEffect(() => {
@@ -228,9 +219,6 @@ function MediaSpaceRoomSession({
     handoff && credentialExpired(handoff.credential.expires_at),
   );
   const activeRoom = mediaSpace.data?.active_room_instance;
-  // ROOM-SYNC-FIX-01: a brief ICE/transport recovery ("reconnecting") must
-  // not tear down the roster and whiteboard projections; only a terminal
-  // disconnect stops them.
   const roomLive = roomStatus === "connected" || roomStatus === "reconnecting";
   const viewerOperations = mediaP404ViewerOperations(
     mediaSpace.data?.viewer_operations,
@@ -249,17 +237,12 @@ function MediaSpaceRoomSession({
     activeRoom?.version ?? 0,
     signalScopeReady && roomLive,
   );
-  // PREJOIN-UX-01: keep the server whiteboard projection fresh while the room
-  // is connected so a viewer's stage follows the presenter. It shares the
-  // tool's query key, so the mounted whiteboard reuses this cache entry.
   const whiteboardTool = useWhiteboardTool(
     tenantId,
     spaceId ?? "",
     whiteboardEnabled && signalScopeReady && roomLive,
     { pollIntervalMs: whiteboardPollIntervalMs },
   );
-  // ROOM-CHAT-01: the room owns the chat controller so the Dock unread badge
-  // syncs before the inspector is first opened and drafts survive closing.
   const [chatOpen, setChatOpen] = useState(false);
   const roomChat = useMediaSpaceRoomChat({
     actorID: userId,
@@ -268,9 +251,6 @@ function MediaSpaceRoomSession({
     open: chatOpen,
     tenantID: tenantId,
   });
-  // ROOM-TOOLS-CODE-01: per-room-session Code tool memory (open files across
-  // Whiteboard ↔ Code switches, chat "Open in Code" queue). "Send to chat"
-  // only prefills the composer; the person still presses Send.
   const [codeSession] = useState(createClassroomCodeSession);
   const chatComposerStore = roomChat.composerStore;
   const sendCodeToChat = useCallback(
@@ -295,8 +275,6 @@ function MediaSpaceRoomSession({
     whiteboardEnabled && whiteboardTool.isSuccess
       ? (whiteboardTool.data?.document ?? null)
       : null;
-  // Display hint for "Đưa sang Bảng trắng": a viewer on an open board with a
-  // `view` capability cannot insert (the live board re-checks anyway).
   const whiteboardCanEdit =
     whiteboardDocument?.status === "open"
       ? whiteboardDocument.viewer_capabilities.capability !== "view"
@@ -306,9 +284,6 @@ function MediaSpaceRoomSession({
     whiteboardDocument.viewer_capabilities.can_exchange_grant
       ? `${whiteboardDocument.id}:${whiteboardDocument.current_generation}`
       : null;
-  // ROOM-TOOLS-CODE-02B: like the whiteboard, an open shared code workspace
-  // brings the Code tool onto every stage once per workspace generation; the
-  // tool reuses this cache entry.
   const codeWorkspaceTool = useCodeWorkspaceTool(
     tenantId,
     spaceId ?? "",
@@ -337,9 +312,6 @@ function MediaSpaceRoomSession({
         : null,
     [signalSnapshot],
   );
-  // ROOM-TOOLS-FILES-02B: an open PDF presentation brings the Documents tool
-  // onto every stage once per `id:generation:revoke_generation` (A → B → A
-  // and suspend → resume reopen it; a pen grant change does not).
   const pdfPresentationTool = usePdfPresentationTool(
     tenantId,
     spaceId ?? "",
@@ -512,9 +484,6 @@ function MediaSpaceRoomSession({
       snapshotServerTime + elapsedClientTime,
     );
   }, [signalClock, signalQuery.data, signalQuery.dataUpdatedAt]);
-  // ROOM-TOOLS-CODE-03B: teaching-staff UI ("Bài học sinh", class snippets)
-  // for the room's host / co-host / TA, an org admin or an admissions manager.
-  // Display only — the server answers 404/403 to anyone else.
   const selfInstanceRole = signalProjection?.roster.find(
     (participant) =>
       participant.participant_key === signalProjection.self_participant_key,
@@ -804,9 +773,6 @@ function MediaSpaceRoomSession({
     <MediaLobbyPanel {...lobbyScope} />
   ) : undefined;
 
-  // ROOM-COMPACT-05: the Top Bar names the lesson — the launcher's class name,
-  // else the active workspace; with neither, only assistive technology hears
-  // the generic room heading.
   const roomTitle = handoff.classTitle?.trim() || workspaceName?.trim() || null;
 
   const roomProps: ClassroomLiveKitRoomProps = {
@@ -900,7 +866,6 @@ function MediaSpaceRoomSession({
         icon: <FileText />,
         id: "files",
         label: t("classroomTools.filesLabel"),
-        // Closing the stage releases the in-RAM bytes; switching keeps them.
         onStageClose: () => filesSession.releaseBytes(),
         title: t("classroomTools.filesTitle"),
       },
@@ -909,21 +874,8 @@ function MediaSpaceRoomSession({
 
   return (
     <main className="media-p403-room media-p405-room" data-theme="dark">
-      {/*
-        Always mounted (even when the viewer cannot manage admissions) so the
-        LiveKit room subtree keeps a stable position and never reconnects.
-      */}
       <MediaLobbyWaitingCountProvider {...lobbyScope}>
-        {/*
-          ROOM-TOOLS-CODE-02B: always rendered (value may be null) so the
-          LiveKit room keeps its position; the People panel reads the Code
-          edit grants from here.
-        */}
         <ClassroomCodeEditorGrantsContext value={codeEditorGrants}>
-          {/*
-            ROOM-TOOLS-FILES-02B: always rendered too (null without a PDF
-            presentation), so adding it never remounts the LiveKit room.
-          */}
           <ClassroomPdfAnnotatorGrantsContext value={pdfAnnotatorGrants}>
             <ClassroomLiveKitRoom {...roomProps} />
           </ClassroomPdfAnnotatorGrantsContext>
@@ -949,11 +901,6 @@ function credentialExpired(expiresAt: string): boolean {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-/**
- * ROOM-TOOLS-CODE-03B: the class behind a class room, when the server source
- * projects one (`class_id`); a study meeting or a source without it has none
- * (the "Của lớp" snippets stay hidden and the server stays the authority).
- */
 function mediaSpaceClassID(source: unknown): string | null {
   if (typeof source !== "object" || source === null) return null;
   const record = source as Record<string, unknown>;
@@ -976,6 +923,7 @@ function mediaP404ViewerOperations(value: unknown): {
   };
 }
 
+// classroomDisconnectOutcome phân loại nguyên nhân ngắt kết nối (buổi học kết thúc, bị mời ra, mở trùng tab hay mất mạng) để hiển thị thông báo rõ ràng.
 function classroomDisconnectOutcome(reason?: DisconnectReason): {
   messageKey: TranslationKey;
   reauthorize: boolean;

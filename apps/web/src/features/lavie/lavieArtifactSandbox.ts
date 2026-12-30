@@ -1,3 +1,7 @@
+// Tệp lavieArtifactSandbox.ts xây dựng khung cách ly bảo mật (Isolated Sandbox) phía trình duyệt để chạy sản phẩm HTML/JS/React của AI:
+// mỗi lần kết xuất đều tạo một thẻ <iframe sandbox="allow-scripts"> mới không có allow-same-origin (gốc null tách khỏi cookie phiên),
+// giao tiếp một chiều qua MessagePort với lược đồ thông điệp đóng và tự hủy toàn bộ tiến trình con ngay khi đóng khung.
+
 import { configuredSandboxURL } from "../classroom-tools/sandbox/sandboxRunner";
 import {
   LAVIE_SANDBOX_PROTOCOL,
@@ -6,16 +10,6 @@ import {
   type LavieSandboxRuntime,
 } from "./lavieSandboxDocument";
 
-/**
- * LAVIE-03B / ADR-0043 §3: parent side of the artifact sandbox.
- *
- * Every render builds a fresh `<iframe sandbox="allow-scripts" allow=""
- * referrerpolicy="no-referrer">` (never `allow-same-origin`, popups, forms,
- * modals, downloads or top navigation) and talks to it only through one
- * transferred `MessagePort`. What goes in: artifact source, a theme, the
- * React / Mermaid runtime text and export commands. What comes out is
- * checked against a closed schema; nothing else is read from the frame.
- */
 export type LavieFrameKind = "html" | "react" | "svg" | "mermaid";
 export type LavieFrameTheme = "light" | "dark";
 
@@ -46,7 +40,7 @@ function requestID(value: unknown): string | null {
     : null;
 }
 
-/** The only messages the parent accepts from the sandbox. */
+// parseLavieFrameMessage kiểm tra nghiêm ngặt cấu trúc gói tin gửi từ iframe cô lập ra ngoài theo danh sách cho phép.
 export function parseLavieFrameMessage(
   value: unknown,
 ): LavieFrameInbound | null {
@@ -103,8 +97,6 @@ export function parseLavieFrameMessage(
   }
 }
 
-/* ---------- Runtime libraries (served by this app, never a CDN) ---------- */
-
 function runtimeBase(): string {
   const base = import.meta.env.BASE_URL || "/";
   return `${base.endsWith("/") ? base : `${base}/`}lavie-sandbox-runtime/`;
@@ -112,7 +104,7 @@ function runtimeBase(): string {
 
 const runtimeText = new Map<LavieSandboxRuntime, Promise<string>>();
 
-/** Fetched once per page load; a failure is retried on the next render. */
+// loadLavieRuntime nạp cục bộ thư viện React hoặc Mermaid từ chính ứng dụng để đưa vào khung cô lập mà không cần mở mạng ra CDN ngoài.
 export function loadLavieRuntime(name: LavieSandboxRuntime): Promise<string> {
   let pending = runtimeText.get(name);
   if (!pending) {
@@ -136,7 +128,7 @@ const runtimeFor: Partial<Record<LavieFrameKind, LavieSandboxRuntime>> = {
   react: "react",
 };
 
-/** JSX / TypeScript / `import` → CommonJS for the sandbox (lazy chunk). */
+// compileLavieReact biên dịch mã JSX/TypeScript do AI sinh ra sang JavaScript chạy được bên trong khung sandbox.
 export async function compileLavieReact(source: string): Promise<string> {
   const { transform } = await import("sucrase");
   return transform(source, {
@@ -153,13 +145,10 @@ export function frameThemeOf(element: Element | null): LavieFrameTheme {
   return element?.closest('[data-theme="dark"]') ? "dark" : "light";
 }
 
-/* ---------- One sandboxed frame ---------- */
-
 export interface LavieFrameHandlers {
   onRendered(): void;
   onRenderError(message: string): void;
   onRuntimeError(message: string, line: number): void;
-  /** The frame navigated away from the shell and was removed. */
   onEscaped(): void;
 }
 
@@ -177,10 +166,6 @@ function newID() {
   );
 }
 
-/**
- * Owns at most one iframe inside `host`. `render` replaces it with a fresh
- * one; `dispose` removes it (and every script running in it) at once.
- */
 export class LavieArtifactFrame {
   private element: HTMLIFrameElement | null = null;
   private port: MessagePort | null = null;
@@ -208,7 +193,6 @@ export class LavieArtifactFrame {
     this.dispose();
     const generation = ++this.generation;
     const runtimeName = runtimeFor[kind];
-    // Runtime text and compiled code are ready before the frame exists.
     const [runtime, code] = await Promise.all([
       runtimeName ? loadLavieRuntime(runtimeName) : Promise.resolve(null),
       kind === "react" ? compileLavieReact(source) : Promise.resolve(source),
@@ -221,14 +205,12 @@ export class LavieArtifactFrame {
     port.postMessage({ type: "render", kind, source: code, theme });
   }
 
-  /** PNG bytes (with the attribution band) of what the frame shows. */
   async snapshot(): Promise<Blob> {
     const reply = await this.request("snapshot");
     if (reply.type !== "snapshot") throw new Error("snapshot failed");
     return new Blob([reply.png], { type: "image/png" });
   }
 
-  /** The rendered Mermaid diagram as SVG text. */
   async svg(): Promise<string> {
     const reply = await this.request("svg");
     if (reply.type !== "svg") throw new Error("svg failed");
@@ -330,8 +312,6 @@ export class LavieArtifactFrame {
           );
           return;
         }
-        // A later load: an HTML document finished writing (same realm, the
-        // port still answers) or the frame navigated away (port is dead).
         void this.alive().then((alive) => {
           if (alive || generation !== this.generation) return;
           this.dispose();

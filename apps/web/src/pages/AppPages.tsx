@@ -1,3 +1,7 @@
+// Tệp AppPages.tsx cài đặt trang Tổng quan (/app/home):
+// hiển thị phiên học sắp diễn ra hoặc đang mở kèm nút vào phòng học, danh sách tin nhắn chưa đọc
+// (ẩn nội dung riêng tư khi chia sẻ màn hình), lưới các lớp đang theo học, tệp học liệu mới cập nhật và trạng thái hệ thống.
+
 import {
   useQuery,
   useQueryClient,
@@ -43,7 +47,7 @@ function getApiBaseUrl() {
   return import.meta.env.VITE_API_BASE_URL ?? "/api";
 }
 
-/** The current time, kept fresh while the page stays open. */
+// useMinuteClock cập nhật đồng hồ mỗi phút để tính chính xác thời điểm mở nút Vào phòng học trên trang Tổng quan.
 function useMinuteClock() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -70,11 +74,7 @@ function readRoomsState(
     : "off";
 }
 
-/**
- * Whether a session's room can be opened from here. Reads the capability
- * cache the app shell fills, passively like `useSidebarCounts`: there is no
- * observer, so Home never sends a capability request. Fails closed.
- */
+// useRoomsState kiểm tra cờ tính năng phòng học trực tuyến của workspace từ bộ nhớ đệm khả năng hệ thống.
 function useRoomsState(tenantID: string | undefined) {
   const queryClient = useQueryClient();
   const subscribe = useCallback(
@@ -86,11 +86,7 @@ function useRoomsState(tenantID: string | undefined) {
   );
 }
 
-/**
- * HOME-PLATFORM-01: the Overview page. What is next and who is waiting, then
- * the classes, then the files that changed; the sidebar already leads to every
- * area, so nothing here repeats it.
- */
+// DashboardPage hợp nhất dữ liệu lịch học, hội thoại chưa đọc, lớp học và học liệu gần đây trên màn hình Tổng quan.
 export function DashboardPage() {
   const { language, t } = useI18n();
   const session = useSession();
@@ -126,7 +122,6 @@ export function DashboardPage() {
       ),
     [classesQuery.data?.pages, preferences],
   );
-  // A session that ended while the page was open leaves it.
   const sessions = (upcomingQuery.data ?? []).filter(
     (item) => !(Date.parse(item.ends_at) <= now),
   );
@@ -152,7 +147,6 @@ export function DashboardPage() {
             <time dateTime={civilDate(today)}>
               {formatters.longDay.format(now)}
             </time>
-            {/* Phones only: the sidebar that names the workspace is away. */}
             <span className="home-header__workspace">{activeTenant?.name}</span>
             {upcomingQuery.isSuccess && sessions.length > 0 && (
               <span>
@@ -227,6 +221,7 @@ export function DashboardPage() {
   );
 }
 
+// HealthStatus hiển thị chỉ báo trạng thái kết nối dịch vụ máy chủ ở chân trang Tổng quan.
 function HealthStatus() {
   const { t } = useI18n();
   const healthQuery = useQuery({

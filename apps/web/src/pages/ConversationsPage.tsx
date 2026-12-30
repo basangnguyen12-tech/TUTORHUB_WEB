@@ -1,3 +1,8 @@
+// Tệp ConversationsPage.tsx cài đặt trang Nhắn tin & Cộng tác thời gian thực (/app/messages):
+//   - Cột trái: lối vào Lavie AI ghim đầu danh sách, tìm kiếm hội thoại, bộ lọc Tất cả/Chưa đọc/Phân loại,
+//     gom các buổi học đã kết thúc gọn dưới dòng lớp học tương ứng và hiển thị chấm xanh / huy hiệu hoạt động gần đây.
+//   - Khung giữa & cột phải: luồng tin nhắn đồng bộ tăng dần, thanh công cụ soạn thảo giàu định dạng, Bảng tin nhóm và Panel thông tin hội thoại.
+
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import {
   APIRequestError,
@@ -130,8 +135,6 @@ import { lavieEnabled } from "../features/lavie/lavieAccess";
 import { LaviePinnedEntry, LavieRoute } from "../features/lavie/LavieEntry";
 import "./ConversationsPage.css";
 
-// MSG-WELCOME-3D-01: the welcome carousel is its own chunk and is only
-// requested while the right pane is visible (desktop, >= 860px).
 const MessagesWelcomeCarousel = lazy(
   () => import("../features/messages-welcome/MessagesWelcomeCarousel"),
 );
@@ -168,7 +171,6 @@ const filterLabels: Record<ConversationFilter, TranslationKey> = {
   unread: "conversations.filterUnread",
 };
 
-/** MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's "Tắt thông báo ▸" choices. */
 const muteOptions: readonly {
   duration: ConversationMuteDuration;
   label: TranslationKey;
@@ -187,10 +189,8 @@ function kindLabelKey(kind: Conversation["kind"]): TranslationKey {
       : "conversations.directKind";
 }
 
-/** MSG-UX-SESSIONS-NEST-01: sessions shown under a class before "Show more". */
 const sessionPreviewLimit = 5;
 
-/** MSG-SYNC-01: light list refresh cadence while the tab is visible. */
 const CONVERSATION_LIST_REFRESH_MS = 15_000;
 
 function cachedNewestMessage(
@@ -203,10 +203,9 @@ function cachedNewestMessage(
   );
 }
 
+// ConversationsPage điều phối toàn bộ bố cục 3 cột của phân hệ Tin nhắn, đồng bộ tin mới, nhịp trạng thái hoạt động và chuyển đổi sang Lavie AI.
 export function ConversationsPage() {
   const { conversationId } = useParams();
-  // LAVIE-01B: /app/messages/lavie[/:threadId] opens Lavie in the detail pane;
-  // LAVIE-UI-REDESIGN-01: the studio then fills the page (no people list).
   const lavieActive = useMatch("/app/messages/lavie/*") !== null;
   const { language, t } = useI18n();
   const navigate = useNavigate();
@@ -214,7 +213,6 @@ export function ConversationsPage() {
   const session = useSession();
   const tenantID = session.currentUser?.active_tenant?.id;
   const actorID = session.currentUser?.user.id ?? "";
-  // MSG-SYNC-01: previews and unread counts refresh lightly while visible.
   const conversations = useConversations(tenantID, true, {
     refetchInterval: CONVERSATION_LIST_REFRESH_MS,
   });
@@ -225,16 +223,12 @@ export function ConversationsPage() {
     tenantID,
     actorID || undefined,
   );
-  // MSG-UX-POLISH-01: the detail's shared media counts skip history the
-  // viewer deleted on their side.
   const hiddenThroughSequence = conversationId
     ? conversationPreferences.deletionOf(conversationId)?.lastSequence
     : undefined;
   const conversation = useConversation(tenantID, conversationId, {
     afterSequence: hiddenThroughSequence,
   });
-  // MSG-UX-POLISH-01 (ADR-0053 §1): foreground presence while Messages is
-  // visible, and the viewer's "Show activity status" switch.
   useConversationPresenceHeartbeat(tenantID);
   const presenceSettings = useConversationPresenceSettings(tenantID);
   const updatePresence = useUpdateConversationPresence(tenantID);
@@ -250,7 +244,6 @@ export function ConversationsPage() {
   const [filter, setFilter] = useState<ConversationFilter>("all");
   const [query, setQuery] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's row "…" menu.
   const listRead = useMarkConversationListRead(tenantID);
   const rowMenu = useMenuAfterClose();
   const rowMenuTriggers = useRef(new Map<string, HTMLButtonElement>());
@@ -261,10 +254,6 @@ export function ConversationsPage() {
     item: Conversation;
     text: string;
   } | null>(null);
-  // MSG-UX-SESSIONS-NEST-01: a class's ended sessions fold under its row.
-  // `sessionGroupOpen` holds the viewer's own toggles (else a group opens
-  // only while it holds the open conversation); `fullSessionGroups` lists
-  // groups showing every session past the first few.
   const [sessionGroupOpen, setSessionGroupOpen] = useState<
     ReadonlyMap<string, boolean>
   >(() => new Map());
@@ -294,8 +283,6 @@ export function ConversationsPage() {
       }),
     [language],
   );
-  // MSG-UX-POLISH-01: "Buổi dd/MM" on room rows; English spells the month
-  // ("Session Dec 5") so the day and month cannot be swapped.
   const sessionDayFormatter = useMemo(() => {
     if (language !== "vi") {
       return new Intl.DateTimeFormat("en-US", {
@@ -316,8 +303,6 @@ export function ConversationsPage() {
       },
     };
   }, [language]);
-  // MSG-UX-SESSIONS-NEST-01: a nested session row reads "Buổi 06/12 · 19:00"
-  // beside a date tile ("06" over "TH12" / "DEC").
   const sessionTimeFormatter = useMemo(
     () =>
       new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
@@ -358,10 +343,6 @@ export function ConversationsPage() {
     items.length > 0 &&
     !conversations.isFetchNextPageError;
 
-  // MSG-TEAMS-CODE-ZALO-MENU-01: opening a conversation clears its "marked
-  // unread" flag and brings a deleted one back to the list (Zalo). Only a
-  // change of the open conversation counts, so deleting the open one (which
-  // navigates away) never reopens it.
   const { opened: markConversationOpened } = conversationPreferences;
   useEffect(() => {
     if (conversationId && conversationId !== openedConversation.current) {
@@ -374,8 +355,6 @@ export function ConversationsPage() {
     () => new Set(conversationPreferences.preferences.markedUnread),
     [conversationPreferences.preferences.markedUnread],
   );
-  // Deleted conversations leave the list until a newer message arrives;
-  // search still finds them so they can be opened again.
   const listedItems = useMemo(
     () =>
       items.filter(
@@ -412,10 +391,6 @@ export function ConversationsPage() {
       }),
     [filter, items, listedItems, markedUnread, query, searching],
   );
-  // MSG-AVATAR-SEARCH-CLASSIN-01 (ClassIn ref-05): a focused, empty search
-  // swaps the chips and the list for a full-height shortcut panel. While a
-  // query is typed the chips and results come back, with the shortcuts at the
-  // end of the scrolling results.
   const panelOpen = shortcutsOpen && !searching;
   const { pinned: pinnedItems, others: otherItems } =
     partitionPinnedConversations(
@@ -423,15 +398,10 @@ export function ConversationsPage() {
       conversationPreferences.preferences.pinned,
     );
   const grouped = filter === "all" && !searching && pinnedItems.length > 0;
-  // MSG-UX-POLISH-01 (ADR-0053 §2): ended and cancelled rooms that are not
-  // pinned fold into "Ended class rooms"; search and Unread list every match.
   const { active: activeItems, ended: endedRoomItems } =
     !searching && (filter === "all" || filter === "room")
       ? partitionEndedRoomConversations(otherItems)
       : { active: otherItems, ended: [] as Conversation[] };
-  // MSG-UX-SESSIONS-NEST-01: under "All" (no search) a class's ended
-  // sessions nest under its row; only rooms without a listed class keep
-  // the "Ended class rooms" section. The Rooms filter keeps that section.
   const listedClassIDs = new Set<string>();
   if (filter === "all" && !searching) {
     for (const item of [...pinnedItems, ...activeItems]) {
@@ -451,8 +421,6 @@ export function ConversationsPage() {
   };
 
   const openCreateFromShortcut = () => {
-    // The shortcut panel closes with the dialog, so focus returns to the
-    // header button that owns "Start a conversation".
     createTrigger.current = headerCreateButton.current;
     const candidate = query.trim().toLowerCase();
     setTargetEmail(emailPattern.test(candidate) ? candidate : "");
@@ -468,7 +436,6 @@ export function ConversationsPage() {
     suppressShortcutsOnFocus.current = false;
   };
 
-  /** ✕ and Escape leave search mode: the normal chips and list come back. */
   const closeSearch = () => {
     setQuery("");
     setShortcutsOpen(false);
@@ -489,7 +456,6 @@ export function ConversationsPage() {
     }
   };
 
-  // A click on the panel's empty space must not blur the search and close it.
   const keepSearchFocus = (event: MouseEvent<HTMLDivElement>) => {
     if (
       !(event.target instanceof Element) ||
@@ -581,10 +547,6 @@ export function ConversationsPage() {
     if (!tenantID) {
       return null;
     }
-    // MSG-SYNC-04: the server projects last_message per viewer (messages
-    // deleted for this viewer are skipped) and the cached pages never hold
-    // them, so both sources are already this viewer's view.
-    // MSG-TEAMS-CODE-ZALO-MENU-01: history the viewer deleted never previews.
     const watermark =
       conversationPreferences.preferences.deleted[item.id]?.lastSequence ?? 0;
     const cached = cachedNewestMessage(
@@ -593,9 +555,6 @@ export function ConversationsPage() {
       ),
     );
     const newest = cached && cached.sequence > watermark ? cached : undefined;
-    // MSG-SYNC-01: the server's last_message wins unless the open thread
-    // already holds something newer (a just-sent message or a recall the
-    // list has not refetched yet).
     const last =
       item.last_message &&
       item.last_message.sequence > watermark &&
@@ -615,7 +574,7 @@ export function ConversationsPage() {
                 ? "conversations.messageModerated"
                 : "conversations.messageDeleted",
             )
-          : // MSG-SYNC-03: a poll's excerpt is its question, "[Poll] …".
+          : // Bản xem trước của thẻ bình chọn hiển thị câu hỏi kèm nhãn [Bình chọn].
             contentKindExcerpt(
               last.kind,
               chatMarkupToPlainText(
@@ -643,7 +602,6 @@ export function ConversationsPage() {
             })
               .replace(/\s+/g, " ")
               .trim() ||
-            // MSG-COMPOSER-TOOLS-01: cards read as cards, not attachments.
             cardPreviewText(newest.embed, t, language) ||
             t("conversations.attachmentPreview");
     } else {
@@ -655,11 +613,6 @@ export function ConversationsPage() {
     return item.kind === "direct" ? text : `${author.display_name}: ${text}`;
   };
 
-  /**
-   * MSG-TEAMS-CODE-ZALO-MENU-01: after a row action the "…" button of the
-   * same row gets focus back, even when the row moved (pinned into the
-   * Favorites group) or left the list (a filter, a deletion).
-   */
   const focusRowAfterChange = (conversationID: string) => {
     window.requestAnimationFrame(() => {
       const trigger = rowMenuTriggers.current.get(conversationID);
@@ -687,7 +640,6 @@ export function ConversationsPage() {
   const rowHasUnread = (item: Conversation) =>
     hasUnread(item) || (item.unseen_reaction_count ?? 0) > 0;
 
-  /** "Đánh dấu đã đọc": server read markers plus the local flag, at once. */
   const markRowRead = (item: Conversation, quiet = false) => {
     conversationPreferences.markRead(item.id);
     if (
@@ -722,7 +674,6 @@ export function ConversationsPage() {
       item.id,
       Math.max(item.last_message?.sequence ?? 0, cached?.sequence ?? 0),
     );
-    // Zalo: nothing deleted stays unread or "reacted" on the viewer's side.
     markRowRead(item, true);
     deleteConfirmed.current = item.id;
     setDeleteTarget(null);
@@ -846,8 +797,6 @@ export function ConversationsPage() {
         <MenuSeparator />
         <MenuItem
           onSelect={() =>
-            // The dialog opens once the menu has handed focus back to the
-            // "…" button, so the dialog returns focus there on Cancel.
             rowMenu.schedule(() => {
               deleteConfirmed.current = null;
               window.setTimeout(() => setDeleteTarget(item), 0);
@@ -871,8 +820,6 @@ export function ConversationsPage() {
       markedUnread.has(item.id);
     const preview = previewFor(item);
     const kindLabel = t(kindLabelKey(item.kind));
-    // MSG-UX-POLISH-01: a visible kind chip on class and room rows, and
-    // "Buổi dd/MM" plus the live state on room rows.
     const kindChip =
       item.kind === "class"
         ? t("conversations.kindChipClass")
@@ -892,8 +839,6 @@ export function ConversationsPage() {
               ? "ended"
               : null;
     const online = isPeerOnline(item);
-    // Messenger-style: a peer active recently gets a small green time pill
-    // on the avatar instead of the dot ("15 phút", "1 giờ").
     const recentBadge = peerPresenceBadge(item);
     const recentLine = recentBadge
       ? peerPresenceLine(item.peer_presence)
@@ -905,9 +850,6 @@ export function ConversationsPage() {
       item.unread_count_capped || item.unread_count > 99
         ? "99+"
         : String(item.unread_count);
-    // MSG-SYNC-05B (D10) / MSG-SYNC-05C: reactions on the viewer's own
-    // messages get Zalo's quiet third line ("🤣 Nguyễn Minh Anh"); they
-    // never add to unread, never bold the row and never move it.
     const unseenReactions = item.unseen_reaction_count ?? 0;
     const sessions =
       item.kind === "class" && item.class_id
@@ -1099,7 +1041,6 @@ export function ConversationsPage() {
     );
   };
 
-  /** MSG-UX-SESSIONS-NEST-01: one ended session under its class row. */
   const renderSessionRow = (session: Conversation, classTitle: string) => {
     const date = roomSessionDate(session);
     const label = date
@@ -1178,11 +1119,6 @@ export function ConversationsPage() {
     );
   };
 
-  /**
-   * MSG-UX-SESSIONS-NEST-01: "13 buổi đã kết thúc" under a class row. It is
-   * collapsed unless it holds the open conversation or the viewer opened
-   * it, and shows the newest few sessions before "Show more".
-   */
   const renderClassSessions = (
     classItem: Conversation,
     sessions: readonly Conversation[],
@@ -1314,7 +1250,6 @@ export function ConversationsPage() {
     );
   }
 
-  // Nothing to list: no conversations, or every one deleted on this side.
   const listEmpty =
     items.length === 0 || (listedItems.length === 0 && !searching);
   const listStatus =
@@ -1328,9 +1263,6 @@ export function ConversationsPage() {
       data-lavie={lavieActive ? "true" : undefined}
       data-view={conversationId || lavieActive ? "detail" : "list"}
     >
-      {/* LAVIE-UI-REDESIGN-01: the Lavie AI studio takes the whole pane
-          (its own sidebar, chat and Artifacts), so the people list steps
-          away on every screen size; the studio links back to Messages. */}
       {!lavieActive && (
         <section
           aria-labelledby="conversations-page-title"
@@ -1342,8 +1274,6 @@ export function ConversationsPage() {
               {t("conversations.headerDescription")}
             </p>
             <div className="conversations-page__header-actions">
-              {/* MSG-UX-POLISH-01: the list refreshes on its own (MSG-SYNC-01),
-                  so the header keeps Messages options instead of Refresh. */}
               <Menu>
                 <MenuTrigger asChild>
                   <IconButton
@@ -1411,7 +1341,6 @@ export function ConversationsPage() {
             </div>
           )}
 
-          {/* MSG-TEAMS-CODE-ZALO-MENU-01: row menu results for screen readers. */}
           <p className="visually-hidden" role="status">
             {rowFeedback}
           </p>
@@ -1467,8 +1396,6 @@ export function ConversationsPage() {
                 id="conversation-search"
                 onChange={(event) => {
                   setQuery(event.target.value);
-                  // Only a focused input opens search mode; a value reset from
-                  // elsewhere must not leave the panel stuck open.
                   if (event.target === document.activeElement) {
                     setShortcutsOpen(true);
                   }
@@ -1486,8 +1413,6 @@ export function ConversationsPage() {
             {panelOpen && renderShortcuts("panel")}
           </div>
 
-          {/* Kept mounted while the panel is open so the list keeps its scroll
-            position; `hidden` removes both from layout and the a11y tree. */}
           {!listConcealed && items.length > 0 && (
             <div
               aria-label={t("conversations.filtersLabel")}
@@ -1495,8 +1420,6 @@ export function ConversationsPage() {
               hidden={panelOpen}
               role="group"
             >
-              {/* Zalo-style row: two text tabs, the conversation kinds behind a
-                "Phân loại" menu on the right, so it never wraps. */}
               {tabFilters.map((value) => (
                 <button
                   aria-pressed={filter === value}
@@ -1513,7 +1436,6 @@ export function ConversationsPage() {
                   )}
                 </button>
               ))}
-              {/* Non-modal: a light filter menu must not aria-hide the page. */}
               <Menu modal={false}>
                 <MenuTrigger asChild>
                   <button
@@ -1785,7 +1707,6 @@ export function ConversationsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* MSG-TEAMS-CODE-ZALO-MENU-01: Zalo's "Xóa cuộc trò chuyện". */}
       <Dialog
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
@@ -1799,7 +1720,6 @@ export function ConversationsPage() {
           onCloseAutoFocus={(event) => {
             const deletedID = deleteConfirmed.current;
             if (!deletedID) return;
-            // The row is gone: focus lands on the list instead.
             deleteConfirmed.current = null;
             event.preventDefault();
             focusRowAfterChange(deletedID);
@@ -1835,11 +1755,7 @@ function DetailBackLink() {
   );
 }
 
-/**
- * MSG-WELCOME-3D-01: right pane before a conversation is chosen. Desktop
- * widths get the welcome carousel (lazy chunk); narrower screens keep the
- * original prompt, which CSS hides while the list fills the screen.
- */
+// ConversationWelcomePane hiển thị màn hình chào mừng giới thiệu tính năng khi người dùng chưa chọn cuộc trò chuyện nào.
 function ConversationWelcomePane({
   createAvailability,
   features,
@@ -1901,6 +1817,7 @@ function ConversationWelcomePane({
   );
 }
 
+// ConversationDetail hiển thị tiêu đề cuộc trò chuyện đang mở, thanh chuyển nhanh Lớp học/Tài liệu, luồng tin nhắn và khung soạn thảo.
 function ConversationDetail({
   actorID,
   conversation,
@@ -1927,11 +1844,9 @@ function ConversationDetail({
   detailHeading: RefObject<HTMLHeadingElement | null>;
   features: TenantCapabilities["features"] | undefined;
   formatter: Intl.DateTimeFormat;
-  /** Messages up to this sequence were deleted on the viewer's side. */
   hiddenThroughSequence?: number;
   isMuted: (conversationID: string) => boolean;
   isPinned: (conversationID: string) => boolean;
-  /** Opens the page's "Delete conversation" confirmation. */
   onDeleteHistory: (conversation: Conversation) => void;
   onMute: (conversationID: string, duration: ConversationMuteDuration) => void;
   onStartConversation: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -1942,7 +1857,6 @@ function ConversationDetail({
 }) {
   const { t } = useI18n();
   const [toolsTarget, setToolsTarget] = useState<HTMLDivElement | null>(null);
-  // MSG-INFO-PANEL-01: Telegram-style info column beside the thread.
   const infoPanel = useConversationInfoPanelState(conversation.data?.id ?? "");
   const infoToggle = useRef<HTMLButtonElement>(null);
   const infoHeading = useRef<HTMLHeadingElement>(null);
@@ -2026,8 +1940,6 @@ function ConversationDetail({
       ? `/app/media/spaces/${item.media_space_id}/prejoin`
       : null;
   const infoOpen = infoPanel.open;
-  // MSG-UX-POLISH-01 (ADR-0053 §1): the real status line, in priority
-  // order: read only, the peer's presence, then what the conversation is.
   const online = isPeerOnline(item);
   const recentBadge = peerPresenceBadge(item);
   const presence =
@@ -2066,7 +1978,6 @@ function ConversationDetail({
     }
   };
 
-  /** Search and "Show in chat" need the thread, which the overlay covers. */
   const revealThread = () => {
     if (!infoPanel.docked) closeInfo(false);
   };
@@ -2084,8 +1995,6 @@ function ConversationDetail({
       >
         <header className="conversation-detail-panel__header">
           <DetailBackLink />
-          {/* Zalo-style presence: a green dot on the person's avatar plus a
-            plain muted status line under the name (no pill, no kind label). */}
           <span className="conversation-detail-panel__avatar">
             <ConversationAvatar
               conversation={item}
@@ -2095,8 +2004,6 @@ function ConversationDetail({
             {online && (
               <span aria-hidden="true" className="conversation-presence-dot" />
             )}
-            {/* Messenger-style recent-activity pill; the status line below
-              the name says the same in words. */}
             {recentBadge && (
               <span aria-hidden="true" className="conversation-presence-badge">
                 {t(recentBadge.key, recentBadge.values)}
@@ -2152,7 +2059,6 @@ function ConversationDetail({
           </div>
         </header>
 
-        {/* MSG-UX-POLISH-01: a direct chat has no other tab to offer. */}
         {(classPath || roomPath) && (
           <div className="conversation-subbar">
             <nav

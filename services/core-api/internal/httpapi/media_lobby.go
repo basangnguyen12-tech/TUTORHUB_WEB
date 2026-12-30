@@ -1,3 +1,5 @@
+// Tệp media_lobby.go xử lý quy trình xin vào phòng học, phòng chờ duyệt (Lobby) và cấp token kết nối LiveKit:
+// tạo lượt xin vào phòng, hủy chờ, giảng viên/trợ giảng duyệt hoặc từ chối học viên đang chờ và mời thành viên vào phòng.
 package httpapi
 
 import (
@@ -64,6 +66,7 @@ func newMediaLobbyHandlers(
 	return mediaLobbyHandlers{logger: logger, auth: auth, service: service}
 }
 
+// joinAttempt xử lý yêu cầu vào phòng học: đưa vào hàng chờ nếu bật phòng chờ hoặc cấp ngay thông tin kết nối WebRTC nếu đủ quyền.
 func (handlers mediaLobbyHandlers) joinAttempt(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, false)
 	if !ok {
@@ -86,6 +89,7 @@ func (handlers mediaLobbyHandlers) joinAttempt(w http.ResponseWriter, r *http.Re
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
+// cancelJoinAttempt cho phép người học chủ động rời hàng chờ trước khi được duyệt vào phòng.
 func (handlers mediaLobbyHandlers) cancelJoinAttempt(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, true)
 	if !ok {
@@ -108,6 +112,7 @@ func (handlers mediaLobbyHandlers) cancelJoinAttempt(w http.ResponseWriter, r *h
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
+// admissions trả về danh sách các yêu cầu đang đợi ở phòng chờ cho người chủ trì và trợ giảng.
 func (handlers mediaLobbyHandlers) admissions(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, false)
 	if !ok {
@@ -129,6 +134,7 @@ func (handlers mediaLobbyHandlers) admissions(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, http.StatusOK, page)
 }
 
+// mutateAdmission thực hiện thao tác duyệt cho vào phòng hoặc từ chối một yêu cầu trong phòng chờ.
 func (handlers mediaLobbyHandlers) mutateAdmission(
 	operation string,
 ) http.Handler {
@@ -170,6 +176,7 @@ func (handlers mediaLobbyHandlers) mutateAdmission(
 	})
 }
 
+// members quản lý danh sách thành viên được mời rõ ràng vào phòng học riêng trong cùng workspace.
 func (handlers mediaLobbyHandlers) members(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
@@ -228,6 +235,7 @@ func (handlers mediaLobbyHandlers) members(w http.ResponseWriter, r *http.Reques
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
+// mutateMember thu hồi quyền mời vào phòng của một thành viên cụ thể.
 func (handlers mediaLobbyHandlers) mutateMember(operation string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := handlers.principal(w, r, true)

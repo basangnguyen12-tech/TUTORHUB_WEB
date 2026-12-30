@@ -1,3 +1,6 @@
+// Tệp media_space.go quản lý vòng đời không gian phòng học trực tuyến WebRTC (MediaSpace):
+// tạo hoặc mở phòng học gắn với buổi học/lớp học/hội thoại, tra cứu trạng thái phòng,
+// bắt đầu, kết thúc, hủy và khôi phục phiên phòng học với LiveKit Cloud.
 package httpapi
 
 import (
@@ -93,6 +96,7 @@ func mediaSpaceResponseHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// create khởi tạo hoặc lấy lại không gian phòng học trực tuyến từ nguồn lớp học, buổi học hoặc phòng mở nhanh.
 func (handlers mediaSpaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, true)
 	if !ok {
@@ -144,6 +148,7 @@ func (handlers mediaSpaceHandlers) writeProviderConvergenceProblem(
 	})
 }
 
+// get trả về trạng thái hiện tại của không gian phòng học và phiên phòng đang hoạt động.
 func (handlers mediaSpaceHandlers) get(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, false)
 	if !ok {
@@ -162,6 +167,7 @@ func (handlers mediaSpaceHandlers) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(handlers.logger, w, http.StatusOK, space)
 }
 
+// resolve tìm không gian phòng học tương ứng với một buổi học, lớp học hoặc cuộc trò chuyện.
 func (handlers mediaSpaceHandlers) resolve(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, false)
 	if !ok {
@@ -228,18 +234,22 @@ func mediaSpaceResolveSource(r *http.Request) (media.SourceReference, bool) {
 	return source, true
 }
 
+// start mở phiên phòng học trực tuyến mới và cấp phát phòng trên hạ tầng LiveKit SFU.
 func (handlers mediaSpaceHandlers) start(w http.ResponseWriter, r *http.Request) {
 	handlers.transition(w, r, "start")
 }
 
+// end kết thúc buổi học trực tuyến, đóng phòng LiveKit và chuyển hội thoại buổi học sang trạng thái đã kết thúc.
 func (handlers mediaSpaceHandlers) end(w http.ResponseWriter, r *http.Request) {
 	handlers.transition(w, r, "end")
 }
 
+// cancel hủy không gian phòng học chưa diễn ra.
 func (handlers mediaSpaceHandlers) cancel(w http.ResponseWriter, r *http.Request) {
 	handlers.transition(w, r, "cancel")
 }
 
+// recover đồng bộ và khôi phục kết nối phòng học khi gặp sự cố mạng hoặc gián đoạn tạm thời.
 func (handlers mediaSpaceHandlers) recover(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r, true)
 	if !ok {

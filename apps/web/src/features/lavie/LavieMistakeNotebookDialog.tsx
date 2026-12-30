@@ -1,3 +1,7 @@
+// Tệp LavieMistakeNotebookDialog.tsx cài đặt hộp thoại 'Sổ lỗi sai' cá nhân hóa theo nguyên tắc lặp lại ngắt quãng (Spaced Repetition):
+// phân loại các lỗi cần ôn hôm nay, lọc theo môn học, hiển thị đề bài – chỗ nhầm – gợi ý khắc phục,
+// cập nhật mức độ thành thạo (Ôn lại ngày mai / Đã nhớ / Thành thạo) và mở nhanh phiên 'Luyện lại cùng Gia sư'.
+
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,
@@ -57,18 +61,10 @@ import {
 } from "./lavieQueries";
 import "./lavieLearning.css";
 
-/**
- * LAVIE-07B (lazy chunk, FR-LAVIE-10 #4): the private mistake notebook —
- * what is due today, everything open, the archive; spaced review
- * (again / good / mastered), "practise with the tutor", archive and delete.
- */
-
 export interface LavieMistakeNotebookDialogProps {
   tenantID: string;
   returnFocus: HTMLElement | null;
-  /** Open on this entry (from "📓 Đã lưu vào Sổ lỗi sai"). */
   focusMistakeID: string | null;
-  /** Why practising cannot start now (an exam lock), or `null`. */
   practiceLockedReason: string | null;
   onClose: () => void;
   onPractice: (mistake: LavieMistake) => void;
@@ -76,7 +72,6 @@ export interface LavieMistakeNotebookDialogProps {
 
 type NotebookTab = "due" | "all" | "archived";
 const PAGE_SIZE = 20;
-/** At most this many pages are fetched to find the entry to open on. */
 const FOCUS_PAGES = 5;
 
 const errorLabels: Record<LavieLearningErrorKind, TranslationKey> = {
@@ -135,10 +130,8 @@ export default function LavieMistakeNotebookDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [focusID, setFocusID] = useState(focusMistakeID);
-  /** "Due today" is judged once per opening, like the server's count. */
   const [openedAt] = useState(Date.now);
   const listRef = useRef<HTMLDivElement>(null);
-  /** Practising moves focus to the chat, not back to the opener. */
   const skipReturnFocus = useRef(false);
   const due = useLavieMistakeDue(tenantID);
   const filter = filterOf(tab, subject);
@@ -171,8 +164,6 @@ export default function LavieMistakeNotebookDialog({
     { dateStyle: "medium", timeZone: LAVIE_REVIEW_TIMEZONE },
   );
 
-  // Open on the entry from a chat answer: fetch a few pages to find it,
-  // then bring it into view and give it focus once.
   const focusDone = useRef(false);
   const { fetchNextPage, hasNextPage, isFetching } = list;
   useEffect(() => {
@@ -457,6 +448,7 @@ export default function LavieMistakeNotebookDialog({
   );
 }
 
+// MistakeCard hiển thị thẻ chi tiết một lỗi sai kèm tiến độ thành thạo, gợi ý sửa lỗi và các nút đánh dấu ôn tập.
 function MistakeCard({
   busy,
   focused,

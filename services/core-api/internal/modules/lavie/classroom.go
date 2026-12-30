@@ -1,3 +1,4 @@
+// Tệp classroom.go quản lý chính sách sử dụng Lavie AI theo từng lớp học, chế độ khóa giờ kiểm tra và chia sẻ câu trả lời vào hội thoại lớp.
 package lavie
 
 import (

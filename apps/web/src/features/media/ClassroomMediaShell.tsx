@@ -1,3 +1,8 @@
+// Tệp ClassroomMediaShell.tsx dựng giao diện sân khấu Phòng học trực tuyến đa công cụ:
+//   - Thanh tiêu đề mảnh phía trên: đồng hồ thời lượng buổi học, tên bài học, khóa phòng, chế độ tập trung nội dung và toàn màn hình.
+//   - Sân khấu trung tâm: tự động chuyển mượt từ lưới camera sang vùng công cụ cộng tác (Bảng trắng / PDF / Mã nguồn) bên trái và dải camera thu gọn bên phải mà không làm ngắt luồng video.
+//   - Thanh điều khiển dưới cùng (Dock): micro, camera, chia sẻ màn hình, hiệu ứng nền, giơ tay, thả biểu cảm bay, bảng chọn công cụ học tập, khung chat phòng, danh sách người tham dự và nút rời/kết thúc phòng.
+
 import {
   ParticipantTile,
   VideoTrack,
@@ -150,7 +155,6 @@ import {
   type ClassroomPeopleMediaState,
 } from "./ClassroomPeoplePanel";
 
-/** ROOM-CHAT-01: the three inspectors that share the right-hand slot. */
 export type ClassroomInspectorID = "chat" | "roster" | "effects";
 
 export type ClassroomConnectionStatus =
@@ -163,43 +167,23 @@ export interface ClassroomMediaShellProps {
   connectionStatus: ClassroomConnectionStatus;
   controlAbortSignal?: AbortSignal;
   chat?: ReactNode;
-  /**
-   * ROOM-CHAT-01: unread room messages for the Dock badge (shown while the
-   * chat inspector is closed). `chatUnreadCapped` renders `99+`.
-   */
   chatUnreadCount?: number;
   chatUnreadCapped?: boolean;
-  /** ROOM-CHAT-01: the room page drives polling and read state from this. */
   onChatOpenChange?: (open: boolean) => void;
   lobby?: ReactNode;
-  /**
-   * Number of people waiting for admission. Defaults to the value published by
-   * `MediaLobbyWaitingCountProvider`; only meaningful when `lobby` is present.
-   */
   lobbyWaitingCount?: number;
   moderation?: ClassroomModerationControlsModel;
-  /**
-   * ROOM-COMPACT-05: the lesson or class name shown in the Top Bar. Without
-   * it the heading stays for assistive technology only.
-   */
   roomTitle?: string | null;
   signals?: ClassroomSignalControls;
   tools?: readonly ClassroomToolDefinition[];
-  /**
-   * ADR-0041 visual effects for the local camera. Optional: without it the
-   * shell starts with no effect and no personal background library.
-   */
   visualEffects?: ClassroomVisualEffectsModel;
   onLeave: () => void;
   onTerminalMediaCleanup: () => Promise<void>;
 }
 
 export interface ClassroomVisualEffectsModel {
-  /** The choice carried over from Pre-Join (memory escrow). */
   readonly initialState?: ClassroomVisualEffectsState;
-  /** Scope of the device-local preference and personal backgrounds. */
   readonly scope?: VisualEffectsScope | null;
-  /** Test seam; defaults to a dynamic import of the effects pipeline. */
   readonly loadRuntime?: () => Promise<RoomVisualEffectsRuntime>;
 }
 
@@ -224,6 +208,7 @@ type ProcessableVideoTrack = Pick<
   "getProcessor" | "setProcessor" | "stopProcessor"
 >;
 
+// loadRoomVisualEffectsRuntime tải lười bộ xử lý làm mờ nền và thay phông nền ảo chạy trực tiếp trên trình duyệt.
 function loadRoomVisualEffectsRuntime(): Promise<RoomVisualEffectsRuntime> {
   return import("./visualEffectsProcessor");
 }
@@ -242,13 +227,6 @@ function isProcessableVideoTrack(
   );
 }
 
-/**
- * Keeps the published camera track's processor in line with the effects
- * choice. LiveKit already restarts an attached processor when the camera is
- * re-enabled or switched, and destroys it when the track stops; this only
- * attaches, updates, swaps (mode change) and removes it. Serialised, and each
- * await re-checks that its inputs are still current.
- */
 class LocalCameraEffectsController {
   private status: RoomVisualEffectsStatus = "off";
   private readonly listeners = new Set<() => void>();
@@ -283,7 +261,6 @@ class LocalCameraEffectsController {
     this.schedule();
   }
 
-  /** Unmount / leave: removes the processor (idempotent). */
   deactivate(): void {
     this.active = false;
     this.schedule();
@@ -328,7 +305,7 @@ class LocalCameraEffectsController {
         await attached.track.stopProcessor();
       }
     } catch {
-      // A stopped or unpublished track already destroyed its processor.
+      // Bỏ qua lỗi tháo bộ xử lý hiệu ứng nền khi luồng camera đã đóng.
     }
     await attached.processor.destroy().catch(() => undefined);
   }
@@ -378,7 +355,6 @@ class LocalCameraEffectsController {
         return;
       }
     }
-    // A new processor is only ever attached to a live camera.
     if (!cameraEnabled) {
       await this.detach();
       this.setStatus("off");
@@ -415,7 +391,6 @@ class LocalCameraEffectsController {
     }
     const previous = this.attached;
     try {
-      // Replaces (and stops) a previous processor of the other mode.
       await track.setProcessor(processor);
     } catch {
       await processor.destroy().catch(() => undefined);
@@ -436,44 +411,18 @@ class LocalCameraEffectsController {
 
 export type { ClassroomToolID };
 
-/**
- * ROOM-TOOLS-CODE-01 / ADR-0043 §1: a tool registered for this room. The
- * Dock shows one Classroom tools key; each registered tool is a tile in its
- * popover and, once chosen, the only tool on the main stage.
- */
 export interface ClassroomToolDefinition {
-  /**
-   * PREJOIN-UX-01: a server-derived token (e.g. `documentID:generation`) that
-   * asks the shell to bring this tool onto the stage once. Each distinct key
-   * opens the stage at most one time without moving keyboard focus, so a
-   * viewer who closes it keeps camera view until a new key arrives.
-   */
   readonly autoOpenKey?: string | null;
   readonly content: ReactNode;
   readonly icon: ReactNode;
   readonly id: ClassroomToolID;
-  /** Short name on the Classroom tools tile (e.g. "Bảng trắng", "Code"). */
   readonly label: string;
-  /**
-   * ROOM-TOOLS-FILES-01B: called when the person closes this tool's stage
-   * (the Top Bar Close key, or choosing its open tile again) — not when
-   * another tool replaces it — so a tool can release memory it keeps for
-   * quick switching (the Documents tool drops its in-RAM file bytes).
-   */
   readonly onStageClose?: () => void;
-  /** Stage heading and region name. */
   readonly title: string;
 }
 
-/** ROOM-TOOLS-CODE-01: the Dock key that opens the Classroom tools popover. */
 const TOOLS_CONTROL_ID = "media-p506-control-tools";
 
-/**
- * Escape pressed inside the tools popover, the Code tool or the Documents
- * tool belongs to them (closing the popover, CodeMirror's Escape-then-Tab
- * exit, the document search / crop / library drawer), never to the
- * non-modal right-hand inspector that Radix would otherwise dismiss.
- */
 function escapeBelongsToToolSurface(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
@@ -483,18 +432,11 @@ function escapeBelongsToToolSurface(target: EventTarget | null): boolean {
   );
 }
 
-/**
- * ROOM-COMPACT-05: where an open classroom tool puts its compact controls —
- * the right end of the room's single Top Bar. `null` (the default) means the
- * content is rendered outside a classroom stage and keeps its own bars;
- * inside the stage `element` is the slot to portal into (briefly `null`
- * until the Top Bar has mounted).
- */
 export interface ClassroomHeaderSlot {
   readonly element: HTMLElement | null;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components -- Shared slot contract: tool content (the whiteboard) portals its Top Bar controls through it without a new prop on every tool.
+// eslint-disable-next-line react-refresh/only-export-components -- Ngữ cảnh dùng chung để công cụ phòng học gắn cụm điều khiển lên thanh tiêu đề trên cùng.
 export const ClassroomHeaderSlotContext =
   createContext<ClassroomHeaderSlot | null>(null);
 
@@ -536,37 +478,20 @@ interface MediaTileProps {
   attachVideo: boolean;
   item: MediaLayoutItem;
   pinned: boolean;
-  /**
-   * ROOM-STAGE-POLISH-04: this participant's hand / reaction badges. Ignored
-   * on a screen-share tile, which never carries personal badges.
-   */
   signal?: ClassroomTileSignal | undefined;
-  /** ROOM-STAGE-POLISH-04: camera-off surface tone (0–7). */
   tone: number;
-  /** ROOM-TILE-TEAMS-01: room-wide microphone and speaking cues. */
   mediaCues: MediaTileMediaCues;
   trackRef?: TrackReferenceOrPlaceholder;
   variant: "grid" | "rail" | "stage";
   onTogglePin: (item: MediaLayoutItem, focusTarget: HTMLElement) => void;
 }
 
-/**
- * ROOM-TILE-TEAMS-01: what the shell already knows about microphones. The
- * local state comes straight from `useLocalParticipant` (it flips the moment
- * the Dock key is pressed); remote unmuted microphones come from the shell's
- * microphone track references and speakers from `useSpeakingParticipants`.
- */
 interface MediaTileMediaCues {
   readonly localMicrophoneEnabled: boolean;
   readonly speaking: ReadonlySet<Participant>;
   readonly unmutedMicrophones: ReadonlySet<Participant>;
 }
 
-/**
- * ROOM-TILE-TEAMS-01: participant events that can change a remote tile's
- * microphone or speaking cue. A mock may not define every name, so only real
- * event strings are subscribed.
- */
 const TILE_MEDIA_EVENTS: readonly string[] = (
   [
     ParticipantEvent.TrackMuted,
@@ -595,7 +520,6 @@ function tileParticipantEmitter(
     : null;
 }
 
-/** A primitive snapshot ("10" = microphone on, not speaking) for the store. */
 function tileParticipantMediaSnapshot(participant: Participant | null) {
   if (!participant) return "00";
   const fields = participant as unknown as Partial<
@@ -606,12 +530,6 @@ function tileParticipantMediaSnapshot(participant: Participant | null) {
   }`;
 }
 
-/**
- * ROOM-TILE-TEAMS-01: a remote participant's own microphone / speaking state,
- * re-read on every LiveKit mute, publish and speaking event. Only `data-*`
- * attributes and the avatar's content follow it, never the tile's key or its
- * <VideoTrack>, so toggling a microphone never remounts a <video>.
- */
 function useRemoteTileMediaState(participant: Participant | null) {
   const subscribe = useCallback(
     (notify: () => void) => {
@@ -671,9 +589,9 @@ function isClassroomLayoutMode(value: string): value is ClassroomLayoutMode {
   return (layoutModes as readonly string[]).includes(value);
 }
 
-/** The Dock key that owns the layout menu (focus fallback after changes). */
 const LAYOUT_CONTROL_ID = "media-p405-control-layout";
 
+// ClassroomMediaShell kết xuất toàn bộ khung giao diện phòng học trực tuyến, lưới video, sân khấu công cụ, ngăn bên phải và thanh Dock.
 export function ClassroomMediaShell({
   canPublishCameraMicrophone,
   canShareScreen,
@@ -714,8 +632,6 @@ export function ClassroomMediaShell({
   const [activeSpeakerID, setActiveSpeakerID] = useState<string | null>(null);
   const [devicePanelOpen, setDevicePanelOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
-  // ROOM-CHAT-01 / ADR-0042: Chat, People and Effects share one non-modal
-  // right-hand inspector slot; opening one closes the others.
   const [inspector, setInspector] = useState<ClassroomInspectorID | null>(null);
   const inspectorRef = useRef<ClassroomInspectorID | null>(null);
   useLayoutEffect(() => {
@@ -743,7 +659,6 @@ export function ClassroomMediaShell({
   const chatReturnFocus = useRef<HTMLButtonElement>(null);
   const rosterReturnFocus = useRef<HTMLButtonElement>(null);
   const [openToolID, setOpenToolID] = useState<ClassroomToolID | null>(null);
-  // ROOM-TOOLS-CODE-01: one Dock key opens the Classroom tools popover.
   const [toolsPopoverOpen, setToolsPopoverOpen] = useState(false);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const toolsPopoverID = useId();
@@ -814,7 +729,6 @@ export function ClassroomMediaShell({
   const [degradationStage, setDegradationStage] =
     useState<ClassroomDegradationStage>("normal");
 
-  // ADR-0041 visual effects (local camera only).
   const effectsScope = visualEffectsModel?.scope ?? null;
   const [effectsChoice, setEffectsChoice] =
     useState<ClassroomVisualEffectsState>(
@@ -1009,16 +923,11 @@ export function ClassroomMediaShell({
     };
   }, [localParticipant]);
 
-  // ROOM-STAGE-POLISH-04: top-right hand / reaction badges per tile, joined
-  // only through the opaque participant key (the tile id once the server
-  // roster is authoritative), and a per-room salt for camera-off tones.
   const signalProjection = signals?.projection;
   const tileSignals = useMemo(
     () => projectTileSignals(signalProjection),
     [signalProjection],
   );
-  // ROOM-TILE-TEAMS-01: microphone / speaking cues every tile reads. Remote
-  // microphones count as live only when their publication says unmuted.
   const tileMediaCues = useMemo<MediaTileMediaCues>(() => {
     const unmutedMicrophones = new Set<Participant>();
     for (const trackRef of audioTrackRefs) {
@@ -1311,9 +1220,6 @@ export function ClassroomMediaShell({
     collect(cameraTrackRefs, false);
     collect(screenShareTrackRefs, true);
 
-    // Keep the hard bound true throughout a page/share transition: retire old
-    // subscriptions before enabling any replacement, regardless of provider
-    // publication order.
     for (const publication of managedRemoteVideos.current) {
       if (!desiredPublications.has(publication) && publication.isDesired) {
         publication.setSubscribed(false);
@@ -1514,12 +1420,6 @@ export function ClassroomMediaShell({
     nextControl?.focus();
   };
 
-  // A presenter-driven key (for example the whiteboard opening a new
-  // generation) brings its tool onto the stage exactly once per key and never
-  // moves keyboard focus. A key already seen is ignored, so a manual close
-  // sticks until the server projects a different key. This adjusts state
-  // while rendering (React's "store information from previous renders"
-  // pattern) instead of a synchronous setState inside an effect.
   const pendingAutoOpenTool = tools.find(
     (tool) =>
       Boolean(tool.autoOpenKey) &&
@@ -1536,18 +1436,10 @@ export function ClassroomMediaShell({
 
   const activeTool = tools.find((tool) => tool.id === openToolID) ?? null;
 
-  // ROOM-UI-POLISH-01: Teams-style "Focus on content". With a tool on a
-  // desktop stage the 256px camera column can step aside; CSS only hides
-  // it, so no media node remounts. Closing the tool resets the choice.
   if (stageFocus && activeTool === null) setStageFocus(false);
   const stageFocusAvailable = activeTool !== null && width >= 960;
   const stageFocusActive = stageFocus && stageFocusAvailable;
 
-  // ROOM-TOOLS-CODE-01: the tool stage is a non-modal region and the Dock
-  // stays reachable. Choosing a tile closes the popover, puts that tool on
-  // the stage (replacing another one; LiveKit media never remounts) and
-  // focuses its stage heading; choosing the open tool again, or the Top Bar
-  // Close key, closes the stage and returns focus to the Classroom tools key.
   const closeToolsPopover = useCallback((restoreFocus: boolean) => {
     setToolsPopoverOpen(false);
     if (restoreFocus) toolsTriggerRef.current?.focus();
@@ -1574,8 +1466,6 @@ export function ClassroomMediaShell({
     scheduleElementFocus(TOOLS_CONTROL_ID);
   };
 
-  // Room actions for hosted content: the Code tool's "Send to chat" and the
-  // chat's "Open in Code". Refs keep the value stable across renders.
   const registeredToolsRef = useRef(tools);
   const chatPresentRef = useRef(Boolean(chat));
   useLayoutEffect(() => {
@@ -1637,10 +1527,6 @@ export function ClassroomMediaShell({
     onChatOpenChange?.(chatOpen);
   }, [chatOpen, onChatOpenChange]);
 
-  /**
-   * A closing inspector returns focus to its Dock key, unless another
-   * inspector replaced it (that one moves focus into itself).
-   */
   const restoreInspectorFocus = (event: Event, id: ClassroomInspectorID) => {
     event.preventDefault();
     if (inspectorRef.current !== null && inspectorRef.current !== id) return;
@@ -1676,8 +1562,6 @@ export function ClassroomMediaShell({
   );
   const participantCount =
     signals?.projection?.roster.length ?? cameraItems.length;
-  // ROOM-PEOPLE-03: mic-off / speaking cues for the People rows, joined only
-  // through the server-signed participant key (never shown, never logged).
   const peopleMediaStates = rosterOpen
     ? classroomPeopleMediaStates(
         liveKitParticipants,
@@ -1685,11 +1569,7 @@ export function ClassroomMediaShell({
         isMicrophoneEnabled,
       )
     : undefined;
-  // While People is open its own waiting group and polite live region take
-  // over, so the stage banner steps aside instead of announcing twice.
   const lobbyBannerActive = waitingCount > 0 && !rosterOpen;
-  // ROOM-MEET-DOCK-04: each icon-only control's accessible name doubles as
-  // its floating tooltip, so both always follow the control's live state.
   const microphoneLabel = t(
     isMicrophoneEnabled
       ? "media.p405.microphoneOn"
@@ -1708,7 +1588,6 @@ export function ClassroomMediaShell({
     waitingCount > 0
       ? t("media.p406.openRosterWaiting", { count: waitingCount })
       : t("media.p406.openRoster");
-  // ROOM-CHAT-01: bounded unread badge (1..99, 99+) while chat is closed.
   const unreadForBadge = Math.max(0, Math.floor(chatUnreadCount));
   const chatBadge =
     !chatOpen && unreadForBadge > 0
@@ -1737,12 +1616,6 @@ export function ClassroomMediaShell({
         data-pseudo-fullscreen={fullscreen.pseudo ? "true" : undefined}
         ref={shellRef}
       >
-        {/*
-        ROOM-COMPACT-05: one slim Top Bar across the room. Left: the live
-        clock capsule, the polite presence status, the host Lock key and the
-        lesson name. Right: the open tool's compact controls (portalled into
-        the slot) and its Close key. Effects and End room live in the Dock.
-      */}
         <header className="media-p405-header">
           <div className="media-p405-header-title">
             <span className="media-p405-live-pill">
@@ -1804,14 +1677,6 @@ export function ClassroomMediaShell({
               className="media-p405-header-tool-slot"
               ref={setHeaderSlotElement}
             />
-            {/*
-              ROOM-UI-POLISH-01: window keys on the right edge of the Top Bar,
-              far from the Dock's red leave key. Full screen is always
-              available in the room (and via Shift+F); Stage focus appears
-              whenever a desktop tool stage is open. Both flip their action
-              verb label, so WAI-ARIA APG omits aria-pressed in favour of
-              data-active styling.
-            */}
             {stageFocusAvailable && (
               <IconButton
                 className="media-p405-header-window-key media-p405-header-stage-focus"
@@ -1831,7 +1696,6 @@ export function ClassroomMediaShell({
                 size="sm"
                 variant="quiet"
               >
-                {/* Collapsing the right rail points right; restoring it points left. */}
                 <SidebarToggleIcon side={stageFocusActive ? "left" : "right"} />
               </IconButton>
             )}
@@ -1874,8 +1738,6 @@ export function ClassroomMediaShell({
         </header>
 
         {lobby && (
-          // Stays mounted (visually collapsed while idle) so the polite live
-          // region announces new waiting requests without taking stage height.
           <div
             className={`media-p406-lobby-banner${
               lobbyBannerActive ? "" : " media-p406-lobby-banner--idle"
@@ -1994,22 +1856,12 @@ export function ClassroomMediaShell({
             activeTool ? " media-p405-classroom--tool-stage" : ""
           }${stageFocusActive ? " media-p405-classroom--stage-focus" : ""}`}
         >
-          {/*
-          The tool stage occupies its own conditional slot ahead of the media
-          stage, so opening/closing it never remounts the camera grid; CSS
-          turns the media stage into the side camera strip.
-        */}
           {activeTool && (
             <section
               aria-labelledby={`media-p506-stage-title-${activeTool.id}`}
               className={`media-p506-tool-stage media-p506-tool-${activeTool.id}`}
               id={`media-p506-stage-${activeTool.id}`}
             >
-              {/*
-              ROOM-COMPACT-05: no titlebar — the paper fills the card edge to
-              edge. The heading stays for aria-labelledby and receives focus
-              when the stage opens; Close sits in the Top Bar.
-            */}
               <h2
                 className="media-p405-sr-only"
                 id={`media-p506-stage-title-${activeTool.id}`}
@@ -2024,12 +1876,6 @@ export function ClassroomMediaShell({
               </div>
             </section>
           )}
-          {/*
-          ROOM-STAGE-POLISH-04: Meet / Zoom style floating reactions. At most
-          three server clusters (ADR-0031 §9) each fly up one lane above the
-          Dock; a newer event in the same cluster remounts it (key) so it
-          flies again. Reduced motion / forced colours keep static pills.
-        */}
           {signals?.projection && (
             <div aria-hidden="true" className="media-p406-reactions">
               {signals.projection.reactions.clusters.map((cluster, lane) => (
@@ -2407,8 +2253,6 @@ export function ClassroomMediaShell({
                     restoreInspectorFocus(event, "chat")
                   }
                   onEscapeKeyDown={(event) => {
-                    // The emoji popover owns its Escape, and so do the tools
-                    // popover and the Code tool.
                     const target = event.target;
                     if (
                       escapeBelongsToToolSurface(target) ||
@@ -2439,13 +2283,6 @@ export function ClassroomMediaShell({
               </Drawer>
             )}
 
-            {/*
-            ROOM-TOOLS-CODE-01 / ADR-0043 §1: one Classroom tools key instead
-            of a key per tool. It shows the open stage tool's icon (sapphire)
-            or the tools grid, and opens a non-modal popover grid right after
-            itself in the Tab order; tiles never carry `data-media-control`,
-            so the Dock's own arrow-key roving skips them.
-          */}
             {tools.length > 0 && (
               <>
                 <IconButton
@@ -2502,10 +2339,6 @@ export function ClassroomMediaShell({
               </>
             )}
 
-            {/*
-            ROOM-COMPACT-05: one round layout key opens a small menu (Grid,
-            Active speaker, Presentation) instead of a three-key groove.
-          */}
             <Menu modal={false}>
               <MenuTrigger asChild>
                 <IconButton
@@ -2595,11 +2428,6 @@ export function ClassroomMediaShell({
                     )}
                   </IconButton>
                 </DrawerTrigger>
-                {/*
-                ROOM-PEOPLE-03: slim "People (N)" header + ✕ (no footer Close
-                key), then the People panel: search, waiting group, in-class
-                groups and the pinned host footer.
-              */}
                 <DrawerContent
                   aria-describedby={undefined}
                   className="media-p406-roster-drawer"
@@ -2609,7 +2437,6 @@ export function ClassroomMediaShell({
                     restoreInspectorFocus(event, "roster")
                   }
                   onEscapeKeyDown={(event) => {
-                    // Escape in a filled search box clears it, not the drawer.
                     const target = event.target;
                     if (
                       escapeBelongsToToolSurface(target) ||
@@ -2668,11 +2495,6 @@ export function ClassroomMediaShell({
             onLeave={handleLeave}
           />
 
-          {/*
-          Anchored to the Dock (not the shell) so the device popover stays
-          centred above it whatever its height or a side drawer's width.
-          Rendered after Leave, so the Tab order is unchanged.
-        */}
           {devicePanelOpen && !controlsTerminated && (
             <DevicePanel
               canPublish={canPublishCameraMicrophone}
@@ -2685,9 +2507,6 @@ export function ClassroomMediaShell({
         </footer>
 
         {canPublishCameraMicrophone && (
-          // Non-modal side panel (Teams-style): no overlay, the whiteboard and
-          // camera grid stay interactive, and wide rooms reserve its width so
-          // it never covers the stage. Closing returns focus to its opener.
           <Drawer
             modal={false}
             onOpenChange={setEffectsOpen}
@@ -2759,21 +2578,10 @@ export function ClassroomMediaShell({
   );
 }
 
-/**
- * ROOM-MEET-DOCK-04 Dock content: the icon only (Google Meet). The button's
- * accessible label names it and the room tooltip shows that same label on
- * hover or keyboard focus, so no caption text sits under the icon.
- */
 function DockIcon({ icon }: { icon: ReactNode }) {
   return <span className="media-p405-dock-icon">{icon}</span>;
 }
 
-/*
- * ROOM-UI-POLISH-01 — Zoom / Teams / Meet style full screen. Only the
- * document element ever goes full screen, so every Radix portal on
- * `document.body` (menus, dialogs, drawers, tooltips) stays inside the
- * full-screen tree and React never remounts LiveKit or a <video>.
- */
 interface FullscreenCapableDocument extends Document {
   webkitExitFullscreen?: () => Promise<void> | void;
   webkitFullscreenElement?: Element | null;
@@ -2838,7 +2646,6 @@ function exitDocumentFullscreen(doc: FullscreenCapableDocument): Promise<void> {
   }
 }
 
-/** Typing, modal dialogs and open menus keep their own keys. */
 const ROOM_SHORTCUT_IGNORED_TARGETS = [
   "input",
   "textarea",
@@ -2858,7 +2665,6 @@ function isRoomShortcutIgnoredTarget(target: EventTarget | null): boolean {
   return target.closest(ROOM_SHORTCUT_IGNORED_TARGETS) !== null;
 }
 
-/** `Shift+F` without Ctrl / ⌘ / Alt, never while typing or in a modal. */
 function isRoomFullscreenShortcut(event: globalThis.KeyboardEvent): boolean {
   if (event.key !== "F" && event.key !== "f") return false;
   if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
@@ -2870,11 +2676,7 @@ function isRoomFullscreenShortcut(event: globalThis.KeyboardEvent): boolean {
   return !isRoomShortcutIgnoredTarget(event.target);
 }
 
-/**
- * Native full screen when the browser allows it; otherwise (an iPad web
- * view, a rejected request) a "pseudo" full screen that pins the room shell
- * over the viewport. Leaving the room undoes only what the room turned on.
- */
+// useRoomFullscreen quản lý chế độ phóng toàn màn hình (hỗ trợ phím tắt Shift+F) mà vẫn giữ nguyên các menu và hộp thoại nổi.
 function useRoomFullscreen() {
   const [nativeActive, setNativeActive] = useState(
     () =>
@@ -2954,9 +2756,7 @@ function useRoomFullscreen() {
   };
 }
 
-/** Elements that show the room tooltip (see `RoomTooltipLayer`). */
 const ROOM_TOOLTIP_TARGET = "[data-tooltip], .whiteboard-paper-trigger";
-/** Regions that act as app bars: their tooltips hang below the control. */
 const ROOM_TOOLTIP_BOTTOM_REGIONS =
   ".media-p405-header, .whiteboard-tool-header, .whiteboard-engine-bar";
 const ROOM_TOOLTIP_HOVER_DELAY_MS = 140;
@@ -2972,7 +2772,6 @@ interface RoomTooltipState {
   readonly side: RoomTooltipSide;
   readonly target: HTMLElement;
   readonly text: string;
-  /** Shown by a warm hand-off or keyboard focus: no entrance motion. */
   readonly instant: boolean;
 }
 
@@ -2988,8 +2787,6 @@ function roomTooltipTarget(
 function roomTooltipText(target: HTMLElement): string {
   const explicit = target.dataset.tooltip?.trim();
   if (explicit) return explicit;
-  // The whiteboard paper picker names itself in its own label span (which the
-  // room stylesheet hides visually), so its tooltip reads that live label.
   return (
     target
       .querySelector(".whiteboard-paper-trigger-label")
@@ -2997,11 +2794,6 @@ function roomTooltipText(target: HTMLElement): string {
   );
 }
 
-/**
- * A tooltip never covers a popover, menu, drawer or disclosure its control
- * has opened (WCAG 1.4.13): an expanded control is silent unless it opts in
- * because what it expands lives elsewhere (`data-tooltip-expanded="show"`).
- */
 function roomTooltipSuppressed(target: HTMLElement): boolean {
   if (!target.isConnected) return true;
   const expanded =
@@ -3028,11 +2820,6 @@ function roomTooltipSide(target: HTMLElement): RoomTooltipSide {
     : "top";
 }
 
-/**
- * Keyboard focus shows the tooltip; a click's focus does not. Engines that do
- * not resolve `:focus-visible` for a focus move fall back to the modality the
- * layer tracks itself (the last input was a key, not a pointer press).
- */
 function roomTooltipFocusVisible(
   target: HTMLElement,
   keyboardModality: boolean,
@@ -3040,25 +2827,12 @@ function roomTooltipFocusVisible(
   try {
     if (target.matches(":focus-visible")) return true;
   } catch {
-    // An engine without `:focus-visible` uses the tracked modality.
+    // Trình duyệt cũ không hỗ trợ :focus-visible sẽ dùng cờ theo dõi thao tác bàn phím.
   }
   return keyboardModality;
 }
 
-/**
- * ROOM-MEET-DOCK-04 — one floating tooltip for every icon-only room control
- * (Google Meet timing, Material plain-tooltip shape). Controls only carry
- * `data-tooltip` (and optionally `data-tooltip-side`); this layer listens by
- * delegation on the shell, so no Radix trigger is wrapped, no ref or roving
- * tabindex changes, and screen readers keep the control's own name (the
- * tooltip is `aria-hidden` and duplicates that name).
- *
- * Timing: a first mouse hover waits 140ms so a sweep across the Dock stays
- * quiet; within 400ms of a tooltip closing the next one moves over at once;
- * keyboard focus (`:focus-visible`) shows it at once; touch never shows it.
- * It hides on Escape (focus stays), on any press, on scroll or resize, and
- * as soon as its control opens a popover, menu or drawer.
- */
+// RoomTooltipLayer hiển thị chú giải công cụ nổi thống nhất cho toàn bộ các nút biểu tượng trong phòng học, hỗ trợ đóng bằng phím Escape.
 export function RoomTooltipLayer({
   containerRef,
 }: {
@@ -3111,8 +2885,6 @@ export function RoomTooltipLayer({
         target,
         text: roomTooltipText(target),
       });
-      // Follow the control's live state: a new name updates the text (Turn
-      // microphone off ↔ on); opening its popover hides the tooltip.
       observer = new MutationObserver(() => {
         if (shown !== target) return;
         if (roomTooltipSuppressed(target)) {
@@ -3142,7 +2914,6 @@ export function RoomTooltipLayer({
     };
 
     const onPointerOver = (event: PointerEvent) => {
-      // jsdom and older engines may omit pointerType: treat that as a mouse.
       if (event.pointerType === "touch") return;
       const target = roomTooltipTarget(event.target, container);
       if (!target || target === shown || target === pending) return;
@@ -3193,8 +2964,6 @@ export function RoomTooltipLayer({
         keyboardModality = true;
       }
       if (event.key !== "Escape" || !shown) return;
-      // WCAG 1.4.13 dismissible: hide the open tooltip without moving focus or
-      // closing an open non-modal drawer underneath on the same Escape press.
       event.preventDefault();
       event.stopPropagation();
       dismissed = shown;
@@ -3224,8 +2993,6 @@ export function RoomTooltipLayer({
     };
   }, [containerRef]);
 
-  // Place the pill once its text is laid out: centred on the control, kept
-  // 8px inside the viewport, flipped when the preferred side has no room.
   useLayoutEffect(() => {
     const node = tooltipRef.current;
     if (!node || !tooltip) return;
@@ -3234,8 +3001,6 @@ export function RoomTooltipLayer({
     const viewportWidth = root.clientWidth || view.innerWidth;
     const viewportHeight = root.clientHeight || view.innerHeight;
     const anchor = tooltip.target.getBoundingClientRect();
-    // offsetWidth/Height ignore the entrance transform but round the text's
-    // sub-pixel box, so reserve that remainder to keep the 8px clamp exact.
     const width = node.offsetWidth + 1;
     const height = node.offsetHeight;
     const above = anchor.top - ROOM_TOOLTIP_GAP_ABOVE_PX - height;
@@ -3284,12 +3049,7 @@ function DockDivider() {
   return <span aria-hidden="true" className="media-p405-dock-divider" />;
 }
 
-/**
- * Elapsed time since the room first connected (kept through reconnects).
- * Its own component so only this text re-renders every second. Hidden from
- * assistive technology: the polite status line already conveys the room
- * state and a ticking value would be noise.
- */
+// SessionClock đếm và hiển thị thời lượng diễn ra buổi học theo từng giây trong một thành phần tách biệt để không làm vẽ lại lưới video.
 function SessionClock({ live }: { live: boolean }) {
   const startedAt = useRef<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -3322,6 +3082,7 @@ function formatSessionClock(totalSeconds: number): string {
     : `${pad(minutes)}:${pad(seconds)}`;
 }
 
+// MediaTile kết xuất ô hiển thị hình ảnh camera hoặc chia sẻ màn hình của từng người tham dự kèm chỉ báo đang nói, tắt micro và thứ tự giơ tay.
 function MediaTile({
   attachVideo,
   item,
@@ -3337,17 +3098,13 @@ function MediaTile({
   const displayName = item.displayName;
   const isPresentation = trackRef.source === Track.Source.ScreenShare;
   const isLocal = item.isLocal === true;
-  // A screen share is never a person's tile: no personal badges, no tone.
   const tileSignal = isPresentation ? undefined : signal;
   const label = t(
     isPresentation ? "media.p405.screenShare" : "media.p405.participantVideo",
     { name: displayName },
   );
   const pinButtonID = useId();
-  // Self-view reads like a mirror; screen shares and other people never flip.
   const mirrorVideo = isLocal && !isPresentation;
-  // ROOM-TILE-TEAMS-01: microphone and speaking cues of the person (never of
-  // a screen share). Self reads the local hook; others their own events.
   const participant = trackRef.participant;
   const remoteMedia = useRemoteTileMediaState(
     isPresentation || isLocal ? null : participant,
@@ -3387,10 +3144,6 @@ function MediaTile({
           trackRef={trackRef}
         />
       )}
-      {/*
-        Teams camera-off avatar: flat pastel initials while the microphone is
-        off, a flat slate circle with a person glyph while it is live (ref-3).
-      */}
       <div
         aria-hidden="true"
         className="media-p405-avatar"
@@ -3405,12 +3158,6 @@ function MediaTile({
         )}
       </div>
       {tileSignal && (tileSignal.hand || tileSignal.reaction) ? (
-        /*
-          Decorative: the room's polite live region already announces hand
-          queue changes and reaction summaries (ADR-0031 §8–9), so the
-          top-right badges stay out of the accessibility tree. The hand sits
-          in the corner; a transient reaction lands to its left.
-        */
         <div aria-hidden="true" className="media-p406-tile-signals">
           {tileSignal.reaction ? (
             <span
@@ -3437,11 +3184,6 @@ function MediaTile({
         </div>
       ) : null}
       <div className="media-p405-tile-meta">
-        {/*
-          The name span keeps `textContent === displayName`: the decorative
-          microphone glyph is an empty <svg> floated after the name, so the
-          name still truncates with an ellipsis before it.
-        */}
         <span>
           {micState ? (
             <MicStateIcon
@@ -3473,16 +3215,10 @@ function MediaTile({
   );
 }
 
-/** Up to two trailing echo glyphs for a grouped burst; DOM stays bounded. */
 const MAX_REACTION_ECHOES = 2;
-/** Horizontal sway of one flight, in CSS px either side of its lane. */
 const REACTION_DRIFT_PX = 28;
 
-/**
- * ROOM-STAGE-POLISH-04: one floating reaction lane. The sway comes from the
- * cluster id and its latest sequence, so streams never stack on one straight
- * line and a re-render never changes an in-flight path.
- */
+// FloatingReaction vẽ hiệu ứng các biểu cảm (vỗ tay, thả tim...) bay lên nhẹ nhàng phía trên thanh điều khiển.
 function FloatingReaction({
   cluster,
   lane,
@@ -3667,24 +3403,9 @@ function DeviceSelect({
   );
 }
 
-/** Grace period before a hover-opened end-call popover closes. */
 const LEAVE_POPOVER_CLOSE_DELAY_MS = 150;
 
-/**
- * ROOM-MEET-DOCK-04 / ROOM-COMPACT-05: the Dock's ruby end-call pill. Its
- * words stay the accessible name but are hidden visually by the room's own
- * utility, never `.visually-hidden` (Excalidraw restyles that class).
- *
- * A participant gets one action: the pill opens "Leave the classroom?". A
- * host who may end the room (`moderation.canEndRoom`, an exact server
- * projection) gets a two-choice Liquid Glass popover instead — End room
- * (ruby) above Leave room (dark glass). Hovering the pill or the popover
- * keeps it open (a transparent bridge spans the gap; it closes 150ms after
- * the pointer leaves both); a click pins it; Enter / Space opens it with
- * focus on the first choice; Escape, an outside press or tabbing away
- * closes it, Escape returning focus to the pill. Both confirmations hand
- * focus back to the pill when they close.
- */
+// LeaveRoomControl hiển thị nút đỏ Rời phòng (và thêm lựa chọn Kết thúc buổi học cho cả lớp nếu người dùng là giảng viên chủ trì).
 function LeaveRoomControl({
   moderation,
   moderationDisabled,
@@ -3768,9 +3489,6 @@ function LeaveRoomControl({
         closePopover(false);
       }
     };
-    // A hover-opened popover never received focus, so the root's own Escape
-    // handler cannot see the key: dismiss it here (WCAG 1.4.13) and hand
-    // focus to the pill unless focus already rests on another control.
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const active = document.activeElement;
@@ -3835,7 +3553,6 @@ function LeaveRoomControl({
     moderationDisabled || classroomModerationBusy(endModeration);
 
   const handleTriggerClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    // A keyboard activation (Enter / Space) reports no pointer clicks.
     const fromKeyboard = event.detail === 0;
     if (popoverOpen && pinned.current && !fromKeyboard) {
       closePopover(false);
@@ -4146,14 +3863,6 @@ function reactionLabelKey(reaction: ClassroomReactionType): TranslationKey {
   return `media.p406.reaction.${reaction}` as TranslationKey;
 }
 
-/**
- * ROOM-PEOPLE-03: microphone and speaking cues per roster key. The only join
- * is the `tutorhub.participant_key` attribute that Core API signs into the
- * LiveKit token (participants cannot update their own attributes) — the same
- * key the grid already orders tiles by. Provider identities are never read;
- * a participant without the attribute, or a field the provider does not
- * expose, simply yields no cue.
- */
 function classroomPeopleMediaStates(
   participants: readonly Participant[],
   speakingParticipants: readonly Participant[],

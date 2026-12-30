@@ -1,3 +1,8 @@
+// Tệp DocumentViewer.tsx cài đặt trình đọc và trình chiếu tài liệu PDF / hình ảnh ảo hóa ngay trong phòng học:
+//   - Chỉ giữ tối đa 5 trang canvas đang hiển thị trong bộ nhớ để đọc mượt cả giáo trình hàng trăm trang.
+//   - Đồng bộ trang theo giảng viên ('Theo dõi GV'), ẩn trang chưa muốn tiết lộ, tìm kiếm văn bản tiếng Việt,
+//     hỗ trợ lớp vẽ chú thích trực tiếp trên trang và cắt vùng bài tập đưa thẳng sang Bảng trắng.
+
 import {
   Button,
   IconButton,
@@ -111,15 +116,10 @@ import {
 } from "./pdfPresentationModel";
 
 export interface DocumentViewerWhiteboard {
-  /** `false` when the viewer can only watch the board (display hint). */
   readonly canEdit?: boolean;
   readonly onSend: (snippet: PendingWhiteboardSnippet) => void;
 }
 
-/**
- * What the viewer opens: verified in-memory bytes (≤ 30 MiB, images), or a
- * version-pinned HTTP Range reader for a 30–50 MiB PDF (ROOM-TOOLS-FILES-02B).
- */
 export type DocumentSource =
   | { readonly bytes: Uint8Array; readonly kind: "bytes" }
   | {
@@ -129,15 +129,9 @@ export type DocumentSource =
       readonly sha256: string;
     };
 
-/**
- * ROOM-TOOLS-FILES-02B: "Trình chiếu lớp". Pages keep their original numbers;
- * a student's frames skip `hiddenPages`; the stage decides when to scroll
- * ("Theo dõi GV") and learns when the viewer navigated on their own.
- */
 export interface DocumentViewerPresentation {
   readonly inkForExport?: PdfInkStore;
   readonly chatPageRequest?: ChatPageRequest | null;
-  /** Draw the page's ink onto a whiteboard snippet canvas (crop-relative). */
   readonly drawSnippetAnnotations?: (
     page: number,
     rect: NormalizedRect,
@@ -145,21 +139,14 @@ export interface DocumentViewerPresentation {
   ) => void;
   readonly hasAnnotations?: (page: number, rect: NormalizedRect) => boolean;
   readonly hiddenPages: readonly number[];
-  /** Presenter: show hidden pages too (marked "hidden from students"). */
   readonly showHiddenPages: boolean;
-  /** `followLock` for a viewer: no manual page navigation. */
   readonly navigationLocked: boolean;
   readonly onCurrentPageChange?: (page: number) => void;
   readonly onManualNavigation?: () => void;
-  /** The scroll request with this `seq` has landed. */
   readonly onScrollRequestApplied?: (seq: number) => void;
-  /** Floating content in the page region (toolbar, follow key). */
   readonly overlay?: ReactNode;
-  /** Extra items for the ⋯ menu. */
   readonly menuItems?: ReactNode;
-  /** Ink / laser layer of one live page. */
   readonly renderPageOverlay?: (page: number, aspect: number) => ReactNode;
-  /** A change of `seq` scrolls to `page` (nearest shown page). */
   readonly scrollRequest: {
     readonly page: number;
     readonly seq: number;
@@ -177,7 +164,6 @@ export interface DocumentViewerProps {
   readonly onViewChange: (view: ClassroomFilesViewState) => void;
   readonly presentation?: DocumentViewerPresentation | null;
   readonly source: DocumentSource;
-  /** Extra Top Bar content (e.g. "Trình chiếu cho lớp"). */
   readonly topBarExtra?: ReactNode;
   readonly view: ClassroomFilesViewState;
   readonly whiteboard: DocumentViewerWhiteboard | null;
@@ -252,7 +238,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Smooth scrolling unless the person prefers reduced motion. */
 function scrollBehavior(): ScrollBehavior {
   return typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
@@ -261,7 +246,6 @@ function scrollBehavior(): ScrollBehavior {
     : "smooth";
 }
 
-/** Events coming from an active ink surface never count as navigation. */
 function isInkTarget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
@@ -275,11 +259,7 @@ function zeroCanvas(canvas: HTMLCanvasElement | null) {
   canvas.height = 0;
 }
 
-/**
- * ROOM-TOOLS-FILES-01B / ADR-0045 §3: virtualized, zero-scripting viewer for
- * one verified PDF or image. At most 5 page canvases (2 below 768 px) hold
- * pixels at any time; every other page is a correctly sized placeholder.
- */
+// DocumentViewer điều phối khung xem tài liệu ảo hóa, thanh phóng to/thu nhỏ, tìm kiếm trong tệp, đồng bộ trang trình chiếu và cắt ảnh sang bảng trắng.
 export function DocumentViewer({
   canDownloadOriginal,
   headerSlot,
@@ -340,8 +320,6 @@ export function DocumentViewer({
   );
   const [direction, setDirection] = useState<1 | -1>(1);
   const [visible, setVisible] = useState<readonly number[]>([]);
-  // What the person is typing in the page box (null: it shows the current
-  // page, so scrolling never overwrites an unfinished entry).
   const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [thumbsOpen, setThumbsOpen] = useState<boolean | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -365,7 +343,6 @@ export function DocumentViewer({
   const restoredRef = useRef(false);
   const mobile = isMobileViewerWidth(viewportWidth);
   const showThumbs = isPDF && (thumbsOpen ?? !mobile);
-  // ROOM-TOOLS-FILES-02B: the frames this viewer gets, by original number.
   const showHidden = presentation ? presentation.showHiddenPages : true;
   const hiddenKey = presentation ? presentation.hiddenPages.join(",") : "";
   const shownPages = useMemo(
@@ -398,7 +375,6 @@ export function DocumentViewer({
     presentationRef.current = presentation;
   });
 
-  // Open the verified bytes: pdf.js for PDFs, a local Blob URL for images.
   useEffect(() => {
     let cancelled = false;
     if (isPDF) {
@@ -447,7 +423,6 @@ export function DocumentViewer({
         void task?.destroy();
       };
     }
-    // Images are always verified in-memory bytes (≤ 10 MiB).
     if (source.kind !== "bytes") return undefined;
     const url = URL.createObjectURL(
       new Blob([source.bytes as Uint8Array<ArrayBuffer>], {
@@ -485,10 +460,8 @@ export function DocumentViewer({
     };
   }, [doc.mediaType, isPDF, source, sourceAttempt]);
 
-  // Release every thumbnail URL with the viewer.
   useEffect(() => () => thumbnails.clear(), [thumbnails]);
 
-  // Stage size (fit modes) and window width (5 vs 2 live canvases).
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || typeof ResizeObserver === "undefined") return undefined;
@@ -536,7 +509,6 @@ export function DocumentViewer({
   const limit = liveCanvasLimit(viewportWidth);
   const livePages = useMemo(() => {
     if (!sourceReady) return new Set<number>();
-    // Select over display indices, so hidden pages never take a canvas.
     const indexOf = new Map(
       shownPages.map((page, index) => [page, index + 1] as const),
     );
@@ -584,7 +556,6 @@ export function DocumentViewer({
     [pageCount],
   );
 
-  // Track the visible pages (IntersectionObserver, clipped by the stage).
   useEffect(() => {
     const container = scrollRef.current;
     if (!container || !sourceReady) return undefined;
@@ -636,8 +607,6 @@ export function DocumentViewer({
     };
   }, [pageCount, shownKey, sourceReady]);
 
-  // Restore the remembered page once the stage has a size, and keep the
-  // current page anchored when zoom or the stage width changes.
   const anchoredWidthRef = useRef(0);
   useLayoutEffect(() => {
     if (!sourceReady || box.width === 0) return;
@@ -653,8 +622,6 @@ export function DocumentViewer({
     }
   }, [box.width, cssWidth, scrollToPage, sourceReady]);
 
-  // ROOM-TOOLS-FILES-02B: "Theo dõi GV" — the stage asks for a page; the
-  // first request lands instantly, later ones scroll smoothly.
   const appliedRequestRef = useRef<number | null>(null);
   const requestSeq = presentation?.scrollRequest?.seq ?? null;
   const requestPage = presentation?.scrollRequest?.page ?? null;
@@ -676,7 +643,6 @@ export function DocumentViewer({
     scrollToPage,
   );
 
-  // A hidden page disappearing under the viewer moves it to a shown one.
   useLayoutEffect(() => {
     if (!sourceReady || box.width === 0) return;
     if (!shownRef.current.includes(currentRef.current)) {
@@ -688,7 +654,6 @@ export function DocumentViewer({
     presentationRef.current?.onCurrentPageChange?.(current);
   }, [current]);
 
-  // Remember page / zoom in the room session (RAM only).
   useEffect(() => {
     onViewChange({ document: doc, fitMode, page: current, zoom });
   }, [current, doc, fitMode, onViewChange, zoom]);
@@ -718,7 +683,6 @@ export function DocumentViewer({
     setZoom(1);
   };
 
-  // ---- Search (PDF text, accent-insensitive option) -----------------------
   const needle = useMemo(
     () => foldSearchText(searchQuery, ignoreDiacritics).trim(),
     [ignoreDiacritics, searchQuery],
@@ -746,7 +710,6 @@ export function DocumentViewer({
           }
         }
         if (cancelled) return;
-        // Pages hidden from students never show up in their results.
         const matches = findDocumentMatches(
           cache,
           searchQuery,
@@ -803,7 +766,6 @@ export function DocumentViewer({
     scrollRef.current?.focus();
   };
 
-  // ---- Whiteboard snippets -------------------------------------------------
   const sendRegion = async (page: number, rect: NormalizedRect) => {
     if (!whiteboard) return;
     if (whiteboard.canEdit === false) {
@@ -816,12 +778,11 @@ export function DocumentViewer({
       setSnippet({ kind: "error", reason: "render" });
       return;
     }
-    // ROOM-TOOLS-FILES-02B: "Kèm nét chữa trên trang" (on by default).
     if (includeInk && presentation?.drawSnippetAnnotations) {
       try {
         presentation.drawSnippetAnnotations(page, rect, canvas);
       } catch {
-        // The page image still goes over without the ink.
+        // Vẫn tiếp tục xuất ảnh vùng cắt tài liệu ngay cả khi lớp nét vẽ phủ gặp lỗi.
       }
     }
     const encoded = await encodeDocumentSnippet(canvas, domSnippetEncoderHost);
@@ -857,7 +818,6 @@ export function DocumentViewer({
     scrollRef.current?.focus();
   };
 
-  // ---- Keyboard ------------------------------------------------------------
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const modifier = event.ctrlKey || event.metaKey;
     if (event.key === "Escape") {
@@ -906,7 +866,6 @@ export function DocumentViewer({
     }
     if (MANUAL_NAVIGATION_KEYS.has(event.key)) {
       if (navigationLocked) {
-        // "GV đang khóa theo dõi": the page is the teacher's.
         event.preventDefault();
         return;
       }
@@ -1034,10 +993,6 @@ export function DocumentViewer({
           <Plus />
         </IconButton>
       </div>
-      {/*
-        ROOM-UI-POLISH-01: the fit mode folds into one 28px key whose glyph
-        shows the current mode; the radio menu names every choice.
-      */}
       <Menu modal={false}>
         <MenuTrigger asChild>
           <IconButton
@@ -1211,7 +1166,6 @@ export function DocumentViewer({
                 : t("classroomTools.files.viewer.showThumbnails")}
             </MenuItem>
           ) : null}
-          {/* Zoom stays reachable where the Top Bar hides it (≤ 479 px). */}
           <MenuItem onSelect={zoomIn}>
             <Plus aria-hidden="true" />
             {t("classroomTools.files.viewer.zoomIn")}
@@ -1269,7 +1223,6 @@ export function DocumentViewer({
             ? t("classroomTools.files.viewer.integrity")
             : t("classroomTools.files.viewer.parseError")}
         </p>
-        {/* A version mismatch fails closed: reopen from the library. */}
         {sourceError === "integrity" ? (
           <Button onClick={onOpenLibrary} size="sm" variant="secondary">
             {t("classroomTools.files.library.title")}
@@ -1466,11 +1419,6 @@ export function DocumentViewer({
           />
         ) : null}
         <div className="classroom-files-viewer__region">
-          {/*
-            The scrolling page column is itself the focusable, labelled
-            region (WCAG 2.1.1: keyboard users can scroll it; PageUp/Down,
-            Home/End, Ctrl/⌘ +/−/0, Ctrl/⌘ F and Escape act on it).
-          */}
           <div
             aria-label={regionLabel}
             className={`classroom-files-pages${navigationLocked ? " classroom-files-pages--locked" : ""}`}
@@ -1478,7 +1426,6 @@ export function DocumentViewer({
             id={regionID}
             onKeyDown={handleKeyDown}
             onPointerDown={(event) => {
-              // The scrollbar (or the gutter between pages) was grabbed.
               if (event.target === event.currentTarget) notifyManual();
             }}
             onTouchMove={(event) => {
@@ -1632,6 +1579,7 @@ export function DocumentViewer({
   );
 }
 
+// PageFrame giữ khung kích thước chuẩn cho từng trang và chỉ nạp lớp vẽ thực tế khi trang cuộn vào vùng nhìn thấy.
 function PageFrame({
   children,
   height,
@@ -1661,12 +1609,7 @@ function PageFrame({
   );
 }
 
-/**
- * One live page: canvas pixels, the selectable text layer (DOM spans,
- * `textContent` only) and the safe link layer. Unmounting it is the
- * eviction: the render task is cancelled, the canvas zeroed and removed,
- * and the page's worker resources released (`page.cleanup()`).
- */
+// PdfPageLayers kết xuất điểm ảnh trang PDF từ PDF.js, lớp chọn chữ an toàn, lớp liên kết và tự giải phóng bộ nhớ ngay khi cuộn qua.
 function PdfPageLayers({
   cssWidth,
   currentRef,
@@ -1706,7 +1649,6 @@ function PdfPageLayers({
     onPageSizeRef.current = onPageSize;
   });
 
-  // Eviction: zero the canvas and release the page when this unmounts.
   useEffect(() => {
     const canvas = canvasRef.current;
     const live = liveRef;
@@ -1818,7 +1760,6 @@ function PdfPageLayers({
             const target = classifyPdfLinkTarget(
               annotation.url ?? annotation.unsafeUrl,
             );
-            // Blocked schemes get no element at all: nothing to click.
             if (target.kind === "blocked") continue;
             next.push({
               ...geometry,
@@ -1844,7 +1785,6 @@ function PdfPageLayers({
     };
   }, [attempt, cssWidth, currentRef, maxPixels, page, pdf, scheduler]);
 
-  // Search hits: mark text spans containing the folded query.
   useEffect(() => {
     const container = textRef.current;
     if (!container) return;
@@ -1920,7 +1860,6 @@ function PdfPageLayers({
   );
 }
 
-/** Renders a page region onto a detached canvas (long edge ≤ 1 440 px). */
 async function renderRegion(
   pdf: PDFDocumentProxy | null,
   image: ImageSource | null,
@@ -1977,6 +1916,7 @@ async function renderRegion(
   return null;
 }
 
+// ThumbnailRail hiển thị cột ảnh thu nhỏ các trang tài liệu bên trái để nhảy nhanh và đánh dấu trang đang ẩn.
 function ThumbnailRail({
   aspectOf,
   current,
@@ -1996,14 +1936,12 @@ function ThumbnailRail({
   aspectOf: (page: number) => number;
   current: number;
   currentRef: RefObject<number>;
-  /** Presenter: pages hidden from students (badged), else null. */
   hiddenPages: ReadonlySet<number> | null;
   liveRef: RefObject<ReadonlySet<number>>;
   locked: boolean;
   onClose?: () => void;
   onSelect: (page: number) => void;
   onThumbnail: () => void;
-  /** Original page numbers shown to this viewer. */
   pages: readonly number[];
   pdf: PDFDocumentProxy;
   scheduler: RenderScheduler;
@@ -2092,7 +2030,7 @@ function ThumbnailRail({
                 onThumbnail();
               }
             } catch {
-              // A failed thumbnail keeps its numbered placeholder.
+              // Bỏ qua lỗi dựng ảnh thu nhỏ đơn lẻ; bộ nhớ canvas vẫn được giải phóng ở finally.
             } finally {
               zeroCanvas(canvas);
               inFlightRef.current.delete(page);
@@ -2102,7 +2040,6 @@ function ThumbnailRail({
       );
     }
     return () => {
-      // Jobs that have not started are dropped and may be queued again.
       for (const [page, cancel] of queued) {
         cancel();
         inFlight.delete(page);
@@ -2195,6 +2132,7 @@ function ThumbnailRail({
   );
 }
 
+// CropOverlay cho phép kéo chọn một vùng đề bài trên trang PDF (kèm hoặc không kèm nét bút chữa) để gửi sang Bảng trắng.
 function CropOverlay({
   hintID,
   onCancel,

@@ -1,3 +1,8 @@
+// Tệp WorkspaceManagementPage.tsx cài đặt trang Quản trị tổ chức (/app/workspace):
+//   - Xem thông tin tổng quan workspace, chuyển đổi hoặc tạo workspace mới.
+//   - Mời thành viên qua email và phân quyền vai trò, bật/tắt 22 cờ tính năng & cấu hình 32 hạn mức tài nguyên,
+//     thiết lập đăng nhập một lần (SSO) theo tên miền trường học và truy cập nhật ký kiểm toán.
+
 import { APIRequestError, type Tenant } from "@tutorhub/api-client";
 import {
   Button,
@@ -66,11 +71,6 @@ import {
 } from "../app/workspaces";
 import "./WorkspacePage.css";
 
-/**
- * MGMT-UI-REDESIGN-01: a hue stands for one kind of thing on this page
- * (WorkspacePage.css): amber the organization, sky the system, emerald its
- * members, indigo identity and SSO, rose trials and the danger zone.
- */
 type WorkspaceTone = MonogramTone;
 
 type EditableLocale = "vi" | "en";
@@ -185,7 +185,6 @@ function roleKey(role: Tenant["role"]): TranslationKey {
         : "shell.role.guest";
 }
 
-/** The hue Home gives each role. */
 function roleTone(role: Tenant["role"]): WorkspaceTone {
   return role === "org_admin"
     ? "rose"
@@ -207,6 +206,7 @@ function mutationMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
+// WorkspaceManagementPage kết xuất trang quản trị workspace theo quyền hạn của người xem (quản trị viên thấy đầy đủ 4 phân khu quản lý).
 export function WorkspaceManagementPage() {
   const { language, t } = useI18n();
   const session = useSession();
@@ -214,7 +214,6 @@ export function WorkspaceManagementPage() {
   const tenantList = useTenantList();
   const tenantDetail = useTenantDetail(activeTenantID);
   const tenantCapabilities = useTenantCapabilities(activeTenantID);
-  // AUTH-12B: the deployment flag gates school SSO administration.
   const authProviders = useAuthProvidersQuery();
   const schoolSSOEnabled = authProviders.data?.sso_domains_enabled === true;
   const canManage =
@@ -283,8 +282,6 @@ export function WorkspaceManagementPage() {
   }
 
   const tenant = tenantDetail.data;
-  // Like Private Alpha, school SSO is an administrator's card; the panel
-  // keeps its own forbidden state for a manager who is not an org_admin.
   const showSchoolSSO = canManage && schoolSSOEnabled;
   const membersLabel = t(
     showSchoolSSO ? "workspace.sectionMembers" : "workspace.sectionMembersOnly",
@@ -332,7 +329,6 @@ export function WorkspaceManagementPage() {
       <div
         className="ws-layout"
         style={
-          // The workspace list runs beside every band on wide screens.
           {
             "--ws-bands": sections.length + (canManage ? 0 : 1),
           } as CSSProperties
@@ -416,7 +412,6 @@ interface WorkspaceSection {
   tone: WorkspaceTone;
 }
 
-/** One stop of the jump bar: related cards under a short coloured label. */
 function WorkspaceBand({
   children,
   id,
@@ -431,7 +426,6 @@ function WorkspaceBand({
       data-tone={tone}
       id={id}
       role="group"
-      // A jump moves focus here, so the next Tab continues in the section.
       tabIndex={-1}
     >
       <p className="ws-band__label" id={labelID}>
@@ -442,6 +436,7 @@ function WorkspaceBand({
   );
 }
 
+// WorkspaceHero hiển thị biểu ngữ thông tin tổ chức đang mở, vai trò hiện tại và các nút thao tác nhanh.
 function WorkspaceHero({
   canManage,
   canViewAudit,
@@ -535,7 +530,6 @@ function WorkspaceChip({
   );
 }
 
-/** The academy's columns, left to right: the page's five hues as pencils. */
 const academyColumns: readonly WorkspaceTone[] = [
   "sky",
   "indigo",
@@ -544,11 +538,6 @@ const academyColumns: readonly WorkspaceTone[] = [
   "rose",
 ];
 
-/**
- * Decorative: an academy built from a school bag. Books for steps, five
- * pencils for columns, a ruler for the beam and a set square for the roof
- * (Home draws the same bag's protractor).
- */
 function AcademyArt() {
   return (
     <svg
@@ -628,6 +617,7 @@ function AcademyArt() {
   );
 }
 
+// WorkspaceOverview hiển thị các thông số cấu hình cơ bản của tổ chức (mã định danh, ngôn ngữ, múi giờ, trạng thái).
 function WorkspaceOverview({
   canViewAudit,
   dateFormatter,
@@ -743,6 +733,7 @@ function WorkspaceFact({
   );
 }
 
+// WorkspaceCreateDialog hiển thị hộp thoại khởi tạo một không gian tổ chức (workspace) mới.
 function WorkspaceCreateDialog() {
   const { t } = useI18n();
   const { createWorkspace } = useWorkspaceActions();
@@ -882,6 +873,7 @@ function WorkspaceCreateDialog() {
   );
 }
 
+// WorkspaceEditForm cho phép quản trị viên cập nhật tên hiển thị, mã đường dẫn (slug) và múi giờ mặc định của tổ chức.
 function WorkspaceEditForm({
   onReload,
   tenant,
@@ -1077,6 +1069,7 @@ function WorkspaceEditForm({
   );
 }
 
+// WorkspaceArchivePanel cung cấp vùng thao tác lưu trữ tổ chức có bước xác nhận an toàn dành riêng cho quản trị viên.
 function WorkspaceArchivePanel({
   onReload,
   tenant,
@@ -1182,6 +1175,7 @@ function WorkspaceArchivePanel({
   );
 }
 
+// WorkspaceListPanel hiển thị danh sách tất cả các workspace mà tài khoản đang tham gia để chuyển đổi nhanh.
 function WorkspaceListPanel({
   activeTenantID,
   query,

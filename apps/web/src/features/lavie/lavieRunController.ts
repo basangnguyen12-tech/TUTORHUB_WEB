@@ -1,3 +1,5 @@
+// Tệp lavieRunController.ts điều khiển vòng đời kết nối luồng sự kiện SSE khi gửi câu hỏi tới Lavie AI:
+//   - Nhận và ghép từng đoạn văn bản, trạng thái suy luận, lệnh gọi công cụ Python và khối sản phẩm Artifacts.
 import type { QueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,

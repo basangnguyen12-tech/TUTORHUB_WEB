@@ -1,7 +1,13 @@
+// Gói policy cài đặt bộ máy phân quyền trung tâm đa tầng (Tổ chức × Lớp học) của TutorHub:
+//   - Ánh xạ vai trò cấp tổ chức (org_admin, teacher, student, guest) và vai trò cấp lớp
+//     (owner, co_teacher, teaching_assistant, student) sang tập quyền hạn hiệu lực.
+//   - Kiểm tra cô lập tổ chức (tenant_id), phạm vi lớp học (class_id), trạng thái vòng đời lớp
+//     (draft, active, archived) và thứ bậc quyền hạn khi thay đổi danh sách thành viên lớp.
 package policy
 
 import "github.com/google/uuid"
 
+// OrganizationRole định nghĩa vai trò của thành viên ở cấp tổ chức (workspace).
 type OrganizationRole string
 
 const (
@@ -11,6 +17,7 @@ const (
 	OrganizationRoleGuest   OrganizationRole = "guest"
 )
 
+// ClassRole định nghĩa vai trò của thành viên ở cấp một lớp học cụ thể.
 type ClassRole string
 
 const (
@@ -140,10 +147,8 @@ type Decision struct {
 	ConcealResource bool
 }
 
-// RosterMutationAction identifies a target-aware class enrollment mutation. Class
-// lifecycle and enrollment state transitions remain domain concerns; this type
-// only answers whether the actor may exercise management authority over the
-// target role.
+// RosterMutationAction biểu diễn thao tác quản lý thành viên trong lớp (đổi vai trò, tạm đình chỉ, xóa khỏi lớp).
+// Loại dữ liệu này chỉ quyết định xem người thực hiện có đủ thẩm quyền thứ bậc đối với đối tượng đích hay không.
 type RosterMutationAction string
 
 const (
@@ -341,6 +346,7 @@ var classPermissions = map[ClassRole][]Permission{
 	},
 }
 
+// EffectivePermissions hợp nhất toàn bộ quyền hạn được cấp từ vai trò tổ chức và vai trò lớp của người dùng đang hoạt động.
 func (engine *Engine) EffectivePermissions(subject Subject) []Permission {
 	if engine == nil || !validSubject(subject) || !subject.MembershipActive {
 		return []Permission{}
@@ -368,6 +374,9 @@ func (engine *Engine) EffectivePermissions(subject Subject) []Permission {
 	return permissions
 }
 
+// Authorize kiểm tra quyền thực hiện một hành động trên tài nguyên mục tiêu:
+// xác thực tư cách thành viên, cô lập chặt chẽ theo tenant_id (bật cờ ẩn tài nguyên nếu lệch tổ chức),
+// kiểm tra quyền hiệu lực và đối chiếu trạng thái vòng đời của lớp học.
 func (engine *Engine) Authorize(input Input) Decision {
 	if engine == nil || !validSubject(input.Subject) {
 		return Decision{Reason: DenialInvalidSubject}
@@ -411,11 +420,9 @@ func PermissionStrings(permissions []Permission) []string {
 	return values
 }
 
-// CanMutateRoster applies the class roster hierarchy after the caller
-// has obtained enrollment.manage through the regular Authorizer. Authority is
-// strictly hierarchical: an actor cannot mutate a peer or grant a role at or
-// above the actor's own level. Owner changes remain exclusive to the dedicated
-// ownership-transfer boundary.
+// CanMutateRoster kiểm tra quy tắc thứ bậc khi thay đổi danh sách thành viên lớp sau khi đã có quyền enrollment.manage:
+// không ai được tự sửa quyền của chính mình, không được tác động lên chủ lớp (owner), và chỉ được sửa/cấp vai trò
+// thấp hơn bậc thẩm quyền hiện tại của người thực hiện.
 func CanMutateRoster(input RosterMutationInput) RosterMutationDecision {
 	if !input.ManagementGranted {
 		return RosterMutationDecision{Reason: RosterMutationDenialManagementRequired}

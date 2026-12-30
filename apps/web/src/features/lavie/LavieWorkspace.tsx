@@ -1,3 +1,8 @@
+// Tệp LavieWorkspace.tsx điều phối không gian làm việc chính của trợ lý học thuật Lavie AI (/app/messages/lavie):
+//   - Cột trái: lịch sử cuộc trò chuyện, nhóm theo Không gian lớp học, lối mở Sổ lỗi sai, Bộ nhớ học tập và tìm kiếm nhanh Ctrl+K.
+//   - Khu vực giữa: luồng hỏi đáp LavieChat.
+//   - Cột phải: khung Artifacts tự động mở ra để xem trực tiếp trang HTML, sơ đồ, bài trắc nghiệm hoặc mã nguồn do AI sinh ra.
+
 import type {
   LavieClass,
   LavieMistake,
@@ -77,24 +82,19 @@ import type { LavieSearchAction } from "./lavieSearchModel";
 import { LavieSidebarRail, LavieThreadSidebar } from "./LavieThreadSidebar";
 import "./lavie.css";
 
-// LAVIE-03B: the panel (toolbar, sandbox, exports) is its own chunk.
 const LavieArtifactPanel = lazy(() => import("./LavieArtifactPanel"));
-// LAVIE-04B: class policy (staff) and sharing open in their own chunks.
 const LavieClassPolicyDialog = lazy(() => import("./LavieClassPolicyDialog"));
 const LavieShareDialog = lazy(() => import("./LavieShareDialog"));
-// LAVIE-07B: the learning memory and the mistake notebook, on demand.
 const LavieMemoryDialog = lazy(() => import("./LavieMemoryDialog"));
 const LavieMistakeNotebookDialog = lazy(
   () => import("./LavieMistakeNotebookDialog"),
 );
-// LAVIE-SEARCH-01: the search palette loads on first open and resets per tenant.
 const LavieSearchDialog = lazy(() =>
   import("./LavieSearchDialog").then((module) => ({
     default: module.LavieSearchDialog,
   })),
 );
 
-/** UI-only flag (no user data): the history column was collapsed. */
 export const LAVIE_HISTORY_STORAGE_KEY = "tutorhub.lavie.history";
 
 function readHistoryCollapsed() {
@@ -113,25 +113,15 @@ function writeHistoryCollapsed(collapsed: boolean) {
       window.localStorage.setItem(LAVIE_HISTORY_STORAGE_KEY, "collapsed");
     else window.localStorage.removeItem(LAVIE_HISTORY_STORAGE_KEY);
   } catch {
-    // Storage can be unavailable; the column simply opens next time.
+    // Bỏ qua khi trình duyệt chặn truy cập localStorage.
   }
 }
 
 interface PanelState extends LavieArtifactSelection {
-  /** The thread the panel belongs to; another thread never shows it. */
   threadID: string;
 }
 
-/**
- * LAVIE-01B workspace (lazy chunk): a collapsible history column and the
- * chat. At ≤ 768px the history becomes a left drawer (focus trapped, closes
- * with Escape) and the Messages page shows this pane alone with a back link.
- *
- * LAVIE-03B adds the Artifacts panel on the right: ~45–50% (≥ 380px) above
- * 1366px; from 769px to 1366px the history column steps aside while it is
- * open (the saved choice is left alone); at ≤ 768px it is a full-screen
- * drawer.
- */
+// LavieWorkspace quản lý bố cục ba vùng của Lavie AI, trạng thái đóng/mở thanh lịch sử, khung Artifacts và các hộp thoại Chính sách lớp / Sổ lỗi sai / Bộ nhớ.
 export function LavieWorkspace() {
   const { t } = useI18n();
   const { threadId } = useParams();
@@ -160,14 +150,9 @@ export function LavieWorkspace() {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeadingNext = useRef(false);
   const drawerToggle = useRef<HTMLButtonElement>(null);
-  // LAVIE-SIDEBAR-02: the column collapses into an icon rail from its own
-  // top button and reopens from the rail's; focus follows to whichever
-  // button remains.
   const collapseButton = useRef<HTMLButtonElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const focusToggleNext = useRef<"collapse" | "expand" | null>(null);
-  // LAVIE-SEARCH-01: the search panel (sidebar row, rail icon or Ctrl/⌘ K)
-  // and the element focus returns to when it closes.
   const [searchState, setSearchState] = useState<{
     open: boolean;
     tenantID: string;
@@ -179,11 +164,8 @@ export function LavieWorkspace() {
   const panelOpener = useRef<HTMLElement | null>(null);
   const restorePanelFocus = useRef(false);
   const autoOpen = useRef({ opened: new Set<string>(), follow: "" });
-  // Closing the drawer by navigating hands focus to the heading or composer.
   const drawerNavigated = useRef(false);
 
-  // LAVIE-04B: the user's classes; `?class=<id>` picks one for a new chat
-  // and `&policy=1` opens that class's Lavie policy (staff only).
   const classesQuery = useLavieClasses(tenantID, Boolean(tenantID));
   const classItems = classesQuery.data?.items;
   const refetchClasses = classesQuery.refetch;
@@ -257,7 +239,6 @@ export function LavieWorkspace() {
   );
   const [shared, setShared] = useState<LavieShared | null>(null);
 
-  // LAVIE-07B: 🧠 memory, 📓 notebook and "🎓 practise with the tutor".
   const memories = useLavieMemories(tenantID);
   const due = useLavieMistakeDue(tenantID);
   const usage = useLavieUsage(tenantID);
@@ -298,7 +279,6 @@ export function LavieWorkspace() {
     [detail.data?.messages],
   );
 
-  // Another branch (‹ n/m ›): show its own version, or close.
   const leafID = detail.data?.thread.current_leaf_message_id ?? null;
   const [seenLeaf, setSeenLeaf] = useState(leafID);
   if (seenLeaf !== leafID) {
@@ -323,7 +303,6 @@ export function LavieWorkspace() {
     heading.current?.focus();
   }, [threadId]);
 
-  // Focus goes back to the card or button that opened the panel.
   useEffect(() => {
     if (panelOpen || !restorePanelFocus.current) return;
     restorePanelFocus.current = false;
@@ -332,8 +311,6 @@ export function LavieWorkspace() {
     (opener?.isConnected ? opener : artifactsToggle.current)?.focus();
   }, [panelOpen]);
 
-  // A version Lavie starts writing in the open thread opens the panel on
-  // its source; once it completes (and can be previewed) the preview shows.
   useEffect(() => {
     if (narrow || !threadId) return undefined;
     const check = () => {
@@ -419,7 +396,6 @@ export function LavieWorkspace() {
     setDrawerOpen(false);
   }, []);
 
-  // 769–1366px: the history steps aside while the panel is open.
   const autoCollapsed =
     !narrow && compact && panelOpen && !collapsed && !historyForced;
   const historyOpen = !narrow && !collapsed && !autoCollapsed;
@@ -472,7 +448,6 @@ export function LavieWorkspace() {
     ? detail.data?.thread.title.trim() || runTitle || t("lavie.untitled")
     : t("lavie.newChat");
 
-  /** From the drawer, the dialog returns focus to the header toggle. */
   const fromHistory = (opener: HTMLElement) => {
     if (!narrow) return opener;
     drawerNavigated.current = true;
@@ -487,8 +462,6 @@ export function LavieWorkspace() {
     setSearchState({ open: true, tenantID });
   };
 
-  // Ctrl/⌘ K opens the search panel (AI studio), unless another
-  // dialog holds the keyboard.
   useEffect(() => {
     const handleKey = (event: globalThis.KeyboardEvent) => {
       if (
@@ -628,9 +601,6 @@ export function LavieWorkspace() {
           data-history={historyOpen ? "open" : "closed"}
           data-rail={!narrow && !historyOpen ? "true" : undefined}
         >
-          {/* LAVIE-SIDEBAR-02: above 768px the column is always there, as
-              the full sidebar or as its icon rail (same id: the toggles
-              control it either way). */}
           {historyOpen && (
             <aside
               className="lavie-workspace__history"
@@ -649,7 +619,6 @@ export function LavieWorkspace() {
               <LavieSidebarRail
                 controlsID={historyID}
                 expandRef={expandButton}
-                // Never in the drawer: focus returns to the rail button.
                 learning={{
                   dueCount: due.data ?? null,
                   memoryEnabled: memories.data?.enabled ?? null,
@@ -663,11 +632,6 @@ export function LavieWorkspace() {
             </aside>
           )}
           <div className="lavie-chat">
-            {/* LAVIE-UI-REDESIGN-01: a borderless header. A new chat shows no
-                visible title (the heading stays for screen readers); a
-                conversation shows its title and class. The sidebar toggle
-                and new chat live in the column or its rail; here only on a
-                phone, at the rail's 18px size (LAVIE-SIDEBAR-02). */}
             <header
               className="lavie-chat__header"
               data-thread={threadId ? "true" : undefined}
@@ -805,7 +769,6 @@ export function LavieWorkspace() {
                 className="lavie-drawer"
                 closeLabel={t("lavie.historyClose")}
                 onCloseAutoFocus={(event) => {
-                  // Opened from state (no Radix trigger): return focus by hand.
                   event.preventDefault();
                   if (!drawerNavigated.current) drawerToggle.current?.focus();
                   drawerNavigated.current = false;
@@ -834,7 +797,6 @@ export function LavieWorkspace() {
                 closeLabel={t("lavie.artifactClose")}
                 id={panelID}
                 onCloseAutoFocus={(event) => {
-                  // The workspace returns focus to the opener itself.
                   event.preventDefault();
                 }}
                 side="right"

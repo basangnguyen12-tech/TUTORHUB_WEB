@@ -1,3 +1,4 @@
+// Tệp LavieVoiceModeDialog.tsx hiển thị giao diện đàm thoại giọng nói trực tiếp hai chiều với Lavie AI qua WebRTC.
 import {
   completeLavieVoiceSession,
   createLavieVoiceSession,

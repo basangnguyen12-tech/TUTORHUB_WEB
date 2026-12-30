@@ -1,3 +1,5 @@
+// Tệp LavieClassPolicyDialog.tsx cung cấp hộp thoại để giảng viên cấu hình chính sách Lavie AI cho lớp học:
+//   - Thiết lập chế độ cho phép giải chi tiết, chỉ gợi ý hoặc tạm khóa trong giờ kiểm tra và quản lý chỉ mục tài liệu PDF.
 import { useQueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,

@@ -1,3 +1,6 @@
+// Tệp avatar.go xử lý tải lên, xóa và phân phát ảnh đại diện người dùng:
+// kiểm tra định dạng ảnh thực tế (JPEG/PNG/WebP, tối đa 2 MiB), lưu trữ trên Backblaze B2
+// và trả ảnh kèm chính sách bộ nhớ đệm riêng tư an toàn.
 package httpapi
 
 import (
@@ -12,6 +15,7 @@ import (
 
 const maximumAvatarMultipartBodyBytes = identity.MaximumAvatarBytes + 64*1024
 
+// myAvatar điều hướng yêu cầu PUT (tải lên ảnh đại diện mới) và DELETE (xóa ảnh đại diện hiện tại).
 func (handlers authHandlers) myAvatar(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r) {
 		return
@@ -33,6 +37,7 @@ func (handlers authHandlers) myAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// uploadMyAvatar kiểm tra CSRF, đọc dữ liệu ảnh multipart và lưu ảnh đại diện mới của người dùng lên Backblaze B2.
 func (handlers authHandlers) uploadMyAvatar(w http.ResponseWriter, r *http.Request) {
 	sessionToken, ok := handlers.sessionToken(w, r)
 	if !ok {
@@ -69,6 +74,7 @@ func (handlers authHandlers) uploadMyAvatar(w http.ResponseWriter, r *http.Reque
 	writeJSON(handlers.logger, w, http.StatusOK, profileResponse{User: profile})
 }
 
+// deleteMyAvatar xóa ảnh đại diện hiện tại khỏi hồ sơ người dùng và dọn đối tượng tương ứng trên kho B2.
 func (handlers authHandlers) deleteMyAvatar(w http.ResponseWriter, r *http.Request) {
 	sessionToken, ok := handlers.sessionToken(w, r)
 	if !ok {
@@ -99,6 +105,7 @@ func (handlers authHandlers) deleteMyAvatar(w http.ResponseWriter, r *http.Reque
 	writeJSON(handlers.logger, w, http.StatusOK, profileResponse{User: profile})
 }
 
+// userAvatar phân phát luồng byte ảnh đại diện của thành viên cho người xem đã đăng nhập cùng hệ thống.
 func (handlers authHandlers) userAvatar(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -163,6 +170,7 @@ func (handlers authHandlers) userAvatar(w http.ResponseWriter, r *http.Request) 
 	_, _ = io.CopyN(w, content.Body, content.ContentLength)
 }
 
+// parseAvatarMultipartUpload đọc và giới hạn chặt dung lượng tệp ảnh tải lên ở ngưỡng tối đa 2 MiB.
 func parseAvatarMultipartUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
@@ -212,6 +220,7 @@ func parseAvatarMultipartUpload(w http.ResponseWriter, r *http.Request) ([]byte,
 	return content, nil
 }
 
+// writeAvatarProblem chuẩn hóa phản hồi lỗi khi ảnh quá dung lượng, sai định dạng hoặc không tồn tại.
 func (handlers authHandlers) writeAvatarProblem(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, identity.ErrAvatarNotFound):

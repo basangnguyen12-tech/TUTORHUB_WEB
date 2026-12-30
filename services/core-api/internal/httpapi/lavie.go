@@ -1,3 +1,6 @@
+// Tệp lavie.go đăng ký và xử lý các điểm cuối HTTP/SSE cho trợ lý học thuật Lavie AI:
+// danh sách cuộc trò chuyện, chi tiết tin nhắn, phiên bản Artifacts, phân nhánh câu hỏi,
+// chạy luồng suy luận SSE, hủy phiên, gửi đánh giá chất lượng và xem hạn mức sử dụng.
 package httpapi
 
 import (
@@ -24,6 +27,7 @@ type lavieHandlers struct {
 }
 type lavieEndpoint func(http.ResponseWriter, *http.Request, lavie.Actor) error
 
+// register gắn toàn bộ nhóm đường dẫn /api/v1/lavie/* vào bộ định tuyến HTTP của máy chủ.
 func (h lavieHandlers) register(mux *http.ServeMux) {
 	const prefix = "/api/v1/tenants/{tenant_id}/lavie/"
 	for _, route := range []struct {
@@ -70,6 +74,8 @@ func (h lavieHandlers) register(mux *http.ServeMux) {
 		mux.Handle(route.method+" "+prefix+route.path, featureControlResponseHeaders(h.guard(route.endpoint)))
 	}
 }
+
+// guard xác thực phiên người dùng, kiểm tra CSRF cho thao tác ghi và chuyển đổi lỗi nghiệp vụ về chuẩn RFC 9457.
 func (h lavieHandlers) guard(next lavieEndpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !h.auth.available(w, r) {
@@ -105,6 +111,8 @@ func (h lavieHandlers) guard(next lavieEndpoint) http.HandlerFunc {
 		}
 	}
 }
+
+// lavieProblem ánh xạ lỗi miền của Lavie (khóa giờ kiểm tra, hết hạn mức, không có quyền...) sang mã HTTP tương ứng.
 func lavieProblem(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusServiceUnavailable, "lavie_unavailable"
 	var validation *lavie.AttachmentError
@@ -179,6 +187,8 @@ func lavieJSON(w http.ResponseWriter, r *http.Request, out any, limit int64) err
 	}
 	return nil
 }
+
+// list trả về danh sách các cuộc trò chuyện Lavie của người dùng hiện tại (hỗ trợ lọc theo lớp và tìm kiếm).
 func (h lavieHandlers) list(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	q := r.URL.Query()
 	limit := 30
@@ -195,6 +205,8 @@ func (h lavieHandlers) list(w http.ResponseWriter, r *http.Request, a lavie.Acto
 	}
 	return e
 }
+
+// thread trả về toàn bộ cây tin nhắn và danh sách sản phẩm Artifacts của một cuộc trò chuyện.
 func (h lavieHandlers) thread(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "thread_id")
 	if e != nil {
@@ -206,6 +218,8 @@ func (h lavieHandlers) thread(w http.ResponseWriter, r *http.Request, a lavie.Ac
 	}
 	return e
 }
+
+// artifacts liệt kê các sản phẩm tương tác đã sinh ra trong một cuộc trò chuyện.
 func (h lavieHandlers) artifacts(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	thread, err := lavieID(r, "thread_id")
 	if err != nil {
@@ -218,6 +232,7 @@ func (h lavieHandlers) artifacts(w http.ResponseWriter, r *http.Request, a lavie
 	return err
 }
 
+// artifactVersion trả về mã nguồn chi tiết của một phiên bản Artifact cụ thể để kết xuất trong khung cô lập.
 func (h lavieHandlers) artifactVersion(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	thread, err := lavieID(r, "thread_id")
 	if err != nil {
@@ -238,6 +253,7 @@ func (h lavieHandlers) artifactVersion(w http.ResponseWriter, r *http.Request, a
 	return err
 }
 
+// patch đổi tiêu đề hoặc trạng thái ghim của cuộc trò chuyện Lavie.
 func (h lavieHandlers) patch(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "thread_id")
 	if e != nil {
@@ -257,6 +273,8 @@ func (h lavieHandlers) patch(w http.ResponseWriter, r *http.Request, a lavie.Act
 	}
 	return e
 }
+
+// hide ẩn mềm cuộc trò chuyện khỏi danh sách lịch sử của người dùng (không dùng lệnh DELETE vật lý).
 func (h lavieHandlers) hide(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "thread_id")
 	if e != nil {
@@ -267,6 +285,8 @@ func (h lavieHandlers) hide(w http.ResponseWriter, r *http.Request, a lavie.Acto
 	}
 	return e
 }
+
+// branch chuyển nhánh hội thoại đang hiển thị khi người học sửa lại câu hỏi trước đó.
 func (h lavieHandlers) branch(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "thread_id")
 	if e != nil {
@@ -284,15 +304,13 @@ func (h lavieHandlers) branch(w http.ResponseWriter, r *http.Request, a lavie.Ac
 	}
 	return e
 }
+
+// run mở kết nối SSE và kích hoạt luồng trả lời trực tuyến của Lavie AI cho câu hỏi mới hoặc yêu cầu tạo lại.
 func (h lavieHandlers) run(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
-	// A regenerate request reuses the stored question. Distinguish an absent
-	// text field from an explicit empty string or JSON null.
 	var body struct {
 		lavie.RunInput
 		Text json.RawMessage `json:"text"`
 	}
-	// Text and class pages may contain six-byte JSON escapes for each decoded
-	// character. The domain enforces the decoded 200 KiB class-page budget.
 	if err := decodeJSONBody(w, r, &body, 6*((200<<10)+16000)+64<<10, validateUTF8Object); err != nil {
 		return lavie.ErrInvalid
 	}
@@ -319,6 +337,8 @@ func (h lavieHandlers) run(w http.ResponseWriter, r *http.Request, a lavie.Actor
 	}
 	return e
 }
+
+// cancel nhận yêu cầu dừng luồng trả lời đang chạy từ phía trình duyệt.
 func (h lavieHandlers) cancel(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "assistant_message_id")
 	if e != nil {
@@ -329,6 +349,8 @@ func (h lavieHandlers) cancel(w http.ResponseWriter, r *http.Request, a lavie.Ac
 	}
 	return e
 }
+
+// feedback ghi nhận đánh giá hữu ích / chưa tốt của người học cho một câu trả lời của Lavie.
 func (h lavieHandlers) feedback(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	id, e := lavieID(r, "message_id")
 	if e != nil {
@@ -350,6 +372,8 @@ func (h lavieHandlers) feedback(w http.ResponseWriter, r *http.Request, a lavie.
 	}
 	return e
 }
+
+// usage trả về hạn mức sử dụng còn lại và trạng thái khóa giờ kiểm tra hiện hành để đồng bộ giao diện.
 func (h lavieHandlers) usage(w http.ResponseWriter, r *http.Request, a lavie.Actor) error {
 	v, e := h.service.Usage(r.Context(), a)
 	if e == nil {

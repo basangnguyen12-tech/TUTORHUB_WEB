@@ -1,3 +1,6 @@
+// Tệp code_workspace.go xử lý mặt phẳng điều khiển cho Không gian mã nguồn cộng tác ('Chung lớp') trong phòng học:
+// khởi tạo phiên soạn mã chung của phòng, cấp vé WebSocket đồng bộ Yjs cho trình soạn CodeMirror 6
+// và quản lý danh sách học viên được giảng viên cấp quyền gõ sửa mã trực tiếp.
 package httpapi
 
 import (
@@ -13,9 +16,6 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/platform/logsafe"
 )
 
-// ROOM-TOOLS-CODE-02A (ADR-0043 §4 Slice 2): public control-plane routes for
-// the shared classroom code workspace. MediaSpace-bound routes follow the
-// existing `/api/v1/media/spaces/{space_id}/...` convention.
 const (
 	codeWorkspaceSpacePattern         = "/api/v1/media/spaces/{space_id}/code-workspace"
 	codeWorkspaceOpenPattern          = "/api/v1/code-workspaces/{workspace_id}/open"
@@ -49,6 +49,7 @@ func newCodeWorkspaceHandlers(
 	return codeWorkspaceHandlers{logger: logger, auth: auth, service: service}
 }
 
+// space đọc trạng thái không gian mã nguồn chung hiện tại của phòng hoặc khởi tạo phiên soạn mã chung mới.
 func (handlers codeWorkspaceHandlers) space(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -100,6 +101,7 @@ func (handlers codeWorkspaceHandlers) space(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// transition chuyển trạng thái tạm dừng, mở lại hoặc đóng không gian mã nguồn chung của phòng học.
 func (handlers codeWorkspaceHandlers) transition(operation string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -142,6 +144,7 @@ func (handlers codeWorkspaceHandlers) transition(operation string) http.Handler 
 	})
 }
 
+// grantExchange cấp vé kết nối WebSocket Yjs một lần để đồng bộ nội dung tệp mã nguồn và vị trí con trỏ.
 func (handlers codeWorkspaceHandlers) grantExchange(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeCodeWorkspaceMethodProblem(w, r, http.MethodPost)
@@ -177,6 +180,7 @@ func (handlers codeWorkspaceHandlers) grantExchange(w http.ResponseWriter, r *ht
 	writeJSON(handlers.logger, w, http.StatusOK, credential)
 }
 
+// actorGrant cho phép giảng viên bật hoặc tắt quyền chỉnh sửa mã trên tab Chung lớp cho từng học viên.
 func (handlers codeWorkspaceHandlers) actorGrant(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut && r.Method != http.MethodDelete {
 		writeCodeWorkspaceMethodProblem(w, r, http.MethodPut+", "+http.MethodDelete)
@@ -317,7 +321,6 @@ func (handlers codeWorkspaceHandlers) writeProblem(w http.ResponseWriter, r *htt
 		status, code = http.StatusServiceUnavailable, "code_workspace_read_only"
 		title, detail = "Code workspace is read only", "Editing is temporarily disabled."
 	case errors.Is(err, collaboration.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
-		// Keep the privacy-safe default.
 	default:
 		handlers.logger.Error(
 			"code workspace request failed",

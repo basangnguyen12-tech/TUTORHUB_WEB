@@ -1,3 +1,5 @@
+// Tệp calendar.go xử lý các điểm cuối truy vấn lịch học tổng hợp và tùy chọn hiển thị lịch cá nhân:
+// gom các buổi học theo lớp và buổi học tự mở trong khung thời gian yêu cầu, đồng bộ múi giờ và chế độ xem mặc định.
 package httpapi
 
 import (
@@ -90,6 +92,7 @@ func calendarResponseHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// listItems trả về danh sách các sự kiện lịch học trong khoảng thời gian truy vấn của người dùng.
 func (handlers calendarHandlers) listItems(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r) {
 		return
@@ -122,6 +125,7 @@ func (handlers calendarHandlers) listItems(w http.ResponseWriter, r *http.Reques
 	writeJSON(handlers.logger, w, http.StatusOK, response)
 }
 
+// preference điều hướng GET và PUT cho cấu hình tùy chọn trang Lịch của người dùng.
 func (handlers calendarHandlers) preference(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r) {
 		return
@@ -143,6 +147,7 @@ func (handlers calendarHandlers) preference(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// getPreference đọc chế độ xem lịch mặc định và cấu hình hiển thị đã lưu của người dùng.
 func (handlers calendarHandlers) getPreference(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.auth.authenticatedPrincipal(w, r)
 	if !ok {
@@ -160,6 +165,7 @@ func (handlers calendarHandlers) getPreference(w http.ResponseWriter, r *http.Re
 	writeJSON(handlers.logger, w, http.StatusOK, preference)
 }
 
+// updatePreference lưu thay đổi tùy chọn chế độ xem lịch (ngày/tuần/tháng/lịch biểu) của người dùng.
 func (handlers calendarHandlers) updatePreference(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.csrfPrincipal(w, r)
 	if !ok {
@@ -197,6 +203,7 @@ func (handlers calendarHandlers) updatePreference(w http.ResponseWriter, r *http
 	writeJSON(handlers.logger, w, http.StatusOK, preference)
 }
 
+// parseCalendarListInput kiểm tra tính hợp lệ của khoảng ngày truy vấn và các bộ lọc lớp/trạng thái.
 func parseCalendarListInput(query url.Values) (calendar.ListInput, error) {
 	input := calendar.ListInput{
 		From:           strings.TrimSpace(query.Get("from")),

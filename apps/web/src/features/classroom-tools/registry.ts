@@ -1,19 +1,12 @@
+// Tệp registry.ts khai báo danh mục các công cụ học tập tích hợp trong phòng học trực tuyến (Bảng trắng, Mã nguồn, Tài liệu PDF):
+// chỉ giữ siêu dữ liệu nhẹ ở gói phòng học, còn mã thực thi của từng công cụ đều được tách tải lười độc lập.
+
 import type { TranslationKey } from "../../app/i18n";
 
-/**
- * ROOM-TOOLS-CODE-01 / ADR-0043 §1: the classroom tools registry.
- *
- * The manifest is tiny static metadata that lives in the room chunk; each
- * tool's implementation stays behind its own `React.lazy` boundary
- * (`LazyWhiteboardEngine`, `LazyCodeWorkspace`, `LazyDocumentViewer`), so
- * the client entry chunk grows by 0 bytes. Only tools the room page actually registers (implemented
- * and permitted) appear in the Dock's Classroom tools popover.
- */
 export const CLASSROOM_TOOL_IDS = ["whiteboard", "code", "files"] as const;
 
 export type ClassroomToolID = (typeof CLASSROOM_TOOL_IDS)[number];
 
-/** Popover groups, in display order (future slices add stem/activity/session). */
 export type ClassroomToolCategory = "present" | "stem" | "activity" | "session";
 
 export interface ClassroomToolManifest {
@@ -48,7 +41,6 @@ export const CLASSROOM_TOOL_MANIFEST: Readonly<
     id: "code",
     order: 20,
   },
-  // ROOM-TOOLS-FILES-01B / ADR-0045 §1: the Documents ("Tài liệu") tool.
   files: {
     category: "present",
     descriptionKey: "classroomTools.filesDescription",
@@ -57,6 +49,7 @@ export const CLASSROOM_TOOL_MANIFEST: Readonly<
   },
 };
 
+// isClassroomToolID kiểm tra một chuỗi định danh có phải là mã công cụ phòng học hợp lệ hay không.
 export function isClassroomToolID(value: unknown): value is ClassroomToolID {
   return (
     typeof value === "string" &&
@@ -70,7 +63,6 @@ export interface ClassroomToolGroup<Tool> {
   readonly tools: readonly Tool[];
 }
 
-/** Groups registered tools by category and manifest order (empty groups dropped). */
 export function groupClassroomTools<
   Tool extends { readonly id: ClassroomToolID },
 >(tools: readonly Tool[]): ClassroomToolGroup<Tool>[] {
@@ -104,12 +96,7 @@ export function isClassroomToolGridKey(
   );
 }
 
-/**
- * 2D roving-tabindex step over a grouped grid. Each group starts a new row of
- * `columns` cells; Left/Right walk the reading order (wrapping), Up/Down keep
- * the column (clamping to a shorter row) and stop at the first/last row,
- * Home/End jump to the first/last tool. Returns the next flat index.
- */
+// nextClassroomToolIndex tính ô kế tiếp khi người dùng di chuyển bằng các phím mũi tên trên lưới chọn công cụ.
 export function nextClassroomToolIndex(
   groupSizes: readonly number[],
   columns: number,

@@ -1,15 +1,12 @@
+// Tệp ContactCardFace.tsx kết xuất giao diện thẻ Danh thiếp thành viên (tỷ lệ 10:7):
+// dùng chung cho cả thẻ danh thiếp hiển thị trong luồng tin nhắn và khung xem trước trong hộp thoại Gửi danh thiếp.
+
 import type { ReactNode } from "react";
 import { useI18n } from "../../app/i18n";
 import { UserAvatar } from "../UserAvatar";
 
-/** The band behind the portrait, in the pixels of a 240px card. */
 const BAND = { height: 88, width: 238 } as const;
 
-/**
- * The engraver's rosette of diplomas: one circle turned 48 times around the
- * middle of the portrait. It is a single path, so a thread full of cards adds
- * one element per card and nothing to draw twice.
- */
 const ROSETTE = Array.from({ length: 48 }, (_, turn) => {
   const angle = (2 * Math.PI * turn) / 48;
   const left = BAND.width / 2 + 66 * Math.cos(angle) - 80;
@@ -17,16 +14,7 @@ const ROSETTE = Array.from({ length: 48 }, (_, turn) => {
   return `M${left.toFixed(1)} ${middle.toFixed(1)}a80 80 0 1 0 160 0a80 80 0 1 0-160 0`;
 }).join("");
 
-/**
- * MSG-CONTACT-CARD-PORTRAIT-01: the face of a contact card. A finely engraved
- * band, the person's portrait standing on its edge, then the name, what the
- * card is, and one action across the card.
- *
- * Shared by the sent card in the thread and the send dialog's preview, so
- * the preview is exactly what the recipients get. The portrait and the
- * engraving are decorative: the name, or the unavailable notice, always
- * follows them.
- */
+// ContactCardFace hiển thị khung thẻ danh thiếp gồm biểu tượng thẻ, ảnh đại diện, họ tên và nút hành động Nhắn tin.
 export function ContactCardFace({
   avatar,
   children,
@@ -34,16 +22,10 @@ export function ContactCardFace({
   name,
   own = false,
 }: {
-  /** The person's avatar; `null` for a person who is no longer available,
-   * who gets a pale default portrait and a band without its engraving. */
   avatar: ReactNode;
-  /** Error and action under the name. */
   children?: ReactNode;
-  /** Accessible name of the card region. */
   label: string;
-  /** The person's name, or the unavailable notice when `avatar` is `null`. */
   name: string;
-  /** The viewer's own card says so instead of offering an action. */
   own?: boolean;
 }) {
   const { t } = useI18n();

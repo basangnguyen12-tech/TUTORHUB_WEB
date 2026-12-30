@@ -1,3 +1,7 @@
+// Tệp CalendarPage.tsx cài đặt trang Lịch học tập (/app/calendar):
+// hiển thị lịch theo Ngày / Tuần / Tháng / Lịch biểu đúng múi giờ người dùng, lọc theo lớp học và trạng thái,
+// tạo buổi học lẻ hoặc lặp theo chuỗi, thiết lập khung giờ làm việc và mở công cụ khảo sát thời gian rảnh.
+
 import {
   Button,
   EmptyState,
@@ -58,6 +62,7 @@ import {
 } from "../features/calendar/urlState";
 import "../features/calendar/calendar.css";
 
+// useOnlineStatus theo dõi trạng thái mạng của trình duyệt để cảnh báo và đồng bộ lại lịch khi có mạng trở lại.
 function useOnlineStatus() {
   const [online, setOnline] = useState(() => navigator.onLine);
 
@@ -75,6 +80,7 @@ function useOnlineStatus() {
   return online;
 }
 
+// useMobileCalendarDefault tự động ưu tiên chế độ xem Lịch biểu gọn gàng trên màn hình điện thoại.
 function useMobileCalendarDefault() {
   const [mobile, setMobile] = useState(() =>
     typeof window.matchMedia === "function"
@@ -122,6 +128,7 @@ interface CalendarPreferencesControllerProps {
   userID: string | undefined;
 }
 
+// CalendarPreferencesController đồng bộ chế độ xem lịch và bộ lọc yêu thích của người dùng với máy chủ.
 function CalendarPreferencesController({
   onOpenChange,
   open,
@@ -161,6 +168,7 @@ interface WorkingScheduleControllerProps {
   userID: string | undefined;
 }
 
+// WorkingScheduleController quản lý cấu hình khung giờ làm việc/học tập trong tuần của người dùng.
 function WorkingScheduleController({
   onOpenChange,
   open,
@@ -193,6 +201,7 @@ function WorkingScheduleController({
   );
 }
 
+// CalendarPage kết xuất toàn bộ giao diện trang Lịch, thanh công cụ điều hướng ngày tháng, bộ lọc cột trái và ngăn chi tiết buổi học.
 export function CalendarPage() {
   const { language, t } = useI18n();
   const session = useSession();

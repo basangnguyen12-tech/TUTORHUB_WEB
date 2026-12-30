@@ -1,17 +1,7 @@
-/**
- * MSG-INFO-PANEL-01: conversation info column for Messages.
- *
- * Hero (avatar, name or the viewer's nickname, status) → round quick
- * actions (mute, pin, nickname for direct chats, class/room) → a
- * collapsible "Details" list built only from real conversation data →
- * shared Photos / Files / Links with underline tabs, month headers, a select
- * mode for photos and a full-screen photo viewer → "delete" last
- * (MSG-UX-POLISH-01, ADR-0053 §3). Each block is its own section on an 8px
- * grey gutter, the Zalo way (MSG-INFO-SECTIONS-01). Shared content comes
- * from the thread's own message cache (see app/conversationInfo.ts);
- * attachment bytes are loaded through the authenticated content endpoint
- * into revocable object URLs that never outlive the panel.
- */
+// Tệp ConversationInfoPanel.tsx hiển thị cột Thông tin hội thoại bên phải trang Tin nhắn:
+//   - Khối hồ sơ (ảnh đại diện, trạng thái hoạt động, tên hoặc biệt danh riêng) và cụm nút tròn thao tác nhanh (Tắt tiếng, Ghim, Biệt danh, Mở lớp).
+//   - Khối Chi tiết thu gọn được và các tab Ảnh / Tệp / Liên kết đã chia sẻ kèm trình xem ảnh toàn màn hình và nút xóa lịch sử phía người xem.
+
 import type { Conversation, MessageAttachment } from "@tutorhub/api-client";
 import {
   Dialog,
@@ -123,25 +113,18 @@ const tabLabels: Record<SharedContentTab, TranslationKey> = {
   media: "conversationInfo.tabMedia",
 };
 
-/** One honest line when a tab has nothing (no illustration, no button). */
 const emptyLines: Record<SharedContentTab, TranslationKey> = {
   files: "conversationInfo.emptyFilesLine",
   links: "conversationInfo.emptyLinksLine",
   media: "conversationInfo.emptyMediaLine",
 };
 
-/** Shown while older pages load because the server says items exist. */
 const loadingOlderLines: Record<SharedContentTab, TranslationKey> = {
   files: "conversationInfo.loadingOlderFiles",
   links: "conversationInfo.loadingOlderLinks",
   media: "conversationInfo.loadingOlderMedia",
 };
 
-/**
- * Coloured file artwork for the common kinds on the panel's white tiles
- * (served from `public/images/file-types`); other kinds keep the shared
- * Lucide file glyph.
- */
 const FILE_TILE_IMAGES: Partial<Record<FileVisualKind, string>> = {
   excel: "/images/file-types/xls.svg",
   image: "/images/file-types/png.svg",
@@ -179,7 +162,6 @@ const roomStatusLabels: Record<
   scheduled: "conversationInfo.roomStatusScheduled",
 };
 
-/** MSG-UX-POLISH-01: detail rows use one neutral tile; only delete is red. */
 type RowTone = "neutral" | "red";
 
 interface DetailRow {
@@ -195,16 +177,10 @@ type LoadAttachment = (attachment: MessageAttachment) => Promise<string>;
 
 export interface ConversationInfoPanelProps {
   actorID: string;
-  /**
-   * Shows ✕ in the header. Off while the panel is docked beside the thread,
-   * whose header toggle closes it; on when the panel covers that toggle.
-   */
   closable?: boolean;
   conversation: Conversation;
   coverTheme?: ClassCoverTheme;
-  /** The panel title; focused when the panel is opened from its toggle. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
-  /** Messages up to this sequence were deleted on the viewer's side. */
   hiddenThroughSequence?: number;
   id: string;
   muted: boolean;
@@ -228,21 +204,17 @@ function triggerDownload(url: string, fileName: string) {
   anchor.remove();
 }
 
-/**
- * Shows the link without its scheme or a lone trailing slash, with
- * percent-encoded letters (e.g. Vietnamese paths) decoded for reading.
- */
+// displayURL rút gọn và giải mã đường dẫn tiếng Việt để hiển thị liên kết chia sẻ dễ đọc trong danh sách.
 function displayURL(text: string) {
   let readable = text;
   try {
     readable = decodeURI(text);
   } catch {
-    // Malformed escapes stay as written.
+    // Giữ nguyên chuỗi URL gốc nếu chứa chuỗi mã hóa phần trăm không hợp lệ.
   }
   return readable.replace(/^https?:\/\//iu, "").replace(/\/$/u, "");
 }
 
-/** Loads lazily once the element scrolls near the viewport. */
 function useInView<T extends Element>(): [
   (element: T | null) => void,
   boolean,
@@ -270,6 +242,7 @@ function useInView<T extends Element>(): [
 
 type AttachmentURLStatus = "idle" | "loading" | "ready" | "error";
 
+// useAttachmentURL tải tệp/ảnh đính kèm qua điểm cuối có xác thực và cấp Object URL tự thu hồi khi đóng panel.
 function useAttachmentURL(
   attachment: MessageAttachment,
   load: LoadAttachment,
@@ -308,6 +281,7 @@ function useAttachmentURL(
   };
 }
 
+// ConversationInfoPanel kết xuất cột thông tin chi tiết, thao tác nhanh và kho Ảnh/Tệp/Liên kết của cuộc trò chuyện đang mở.
 export function ConversationInfoPanel({
   actorID,
   closable = true,
@@ -387,8 +361,6 @@ export function ConversationInfoPanel({
     source.authorID === actorID ? t("conversationInfo.you") : source.authorName;
 
   const { images, files, links } = shared.content;
-  // MSG-UX-POLISH-01 (ADR-0053 §3): exact photo and file counts from the
-  // server; links only once every page is loaded. Never "N+".
   const counts = sharedTabCounts(
     conversation.shared_media_counts,
     shared.content,
@@ -403,12 +375,8 @@ export function ConversationInfoPanel({
     viewerKey === null
       ? -1
       : images.findIndex((item) => item.key === viewerKey);
-  // The selection only keeps photos that are still listed.
   const selectedItems = images.filter((item) => selected.has(item.key));
 
-  /* ---------- Derived conversation facts ---------- */
-  // MSG-NICKNAME-01: the viewer's private nickname replaces the name here;
-  // the member's own name stays visible under it.
   const displayTitle = conversationDisplayTitle(conversation);
   const originalTitle = conversationOriginalTitle(conversation);
   const readOnly =
@@ -513,7 +481,6 @@ export function ConversationInfoPanel({
       });
     }
   }
-  // A direct chat's members are the header itself: no "Members" row.
   const createdDay = formatDay(conversation.created_at);
   if (createdDay) {
     detailRows.push({
@@ -524,7 +491,6 @@ export function ConversationInfoPanel({
       value: createdDay,
     });
   }
-  // Being able to post is the normal case; only read-only is worth a row.
   if (readOnly) {
     detailRows.push({
       icon: <Lock />,
@@ -535,7 +501,6 @@ export function ConversationInfoPanel({
     });
   }
 
-  /* ---------- Actions ---------- */
   const download = async (attachment: MessageAttachment) => {
     setDownloadError(null);
     try {
@@ -558,7 +523,6 @@ export function ConversationInfoPanel({
     setSelected(new Set());
   };
 
-  /** Mute and unmute swap the tile, so focus follows the new one. */
   const focusMuteTile = () => {
     window.requestAnimationFrame(() => muteTile.current?.focus());
   };
@@ -568,7 +532,6 @@ export function ConversationInfoPanel({
     window.requestAnimationFrame(() => nicknameTile.current?.focus());
   };
 
-  /** Rejects with the API error so the dialog can explain it. */
   const saveNickname = async (nickname: string | null) => {
     const saved = await updateNickname.mutateAsync(nickname);
     closeNicknameDialog();
@@ -639,7 +602,6 @@ export function ConversationInfoPanel({
 
   const onPanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    // Menus and the viewer are portals: their own Escape stays theirs.
     if (
       !(event.target instanceof Node) ||
       !event.currentTarget.contains(event.target)
@@ -651,7 +613,6 @@ export function ConversationInfoPanel({
     else onClose();
   };
 
-  /* ---------- Shared content ---------- */
   const renderState = () => {
     if (shared.status === "loading") {
       return (
@@ -846,21 +807,15 @@ export function ConversationInfoPanel({
     });
 
   const stateView = renderState();
-  // The empty state follows what is loaded; the badge follows the server.
   const loadedCount =
     tab === "media"
       ? images.length
       : tab === "files"
         ? files.length
         : links.length;
-  // Older pages can only add items while the server count says some are
-  // still missing (links have no count: they may always have more).
   const tabCount = counts[tab];
   const mayHaveOlder =
     shared.hasMore && (tabCount === null || loadedCount < tabCount);
-  // The server's exact count (photos, files) says older pages hold items, so
-  // the panel fetches them itself instead of showing an empty tab. Links have
-  // no server count and keep the manual "Load more".
   const loadingOlder =
     shared.status === "ready" &&
     loadedCount === 0 &&
@@ -869,14 +824,11 @@ export function ConversationInfoPanel({
     !shared.loadMoreFailed;
   const { loadMore } = shared;
   useEffect(() => {
-    // `loadMore` ignores calls while a page is in flight, so this asks for
-    // the next page only once the previous one has arrived.
     if (loadingOlder) loadMore();
   }, [loadingOlder, loadMore]);
 
   return (
     <aside
-      // A stable landmark name: the visible title becomes "N selected".
       aria-label={t("conversationInfo.title")}
       className="conversation-info"
       data-selecting={selecting || undefined}
@@ -887,8 +839,6 @@ export function ConversationInfoPanel({
         className="conversation-info__header"
         data-closable={closable || undefined}
       >
-        {/* The thread header's panel toggle closes a docked panel; ✕ is only
-          needed where the panel covers that toggle (overlay, phones). */}
         {closable && (
           <button
             aria-label={t(
@@ -915,9 +865,6 @@ export function ConversationInfoPanel({
               })
             : t("conversationInfo.title")}
         </h2>
-        {/* No ⋮ menu: search sits in the thread header, activity status in
-          the list's Messages options, class/room links and delete in the
-          panel body, and photo selection on the Photos tab. */}
       </header>
 
       <div className="conversation-info__scroller scroll-autohide">
@@ -1346,7 +1293,6 @@ export function ConversationInfoPanel({
   );
 }
 
-/** The 36px round icon of a quick action; the label under it names it. */
 function ActionCircle({ children }: { children: ReactNode }) {
   return (
     <span aria-hidden="true" className="conversation-info__action-circle">
@@ -1355,7 +1301,6 @@ function ActionCircle({ children }: { children: ReactNode }) {
   );
 }
 
-/** A file's 40px tile: coloured artwork when there is one, else the glyph. */
 function FileTile({
   fileName,
   mediaType,
@@ -1511,9 +1456,9 @@ function SharedLinkRow({
   );
 }
 
-/** Thumbnails shown on each side of the current photo in the filmstrip. */
 const FILMSTRIP_RADIUS = 6;
 
+// ConversationMediaViewer hiển thị khung phóng to xem ảnh chia sẻ kèm dải ảnh thu nhỏ, tải xuống và nhảy tới vị trí tin nhắn gốc.
 function ConversationMediaViewer({
   actorID,
   index,
@@ -1584,7 +1529,6 @@ function ConversationMediaViewer({
           onCloseAutoFocus={(event) => {
             const messageID = leavingToChat.current;
             if (!messageID) return;
-            // "Show in chat" hands focus to the message in the thread.
             leavingToChat.current = null;
             event.preventDefault();
             onShowInChat(messageID);

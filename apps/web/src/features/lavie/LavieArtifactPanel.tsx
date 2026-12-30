@@ -1,3 +1,7 @@
+// Tệp LavieArtifactPanel.tsx hiển thị khung xem và tương tác sản phẩm Artifacts bên phải màn hình Lavie AI:
+// cho phép chuyển đổi giữa tab Xem trước trực tiếp (trang HTML/CSS/JS, React, biểu đồ Mermaid, trắc nghiệm tương tác)
+// và tab Mã nguồn, chọn đối chiếu các phiên bản cũ/mới, phóng to, chia sẻ vào lớp học hoặc xuất tệp tải về máy.
+
 import { APIRequestError, type LavieArtifactType } from "@tutorhub/api-client";
 import {
   Button,
@@ -90,12 +94,6 @@ import { useLavieArtifactVersion } from "./lavieQueries";
 import { parseLavieQuiz, quizAnswerText, type LavieQuiz } from "./lavieQuiz";
 import "./lavieArtifactPanel.css";
 
-/**
- * LAVIE-03B: the Artifacts panel (its own lazy chunk). It shows one version
- * of one artifact: a preview (sandboxed frame, or native Markdown / quiz),
- * the source, the version picker and the export menu. Closing it, or moving
- * away, unmounts the preview and with it the only iframe.
- */
 export interface LavieArtifactPanelProps {
   announce: (text: string) => void;
   artifacts: readonly LaviePanelArtifact[];
@@ -162,7 +160,6 @@ export default function LavieArtifactPanel({
 }: LavieArtifactPanelProps) {
   const { t } = useI18n();
   const typeLabel = useLavieArtifactTypeLabel();
-  // LAVIE-04B: a complete, valid version can be shared into a chat.
   const share = useLavieShare();
   const bodyID = useId();
   const switcherID = useId();
@@ -208,8 +205,6 @@ export default function LavieArtifactPanel({
   const versions = listed?.versions ?? [];
   const latest = listed ? latestVersion(listed) : selection.version;
   const oldVersion = selection.version < latest;
-  // The listed version already says whether it is valid: the preview stays
-  // locked from the first frame, before its source has loaded.
   const listedVersion = versions.find(
     (item) => item.version === selection.version,
   );
@@ -233,7 +228,6 @@ export default function LavieArtifactPanel({
   const copyTimer = useRef<number | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // A new version starts with a fresh preview state.
   const shownKey = `${selection.artifactID}@${selection.version}`;
   const [seenKey, setSeenKey] = useState(shownKey);
   if (seenKey !== shownKey) {
@@ -257,7 +251,6 @@ export default function LavieArtifactPanel({
     setFramePhase(phase);
   }, []);
 
-  // Small (≤ 256 KiB) and only for quizzes that are not being written.
   const quiz =
     type === "quiz" && content && !content.streaming
       ? parseLavieQuiz(content.source)
@@ -283,8 +276,6 @@ export default function LavieArtifactPanel({
     !stopped &&
     !fullscreen &&
     framePhase === "ready";
-
-  /* ---------- Actions ---------- */
 
   const copySource = async () => {
     if (!content) return;
@@ -402,8 +393,6 @@ export default function LavieArtifactPanel({
     onTabChange(next);
     tabRefs.current[next === "preview" ? 0 : 1]?.focus();
   };
-
-  /* ---------- Body ---------- */
 
   const width = viewportWidths[viewport];
   const viewportStyle =
@@ -906,6 +895,7 @@ export default function LavieArtifactPanel({
   );
 }
 
+// QuizPrint trình bày bản in sạch đẹp cho bộ câu hỏi trắc nghiệm khi người học chọn xuất hoặc in đề ôn tập.
 function QuizPrint({ quiz }: { quiz: LavieQuiz }) {
   const { t } = useI18n();
   return (

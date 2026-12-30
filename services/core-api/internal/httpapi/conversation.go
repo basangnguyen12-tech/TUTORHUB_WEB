@@ -1,3 +1,7 @@
+// Tệp conversation.go xử lý toàn bộ giao thức HTTP của phân hệ Nhắn tin thời gian thực:
+//   - Tạo và liệt kê hội thoại cá nhân, nhóm lớp, hội thoại theo buổi học; đồng bộ tăng dần theo activity_seq.
+//   - Gửi, sửa, thu hồi tin nhắn; đính kèm ảnh/tệp; gửi thẻ danh thiếp, phòng học, nhãn dán (sticker) và bình chọn (poll).
+//   - Thả biểu cảm, ghim thông báo, đánh dấu sao/xóa phía người xem và nhịp trạng thái hoạt động bảo vệ quyền riêng tư.
 package httpapi
 
 import (
@@ -22,49 +26,37 @@ import (
 )
 
 const (
-	conversationsCollectionPath = "/api/v1/conversations"
-	conversationDirectPath      = "/api/v1/conversations/direct"
-	conversationResourcePattern = "/api/v1/conversations/{conversation_id}"
-	conversationMessagesPattern = "/api/v1/conversations/{conversation_id}/messages"
-	conversationMessagePattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}"
-	conversationReadPattern     = "/api/v1/conversations/{conversation_id}/read"
-	// MSG-SYNC-01 (ADR-0048 v2 §2): delta sync and deep-history windows.
-	conversationChangesPattern        = "/api/v1/conversations/{conversation_id}/changes"
-	conversationMessageContextPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/context"
-	defaultMessageContextNeighbours   = 20
-	// MSG-SYNC-02 (ADR-0048 v2 §3): Zalo reactions and the "who reacted" sheet.
-	conversationMessageReactionsPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions"
-	maximumReactionBodySize             = 1024
-	// MSG-SYNC-03 (ADR-0048 v2 §4): polls and shared pins.
-	conversationPollVotePattern    = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/vote"
-	conversationPollOptionsPattern = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/options"
-	conversationPollClosePattern   = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/close"
-	conversationPollVotersPattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/voters"
-	conversationPollsPattern       = "/api/v1/conversations/{conversation_id}/polls"
-	conversationMessagePinPattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}/pin"
-	conversationPinsPattern        = "/api/v1/conversations/{conversation_id}/pins"
-	maximumPollActionBodySize      = 2 * 1024
-	// MSG-SYNC-04 (ADR-0048 v2 §5): the viewer's own stars and "delete for
-	// me" marks (100 IDs at most per batch).
-	conversationViewerMarksPattern = "/api/v1/conversations/{conversation_id}/viewer-marks"
-	maximumViewerMarksBodySize     = 8 * 1024
-	maximumMarksCursorQueryLength  = 512
-	// MSG-SYNC-05A (ADR-0048 v2 §6): the class student-pin switch and the
-	// author unseen-reaction acknowledgement.
-	conversationClassSettingsPattern = "/api/v1/conversations/{conversation_id}/class-settings"
-	conversationReactionsReadPattern = "/api/v1/conversations/{conversation_id}/reactions/read"
-	maximumSlice5BodySize            = 1024
-	// MSG-STICKER-01 (ADR-0047): GET /api/v1/conversations/sticker-packs is
-	// served through conversationResourcePattern (a literal first segment).
-	conversationStickerPacksSegment = "sticker-packs"
-	conversationStickerPacksPath    = "/api/v1/conversations/" + conversationStickerPacksSegment
-	stickerPacksCacheControl        = "private, max-age=300"
-	// MSG-UX-POLISH-01 (ADR-0053 §1): POST (heartbeat) and PUT (sharing
-	// switch) /api/v1/conversations/presence, also a literal first segment.
-	conversationPresenceSegment = "presence"
-	conversationPresencePath    = "/api/v1/conversations/" + conversationPresenceSegment
-	maximumPresenceBodySize     = 1024
-	// ADR-0042 room chat moderation and attachments.
+	conversationsCollectionPath          = "/api/v1/conversations"
+	conversationDirectPath               = "/api/v1/conversations/direct"
+	conversationResourcePattern          = "/api/v1/conversations/{conversation_id}"
+	conversationMessagesPattern          = "/api/v1/conversations/{conversation_id}/messages"
+	conversationMessagePattern           = "/api/v1/conversations/{conversation_id}/messages/{message_id}"
+	conversationReadPattern              = "/api/v1/conversations/{conversation_id}/read"
+	conversationChangesPattern           = "/api/v1/conversations/{conversation_id}/changes"
+	conversationMessageContextPattern    = "/api/v1/conversations/{conversation_id}/messages/{message_id}/context"
+	defaultMessageContextNeighbours      = 20
+	conversationMessageReactionsPattern  = "/api/v1/conversations/{conversation_id}/messages/{message_id}/reactions"
+	maximumReactionBodySize              = 1024
+	conversationPollVotePattern          = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/vote"
+	conversationPollOptionsPattern       = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/options"
+	conversationPollClosePattern         = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/close"
+	conversationPollVotersPattern        = "/api/v1/conversations/{conversation_id}/messages/{message_id}/poll/voters"
+	conversationPollsPattern             = "/api/v1/conversations/{conversation_id}/polls"
+	conversationMessagePinPattern        = "/api/v1/conversations/{conversation_id}/messages/{message_id}/pin"
+	conversationPinsPattern              = "/api/v1/conversations/{conversation_id}/pins"
+	maximumPollActionBodySize            = 2 * 1024
+	conversationViewerMarksPattern       = "/api/v1/conversations/{conversation_id}/viewer-marks"
+	maximumViewerMarksBodySize           = 8 * 1024
+	maximumMarksCursorQueryLength        = 512
+	conversationClassSettingsPattern     = "/api/v1/conversations/{conversation_id}/class-settings"
+	conversationReactionsReadPattern     = "/api/v1/conversations/{conversation_id}/reactions/read"
+	maximumSlice5BodySize                = 1024
+	conversationStickerPacksSegment      = "sticker-packs"
+	conversationStickerPacksPath         = "/api/v1/conversations/" + conversationStickerPacksSegment
+	stickerPacksCacheControl             = "private, max-age=300"
+	conversationPresenceSegment          = "presence"
+	conversationPresencePath             = "/api/v1/conversations/" + conversationPresenceSegment
+	maximumPresenceBodySize              = 1024
 	conversationRoomSettingsPattern      = "/api/v1/conversations/{conversation_id}/room-settings"
 	conversationAttachmentsPattern       = "/api/v1/conversations/{conversation_id}/attachments"
 	conversationAttachmentContentPattern = "/api/v1/conversations/{conversation_id}/attachments/{attachment_id}/content"
@@ -87,26 +79,22 @@ type conversationHandlers struct {
 
 type createDirectConversationRequest struct {
 	TargetMemberEmail *string `json:"target_member_email"`
-	// SourceMessageID names a contact card the actor can read
-	// (MSG-COMPOSER-TOOLS-01); exactly one target field is allowed.
-	SourceMessageID *string `json:"source_message_id"`
+	SourceMessageID   *string `json:"source_message_id"`
 }
 
 type sendMessageRequest struct {
-	ClientMessageID *string              `json:"client_message_id"`
-	Content         *string              `json:"content"`
-	AttachmentIDs   []string             `json:"attachment_ids"`
-	Embed           *messageEmbedRequest `json:"embed"`
-	// ReplyToMessageID names the original of a reply (MSG-SYNC-01).
-	ReplyToMessageID *string `json:"reply_to_message_id"`
+	ClientMessageID  *string              `json:"client_message_id"`
+	Content          *string              `json:"content"`
+	AttachmentIDs    []string             `json:"attachment_ids"`
+	Embed            *messageEmbedRequest `json:"embed"`
+	ReplyToMessageID *string              `json:"reply_to_message_id"`
 }
 
 type messageEmbedRequest struct {
-	Kind         *string `json:"kind"`
-	UserID       *string `json:"user_id"`
-	MediaSpaceID *string `json:"media_space_id"`
-	StickerID    *string `json:"sticker_id"`
-	// MSG-SYNC-03 poll fields (kind "poll" only).
+	Kind                  *string  `json:"kind"`
+	UserID                *string  `json:"user_id"`
+	MediaSpaceID          *string  `json:"media_space_id"`
+	StickerID             *string  `json:"sticker_id"`
 	Question              *string  `json:"question"`
 	Options               []string `json:"options"`
 	AllowMultiple         *bool    `json:"allow_multiple"`
@@ -123,9 +111,7 @@ func (request *messageEmbedRequest) hasPollFields() bool {
 		request.AllowMemberOptions != nil || request.ClosesAt != nil || request.PinOnCreate != nil
 }
 
-// parsePollEmbed applies the MSG-SYNC-03 defaults: allow_multiple true,
-// voter_visibility public (D2), hide_results_until_voted, allow_member_options
-// (D8) and pin_on_create false.
+// parsePollEmbed kiểm tra và chuẩn hóa cấu hình thẻ bình chọn (câu hỏi, các lựa chọn, chế độ ẩn kết quả/chọn nhiều).
 func parsePollEmbed(request *messageEmbedRequest) (*conversation.MessageEmbedInput, bool) {
 	if request.UserID != nil || request.MediaSpaceID != nil || request.StickerID != nil ||
 		request.Question == nil || request.Options == nil ||
@@ -166,7 +152,7 @@ func parsePollEmbed(request *messageEmbedRequest) (*conversation.MessageEmbedInp
 	return &conversation.MessageEmbedInput{Kind: conversation.EmbedKindPoll, Poll: &poll}, true
 }
 
-// parseMessageEmbed accepts exactly the identifier of the card kind.
+// parseMessageEmbed kiểm tra dữ liệu thẻ nhúng đính kèm tin nhắn (danh thiếp, phòng học tức thì, nhãn dán hoặc bình chọn).
 func parseMessageEmbed(request *messageEmbedRequest) (*conversation.MessageEmbedInput, bool) {
 	if request == nil {
 		return nil, true
@@ -243,8 +229,6 @@ type markMessagesReadRequest struct {
 	MessageID *string `json:"message_id"`
 }
 
-// reactionMutationRequest is the add/clear delta (MSG-SYNC-02); clear
-// carries neither reaction_key nor taps.
 type reactionMutationRequest struct {
 	ClientMutationID *string `json:"client_mutation_id"`
 	Operation        *string `json:"operation"`
@@ -299,6 +283,7 @@ func conversationResponseHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// collection xử lý GET (danh sách hội thoại của người dùng) và POST (tạo hội thoại mới).
 func (handlers conversationHandlers) collection(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -329,6 +314,7 @@ func (handlers conversationHandlers) collection(w http.ResponseWriter, r *http.R
 	writeJSON(handlers.logger, w, http.StatusOK, page)
 }
 
+// resource trả về thông tin chi tiết một cuộc trò chuyện kèm số lượng ảnh/tệp đã chia sẻ.
 func (handlers conversationHandlers) resource(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("conversation_id") {
 	case conversationStickerPacksSegment:
@@ -372,9 +358,7 @@ func (handlers conversationHandlers) resource(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
-// presence serves the viewer's own activity presence (ADR-0053 §1): POST
-// is the foreground heartbeat and PUT turns sharing on or off. Both are
-// CSRF-protected mutations and only ever return the viewer's own settings.
+// presence xử lý nhịp báo đang hoạt động (POST) và công tắc bật/tắt chia sẻ trạng thái hoạt động (PUT) theo quy tắc đối ứng.
 func (handlers conversationHandlers) presence(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost && r.Method != http.MethodPut {
 		w.Header().Set("Allow", "POST, PUT")
@@ -420,9 +404,7 @@ func (handlers conversationHandlers) presence(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, http.StatusOK, state)
 }
 
-// stickerPacks serves the embedded sticker catalog (ADR-0047 §4). The body
-// is identical for every authorized reader, so it carries a strong ETag and a
-// short private cache lifetime; errors keep the conversation no-store policy.
+// stickerPacks trả về danh mục các bộ nhãn dán nhúng sẵn kèm ETag để trình duyệt lưu đệm hiệu quả.
 func (handlers conversationHandlers) stickerPacks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -456,7 +438,6 @@ func (handlers conversationHandlers) stickerPacks(w http.ResponseWriter, r *http
 	writeJSON(handlers.logger, w, http.StatusOK, packs.Catalog)
 }
 
-// entityTagMatches applies the weak comparison If-None-Match requires.
 func entityTagMatches(headers []string, current string) bool {
 	opaque := strings.TrimPrefix(current, "W/")
 	for _, header := range headers {
@@ -470,6 +451,7 @@ func entityTagMatches(headers []string, current string) bool {
 	return false
 }
 
+// createDirect tạo hoặc mở lại cuộc trò chuyện trực tiếp 1-1 giữa hai thành viên đang hoạt động trong cùng workspace.
 func (handlers conversationHandlers) createDirect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -521,6 +503,7 @@ func (handlers conversationHandlers) createDirect(w http.ResponseWriter, r *http
 	writeJSON(handlers.logger, w, status, result.Conversation)
 }
 
+// createClass khởi tạo hoặc mở kênh trò chuyện chung gắn với một lớp học.
 func (handlers conversationHandlers) createClass(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -564,6 +547,7 @@ func (handlers conversationHandlers) createClass(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, status, result.Conversation)
 }
 
+// createRoom mở luồng trò chuyện gắn với một phiên phòng học trực tuyến.
 func (handlers conversationHandlers) createRoom(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -607,6 +591,7 @@ func (handlers conversationHandlers) createRoom(w http.ResponseWriter, r *http.R
 	writeJSON(handlers.logger, w, status, result.Conversation)
 }
 
+// messages xử lý GET (tải lịch sử tin nhắn theo con trỏ) và POST (gửi tin nhắn mới có khóa chống gửi trùng).
 func (handlers conversationHandlers) messages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, HEAD, POST")
@@ -708,6 +693,7 @@ func (handlers conversationHandlers) messages(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, status, result.Message)
 }
 
+// message xử lý PATCH (chỉnh sửa nội dung tin nhắn) và DELETE (thu hồi tin nhắn).
 func (handlers conversationHandlers) message(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPatch && r.Method != http.MethodDelete {
 		w.Header().Set("Allow", "PATCH, DELETE")
@@ -775,6 +761,7 @@ func (handlers conversationHandlers) message(w http.ResponseWriter, r *http.Requ
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
+// markRead cập nhật mốc tin nhắn đã đọc mới nhất của người xem trong cuộc trò chuyện.
 func (handlers conversationHandlers) markRead(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -818,7 +805,7 @@ func (handlers conversationHandlers) markRead(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, http.StatusOK, state)
 }
 
-// changes serves GET /conversations/{id}/changes (MSG-SYNC-01).
+// changes trả về danh sách các thay đổi tăng dần (tin mới, sửa, thu hồi, biểu cảm, ghim, bình chọn) từ sau một mốc con trỏ.
 func (handlers conversationHandlers) changes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -854,7 +841,7 @@ func (handlers conversationHandlers) changes(w http.ResponseWriter, r *http.Requ
 	writeJSON(handlers.logger, w, http.StatusOK, page)
 }
 
-// messageContext serves GET /conversations/{id}/messages/{id}/context.
+// messageContext tải cửa sổ các tin nhắn xung quanh một tin nhắn đích (khi nhảy tới tin ghim hoặc kết quả tìm kiếm).
 func (handlers conversationHandlers) messageContext(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -897,9 +884,7 @@ func (handlers conversationHandlers) messageContext(w http.ResponseWriter, r *ht
 	writeJSON(handlers.logger, w, http.StatusOK, window)
 }
 
-// messageReactions serves GET (who reacted) and POST (add/clear delta) on
-// /conversations/{id}/messages/{id}/reactions (MSG-SYNC-02). Request bodies
-// and reaction choices are never logged.
+// messageReactions trả về danh sách người thả biểu cảm (GET) hoặc cập nhật biểu cảm của người xem (POST).
 func (handlers conversationHandlers) messageReactions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, HEAD, POST")
@@ -983,8 +968,6 @@ type messagePinRequest struct {
 	Pinned *bool `json:"pinned"`
 }
 
-// messageActionTarget authenticates (CSRF for mutations) and resolves the
-// conversation and message of a poll or pin request.
 func (handlers conversationHandlers) messageActionTarget(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -1034,8 +1017,7 @@ func requireConversationMethod(w http.ResponseWriter, r *http.Request, allowed, 
 	return false
 }
 
-// pollVote serves PUT /messages/{id}/poll/vote (MSG-SYNC-03). Choices are
-// never logged.
+// pollVote ghi nhận hoặc thay đổi lựa chọn bỏ phiếu của thành viên trên một bảng bình chọn.
 func (handlers conversationHandlers) pollVote(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, http.MethodPut, "Poll votes support PUT requests.", http.MethodPut) {
 		return
@@ -1061,8 +1043,7 @@ func (handlers conversationHandlers) pollVote(w http.ResponseWriter, r *http.Req
 	writeJSON(handlers.logger, w, http.StatusOK, poll)
 }
 
-// pollOptions serves POST /messages/{id}/poll/options. Labels are never
-// logged.
+// pollOptions thêm phương án lựa chọn mới vào bình chọn đang mở (khi bình chọn cho phép thành viên thêm mục).
 func (handlers conversationHandlers) pollOptions(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, http.MethodPost, "Poll options support POST requests.", http.MethodPost) {
 		return
@@ -1088,7 +1069,7 @@ func (handlers conversationHandlers) pollOptions(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, http.StatusOK, poll)
 }
 
-// pollClose serves POST /messages/{id}/poll/close with an empty object.
+// pollClose khóa bảng bình chọn để chốt kết quả cuối cùng.
 func (handlers conversationHandlers) pollClose(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, http.MethodPost, "Poll close supports POST requests.", http.MethodPost) {
 		return
@@ -1110,7 +1091,7 @@ func (handlers conversationHandlers) pollClose(w http.ResponseWriter, r *http.Re
 	writeJSON(handlers.logger, w, http.StatusOK, poll)
 }
 
-// pollVoters serves GET /messages/{id}/poll/voters.
+// pollVoters trả về danh sách thành viên đã bầu cho từng phương án đối với bình chọn công khai.
 func (handlers conversationHandlers) pollVoters(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, "GET, HEAD", "Poll voters support GET and HEAD requests.", http.MethodGet, http.MethodHead) {
 		return
@@ -1143,7 +1124,7 @@ func (handlers conversationHandlers) pollVoters(w http.ResponseWriter, r *http.R
 	writeJSON(handlers.logger, w, http.StatusOK, page)
 }
 
-// polls serves GET /conversations/{id}/polls for the shared board.
+// polls liệt kê các bảng bình chọn trong hội thoại để hiển thị trên Bảng tin nhóm.
 func (handlers conversationHandlers) polls(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, "GET, HEAD", "Conversation polls support GET and HEAD requests.", http.MethodGet, http.MethodHead) {
 		return
@@ -1168,7 +1149,7 @@ func (handlers conversationHandlers) polls(w http.ResponseWriter, r *http.Reques
 	writeJSON(handlers.logger, w, http.StatusOK, page)
 }
 
-// messagePin serves PUT /messages/{id}/pin {pinned}.
+// messagePin ghim hoặc bỏ ghim một tin nhắn quan trọng lên đầu cuộc trò chuyện.
 func (handlers conversationHandlers) messagePin(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, http.MethodPut, "Message pins support PUT requests.", http.MethodPut) {
 		return
@@ -1194,7 +1175,7 @@ func (handlers conversationHandlers) messagePin(w http.ResponseWriter, r *http.R
 	writeJSON(handlers.logger, w, http.StatusOK, result)
 }
 
-// pins serves GET /conversations/{id}/pins.
+// pins liệt kê danh sách các tin nhắn đang được ghim trong cuộc trò chuyện.
 func (handlers conversationHandlers) pins(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(w, r, "GET, HEAD", "Conversation pins support GET and HEAD requests.", http.MethodGet, http.MethodHead) {
 		return
@@ -1217,9 +1198,7 @@ type viewerMarksRequest struct {
 	Hidden     *bool    `json:"hidden"`
 }
 
-// viewerMarks serves GET (starred list) and PUT (batch update) of
-// /conversations/{id}/viewer-marks (MSG-SYNC-04). Message IDs and marks are
-// never logged.
+// viewerMarks đọc hoặc cập nhật dấu sao cá nhân và mốc ẩn/xóa tin nhắn riêng ở phía người đang xem.
 func (handlers conversationHandlers) viewerMarks(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(
 		w, r, "GET, HEAD, PUT", "Viewer marks support GET, HEAD and PUT requests.",
@@ -1286,7 +1265,6 @@ func (handlers conversationHandlers) viewerMarks(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, http.StatusOK, result)
 }
 
-// parsePositiveLimit returns 0 (service default) for an absent limit.
 func parsePositiveLimit(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -1319,9 +1297,6 @@ func parseMessageReactionListInput(r *http.Request) (conversation.ListReactionsI
 	return input, nil
 }
 
-// parseConversationGetInput reads the optional after_sequence watermark
-// (the viewer's local "delete chat history" boundary) for shared media
-// counts.
 func parseConversationGetInput(r *http.Request) (conversation.GetInput, error) {
 	query := r.URL.Query()
 	if _, present := query["after_sequence"]; !present {
@@ -1345,7 +1320,6 @@ func parseConversationChangesInput(r *http.Request) (conversation.ChangesInput, 
 		return conversation.ChangesInput{}, conversation.ErrInvalidInput
 	}
 	input := conversation.ChangesInput{AfterSeq: afterSeq}
-	// MSG-SYNC-04: the viewer's private marks cursor (optional).
 	if _, present := query["marks_after"]; present {
 		input.MarksAfter = strings.TrimSpace(query.Get("marks_after"))
 		if input.MarksAfter == "" || len(input.MarksAfter) > maximumMarksCursorQueryLength {
@@ -1576,6 +1550,7 @@ func (handlers conversationHandlers) writeProblem(w http.ResponseWriter, r *http
 	writeCodedProblem(w, r, status, code, title, detail)
 }
 
+// roomSettings cho phép giảng viên bật hoặc tắt quyền nhắn tin của người tham dự trong khung chat phòng học.
 func (handlers conversationHandlers) roomSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPatch {
 		w.Header().Set("Allow", http.MethodPatch)
@@ -1615,7 +1590,7 @@ func (handlers conversationHandlers) roomSettings(w http.ResponseWriter, r *http
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
-// classSettings serves PUT /conversations/{id}/class-settings (MSG-SYNC-05A).
+// classSettings cấu hình quyền cho phép học viên ghim tin nhắn trong kênh trò chuyện lớp học.
 func (handlers conversationHandlers) classSettings(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(
 		w, r, http.MethodPut, "Class conversation settings support PUT requests.", http.MethodPut,
@@ -1643,9 +1618,7 @@ func (handlers conversationHandlers) classSettings(w http.ResponseWriter, r *htt
 	writeJSON(handlers.logger, w, http.StatusOK, item)
 }
 
-// reactionsRead serves POST /conversations/{id}/reactions/read
-// (MSG-SYNC-05A). The body may be absent or an empty JSON object; which
-// conversation was acknowledged is never logged.
+// reactionsRead đánh dấu tác giả đã xem thông báo có biểu cảm mới trên tin nhắn của mình.
 func (handlers conversationHandlers) reactionsRead(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(
 		w, r, http.MethodPost, "Reaction read state supports POST requests.", http.MethodPost,
@@ -1668,8 +1641,6 @@ func (handlers conversationHandlers) reactionsRead(w http.ResponseWriter, r *htt
 	writeJSON(handlers.logger, w, http.StatusOK, state)
 }
 
-// decodeOptionalEmptyJSONObject accepts no body at all or exactly an empty
-// JSON object; anything else (including unknown fields) is rejected.
 func decodeOptionalEmptyJSONObject(w http.ResponseWriter, r *http.Request, maximumBytes int64) error {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
@@ -1686,6 +1657,7 @@ func decodeOptionalEmptyJSONObject(w http.ResponseWriter, r *http.Request, maxim
 	return decodeJSONRequest(w, r, &request, maximumBytes)
 }
 
+// attachments kiểm tra định dạng và tải tệp/ảnh đính kèm tin nhắn lên kho lưu trữ đối tượng.
 func (handlers conversationHandlers) attachments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -1725,8 +1697,6 @@ func (handlers conversationHandlers) attachments(w http.ResponseWriter, r *http.
 	writeJSON(handlers.logger, w, status, result.Attachment)
 }
 
-// parseAttachmentUpload streams a bounded multipart body without temporary
-// files: one UUID field, optional pixel dimensions, and exactly one file part.
 func parseAttachmentUpload(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -1818,6 +1788,7 @@ func multipartError(err error) error {
 	return conversation.ErrInvalidInput
 }
 
+// attachmentContent kiểm tra quyền thành viên hội thoại và trả nội dung tệp/ảnh đính kèm an toàn.
 func (handlers conversationHandlers) attachmentContent(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -1861,8 +1832,6 @@ func (handlers conversationHandlers) attachmentContent(w http.ResponseWriter, r 
 	_, _ = io.CopyN(w, content.Body, content.Attachment.SizeBytes)
 }
 
-// attachmentContentDisposition always forces a download (never inline) with
-// an ASCII fallback and an RFC 5987 UTF-8 filename.
 func attachmentContentDisposition(name string) string {
 	fallback := strings.Map(func(character rune) rune {
 		if character > unicode.MaxASCII || character < 0x20 || character == 0x7f ||
@@ -1877,7 +1846,6 @@ func attachmentContentDisposition(name string) string {
 	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + rfc5987Encode(name)
 }
 
-// rfc5987Encode percent-encodes every byte outside RFC 5987 attr-char.
 func rfc5987Encode(value string) string {
 	const hex = "0123456789ABCDEF"
 	var builder strings.Builder

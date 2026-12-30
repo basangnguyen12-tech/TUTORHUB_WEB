@@ -1,3 +1,7 @@
+// Tệp LavieMemoryDialog.tsx cài đặt hộp thoại 'Bộ nhớ học tập' tuân thủ nguyên tắc Mặc định tắt (Privacy by Default):
+// người học toàn quyền bật/tắt tính năng, thêm ghi chú mục tiêu học tập theo từng môn (tối đa 50 mục, 280 ký tự/mục),
+// chỉnh sửa, tạm tắt hoặc xóa bất kỳ ghi chú nào vào mọi thời điểm.
+
 import { useQueryClient } from "@tanstack/react-query";
 import {
   APIRequestError,
@@ -40,13 +44,6 @@ import {
 import { lavieBaseUrl, lavieQueryKeys, withLavieWrite } from "./lavieQueries";
 import "./lavieLearning.css";
 
-/**
- * LAVIE-07B (lazy chunk, FR-LAVIE-10 #3): the opt-in learning memory. Off
- * by default; when on, Lavie reads the notes that are switched on. Every
- * note can be edited, switched off or deleted, and the whole memory can be
- * cleared. Versioned writes send `If-Match`; a `412` reloads the list.
- */
-
 export interface LavieMemoryDialogProps {
   tenantID: string;
   returnFocus: HTMLElement | null;
@@ -69,6 +66,7 @@ type Notice =
   | { tone: "error"; kind: LavieLearningErrorKind }
   | { tone: "done"; text: string };
 
+// SubjectSelect hiển thị ô chọn môn học gắn với từng ghi chú trong Bộ nhớ học tập.
 function SubjectSelect({
   allowAll = false,
   id,
@@ -177,6 +175,7 @@ export default function LavieMemoryDialog({
   );
 }
 
+// MemoryContent quản lý công tắc tổng, biểu mẫu thêm ghi chú mới và danh sách các ghi chú học tập đã lưu.
 function MemoryContent({
   list,
   reload,
@@ -512,6 +511,7 @@ function MemoryContent({
   );
 }
 
+// MemoryRow kết xuất một dòng ghi chú học tập kèm công tắc bật/tắt riêng, nút sửa nội dung và nút xóa.
 function MemoryRow({
   busy,
   memory,

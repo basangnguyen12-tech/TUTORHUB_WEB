@@ -1,3 +1,5 @@
+// Tệp passkeys.go xử lý các điểm cuối xác thực sinh trắc học / khóa phần cứng theo chuẩn W3C WebAuthn (Passkey):
+// khởi tạo thử thách mật mã, đăng nhập không mật khẩu, nâng bậc xác thực (re-auth) và quản lý danh sách Passkey.
 package httpapi
 
 import (
@@ -9,10 +11,9 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/modules/identity"
 )
 
-// Attestation objects can include a certificate chain. Bound the JSON envelope
-// before decoding binary fields or invoking the protocol parser.
 const passkeyBodyLimit = 128 << 10
 
+// passkeyOriginGuard kiểm tra chặt chẽ tiêu đề Origin để chống gọi chéo trang vào các điểm cuối WebAuthn.
 func (h nativeAuthHandlers) passkeyOriginGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
@@ -24,6 +25,7 @@ func (h nativeAuthHandlers) passkeyOriginGuard(next http.Handler) http.Handler {
 	})
 }
 
+// registerPasskeyRoutes đăng ký các đường dẫn API đăng nhập và quản lý Passkey vào bộ định tuyến.
 func (h nativeAuthHandlers) registerPasskeyRoutes(mux *http.ServeMux) {
 	method := func(path, verb string, handler http.HandlerFunc) {
 		var route http.Handler = handler
@@ -47,6 +49,7 @@ func (h nativeAuthHandlers) registerPasskeyRoutes(mux *http.ServeMux) {
 	method(me+"/{passkey_id}", "DELETE", h.changePasskey)
 }
 
+// reauthRoute xử lý bước xác nhận lại danh tính (step-up re-authentication) trước các thao tác bảo mật nhạy cảm.
 func (h nativeAuthHandlers) reauthRoute() http.Handler {
 	legacy := preAuthGuard(h.auth.config.WebOrigin, http.HandlerFunc(h.reauthenticate))
 	route := legacy
@@ -102,6 +105,7 @@ func (h nativeAuthHandlers) passkeyBinding(w http.ResponseWriter, r *http.Reques
 	return value, true
 }
 
+// passkeyOptions sinh thử thách ngẫu nhiên (challenge) cho trình duyệt thực hiện ký hoặc tạo khóa WebAuthn.
 func (h nativeAuthHandlers) passkeyOptions(purpose identity.PasskeyPurpose) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		svc, ok := h.passkeyService(w, r)
@@ -137,6 +141,7 @@ func (h nativeAuthHandlers) passkeyOptions(purpose identity.PasskeyPurpose) http
 	}
 }
 
+// passkeyLogin kiểm tra chữ ký khóa công khai WebAuthn và mở phiên đăng nhập cho người dùng.
 func (h nativeAuthHandlers) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.passkeyService(w, r)
 	if !ok || !h.allowIP(w, r, AuthRateLimitPasskeyVerifyIP) {
@@ -170,6 +175,7 @@ func (h nativeAuthHandlers) passkeyLogin(w http.ResponseWriter, r *http.Request)
 	writeJSON(h.auth.logger, w, http.StatusOK, nativeAuthenticationResponse{Status: "authenticated"})
 }
 
+// registerPasskey xác minh chứng thực khóa công khai mới và lưu Passkey vào hồ sơ bảo mật tài khoản.
 func (h nativeAuthHandlers) registerPasskey(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.passkeyService(w, r)
 	if !ok {
@@ -200,6 +206,7 @@ func (h nativeAuthHandlers) registerPasskey(w http.ResponseWriter, r *http.Reque
 	writeJSON(h.auth.logger, w, http.StatusCreated, result)
 }
 
+// listPasskeys trả về danh sách các khóa Passkey đã đăng ký của người dùng hiện tại.
 func (h nativeAuthHandlers) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.passkeyService(w, r)
 	if !ok {
@@ -222,6 +229,7 @@ func (h nativeAuthHandlers) listPasskeys(w http.ResponseWriter, r *http.Request)
 	}{items})
 }
 
+// changePasskey xử lý đổi tên gợi nhớ hoặc thu hồi một khóa Passkey sau khi đã xác thực lại danh tính.
 func (h nativeAuthHandlers) changePasskey(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.passkeyService(w, r)
 	if !ok {

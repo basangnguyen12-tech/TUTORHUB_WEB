@@ -1,3 +1,4 @@
+// Tệp voice.go xử lý chuyển giọng nói thành văn bản (STT), đọc văn bản (TTS) và thiết lập phiên đàm thoại trực tiếp qua WebRTC.
 package lavie
 
 import (

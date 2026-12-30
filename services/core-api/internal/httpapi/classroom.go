@@ -1,3 +1,5 @@
+// Tệp classroom.go xử lý các điểm cuối HTTP quản lý vòng đời lớp học trong phạm vi một workspace:
+// liệt kê danh sách lớp, tạo lớp mới, xem chi tiết, cập nhật thông tin, kích hoạt, lưu trữ và chuyển quyền chủ lớp.
 package httpapi
 
 import (
@@ -99,6 +101,7 @@ type classRoute struct {
 	Action string
 }
 
+// newClassHandlers khởi tạo bộ xử lý HTTP cho phân hệ quản lý lớp học.
 func newClassHandlers(
 	logger *slog.Logger,
 	auth authHandlers,
@@ -107,6 +110,7 @@ func newClassHandlers(
 	return classHandlers{logger: logger, auth: auth, classes: classes}
 }
 
+// collection điều hướng GET (danh sách lớp học) và POST (tạo lớp học mới) trên /api/v1/classes.
 func (handlers classHandlers) collection(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
@@ -125,6 +129,7 @@ func (handlers classHandlers) collection(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// detail phân tích đường dẫn con của một lớp học để chuyển tới thao tác xem, sửa hoặc đổi trạng thái.
 func (handlers classHandlers) detail(w http.ResponseWriter, r *http.Request) {
 	route, ok := parseClassRoute(r.URL.Path)
 	if !ok {
@@ -168,6 +173,7 @@ func (handlers classHandlers) classResource(
 	}
 }
 
+// get trả về thông tin chi tiết của lớp học kèm quyền hạn hiệu lực của người đang xem.
 func (handlers classHandlers) get(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -190,6 +196,7 @@ func (handlers classHandlers) get(
 	handlers.writeClass(w, http.StatusOK, class)
 }
 
+// update cập nhật tên lớp, mã lớp, mô tả hoặc múi giờ có kiểm tra phiên bản chống ghi đè.
 func (handlers classHandlers) update(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -229,6 +236,7 @@ func (handlers classHandlers) update(
 	handlers.writeClass(w, http.StatusOK, updated)
 }
 
+// classVersionMutation thực hiện chuyển trạng thái vòng đời lớp (kích hoạt hoặc lưu trữ lớp học).
 func (handlers classHandlers) classVersionMutation(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -288,6 +296,7 @@ func (handlers classHandlers) classVersionMutation(
 	handlers.writeClass(w, http.StatusOK, class)
 }
 
+// transferOwnership chuyển quyền chủ sở hữu lớp học sang một giảng viên khác trong cùng tổ chức.
 func (handlers classHandlers) transferOwnership(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -334,6 +343,7 @@ func (handlers classHandlers) transferOwnership(
 	handlers.writeClass(w, http.StatusOK, class)
 }
 
+// list truy vấn danh sách lớp học của tổ chức theo bộ lọc trạng thái và phân trang.
 func (handlers classHandlers) list(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r) {
 		return
@@ -370,6 +380,7 @@ func (handlers classHandlers) list(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// create kiểm tra quyền giảng viên/quản trị và khởi tạo lớp học mới trong tổ chức hiện hành.
 func (handlers classHandlers) create(w http.ResponseWriter, r *http.Request) {
 	if !handlers.available(w, r) {
 		return

@@ -1,3 +1,5 @@
+// Tệp conversation_nickname.go xử lý điểm cuối đặt hoặc xóa biệt danh riêng (PUT /api/v1/conversations/{id}/nickname)
+// cho đối phương trong cuộc trò chuyện trực tiếp 1-1; biệt danh chỉ hiển thị riêng cho người đặt và không ghi ra log.
 package httpapi
 
 import (
@@ -8,21 +10,16 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/modules/conversation"
 )
 
-// MSG-NICKNAME-01: PUT /api/v1/conversations/{conversation_id}/nickname sets
-// or clears the viewer's private nickname for the other member of a direct
-// conversation. The nickname is personal data: it is never logged.
 const (
 	conversationNicknamePattern = "/api/v1/conversations/{conversation_id}/nickname"
 	maximumNicknameBodySize     = 1024
 )
 
 type nicknameRequest struct {
-	// Nickname must be present: a string sets it (blank clears), null clears.
 	Nickname json.RawMessage `json:"nickname"`
 }
 
-// parseNicknameRequest returns the requested nickname (nil clears). A
-// missing field or any value other than a string or null is invalid.
+// parseNicknameRequest kiểm tra chuỗi biệt danh gửi lên (chuỗi rỗng hoặc null sẽ xóa biệt danh về tên gốc).
 func parseNicknameRequest(request nicknameRequest) (*string, bool) {
 	raw := bytes.TrimSpace(request.Nickname)
 	if len(raw) == 0 {
@@ -38,6 +35,7 @@ func parseNicknameRequest(request nicknameRequest) (*string, bool) {
 	return &value, true
 }
 
+// nickname xác thực CSRF và lưu biệt danh riêng của người xem cho cuộc trò chuyện 1-1 trong phạm vi tenant.
 func (handlers conversationHandlers) nickname(w http.ResponseWriter, r *http.Request) {
 	if !requireConversationMethod(
 		w, r, http.MethodPut, "Conversation nicknames support PUT requests.", http.MethodPut,

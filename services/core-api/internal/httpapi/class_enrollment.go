@@ -1,3 +1,6 @@
+// Tệp class_enrollment.go xử lý ghi danh thành viên và quản lý mã/liên kết mời vào lớp học:
+// thêm thành viên trực tiếp, đổi vai trò/tạm đình chỉ/xóa khỏi lớp, tạo liên kết mời có thời hạn & giới hạn lượt dùng,
+// tham gia lớp bằng mã mời và tự rời lớp.
 package httpapi
 
 import (
@@ -130,6 +133,7 @@ func classEnrollmentResponseHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// directEnrollment thêm trực tiếp một thành viên trong cùng workspace vào lớp học với vai trò chỉ định.
 func (handlers classEnrollmentHandlers) directEnrollment(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -180,6 +184,7 @@ func (handlers classEnrollmentHandlers) directEnrollment(
 	)
 }
 
+// enrollmentStateMutation xử lý cập nhật vai trò trong lớp, tạm đình chỉ, khôi phục hoặc xóa thành viên khỏi lớp.
 func (handlers classEnrollmentHandlers) enrollmentStateMutation(
 	action string,
 ) http.HandlerFunc {
@@ -237,6 +242,7 @@ func (handlers classEnrollmentHandlers) enrollmentStateMutation(
 	}
 }
 
+// inviteCodeCollection điều hướng GET (xem các liên kết mời) và POST (tạo liên kết mời mới) của lớp.
 func (handlers classEnrollmentHandlers) inviteCodeCollection(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -263,6 +269,7 @@ func (handlers classEnrollmentHandlers) inviteCodeCollection(
 	}
 }
 
+// listInviteCodes liệt kê danh sách các mã/liên kết mời vào lớp đang quản lý.
 func (handlers classEnrollmentHandlers) listInviteCodes(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -296,6 +303,7 @@ func (handlers classEnrollmentHandlers) listInviteCodes(
 	)
 }
 
+// createInviteCode sinh mã/liên kết mời ngẫu nhiên 32 byte có thời hạn và trần số lượt sử dụng tối đa.
 func (handlers classEnrollmentHandlers) createInviteCode(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -339,6 +347,7 @@ func (handlers classEnrollmentHandlers) createInviteCode(
 	})
 }
 
+// revokeInviteCode thu hồi ngay lập tức một liên kết mời vào lớp trước thời hạn.
 func (handlers classEnrollmentHandlers) revokeInviteCode(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -375,6 +384,7 @@ func (handlers classEnrollmentHandlers) revokeInviteCode(
 	writeJSON(handlers.logger, w, http.StatusOK, newClassInviteCodeResponse(code))
 }
 
+// joinByInviteCode kiểm tra giới hạn tần suất, đối chiếu mã băm liên kết mời và ghi danh người học vào lớp trong một giao dịch.
 func (handlers classEnrollmentHandlers) joinByInviteCode(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -427,6 +437,7 @@ func (handlers classEnrollmentHandlers) joinByInviteCode(
 	})
 }
 
+// leaveClass cho phép thành viên (không phải chủ lớp) chủ động rời khỏi lớp học.
 func (handlers classEnrollmentHandlers) leaveClass(
 	w http.ResponseWriter,
 	r *http.Request,

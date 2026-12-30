@@ -1,3 +1,6 @@
+// Tệp pdf_presentation.go xử lý mặt phẳng điều khiển cho công cụ Trình chiếu PDF đồng bộ trong phòng học:
+// mở/đóng phiên trình chiếu tài liệu lớp, cấp vé WebSocket đồng bộ trang & nét vẽ chú thích trên trang,
+// và cho phép giảng viên cấp hoặc thu hồi quyền bút vẽ của từng học viên.
 package httpapi
 
 import (
@@ -13,8 +16,6 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/platform/logsafe"
 )
 
-// ROOM-TOOLS-FILES-02A (ADR-0045 §1, §4 Slice 2): public control-plane routes
-// for classroom PDF presentation and page-scoped annotations.
 const (
 	pdfPresentationSpacePattern         = "/api/v1/media/spaces/{space_id}/pdf-presentation"
 	pdfPresentationSuspendPattern       = "/api/v1/pdf-presentations/{presentation_id}/suspend"
@@ -48,6 +49,7 @@ func newPdfPresentationHandlers(
 	return pdfPresentationHandlers{logger: logger, auth: auth, service: service}
 }
 
+// register gắn các đường dẫn điều khiển trình chiếu PDF phòng học vào bộ định tuyến.
 func (handlers pdfPresentationHandlers) register(mux *http.ServeMux) {
 	mux.Handle(pdfPresentationSpacePattern, whiteboardResponseHeaders(http.HandlerFunc(handlers.space)))
 	for pattern, operation := range map[string]string{
@@ -61,6 +63,7 @@ func (handlers pdfPresentationHandlers) register(mux *http.ServeMux) {
 	mux.Handle(pdfPresentationActorGrantPattern, whiteboardResponseHeaders(http.HandlerFunc(handlers.actorGrant)))
 }
 
+// space đọc trạng thái phiên trình chiếu PDF hiện tại hoặc mở một tài liệu PDF mới lên sân khấu phòng học.
 func (handlers pdfPresentationHandlers) space(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -111,6 +114,7 @@ func (handlers pdfPresentationHandlers) space(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// transition tạm dừng, tiếp tục hoặc kết thúc phiên trình chiếu tài liệu PDF trong phòng.
 func (handlers pdfPresentationHandlers) transition(operation string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -151,6 +155,7 @@ func (handlers pdfPresentationHandlers) transition(operation string) http.Handle
 	})
 }
 
+// grantExchange cấp vé kết nối WebSocket Yjs để đồng bộ số trang trình chiếu, con trỏ laser và nét vẽ chú thích.
 func (handlers pdfPresentationHandlers) grantExchange(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writePdfPresentationMethodProblem(w, r, http.MethodPost)
@@ -186,6 +191,7 @@ func (handlers pdfPresentationHandlers) grantExchange(w http.ResponseWriter, r *
 	writeJSON(handlers.logger, w, http.StatusOK, credential)
 }
 
+// actorGrant cấp hoặc thu hồi quyền vẽ chú thích trực tiếp lên trang PDF cho một người tham dự trong phòng.
 func (handlers pdfPresentationHandlers) actorGrant(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut && r.Method != http.MethodDelete {
 		writePdfPresentationMethodProblem(w, r, http.MethodPut+", "+http.MethodDelete)
@@ -329,7 +335,6 @@ func (handlers pdfPresentationHandlers) writeProblem(w http.ResponseWriter, r *h
 		status, code = http.StatusServiceUnavailable, "pdf_presentation_read_only"
 		title, detail = "PDF presentation is read only", "Presenting and annotating are temporarily disabled."
 	case errors.Is(err, collaboration.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
-		// Keep the privacy-safe default.
 	default:
 		handlers.logger.Error(
 			"pdf presentation request failed",

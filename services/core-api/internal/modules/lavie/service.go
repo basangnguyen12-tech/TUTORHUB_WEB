@@ -1,3 +1,5 @@
+// Tệp service.go điều phối luồng suy luận chính của trợ lý học thuật Lavie AI:
+//   - Kiểm tra quyền truy cập và hạn mức, kiểm duyệt an toàn nội dung đầu vào/đầu ra, phát luồng SSE và quyết toán token.
 package lavie
 
 import (

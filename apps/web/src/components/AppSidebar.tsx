@@ -1,4 +1,8 @@
-/* eslint-disable react-refresh/only-export-components -- The shell shares the collapsed-preference helpers with this component. */
+/* eslint-disable react-refresh/only-export-components -- Chia sẻ các hàm đọc/ghi trạng thái thu gọn thanh bên với khung AppShell. */
+// Tệp AppSidebar.tsx hiển thị thanh điều hướng bên trái của ứng dụng:
+//   - Bộ chuyển đổi tổ chức (WorkspaceSwitcher), ô mở tìm kiếm nhanh (Ctrl+K) và các nhóm mục Tổng quan / Học tập / Quản lý.
+//   - Hỗ trợ thu gọn thành thanh biểu tượng (icon rail) trên máy tính, ngăn kéo trên di động, huy hiệu đếm tin chưa đọc,
+//     công tắc giao diện Sáng/Tối, nút Trợ giúp và thực đơn tài khoản kèm chấm trạng thái kết nối.
 
 import {
   Menu,
@@ -52,42 +56,15 @@ import { SidebarToggleIcon } from "./SidebarToggleIcon";
 import { ClassroomIcon, HomeSmileIcon, MessagesIcon } from "./SidebarNavIcons";
 import { UserAvatar } from "./UserAvatar";
 
-/**
- * NAV-SIDEBAR-SAAS-01: modern SaaS sidebar (workspace switcher on top, grouped
- * icon + label items, desktop icon-rail collapse, mobile drawer). Which items
- * show is still decided by `getVisibleNavigationItems`; this file only groups
- * and renders them. NAV-SIDEBAR-SAAS-02: white SaaS workspace popover and the
- * SaaS studio-style collapse glyph. NAV-SIDEBAR-SAAS-03: the collapse toggle sits
- * beside the workspace card; on the icon rail the logo itself expands the
- * sidebar (the toggle glyph shows through on hover/focus), the active item is
- * a white card and the account row carries a connection dot.
- * NAV-SIDEBAR-SAAS-04 (ADR-0052): search bar (Ctrl/⌘ K), counts and badges,
- * the Classrooms sub-navigation, Help and Dark mode rows, and the account
- * menu at the foot. The component stays provider-free: counts, sign-out and
- * the shell's dialogs arrive as props.
- */
-
-/**
- * UI-only flag (no user data), so it is global rather than per tenant/user.
- * The default (expanded) state is never written.
- */
 export const SIDEBAR_COLLAPSED_KEY = "tutorhub.sidebar-collapsed";
 
-/**
- * UI-only flag: "1" keeps the Classrooms sub-items open, "0" closed. Without
- * it they open only on Classrooms pages.
- */
 export const SIDEBAR_CLASSES_OPEN_KEY = "tutorhub.sidebar-classes-open";
 
-/**
- * TutorHub logo (white bezel) downscaled from `images/auth/logomoi.png`
- * (sign-in page and favicon, 512px / 455KB): the 64px copy for 1x screens,
- * the 128px copy (also used by the loading screen) for 2x at 36px.
- */
 const BRAND_LOGO_SRC = "/images/brand/tutorhub-logo-64.png";
 const BRAND_LOGO_SRCSET =
   "/images/brand/tutorhub-logo-64.png 1x, /images/brand/tutorhub-logo-128.png 2x";
 
+// BrandLogo hiển thị biểu trưng TutorHub tối ưu độ phân giải cho màn hình chuẩn và màn hình Retina.
 function BrandLogo({
   className = "app-switcher__logo",
 }: {
@@ -107,6 +84,7 @@ function BrandLogo({
   );
 }
 
+// readSidebarCollapsed đọc tùy chọn thu gọn hay mở rộng thanh bên đã lưu trên trình duyệt.
 export function readSidebarCollapsed() {
   try {
     return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
@@ -115,6 +93,7 @@ export function readSidebarCollapsed() {
   }
 }
 
+// writeSidebarCollapsed lưu lại trạng thái đóng/mở thanh bên khi người dùng bấm nút thu gọn.
 export function writeSidebarCollapsed(collapsed: boolean) {
   try {
     if (collapsed) {
@@ -123,7 +102,7 @@ export function writeSidebarCollapsed(collapsed: boolean) {
       window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
     }
   } catch {
-    // Storage can be unavailable (private mode, blocked site data).
+    // Bỏ qua khi trình duyệt chặn truy cập localStorage.
   }
 }
 
@@ -140,7 +119,7 @@ function writeClassesOpen(open: boolean) {
   try {
     window.localStorage.setItem(SIDEBAR_CLASSES_OPEN_KEY, open ? "1" : "0");
   } catch {
-    // Storage can be unavailable (private mode, blocked site data).
+    // Bỏ qua khi trình duyệt chặn truy cập localStorage.
   }
 }
 
@@ -164,7 +143,6 @@ const navigationGroupDefinitions: readonly NavigationGroupDefinition[] = [
   },
 ];
 
-/** A Lucide icon, or the Lavie brand mark, which takes the same props. */
 type NavigationIcon = ComponentType<{
   "aria-hidden"?: "true";
   className?: string;
@@ -175,8 +153,6 @@ const navigationIcons: Readonly<Record<string, NavigationIcon>> = {
   "/app/home": HomeSmileIcon,
   "/app/classrooms": ClassroomIcon,
   "/app/messages": MessagesIcon,
-  // Literal on purpose: routes.tsx imports this module through AppShell,
-  // so its exports are not initialised while this map is built.
   "/app/messages/lavie": LavieMark,
   "/app/calendar": CalendarDays,
   "/app/workspace": Building2,
@@ -189,12 +165,7 @@ interface NavigationGroup {
   items: readonly NavigationItem[];
 }
 
-/**
- * Groups already-filtered items, keeping their order. A group left empty by
- * the permission filter is dropped together with its label; an item no group
- * claims falls back to the first (unlabelled) group. LAVIE-UI-REDESIGN-01:
- * with `lavie` the Lavie AI studio follows Messages (never without it).
- */
+// groupNavigationItems phân nhóm các mục điều hướng đã lọc quyền vào ba khu vực: Tổng quan, Học tập và Quản lý.
 function groupNavigationItems(
   items: readonly NavigationItem[],
   lavie: boolean,
@@ -235,7 +206,6 @@ export interface WorkspaceSwitcherProps {
 
 const MONOGRAM_CHARACTER = /[\p{L}\p{N}]/u;
 
-/** First letter or digit of a name (whole code point), for the row badge. */
 function workspaceMonogram(name: string, locale: string) {
   const character = Array.from(name.normalize("NFC")).find((candidate) =>
     MONOGRAM_CHARACTER.test(candidate),
@@ -243,13 +213,7 @@ function workspaceMonogram(name: string, locale: string) {
   return character ? character.toLocaleUpperCase(locale) : "#";
 }
 
-/**
- * NAV-SIDEBAR-SAAS-02: "TutorHub" is the title and the active workspace the
- * subtitle. With two or more workspaces the face is a menu button that opens
- * a portalled white popover (never clipped by the sidebar's overflow).
- * NAV-SIDEBAR-SAAS-03: only the expanded sidebar and the mobile drawer show
- * it; the icon rail puts the logo-shaped expand button in its place.
- */
+// WorkspaceSwitcher hiển thị tên tổ chức hiện tại và mở danh sách chuyển đổi nhanh khi người dùng thuộc nhiều workspace.
 export function WorkspaceSwitcher({
   activeTenant,
   options,
@@ -258,8 +222,6 @@ export function WorkspaceSwitcher({
 }: WorkspaceSwitcherProps) {
   const { language, t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
-  // Radix focuses a row on hover too, so `:focus-visible` cannot tell mouse
-  // from keyboard: the last input decides whether rows get a focus ring.
   const [menuInput, setMenuInput] = useState<"keyboard" | "pointer">("pointer");
 
   if (!activeTenant) {
@@ -309,7 +271,6 @@ export function WorkspaceSwitcher({
       className={`workspace-select app-switcher app-switcher--interactive${isOpen ? " app-switcher--open" : ""}${isPending ? " app-switcher--busy" : ""}`}
     >
       <Menu onOpenChange={setMenuOpen} open={isOpen}>
-        {/* `aria-expanded` (not `data-state`) styles the open face. */}
         <MenuTrigger asChild>
           <button
             aria-busy={isPending || undefined}
@@ -351,7 +312,6 @@ export function WorkspaceSwitcher({
           <MenuRadioGroup
             className="app-switcher-menu__list"
             onValueChange={(tenantID) => {
-              // Picking the active workspace again only closes the menu.
               if (tenantID !== activeTenant.id) onSelect(tenantID);
             }}
             value={activeTenant.id}
@@ -390,12 +350,10 @@ export function WorkspaceSwitcher({
   );
 }
 
-/** "12", or "20+" when more pages exist. */
 function countLabel(count: SidebarCount) {
   return `${count.count}${count.more ? "+" : ""}`;
 }
 
-/** Unread badges stop at "99+". */
 function unreadLabel(count: SidebarCount) {
   return count.more || count.count > 99 ? "99+" : String(count.count);
 }
@@ -404,26 +362,15 @@ interface SidebarLinkProps {
   item: NavigationItem;
   collapsed: boolean;
   onNavigate: () => void;
-  /**
-   * Set when NavLink's prefix match would be wrong: Messages is not current
-   * inside the Lavie AI studio (`/app/messages/lavie*`), which has its own
-   * item, and Classrooms hands `aria-current` to its matching sub-link.
-   */
   current?: boolean;
-  /** Draws the current-page card without `aria-current` (a sub-link has it). */
   active?: boolean;
-  /** Pill, badge or tag shown on the expanded row; decorative. */
   meta?: ReactNode;
-  /** Red dot on the icon rail (unread messages). */
   dot?: boolean;
-  /**
-   * Spoken after the name through `aria-describedby`, so the meta never
-   * changes the link's accessible name.
-   */
   description?: string;
   className?: string;
 }
 
+// SidebarLink kết xuất một dòng điều hướng kèm biểu tượng, huy hiệu số lượng và chú giải công cụ khi thanh bên thu gọn.
 function SidebarLink({
   item,
   collapsed,
@@ -459,9 +406,6 @@ function SidebarLink({
   );
   const link =
     current === undefined ? (
-      // A string className on purpose: the collapsed-rail Tooltip trigger
-      // (Radix Slot) joins classNames as strings and would break a className
-      // function. The active state is styled from `aria-current="page"`.
       <NavLink
         aria-describedby={describedBy}
         className={linkClassName}
@@ -496,8 +440,6 @@ function SidebarLink({
         link
       )}
       {description && (
-        // `hidden` keeps the text out of the reading order; it is still the
-        // link's accessible description.
         <span className="visually-hidden" hidden id={descriptionID}>
           {description}
         </span>
@@ -526,7 +468,6 @@ const classesSubItems: readonly {
   },
 ];
 
-/** The sub-link matching the class list URL, if any (`?filter=`). */
 function currentClassesFilter(
   pathname: string,
   search: string,
@@ -546,11 +487,7 @@ interface ClassroomsNavItemProps {
   onNavigate: () => void;
 }
 
-/**
- * Classrooms: the primary link keeps its plain name; a sibling disclosure
- * button (never nested in the link) shows the All / Active / Archived views
- * synced with the class list's `?filter=`.
- */
+// ClassroomsNavItem hiển thị mục Lớp học kèm nhánh lọc nhanh Tất cả / Đang học / Đã lưu trữ đồng bộ với thanh địa chỉ.
 function ClassroomsNavItem({
   item,
   collapsed,
@@ -566,8 +503,6 @@ function ClassroomsNavItem({
     pathname === "/app/classrooms" || pathname.startsWith("/app/classrooms/");
   const subVisible = !collapsed && open;
   const subCurrent = currentClassesFilter(pathname, search);
-  // `aria-current` sits on exactly one link: the visible sub-link matching
-  // the URL, otherwise the Classrooms link itself.
   const parentCurrent = onClassrooms && (!subVisible || subCurrent === null);
 
   return (
@@ -638,47 +573,27 @@ function ClassroomsNavItem({
 
 export interface AppSidebarProps {
   items: readonly NavigationItem[];
-  /** True while the sidebar renders as the mobile drawer (≤ 680px). */
   isCompact: boolean;
-  /** Mobile drawer state; ignored on wider screens. */
   isOpen: boolean;
-  /** `restoreFocus` returns focus to the drawer toggle (Esc, backdrop, ×). */
   onClose: (restoreFocus: boolean) => void;
   workspaceSwitcher: ReactElement;
   displayName: string;
   roleLabel: string;
-  /**
-   * LAVIE-UI-REDESIGN-01: the workspace has `lavie_ai` on (fail closed: the
-   * shell passes false while capabilities load or fail).
-   */
   lavieEnabled?: boolean;
-  /**
-   * NAV-SIDEBAR-SAAS-03: browser connectivity (`useOnlineStatus`), shown as
-   * the dot on the account avatar: green online, grey offline.
-   */
   isOnline?: boolean;
-  /**
-   * NAV-SIDEBAR-SAAS-04: desktop collapse state when the shell owns it
-   * (Ctrl/⌘ B, command menu). Without it the sidebar keeps its own.
-   */
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
-  /** Tenant-scoped counts (`useSidebarCounts`); hidden when absent. */
   counts?: SidebarCounts;
-  /** Opens the workspace command menu; the search bar shows only with it. */
   onOpenSearch?: () => void;
-  /** Opens Help & shortcuts, returning focus to `opener` afterwards. */
   onOpenHelp?: (opener: HTMLElement | null) => void;
   helpOpen?: boolean;
-  /** Shown in the account menu summary. */
   accountEmail?: string | null;
-  /** Optional profile photo URL for the signed-in user. */
   avatarUrl?: string | null;
-  /** The workspace has in-app notifications on. */
   notificationsEnabled?: boolean;
   onSignOut?: () => void;
 }
 
+// AppSidebar kết xuất toàn bộ thanh điều hướng bên trái ở cả ba chế độ: mở rộng, thanh biểu tượng thu gọn và ngăn kéo di động.
 export function AppSidebar({
   items,
   isCompact,
@@ -709,7 +624,6 @@ export function AppSidebar({
   const drawerActive = isOpen && isCompact;
   const sidebarID = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  // The collapse and expand buttons swap on toggle; keyboard focus follows.
   const toggleButtonRef = useRef<HTMLButtonElement>(null);
   const refocusToggle = useRef(false);
   const onCloseRef = useRef(onClose);
@@ -721,7 +635,6 @@ export function AppSidebar({
   const [menuInput, setMenuInput] = useState<"keyboard" | "pointer">("pointer");
   const groups = groupNavigationItems(items, lavieEnabled);
   const onLavie = lavieEnabled && isLaviePath(pathname);
-  // Inside the Lavie studio only its own item is current, not Messages.
   const messagesCurrent = lavieEnabled
     ? !onLavie &&
       (pathname === "/app/messages" || pathname.startsWith("/app/messages/"))
@@ -756,11 +669,6 @@ export function AppSidebar({
     toggleButtonRef.current?.focus();
   }, [collapsed]);
 
-  /**
-   * `fromKeyboard` (a click with `detail === 0`: Enter/Space) moves focus to
-   * the button that replaces the pressed one; a mouse click leaves it, so
-   * the new button's tooltip does not pop up away from the pointer.
-   */
   const toggleCollapsed = (fromKeyboard: boolean) => {
     const next = !collapsedPreference;
     refocusToggle.current = fromKeyboard;
@@ -963,16 +871,12 @@ export function AppSidebar({
       <MenuContent
         align="start"
         aria-label={t("shell.accountMenu")}
-        // Radix names the menu after its trigger (the whole identity row);
-        // the short "Account" name reads better.
         aria-labelledby={undefined}
         className="app-switcher-menu app-account-menu"
         collisionPadding={12}
         data-input={menuInput}
         loop
         onCloseAutoFocus={() => {
-          // Help opens once the menu has handed focus back to its trigger,
-          // so the dialog returns focus there when it closes.
           if (!helpRequested.current) return;
           helpRequested.current = false;
           onOpenHelp?.(footerRef.current);
@@ -1086,7 +990,6 @@ export function AppSidebar({
     </Menu>
   );
 
-  // Own provider: the shell must not depend on an outer TooltipProvider.
   return (
     <TooltipProvider delayDuration={350}>
       {drawerActive && (
@@ -1104,8 +1007,6 @@ export function AppSidebar({
       >
         <div className="app-sidebar__header">
           {collapsed ? (
-            // Icon rail: the logo is the expand button; hover or keyboard
-            // focus swaps it for the toggle glyph so the action is visible.
             <Tooltip content={collapseHint} side="right">
               <button
                 aria-controls={sidebarID}

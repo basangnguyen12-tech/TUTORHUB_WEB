@@ -1,3 +1,6 @@
+// Tệp mfa.go xử lý xác thực đa yếu tố (MFA / 2FA) cho tài khoản người dùng:
+// kiểm tra bước xác thực thứ hai khi đăng nhập (mã TOTP 6 số, Passkey, mã khôi phục)
+// và quản lý thiết lập ứng dụng xác thực TOTP trong trang Thiết lập bảo mật.
 package httpapi
 
 import (
@@ -9,6 +12,7 @@ import (
 	"github.com/tutorhub-v2/core-api/internal/modules/identity"
 )
 
+// registerMFARoutes đăng ký các điểm cuối API cho bước xác thực hai lớp và quản lý TOTP.
 func (h nativeAuthHandlers) registerMFARoutes(mux *http.ServeMux) {
 	const auth = "/api/v1/auth/mfa"
 	const me = "/api/v1/me/mfa"
@@ -69,6 +73,7 @@ func (h nativeAuthHandlers) writeMFAError(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// pendingMFA trả về danh sách phương thức xác thực bước hai khả dụng của phiên đăng nhập đang chờ.
 func (h nativeAuthHandlers) pendingMFA(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.mfaService(w, r)
 	if !ok {
@@ -86,6 +91,7 @@ func (h nativeAuthHandlers) pendingMFA(w http.ResponseWriter, r *http.Request) {
 	writeJSON(h.auth.logger, w, 200, state)
 }
 
+// mfaPasskeyOptions phát thử thách WebAuthn khi người dùng chọn dùng Passkey làm nhân tố xác thực thứ hai.
 func (h nativeAuthHandlers) mfaPasskeyOptions(w http.ResponseWriter, r *http.Request) {
 	if !h.auth.config.Authentication.PasskeysAvailable() {
 		mfaUnavailable(w, r)
@@ -111,6 +117,7 @@ func (h nativeAuthHandlers) mfaPasskeyOptions(w http.ResponseWriter, r *http.Req
 	writeJSON(h.auth.logger, w, 200, options)
 }
 
+// verifyMFA thẩm định mã TOTP, chữ ký Passkey hoặc mã khôi phục để nâng phiên lên mức bảo đảm AAL2.
 func (h nativeAuthHandlers) verifyMFA(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.mfaService(w, r)
 	if !ok || !h.allowIP(w, r, AuthRateLimitMFAIP) {
@@ -200,6 +207,7 @@ func (h nativeAuthHandlers) mfaPrincipal(w http.ResponseWriter, r *http.Request)
 	return svc, p, ok
 }
 
+// enrollTOTP khởi tạo khóa bí mật TOTP mới để người dùng quét mã QR trên ứng dụng xác thực.
 func (h nativeAuthHandlers) enrollTOTP(w http.ResponseWriter, r *http.Request) {
 	svc, p, ok := h.mfaPrincipal(w, r)
 	if !ok {
@@ -221,6 +229,7 @@ type recoveryCodesResponse struct {
 	RecoveryCodes []string `json:"recovery_codes"`
 }
 
+// confirmTOTP xác nhận mã 6 số đầu tiên để kích hoạt chính thức bảo mật hai lớp TOTP và phát mã khôi phục.
 func (h nativeAuthHandlers) confirmTOTP(w http.ResponseWriter, r *http.Request) {
 	svc, p, ok := h.mfaPrincipal(w, r)
 	if !ok || !h.allowSecurityMutation(w, r, p, AuthRateLimitMFAUser, AuthRateLimitMFAIP) {
@@ -243,6 +252,7 @@ func (h nativeAuthHandlers) confirmTOTP(w http.ResponseWriter, r *http.Request) 
 	writeJSON(h.auth.logger, w, 200, recoveryCodesResponse{result.RecoveryCodes})
 }
 
+// disableTOTP tắt xác thực TOTP sau khi người dùng đã vượt qua bước xác minh lại danh tính.
 func (h nativeAuthHandlers) disableTOTP(w http.ResponseWriter, r *http.Request) {
 	svc, p, ok := h.mfaPrincipal(w, r)
 	if !ok {
@@ -255,6 +265,7 @@ func (h nativeAuthHandlers) disableTOTP(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// regenerateRecoveryCodes cấp lại bộ mã khôi phục dự phòng mới và vô hiệu hóa bộ mã cũ.
 func (h nativeAuthHandlers) regenerateRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	svc, p, ok := h.mfaPrincipal(w, r)
 	if !ok {

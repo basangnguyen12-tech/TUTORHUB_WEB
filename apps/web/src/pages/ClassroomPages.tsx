@@ -1,3 +1,7 @@
+// Tệp ClassroomPages.tsx cài đặt phân hệ giao diện Quản lý Lớp học (/app/classrooms và /app/classrooms/:classId):
+//   - Trang danh sách lớp học: tìm kiếm không phân biệt dấu, lọc trạng thái, tham gia lớp bằng mã, mở buổi học công khai và tạo lớp mới.
+//   - Trang chi tiết lớp học 3 cột: điều hướng tab (Buổi học, Tài liệu, Thành viên, Cài đặt), thẻ buổi học kế tiếp và lối tắt vào phòng học / Lavie AI.
+
 import { APIRequestError, type ClassroomClass } from "@tutorhub/api-client";
 import {
   Button,
@@ -122,8 +126,6 @@ import { ClassroomIcon } from "../components/SidebarNavIcons";
 import { TenantOperationNotice } from "../components/TenantOperationNotice";
 import "./ClassroomPages.css";
 
-// Dialogs that are only needed after an explicit action stay out of the
-// entry chunk (CLASS-CLASSIN-UI-01 bundle budget).
 const ClassQuickInviteDialog = lazy(
   () => import("../components/ClassQuickInviteDialog"),
 );
@@ -208,7 +210,6 @@ function activateClassErrorKey(error: Error | null): ActivationErrorKey {
   return "classroom.activateError";
 }
 
-/** Reads the activation failure handed over by the create dialog, if any. */
 function activationNoticeFromState(state: unknown): ActivationErrorKey | null {
   if (typeof state !== "object" || state === null) {
     return null;
@@ -217,7 +218,7 @@ function activationNoticeFromState(state: unknown): ActivationErrorKey | null {
   return activationErrorKeys.find((key) => key === value) ?? null;
 }
 
-/** Case- and Vietnamese-diacritic-insensitive search key. */
+// searchKey chuẩn hóa chuỗi tiếng Việt bỏ dấu để tìm kiếm nhanh theo tên lớp và mã lớp.
 function searchKey(value: string) {
   return value
     .normalize("NFD")
@@ -250,6 +251,7 @@ function initials(name: string) {
   return letters.toUpperCase() || "?";
 }
 
+// ClassroomListPage hiển thị lưới thẻ các lớp học trong workspace kèm thanh tìm kiếm, bộ lọc và menu thao tác nhanh.
 export function ClassroomListPage() {
   const { t } = useI18n();
   const session = useSession();
@@ -262,9 +264,6 @@ export function ClassroomListPage() {
     activeTenant?.id,
     currentUser?.id,
   );
-  // NAV-SIDEBAR-SAAS-04: the status filter lives in `?filter=` so the
-  // sidebar's Classrooms sub-links (All / Active / Archived) and the select
-  // stay in step; "all" (and an unknown value) leaves the URL clean.
   const [searchParams, setSearchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
   const filter: ClassroomFilter =
@@ -512,7 +511,6 @@ export function ClassroomListPage() {
           </p>
         )}
 
-      {/* Loaded only after the class list, so it never delays the grid. */}
       {!classesConcealed &&
         classesQuery.isSuccess &&
         studyMeetingsEnabled &&
@@ -675,11 +673,7 @@ export function ClassroomListPage() {
   );
 }
 
-/**
- * A slim reminder for the viewer's public sessions that are live or start
- * within two hours. Loading and errors stay silent: the class list never
- * depends on the study-meeting endpoint.
- */
+// PublicSessionStrip hiển thị dải nhắc các buổi học công khai đang diễn ra hoặc sắp bắt đầu trong vòng 2 giờ tới.
 function PublicSessionStrip({
   currentUserID,
   mediaRoomsEnabled,
@@ -752,6 +746,7 @@ function PublicSessionStrip({
   );
 }
 
+// ClassroomDetailPage hiển thị không gian chi tiết 3 cột của một lớp học: lịch buổi học, kho tài liệu, danh sách thành viên và thiết lập lớp.
 export function ClassroomDetailPage() {
   const { classId } = useParams();
   const { language, t } = useI18n();
@@ -790,7 +785,6 @@ export function ClassroomDetailPage() {
     );
   };
 
-  /** The tab list is drawn vertically: Up/Down move like Left/Right. */
   const moveTabFocus = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
       return;
@@ -861,8 +855,6 @@ export function ClassroomDetailPage() {
   const canInvite =
     classroom.status === "active" &&
     classroom.viewer_access.can_manage_enrollments;
-  // LAVIE-04B: a plain link into Lavie with this class picked (Lavie itself
-  // stays in its own lazy chunk); staff also get the class policy.
   const lavieForClass =
     capabilitiesQuery.data?.features.lavie_ai?.enabled === true &&
     classroom.status === "active";
@@ -1135,6 +1127,7 @@ export function ClassroomDetailPage() {
   );
 }
 
+// ClassMembersRail hiển thị tóm tắt thành viên lớp và lối tắt mời thành viên ở cột bên phải.
 function ClassMembersRail({
   canInvite,
   classroom,
@@ -1152,8 +1145,6 @@ function ClassMembersRail({
   const headingID = useId();
   const tenantID = useSession().currentUser?.active_tenant?.id;
   const canManage = classroom.viewer_access.can_manage_enrollments;
-  // Shares the roster query of the Members tab (same key); learners never
-  // request the management roster, so they never hit a 403 here.
   const roster = useClassRoster(tenantID, classroom.id, "", "all", canManage);
   const people = useMemo(() => {
     const firstPage = roster.data?.pages[0];
@@ -1243,7 +1234,7 @@ function ClassMembersRail({
   );
 }
 
-/** One line under the class title: status, copyable code and time zone. */
+// ClassHeaderMeta hiển thị trạng thái lớp, mã lớp có nút sao chép nhanh và múi giờ ngay dưới tiêu đề lớp.
 function ClassHeaderMeta({ classroom }: { classroom: ClassroomClass }) {
   const { t } = useI18n();
   const [copyStatus, setCopyStatus] = useState<"copied" | "manual" | null>(
@@ -1305,10 +1296,7 @@ function ClassHeaderMeta({ classroom }: { classroom: ClassroomClass }) {
   );
 }
 
-/**
- * The rail's next open session. It reads the same cached list query as the
- * Sessions tab (shared window), so it adds no request of its own there.
- */
+// ClassNextSessionRail hiển thị thông tin buổi học sắp tới ở cột phải, dùng chung bộ đệm dữ liệu với tab Buổi học.
 function ClassNextSessionRail({ classroom }: { classroom: ClassroomClass }) {
   const { language, t } = useI18n();
   const headingID = useId();
@@ -1601,11 +1589,7 @@ function LeaveClassAction({ classroom }: { classroom: ClassroomClass }) {
   );
 }
 
-/**
- * ClassIn ref-07: one step by default (class name + optional cover). The class
- * code is derived from the name until the user edits it under "Advanced
- * options"; a duplicate derived code is retried once with a short suffix.
- */
+// CreateClassDialog hiển thị hộp thoại tạo lớp học mới, tự sinh mã lớp gợi ý từ tên lớp và cho phép chọn ảnh bìa.
 function CreateClassDialog({
   activateAvailable,
   available,
@@ -1721,8 +1705,6 @@ function CreateClassDialog({
       onCoverChosen(classroom.id, cover);
     }
     onOpenChange(false);
-    // A failed auto-activation (e.g. active-class quota) keeps the new
-    // draft; the detail page then shows the activation reminder.
     void navigate(
       `/app/classrooms/${classroom.id}`,
       activationError
@@ -1863,6 +1845,7 @@ function CreateClassDialog({
   );
 }
 
+// ClassCard kết xuất thẻ lớp học trên lưới danh sách kèm ảnh bìa, nút Vào phòng học ngay và thực đơn thao tác theo quyền.
 function ClassCard({
   activateAvailability,
   classroom,

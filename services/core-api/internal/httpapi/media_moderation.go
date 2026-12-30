@@ -1,3 +1,5 @@
+// Tệp media_moderation.go xử lý các quyền điều phối phòng học trực tuyến của chủ trì (Host), đồng chủ trì và trợ giảng:
+// khóa/mở khóa phòng học, phân quyền đồng chủ trì, tắt micro hoặc mời người tham dự rời khỏi phòng.
 package httpapi
 
 import (
@@ -55,6 +57,7 @@ func newMediaModerationHandlers(
 	return mediaModerationHandlers{logger: logger, auth: auth, service: service}
 }
 
+// lock bật hoặc tắt chế độ khóa phòng học (ngăn người mới vào thêm khi buổi học đã ổn định).
 func (handlers mediaModerationHandlers) lock(w http.ResponseWriter, r *http.Request) {
 	principal, ok := handlers.principal(w, r)
 	if !ok {
@@ -80,6 +83,7 @@ func (handlers mediaModerationHandlers) lock(w http.ResponseWriter, r *http.Requ
 	writeJSON(handlers.logger, w, http.StatusOK, result)
 }
 
+// role nâng hoặc hạ vai trò điều phối (ví dụ cấp quyền đồng chủ trì) cho một thành viên trong phòng.
 func (handlers mediaModerationHandlers) role(w http.ResponseWriter, r *http.Request) {
 	principal, spaceID, participantKey, ok := handlers.participantMutation(w, r)
 	if !ok {
@@ -106,10 +110,12 @@ func (handlers mediaModerationHandlers) role(w http.ResponseWriter, r *http.Requ
 	writeJSON(handlers.logger, w, http.StatusOK, result)
 }
 
+// mute gửi lệnh tắt tiếng (micro) của một người tham dự thông qua nhật ký kiểm toán và LiveKit API.
 func (handlers mediaModerationHandlers) mute(w http.ResponseWriter, r *http.Request) {
 	handlers.moderateParticipant(w, r, true)
 }
 
+// remove mời một người tham dự ra khỏi phòng học và thu hồi phiên kết nối media của họ.
 func (handlers mediaModerationHandlers) remove(w http.ResponseWriter, r *http.Request) {
 	handlers.moderateParticipant(w, r, false)
 }
